@@ -3,6 +3,7 @@ package journey_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -164,11 +165,11 @@ func TestStageChangeOnlyPushesRealMoves(t *testing.T) {
 	deal, contact := freshIDs()
 	stu := e.student(t, deal, contact)
 	created := time.Now().Add(-time.Hour)
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 
 	// A new deal is not a move.
 	e.event(t, "ONCRMDEALADD", deal)
-	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "NEW" {
+	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "C5:UC_8O3XVR" {
 		t.Fatalf("add: %d pushes, saved %q", n, e.saved(t, deal))
 	}
 	// Another field changed: same stage, nothing.
@@ -178,9 +179,9 @@ func TestStageChangeOnlyPushesRealMoves(t *testing.T) {
 	}
 	// A real move: one push.
 	moved := time.Now().Add(-10 * time.Second)
-	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.f.set(deal, contact, "C5:PREPARATION", created, moved)
 	e.event(t, "ONCRMDEALUPDATE", deal)
-	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "PREPARATION" {
+	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "C5:PREPARATION" {
 		t.Fatalf("move: %d pushes, saved %q", n, e.saved(t, deal))
 	}
 	// Bitrix24 sends the same event again (or the job retries): nothing more.
@@ -189,13 +190,13 @@ func TestStageChangeOnlyPushesRealMoves(t *testing.T) {
 		t.Fatalf("duplicate pushed again: %d", n)
 	}
 	// A read older than the saved one (events handled out of order) changes nothing.
-	e.f.set(deal, contact, "NEW", created, moved.Add(-time.Minute))
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, moved.Add(-time.Minute))
 	e.event(t, "ONCRMDEALUPDATE", deal)
-	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "PREPARATION" {
+	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "C5:PREPARATION" {
 		t.Fatalf("stale read: %d pushes, saved %q", n, e.saved(t, deal))
 	}
 	// Moving back is a real move too.
-	e.f.set(deal, contact, "NEW", created, time.Now())
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, time.Now())
 	e.event(t, "ONCRMDEALUPDATE", deal)
 	if n := e.pushes(t, stu); n != 2 {
 		t.Fatalf("move back: %d pushes", n)
@@ -221,12 +222,12 @@ func TestStageChangeFirstEventWithoutSavedStage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			deal, contact := freshIDs()
 			stu := e.student(t, deal, contact)
-			e.f.set(deal, contact, "PREPARATION", c.create, c.moved)
+			e.f.set(deal, contact, "C5:PREPARATION", c.create, c.moved)
 			e.event(t, c.event, deal)
 			if n := e.pushes(t, stu); n != c.want {
 				t.Fatalf("pushes %d, want %d", n, c.want)
 			}
-			if e.saved(t, deal) != "PREPARATION" {
+			if e.saved(t, deal) != "C5:PREPARATION" {
 				t.Fatalf("stage not saved: %q", e.saved(t, deal))
 			}
 		})
@@ -242,9 +243,9 @@ func TestStageChangeStudentsAndContacts(t *testing.T) {
 	noContact, _ := e.SeedStudent(t, "No", "Contact")
 	e.Exec(t, `update app.students set bitrix_deal_id = $2 where account_id = $1`, noContact, deal)
 	created := time.Now().Add(-time.Hour)
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 	e.event(t, "ONCRMDEALADD", deal)
-	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	e.f.set(deal, contact, "C5:PREPARATION", created, time.Now())
 	e.event(t, "ONCRMDEALUPDATE", deal)
 	for _, s := range []struct {
 		id   string
@@ -262,7 +263,7 @@ func TestStageChangeDealsWithoutStudentsAndDeletes(t *testing.T) {
 
 	// No app student on the deal: Bitrix24 isn't asked and nothing is saved.
 	lone, contact := freshIDs()
-	e.f.set(lone, contact, "NEW", created, time.Now())
+	e.f.set(lone, contact, "C5:UC_8O3XVR", created, time.Now())
 	before := e.f.gets.Load()
 	e.event(t, "ONCRMDEALUPDATE", lone)
 	if e.f.gets.Load() != before || e.saved(t, lone) != "" {
@@ -272,7 +273,7 @@ func TestStageChangeDealsWithoutStudentsAndDeletes(t *testing.T) {
 	// Deleted in Bitrix24 before the event was handled: no error (no retries), saved stage dropped.
 	deal, contact := freshIDs()
 	stu := e.student(t, deal, contact)
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 	e.event(t, "ONCRMDEALADD", deal)
 	e.f.remove(deal)
 	e.event(t, "ONCRMDEALUPDATE", deal)
@@ -281,7 +282,7 @@ func TestStageChangeDealsWithoutStudentsAndDeletes(t *testing.T) {
 	}
 
 	// The delete event drops it too.
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 	e.event(t, "ONCRMDEALADD", deal)
 	e.event(t, "ONCRMDEALDELETE", deal)
 	if e.saved(t, deal) != "" {
@@ -300,16 +301,16 @@ func TestStageChangeBitrixDownIsRetried(t *testing.T) {
 	deal, contact := freshIDs()
 	stu := e.student(t, deal, contact)
 	created := time.Now().Add(-time.Hour)
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 	e.event(t, "ONCRMDEALADD", deal)
 
-	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	e.f.set(deal, contact, "C5:PREPARATION", created, time.Now())
 	e.f.failing.Store(true)
 	ev := bitrix.Event{Event: "ONCRMDEALUPDATE", ID: deal, TS: strconv.FormatInt(time.Now().Unix(), 10)}
 	if err := e.j.OnBitrixEvent(context.Background(), ev); err == nil {
 		t.Fatal("want an error so the job is retried")
 	}
-	if e.saved(t, deal) != "NEW" || e.pushes(t, stu) != 0 {
+	if e.saved(t, deal) != "C5:UC_8O3XVR" || e.pushes(t, stu) != 0 {
 		t.Fatalf("failed read changed things: saved %q", e.saved(t, deal))
 	}
 	// The retry, once Bitrix24 answers, sends the push.
@@ -325,11 +326,11 @@ func TestStageChangeConcurrentEventsPushOnce(t *testing.T) {
 	deal, contact := freshIDs()
 	stu := e.student(t, deal, contact)
 	created := time.Now().Add(-time.Hour)
-	e.f.set(deal, contact, "NEW", created, created)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
 	e.event(t, "ONCRMDEALADD", deal)
 
 	// One move, several events at once (Bitrix24 fires one per robot step; the queue runs jobs side by side).
-	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	e.f.set(deal, contact, "C5:PREPARATION", created, time.Now())
 	var wg sync.WaitGroup
 	for range 6 {
 		wg.Add(1)
@@ -352,15 +353,15 @@ func TestStatusRemembersTheStageShown(t *testing.T) {
 	deal, contact := freshIDs()
 	stu := e.student(t, deal, contact)
 	created := time.Now().Add(-48 * time.Hour)
-	e.f.set(deal, contact, "NEW", created, created.Add(time.Hour))
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created.Add(time.Hour))
 	if _, err := e.j.Status(context.Background(), stu); err != nil {
 		t.Fatal(err)
 	}
-	if e.saved(t, deal) != "NEW" {
+	if e.saved(t, deal) != "C5:UC_8O3XVR" {
 		t.Fatalf("status didn't save the stage: %q", e.saved(t, deal))
 	}
 	// Moved long after anything that would count as fresh: still pushed, because the stage the student saw is known.
-	e.f.set(deal, contact, "PREPARATION", created, time.Now().Add(-time.Hour))
+	e.f.set(deal, contact, "C5:PREPARATION", created, time.Now().Add(-time.Hour))
 	e.event(t, "ONCRMDEALUPDATE", deal)
 	if n := e.pushes(t, stu); n != 1 {
 		t.Fatalf("%d pushes, want 1", n)
@@ -369,7 +370,7 @@ func TestStatusRemembersTheStageShown(t *testing.T) {
 	if _, err := e.j.Status(context.Background(), stu); err != nil {
 		t.Fatal(err)
 	}
-	if e.saved(t, deal) != "PREPARATION" {
+	if e.saved(t, deal) != "C5:PREPARATION" {
 		t.Fatalf("saved %q", e.saved(t, deal))
 	}
 }
@@ -382,7 +383,7 @@ func TestStatusSeedKeepsMovedTime(t *testing.T) {
 	stu := e.student(t, deal, contact)
 	created := time.Now().Add(-48 * time.Hour)
 	moved := time.Now().Add(-time.Minute)
-	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.f.set(deal, contact, "C5:PREPARATION", created, moved)
 	if _, err := e.j.Status(context.Background(), stu); err != nil {
 		t.Fatal(err)
 	}
@@ -394,13 +395,13 @@ func TestStatusSeedKeepsMovedTime(t *testing.T) {
 		t.Fatalf("seed moved_at %v, want %v", savedMoved, moved.Truncate(time.Second))
 	}
 	// The older read: the deal as it was an hour ago.
-	e.f.set(deal, contact, "NEW", created, time.Now().Add(-time.Hour))
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, time.Now().Add(-time.Hour))
 	e.event(t, "ONCRMDEALUPDATE", deal)
-	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "PREPARATION" {
+	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "C5:PREPARATION" {
 		t.Fatalf("older read after the seed: %d pushes, saved %q", n, e.saved(t, deal))
 	}
 	// The move's own event finds the stage the student already saw.
-	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.f.set(deal, contact, "C5:PREPARATION", created, moved)
 	e.event(t, "ONCRMDEALUPDATE", deal)
 	if n := e.pushes(t, stu); n != 0 {
 		t.Fatalf("seen stage pushed: %d", n)
@@ -441,11 +442,12 @@ func TestSPAStageChangePushes(t *testing.T) {
 		return out
 	}
 
-	spaEvent("DT1046_25:UC_EP0QW9", time.Now().Add(-time.Minute))  // first event, moved just now
-	spaEvent("DT1046_25:UC_1NFBPZ", time.Now())                    // accepted
-	spaEvent("DT1046_25:UC_N5RWDO", time.Now().Add(time.Second))   // pay
-	spaEvent("DT1046_25:UC_4RXEOX", time.Now().Add(2*time.Second)) // another school chosen: no push
-	spaEvent("DT1046_37:NEW", time.Now().Add(3*time.Second))       // phone pipeline: not shown
+	spaEvent("DT1046_25:UC_EP0QW9", time.Now().Add(-time.Minute))          // first event, moved just now
+	spaEvent("DT1046_25:UC_1NFBPZ", time.Now())                            // accepted
+	spaEvent("DT1046_25:UC_N5RWDO", time.Now().Add(time.Second))           // pay
+	spaEvent("DT1046_25:UC_3V444Z", time.Now().Add(1500*time.Millisecond)) // dorm registration, Eduline's work: no push
+	spaEvent("DT1046_25:UC_4RXEOX", time.Now().Add(2*time.Second))         // another school chosen: no push
+	spaEvent("DT1046_37:NEW", time.Now().Add(3*time.Second))               // phone pipeline: not shown
 	got := pushes()
 	want := map[string]string{
 		"Сургуулийн хариу хүлээж байна": journey.SPAMovedTitle,
@@ -468,6 +470,27 @@ func TestSPAStageChangePushes(t *testing.T) {
 	var n int
 	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1`, stranger).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("stranger got %d pushes (%v)", n, err)
+	}
+}
+
+// A staff-only deal stage sends nothing but is remembered: a duplicate event stays silent, and the next real stage pushes.
+func TestInternalDealStageIsSilent(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	for i, s := range []struct {
+		stage string
+		want  int
+	}{{"C5:UC_ACIQ3T", 0}, {"C5:PREPARATION", 1}, {"C5:LOSE", 1}, {"C5:UC_ADDED_LATER", 1}} {
+		e.f.set(deal, contact, s.stage, created, time.Now().Add(time.Duration(i)*time.Second))
+		e.event(t, "ONCRMDEALUPDATE", deal)
+		e.event(t, "ONCRMDEALUPDATE", deal)
+		if n := e.pushes(t, stu); n != s.want || e.saved(t, deal) != s.stage {
+			t.Fatalf("%s: %d pushes (want %d), saved %q", s.stage, n, s.want, e.saved(t, deal))
+		}
 	}
 }
 
@@ -499,7 +522,7 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 
 	// 1. Academy SPA 1038 move reaches the student (as on an academy-only account), tagged academy so the app switches view.
 	spa1038, _ := freshIDs()
-	e.f.set(spa1038, contact, "DT1038_15:PREPARATION", created, time.Now())
+	e.f.set(spa1038, contact, "DT1038_15:UC_4N0719", created, time.Now())
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1038, EntityTypeID: 1038, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +533,7 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	// 2. Academy (C3) deal move reaches the student too, tagged academy.
 	e.f.set(acDeal, contact, "C3:NEW", created, created)
 	e.event(t, "ONCRMDEALADD", acDeal)
-	e.f.set(acDeal, contact, "C3:PREPARATION", created, time.Now())
+	e.f.set(acDeal, contact, "C3:UC_OQQN2T", created, time.Now())
 	e.event(t, "ONCRMDEALUPDATE", acDeal)
 	if n := allBitrixPushes(); n != 2 || lastGroup() != "academy" {
 		t.Fatalf("academy deal: pushes=%d group=%q, want 2 academy", n, lastGroup())
@@ -548,5 +571,38 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	}
 	if n := allBitrixPushes(); n != 4 {
 		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 4", n)
+	}
+}
+
+// A move made in Bitrix24 ends the deal's signed-contract to-do, but a read older than the signature doesn't: Bitrix24
+// may not know yet that the deal reached its contract stage.
+func TestMoveEndsSignedContractTodo(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	e.student(t, deal, contact)
+	now := time.Now()
+	e.Exec(t, `insert into app.staff_todos (bitrix_user_id, entity_type_id, item_id, title, text, source, created_at)
+		values (7, 2, $1, 'Bat', 'signed', $3, $2)`, deal, now.Add(-time.Hour), fmt.Sprintf("signed:test-%d", deal))
+	open := func() (n int) {
+		t.Helper()
+		if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.staff_todos where item_id = $1 and done_at is null`, deal).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, x := range []struct {
+		stage string
+		moved time.Time
+		want  int
+	}{
+		{"C5:UC_ACIQ3T", now.Add(-2 * time.Hour), 1},
+		{"C5:PREPARATION", now.Add(-90 * time.Minute), 1},
+		{"C5:PREPAYMENT_INVOICE", now, 0},
+	} {
+		e.f.set(deal, contact, x.stage, now.Add(-48*time.Hour), x.moved)
+		e.event(t, "ONCRMDEALUPDATE", deal)
+		if got := open(); got != x.want {
+			t.Fatalf("at %s: %d open, want %d", x.stage, got, x.want)
+		}
 	}
 }

@@ -86,7 +86,8 @@ filters before pagination.
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
 | Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
-| Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?}` | ✅ (new schools, photos: Cyber) |
+| Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?, details?}` · `POST` a new one | ✅ (photos: Cyber) |
+| Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 
 ### Shapes

@@ -88,11 +88,12 @@ type Module struct {
 	d     *deps.Deps
 	notif Notifier
 	feed  Feed
+	chat  Chat
 	now   func() time.Time
 }
 
-func New(d *deps.Deps, notif Notifier, feed Feed) *Module {
-	return &Module{d: d, notif: notif, feed: feed, now: time.Now}
+func New(d *deps.Deps, notif Notifier, feed Feed, chat Chat) *Module {
+	return &Module{d: d, notif: notif, feed: feed, chat: chat, now: time.Now}
 }
 
 // SetFeed swaps the Bitrix24 reader. Only tests use it, to feed made-up KT items.
@@ -174,7 +175,16 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/imports/{id}/publish", httpx.H(m.publishImport))
 		r.With(write).Post("/imports/{id}/withdraw", httpx.H(m.withdrawImport))
 
+		r.Get("/chats", httpx.H(m.listChats))
+		r.With(write).Post("/chats", httpx.H(m.openChat))
+		r.Get("/chats/{id}/messages", httpx.H(m.chatMessages))
+		r.With(write).Post("/chats/{id}/messages", httpx.H(m.chatSend))
+		r.With(write).Post("/chats/{id}/attachments", httpx.H(m.chatUpload))
+		r.Get("/chats/{id}/attachments/{attachmentID}", httpx.H(m.chatDownload))
+		r.Get("/chats/{id}/ws", m.chatWS)
+
 		r.Get("/bills", httpx.H(m.listBills))
+		r.With(write).Post("/bills/remind", httpx.H(m.remindBills))
 		r.With(write).Post("/bills", httpx.H(m.addBill))
 		r.With(write).Patch("/bills/{id}", httpx.H(m.patchBill))
 		r.Get("/bills/{id}/receipt", httpx.H(m.billReceipt))
@@ -286,6 +296,11 @@ func (m *Module) staffMe(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out["newRequests"] = newRequests
+		unread, err := m.unreadChats(r.Context(), a.AccountID)
+		if err != nil {
+			return err
+		}
+		out["unreadChats"] = unread
 	}
 	return httpx.OK(w, out)
 }
@@ -316,6 +331,8 @@ type Reminders struct {
 	DaysBefore int  `json:"daysBefore"` // 0 = none before the due day
 	OnDueDay   bool `json:"onDueDay"`
 	Hour       int  `json:"hour"` // 0–21, Seoul time
+	// OverdueDays: one more reminder this many days after the due day (0 = none).
+	OverdueDays int `json:"overdueDays"`
 	// RenewalDays: this many days before a contract ends, the student is told to talk to the agent about renewing,
 	// and the deal shows in the queue's "Ending soon" (0 = no message; the list then uses 30).
 	RenewalDays int `json:"renewalDays"`
@@ -324,7 +341,8 @@ type Reminders struct {
 // BillRules are the answers the design left open, kept as settings so they can change without a release.
 type BillRules struct {
 	// EarlierUnpaid: KT's sheet shows only what is due now, and whether that includes last month's unpaid
-	// amount isn't known. "hide" trusts the sheet; "show" also lists the student's earlier bills not marked paid.
+	// amount isn't known. "show" (the default) keeps every unpaid month payable; "hide" is for a sheet that already
+	// carries it: only the newest month's bill can be paid and reminded.
 	EarlierUnpaid string `json:"earlierUnpaid"`
 	// MarkPaidUndoHours: how long a student can take back "I paid" (the design says the same day; 0 = the same
 	// Seoul day).
@@ -381,8 +399,8 @@ var defaultCancelReasons = []string{
 
 func defaultSettings() Settings {
 	return Settings{
-		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9, RenewalDays: 30},
-		Bills:     BillRules{EarlierUnpaid: "hide"},
+		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9, OverdueDays: 3, RenewalDays: 30},
+		Bills:     BillRules{EarlierUnpaid: "show"},
 		Requests: Requests{Open: true, RequireContract: true, StageIDs: []string{}, ConsentText: defaultConsent,
 			CancelReasons: defaultCancelReasons, FlightWarnDays: 7},
 		Sheet: ColumnMap{HeaderRow: 1, Phone: -1, Amount: -1, DueDate: -1, Name: -1},
@@ -478,6 +496,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
 	if in.Reminders != nil {
 		if in.Reminders.DaysBefore < 0 || in.Reminders.DaysBefore > 14 {
 			return httpx.BadRequest("reminders.daysBefore must be 0 to 14")
+		}
+		if in.Reminders.OverdueDays < 0 || in.Reminders.OverdueDays > 30 {
+			return httpx.BadRequest("reminders.overdueDays must be 0 to 30")
 		}
 		if in.Reminders.Hour < 0 || in.Reminders.Hour > lastReminderHour {
 			return httpx.BadRequest("reminders.hour must be 0 to 21 (Seoul time; no reminders at night)")

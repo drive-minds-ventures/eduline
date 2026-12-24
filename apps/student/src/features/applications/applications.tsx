@@ -8,7 +8,7 @@ import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
 import { palette } from '@/theme';
-import { Card, Icon, IconTile, JourneyTimeline, Tag, Text, type StepState, type TagTone, type TimelineStep } from '@/ui';
+import { Button, Card, Icon, IconTile, JourneyTimeline, Tag, Text, type StepState, type TagTone, type TimelineStep } from '@/ui';
 
 /**
  * After the contract: the smart-process pipelines as milestones (Сургууль → Виз → Солонгос явах …) and, per
@@ -29,6 +29,18 @@ export function useApplications(user: User | null) {
 export const trackStep = (t: ApplicationTrack) => (t.finished ? t.milestones.length + 1 : Math.max(t.current, 0) + 1);
 
 const failed = (a: Application) => a.outcome === 'not_chosen' || a.outcome === 'rejected' || a.outcome === 'stopped';
+
+/** Every application on the track was turned down or stopped: nothing is in progress until staff open another. */
+export const trackEnded = (t: ApplicationTrack) => !t.finished && t.applications.length > 0 && t.applications.every(failed);
+
+/** The line above the journey after the contract: on the way, over without a result, or all done. */
+export function afterContractCheer(tracks: ApplicationTrack[]) {
+  if (tracks.every((t) => t.finished)) return { title: 'Бүх шат дууслаа!', body: 'Эдүлайнтай хамт явсанд баярлалаа.' };
+  if (tracks.every((t) => t.finished || trackEnded(t))) return { title: 'Өргөдлийн хариу гарлаа', body: ENDED_NEXT };
+  return { title: 'Гэрээ байгуулсан!', body: 'Одоо сургууль, виз, Солонгос руу явах хүртэл хамтдаа.' };
+}
+
+const ENDED_NEXT = 'Дараагийн алхмаа зөвлөхтэйгөө ярилцаарай.';
 
 /** Documents of this application still to send: lines of its items' box groups with no tick and no file. */
 function useMissingDocs(a: Application) {
@@ -78,7 +90,9 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
   const muted = failed(a);
   // Only when the box has lines for this school: some stages ask for papers Bitrix24 has no checklist for.
   const pay = !forParent && a.action === 'pay' && !muted;
-  const toDocs = missing > 0 && !muted && !pay;
+  // The online registration waits for the forms on the same page, whatever papers are missing.
+  const forms = !forParent && a.action === 'documents' && a.waitingOn === 'you';
+  const toDocs = (missing > 0 || forms) && !muted && !pay;
   return (
     <Pressable
       accessibilityRole={toDocs || pay ? 'button' : undefined}
@@ -100,7 +114,7 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
         <View style={styles.docs}>
           <Icon icon={FileWarning} size={14} color={palette.amberText} />
           <Text variant="small" color={palette.amberText} style={{ flex: 1 }}>
-            {missing} бичиг баримт илгээх ›
+            {missing > 0 ? `${missing} бичиг баримт илгээх ›` : 'Материал ба анкет нээх ›'}
           </Text>
         </View>
       )}
@@ -121,14 +135,18 @@ export function TrackTimeline({ track, forParent }: { track: ApplicationTrack; f
   const [othersOpen, setOthersOpen] = useState(false);
   const active = track.applications.filter((a) => !failed(a));
   const others = track.applications.filter(failed);
+  const ended = trackEnded(track);
   const steps: TimelineStep[] = track.milestones.map((m, i) => {
-    const state = milestoneState(track, i);
+    // Nothing is under way on a track that ended, so no step says "now".
+    const at = milestoneState(track, i);
+    const state = ended && at !== 'done' ? 'locked' : at;
     const here = active.filter((a) => a.milestone === i);
     const passed = active.filter((a) => a.milestone > i);
     let description = '';
     // One application: its card below says the step.
     if (state === 'now') description = here.length > 1 ? `${here.length} сургуульд өргөдөл явж байна` : '';
     else if (state === 'done') description = passed.map((a) => a.school).filter(Boolean).join(', ') || 'Дууссан';
+    else if (ended) description = '';
     else description = i === track.current + 1 ? 'Дараагийн шат' : `${i}-р шатны дараа`;
     return {
       n: i + 1,
@@ -147,8 +165,9 @@ export function TrackTimeline({ track, forParent }: { track: ApplicationTrack; f
   });
   return (
     <View style={{ gap: 12 }}>
+      {ended && <EndedCard track={track} forParent={forParent} />}
       <JourneyTimeline steps={steps} />
-      {others.length > 0 && (
+      {!ended && others.length > 0 && (
         <Card padding={14} style={{ gap: 8 }}>
           <Pressable accessibilityRole="button" onPress={() => setOthersOpen((o) => !o)} style={styles.rowHead}>
             <Text variant="bodyStrong" color="textMuted" style={{ flex: 1 }}>
@@ -161,6 +180,33 @@ export function TrackTimeline({ track, forParent }: { track: ApplicationTrack; f
       )}
     </View>
   );
+}
+
+/** Every application ended (turned down, or the student stopped): says so in the open, with who to ask next. */
+function EndedCard({ track, forParent }: { track: ApplicationTrack; forParent?: boolean }) {
+  return (
+    <Card padding={14} style={{ gap: 10 }}>
+      <Text variant="bodyLgStrong" color="primary">
+        Өргөдлийн хариу
+      </Text>
+      {track.applications.map((a) => (
+        <ApplicationRow key={a.key} a={a} title={schoolTitle(a, track)} forParent={forParent} />
+      ))}
+      {!forParent && (
+        <>
+          <Text variant="body" color="textMuted">
+            {ENDED_NEXT}
+          </Text>
+          <Button label="Зөвлөхөөс асуух" variant="outline" size="sm" onPress={() => router.navigate('/chat')} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Home: the same card, for each track that ended. */
+export function EndedCards({ tracks }: { tracks: ApplicationTrack[] }) {
+  return tracks.filter(trackEnded).map((t) => <EndedCard key={t.process} track={t} />);
 }
 
 /** Journey tab after the contract: the contract step done, then each track's milestones. Also the parent's Явц tab. */

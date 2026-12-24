@@ -51,7 +51,8 @@ export function useChatAlerts(inbox: boolean, labels: { title: (name: string) =>
 
   const open = useCallback((a: StaffChatAlert) => {
     const { inbox: hasInbox, params: p, setParams: setP, nav: go } = latest.current;
-    if (hasInbox) go(`/app/chat?c=${encodeURIComponent(a.conversationId)}`);
+    if (a.program === 'kt') go(`/kt/chat?c=${encodeURIComponent(a.conversationId)}`); // the KT agents' own inbox
+    else if (hasInbox) go(`/app/chat?c=${encodeURIComponent(a.conversationId)}`);
     else if (a.bitrixDealId) { p.set('r', `2:${a.bitrixDealId}`); setP(p); }
   }, []);
 
@@ -75,6 +76,7 @@ export function useChatAlerts(inbox: boolean, labels: { title: (name: string) =>
       if (!items.length) return;
       void qc.invalidateQueries({ queryKey: ['app', 'convs'] });
       void qc.invalidateQueries({ queryKey: ['app', 'cardmsgs'] });
+      if (items.some((a) => a.program === 'kt')) void qc.invalidateQueries({ queryKey: ['kt'] });
       const { labels: l, on: desktop } = latest.current;
       const looking = document.visibilityState === 'visible' && document.hasFocus();
       for (const a of items) {

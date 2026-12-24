@@ -1,5 +1,5 @@
 // Package contracts — the contract the student reads and signs in the app (journey step 5 "Гэрээ ба төлбөр",
-// Bitrix24 stage 4.1 ГЭРЭЭ). The text is a draft in template.go; a signature keeps a snapshot of what was
+// Bitrix24 stage 4.1 ГЭРЭЭ). A demo or test student's is set by template.go; a signature keeps a snapshot of what was
 // signed, the typed name and the drawn signature (app.student_contracts). Owner: Bel.
 //
 // Bitrix24: read only. The deal's contract fields (UF_CRM_1795160647816 …621745 …668496 …679776) are owned by
@@ -50,11 +50,19 @@ type Module struct {
 	training TrainingHook
 	chat     *chat.Module // where "I've paid" reaches the consultant (payment.go)
 	notify   Notifier     // pushes around the guardian's co-signature (notify.go); nil sends none
+	staff    StaffTodos   // tells the deal's consultant (crm/staff_todos.go); nil tells nobody
+}
+
+// StaffTodos tells staff that a deal's contract is signed by everyone who must, and takes it back when it is voided.
+// ContractSigned reads the deal first and returns the step to run in the signature's transaction.
+type StaffTodos interface {
+	ContractSigned(ctx context.Context, dealID int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error
+	ContractVoided(ctx context.Context, tx pgx.Tx, contractID, by string) error
 }
 
 // New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
-func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module) *Module {
-	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod}
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module, staff StaffTodos) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod, staff: staff}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -120,7 +128,7 @@ type student struct {
 	demoStep  *int
 }
 
-// demoDraft: a seed-demo account at step 5 signs the app's own draft: without a deal, or on a course, whose deals
+// demoDraft: a seed-demo account at step 5 signs the contract the app sets itself: without a deal, or on a course, whose deals
 // have no contract stage.
 func (s student) demoDraft() bool {
 	return s.demoStep != nil && *s.demoStep >= 5 && (s.dealID == nil || s.party.Group == "academy")
@@ -146,7 +154,7 @@ func minor(birth *time.Time, at time.Time) bool {
 
 // needs: what stands between the student and signing (stateOut.Needs): their birth date, or, under 18, a parent or
 // guardian invited in the app (invited is enough: they co-sign after accepting). A seed-demo account signing the
-// app's own draft is let through: it has no real age.
+// app's own contract is let through: it has no real age.
 func (m *Module) needs(ctx context.Context, s student, now time.Time) (string, error) {
 	if s.demoDraft() {
 		return "", nil
@@ -257,10 +265,10 @@ func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, r
 }
 
 // offer: the contract the student can sign now, or nil while there is none. For training enrollments it renders
-// the enriched academy contract directly from Postgres (without Bitrix24). For study-abroad deals it exists once
+// the class's contract directly from Postgres (without Bitrix24). For study-abroad deals it exists once
 // the student's deal is at the contract stage or past it, and it is the PDF Bitrix24 generated for the deal
 // (bitrixdoc.go). Without Bitrix24 (local dev, tests), and for a seed-demo test account at step 5 that has no
-// deal (migration 00011), it is the app's own draft text (template.go), so the screen can be tried. fresh
+// deal (migration 00011), it is the company's contract with made-up values where we know none (template.go), so the screen can be tried. fresh
 // re-reads the PDF instead of using the copy fetched in the last few minutes.
 func (m *Module) offer(ctx context.Context, s student, classID *string, isTraining, fresh bool) (*contractOut, *bitrixDoc, error) {
 	if isTraining {
@@ -273,18 +281,17 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 		}
 		party := s.party
 		party.Training = terms
-		doc := Render(party, m.now())
-		return &contractOut{Version: TrainingTemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+		if m.testStudent(s) {
+			return ownContract(TrainingTemplateVersion, party, m.now())
+		}
+		doc := renderTraining(party, terms, m.now())
+		return &contractOut{Version: TrainingDraftVersion, Draft: true, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
 	}
-	draft := func() (*contractOut, *bitrixDoc, error) {
-		doc := Render(s.party, m.now())
-		return &contractOut{Version: TemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+	if !m.d.Bitrix.Configured() && m.d.Config.IsProd() && s.demoStep == nil {
+		return nil, nil, nil // a real student never gets made-up values
 	}
-	if !m.d.Bitrix.Configured() {
-		return draft()
-	}
-	if s.demoDraft() {
-		return draft()
+	if !m.d.Bitrix.Configured() || s.demoDraft() {
+		return ownContract(TemplateVersion, s.party, m.now())
 	}
 	deal, category, err := m.contractDeal(ctx, s)
 	if err != nil || deal == nil {
@@ -300,6 +307,20 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 		return nil, nil, nil
 	}
 	return &contractOut{Version: doc.version(), Hash: doc.Hash, Title: doc.Title, Sections: []Section{}, DocumentURL: m.docLink(s.id, doc.Hash)}, doc, nil
+}
+
+// testStudent: one whose contract may have made-up values in it. Never a real student's.
+func (m *Module) testStudent(s student) bool {
+	return s.demoStep != nil || m.d.Config.BitrixDemo || (!m.d.Bitrix.Configured() && !m.d.Config.IsProd())
+}
+
+// ownContract is the company's contract set by the app itself (template.go).
+func ownContract(version string, p Party, now time.Time) (*contractOut, *bitrixDoc, error) {
+	doc, err := Render(p, now.In(ulaanbaatar))
+	if err != nil {
+		return nil, nil, err
+	}
+	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
 }
 
 type signed struct {
@@ -530,7 +551,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusConflict, "guardian_required",
 			"18 нас хүрээгүй тул эхлээд эцэг, эх эсвэл асран хамгаалагчаа Eduline аппад урина уу. Тэд гэрээг тань хамт баталгаажуулна.")
 	}
-	// What the student signs must be what they read: same version, same hash. The app's draft has the date and name
+	// What the student signs must be what they read: same version, same hash. The app's own has the date and name
 	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff
 	// regenerated since needs reading again (while Bitrix24 is down, the copy we hold counts: bitrixdoc.go).
 	offer, doc, err := m.offer(r.Context(), s, classID, isTraining, true)
@@ -555,6 +576,10 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	var dealID *int64
 	if !isTraining {
 		dealID = s.dealID
+	}
+	tellStaff := func(pgx.Tx, string) error { return nil }
+	if dealID != nil && !minor(s.party.BirthDate, m.now()) { // under 18: when the parent has signed too (guardian.go)
+		tellStaff = m.signedTodo(r.Context(), *dealID, in.SignerName, false)
 	}
 	var id string
 	var signedAt time.Time
@@ -585,6 +610,9 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if err := tellStaff(tx, id); err != nil {
+			return err
+		}
 		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
 	})
 	var pgErr *pgconn.PgError
@@ -597,9 +625,8 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if doc != nil {
 		m.keepPDF(r.Context(), p.AccountID, id, doc)
 	}
-	// TODO(Bel): tell the consultant. Planned: a timeline comment on the deal (crm.timeline.comment.add) with a
-	// link to the signed copy in the staff dashboard. Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан):
-	// eduline-forms owns it and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
+	// Staff hear of it from their to-do (signedTodo). Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан): the e-mailed
+	// link owns it (crm/confirm.go) and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
 	guardianRequired := minor(s.party.BirthDate, signedAt)
 	return httpx.OK(w, stateOut{
 		Status:           signedStatus(guardianRequired, false),
@@ -608,6 +635,14 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		Contract:         offer,
 		Signature:        &signatureOut{SignerName: in.SignerName, SignedAt: signedAt},
 	})
+}
+
+// signedTodo is the step that tells the deal's consultant the contract is signed, for the signature's transaction.
+func (m *Module) signedTodo(ctx context.Context, deal int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error {
+	if m.staff == nil {
+		return func(pgx.Tx, string) error { return nil }
+	}
+	return m.staff.ContractSigned(ctx, deal, signer, withParent)
 }
 
 /* ───────────── staff ───────────── */
@@ -718,6 +753,11 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 		}
 		if classID != nil && m.training != nil {
 			if err := m.training.OnContractVoided(r.Context(), tx, studentID, *classID); err != nil {
+				return err
+			}
+		}
+		if m.staff != nil {
+			if err := m.staff.ContractVoided(r.Context(), tx, id, p.AccountID); err != nil {
 				return err
 			}
 		}

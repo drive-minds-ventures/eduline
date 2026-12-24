@@ -10,6 +10,9 @@ export const messagePageSize = 30;
 /** A student in two programs has a chat per program. undefined = the main program's (as before the switcher). */
 export type ChatProgram = string | undefined;
 
+/** The chat with the KT agent (the KT screen's), which every student has next to their consultant's. */
+export const KT_CHAT = 'kt';
+
 /** `?program=…` (with its separator) for a chat route, or nothing for the main program's chat. */
 export function programQuery(program: ChatProgram, sep: '?' | '&' = '?') {
   return program ? `${sep}program=${encodeURIComponent(program)}` : '';

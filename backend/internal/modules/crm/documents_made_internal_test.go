@@ -2,7 +2,6 @@ package crm
 
 import (
 	"bytes"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,7 +17,7 @@ import (
 func TestRobotDocumentTemplates(t *testing.T) {
 	known := regexp.MustCompile(`^(UfCrm\d+|Contact(UfCrm\d+|Name|LastName|Phone|PhoneAnother|Email|Address|lmol)|CreatedTime|DateCreate(~Y)?|Id|Title|AssignedName)$`)
 	for _, id := range []string{"21", "35"} {
-		paras, ok, err := embeddedTemplate(id)
+		paras, ok, err := contractdoc.Template(id)
 		if err != nil || !ok || len(paras) == 0 {
 			t.Fatalf("template %s: ours %v, %d paragraphs, %v", id, ok, len(paras), err)
 		}
@@ -40,7 +39,7 @@ func TestRobotDocumentTemplates(t *testing.T) {
 	}
 	var buf sfnt.Buffer
 	for cat, id := range contractTemplate {
-		paras, ok, err := embeddedTemplate(id)
+		paras, ok, err := contractdoc.Template(id)
 		if err != nil || !ok {
 			t.Fatalf("contract template %s: ours %v, %v", id, ok, err)
 		}
@@ -69,23 +68,16 @@ func TestRobotDocumentTemplates(t *testing.T) {
 		}
 	}
 	// The repository is public: no pictures in the contracts' files (the originals hold the stamp and a signature).
-	files, err := documentFiles.ReadDir("data/documents")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if id, _, _ := strings.Cut(f.Name(), "-"); !slices.Contains(slices.Collect(maps.Values(contractTemplate)), id) {
-			continue
-		}
-		raw, err := documentFiles.ReadFile("data/documents/" + f.Name())
-		if err != nil {
-			t.Fatal(err)
+	for _, id := range contractTemplate {
+		raw, ok, err := contractdoc.TemplateFile(id)
+		if err != nil || !ok {
+			t.Fatalf("contract template %s: %v %v", id, ok, err)
 		}
 		if bytes.Contains(raw, []byte("word/media/")) {
-			t.Errorf("%s has pictures in it: take them out before committing", f.Name())
+			t.Errorf("contract template %s has pictures in it: take them out before committing", id)
 		}
 	}
-	if _, ok, _ := embeddedTemplate("33"); ok {
+	if _, ok, _ := contractdoc.Template("33"); ok {
 		t.Error("33 has no file here: it is read from Bitrix24 once")
 	}
 }

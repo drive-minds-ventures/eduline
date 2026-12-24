@@ -5,13 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"strings"
+	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
@@ -439,113 +440,24 @@ func seedStudentContracts(ctx context.Context, d *deps.Deps, students map[string
 	korea := students["demo.d2mn.korea@example.com"]
 	hanyang := students["demo.d2kr.hanyang@example.com"]
 
-	type contractSpec struct {
-		id              string
-		studentID       string
-		signerName      string
-		title           string
-		templateVersion string
-		dealID          *int64
-		trainingClassID *string
-		pdfKey          string
-		lines           []string
-	}
-
-	classID := seedTrainingClass1BEve
-	contracts := []contractSpec{
-		{
-			id:              "83000000-0000-4000-8000-000000000001",
-			studentID:       inha.accountID,
-			signerName:      "Бат Болд",
-			title:           "D4 хэлний бэлтгэлийн үйлчилгээний гэрээ",
-			templateVersion: "demo-2026-12",
-			dealID:          inha.dealID,
-			pdfKey:          "seed/contracts/inha-d4-signed.pdf",
-			lines: []string{
-				"Contract Type: D4 Language Program Service Agreement",
-				"Student: Bold Bat",
-				"School: Inha University",
-				"Status: Signed (Demo Seed)",
-			},
-		},
-		{
-			id:              "83000000-0000-4000-8000-000000000002",
-			studentID:       korea.accountID,
-			signerName:      "Дорж Энхжин",
-			title:           "D2 их сургуулийн зуучлалын гэрээ",
-			templateVersion: "demo-2026-12",
-			dealID:          korea.dealID,
-			pdfKey:          "seed/contracts/korea-d2-signed.pdf",
-			lines: []string{
-				"Contract Type: D2 University Consulting Agreement",
-				"Student: Enkhjin Dorj",
-				"School: Korea University",
-				"Status: Signed (Demo Seed)",
-			},
-		},
-		{
-			id:              "83000000-0000-4000-8000-000000000003",
-			studentID:       hanyang.accountID,
-			signerName:      "Оюун Хулан",
-			title:           "Солонгос дахь сургуулийн гэрээ (D2)",
-			templateVersion: "demo-2026-12",
-			dealID:          hanyang.dealID,
-			pdfKey:          "seed/contracts/hanyang-d2-signed.pdf",
-			lines: []string{
-				"Contract Type: D2 Korea Transfer Agreement",
-				"Student: Khulan Oyun",
-				"School: Hanyang University",
-				"Status: Signed (Demo Seed)",
-			},
-		},
-		{
-			id:              "83000000-0000-4000-8000-000000000004",
-			studentID:       academy.accountID,
-			signerName:      "test Тэмүүлэн",
-			title:           "Солонгос хэлний 1B ангийн сургалтын гэрээ",
-			templateVersion: "demo-training-2026-12",
-			dealID:          academy.dealID,
-			trainingClassID: &classID,
-			pdfKey:          "seed/contracts/academy-1b-signed.pdf",
-			lines: []string{
-				"Contract Type: Korean Training 1B Agreement",
-				"Student: Temuulen (Academy)",
-				"Class: 1B Evening",
-				"Status: Signed (Demo Seed)",
-			},
-		},
-	}
-
-	const sigSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60"><path d="M12 42 Q 48 12, 82 36 T 156 30 T 206 38" fill="none" stroke="#06284b" stroke-width="3" stroke-linecap="round"/></svg>`
-
-	for _, c := range contracts {
-		bodyJSON, err := json.Marshal([]map[string]any{
-			{
-				"heading":    "1. Ерөнхий нөхцөл",
-				"paragraphs": []string{"Энэхүү гэрээ нь туршилтын орчинд автоматаар үүсгэсэн жишээ баримт бичиг болно."},
-			},
-		})
-		if err != nil {
+	class := seedTrainingClass1BEve
+	for _, c := range []signedContract{
+		{id: "83000000-0000-4000-8000-000000000001", studentID: inha.accountID, signer: "Бат Болд", dealID: inha.dealID,
+			pdfKey: "seed/contracts/inha-d4-signed.pdf", party: contracts.Party{FirstName: "Болд", LastName: "Бат", Group: "language",
+				Known: map[string]string{"UfCrm1787655271": "Inha University"}}},
+		{id: "83000000-0000-4000-8000-000000000002", studentID: korea.accountID, signer: "Дорж Энхжин", dealID: korea.dealID,
+			pdfKey: "seed/contracts/korea-d2-signed.pdf", party: contracts.Party{FirstName: "Энхжин", LastName: "Дорж", Group: "higher",
+				Known: map[string]string{"UfCrm1795359989": "Korea University"}}},
+		{id: "83000000-0000-4000-8000-000000000003", studentID: hanyang.accountID, signer: "Оюун Хулан", dealID: hanyang.dealID,
+			pdfKey: "seed/contracts/hanyang-d2-signed.pdf", party: contracts.Party{FirstName: "Хулан", LastName: "Оюун", Group: "higher", ApplyFrom: "kr",
+				Known: map[string]string{"UfCrm1795359989": "Hanyang University"}}},
+		{id: "83000000-0000-4000-8000-000000000004", studentID: academy.accountID, signer: "test Тэмүүлэн", dealID: academy.dealID, classID: &class,
+			pdfKey: "seed/contracts/academy-1b-signed.pdf", party: contracts.Party{FirstName: "test Тэмүүлэн", Group: "academy",
+				Training: &contracts.TrainingTerms{LevelCode: "1B", ClassName: "1B · Оройн анги", ScheduleTime: "18:30"}}},
+	} {
+		c.ago = 6 * time.Hour
+		if err := seedSignedContract(ctx, d, c); err != nil {
 			return err
-		}
-		bodyHash := sha256Hex(bodyJSON)
-		pdf := buildSamplePDF("Signed Contract Copy", c.lines)
-		pdfHash := sha256Hex(pdf)
-
-		if err := putBlob(ctx, d, c.pdfKey, "application/pdf", pdf); err != nil {
-			return fmt.Errorf("seed contract blob %s: %w", c.pdfKey, err)
-		}
-		if _, err := d.DB.Exec(ctx, `
-			insert into app.student_contracts
-				(id, student_id, template_version, title, body, body_sha256, signer_name, signature_svg,
-				 signed_at, bitrix_deal_id, training_class_id, signed_pdf_key, signed_pdf_sha256, signed_pdf_at)
-			values
-				($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6, $7, $8,
-				 now() - interval '6 hours', $9, $10::uuid, $11, $12, now() - interval '5 hours')
-			on conflict do nothing`,
-			c.id, c.studentID, c.templateVersion, c.title, string(bodyJSON), bodyHash, c.signerName, sigSVG,
-			c.dealID, c.trainingClassID, c.pdfKey, pdfHash); err != nil {
-			return fmt.Errorf("seed contract %s: %w", c.id, err)
 		}
 	}
 	return nil

@@ -154,7 +154,7 @@ export function MapLinks({ university: u }: { university: University }) {
         <Pressable key={m.url} accessibilityRole="link" onPress={() => Linking.openURL(m.url)} style={styles.map}>
           <Icon icon={MapPin} size={16} color="primary" />
           <Text variant="captionStrong" color="primary">
-            {m.label}
+            {m.label || 'Газрын зураг'}
           </Text>
         </Pressable>
       ))}

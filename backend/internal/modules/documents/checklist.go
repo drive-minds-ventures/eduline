@@ -136,6 +136,8 @@ type Group struct {
 	Hint string
 	// Later: due after a later step (interview, admission); shown, not counted as missing.
 	Later bool
+	// Past: its time is over (phase.go). The student sees only what they sent or were asked for in it.
+	Past  bool
 	Lines []Requirement
 }
 
@@ -161,12 +163,27 @@ func (ix *checklistIndex) checklist(items []bxItem, cumulative bool) []Group {
 		if key == "1046:31" {
 			g.Hint = "Виз мэдүүлэхээс өмнөх 10 хоногт бүх материалаа бүрдүүлнэ үү. Огноог зөвлөхтэйгөө нягтлаарай."
 		}
+		if papersDone[it.StageID] {
+			g.at(duePast)
+		}
+		// 1050 lists the papers for after admission with the application's.
+		after := Group{ID: g.ID + ":after", Title: "Тэнцсэний дараа", Stage: st.Name, Hint: title}
+		if !admitted[it.StageID] {
+			after.at(dueLater)
+		}
 		for _, l := range lines {
-			g.Lines = append(g.Lines, Requirement{
-				ID: fmt.Sprintf("%s:%s", g.ID, l.Code), Label: l.Label, Section: l.Section, Received: ticked(it.Values[l.Code]),
-			})
+			line := Requirement{ID: fmt.Sprintf("%s:%s", g.ID, l.Code), Label: l.Label, Section: l.Section,
+				Received: ticked(it.Values[l.Code]), Optional: strings.Contains(l.Label, "тохиолдолд")}
+			if strings.Contains(l.Label, "Тэнцсэний дараа") {
+				after.Lines = append(after.Lines, line)
+				continue
+			}
+			g.Lines = append(g.Lines, line)
 		}
 		out = append(out, g)
+		if len(after.Lines) > 0 {
+			out = append(out, after)
+		}
 	}
 	return out
 }

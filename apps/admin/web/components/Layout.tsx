@@ -27,6 +27,7 @@ import { useFin } from '../financeText';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
+import { useTodoAlerts } from '../useTodoAlerts';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
 import { useUnmarkedSessions } from '../screens/Training';
@@ -81,9 +82,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const ktMe = useKtMe().data;
   const ktText = useKtT();
   const ktMenu = !!ktMe?.can.workspace;
+  const ktNew = (ktMe?.newRequests ?? 0) + (ktMe?.unreadChats ?? 0); // new requests and unanswered chats
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const openRecord = useOpenRecord();
+  // Not while an admin looks at the dashboard as someone else: those to-dos are that person's.
+  useTodoAlerts(me.persona.viewAs ? null : me.persona.bitrixUserId, alerts.on, (x) => openRecord({ entityTypeId: x.entityTypeId, id: x.itemId }));
   const loc = useLocation();
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
@@ -206,7 +210,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             )}
             <NavLink to="/files" title={ft.navHint}><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
-            {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
+            {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
             {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}

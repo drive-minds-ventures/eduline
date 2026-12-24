@@ -226,6 +226,16 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	if in.Version != out.Contract.Version || in.Hash != out.Contract.Hash {
 		return httpx.NewError(http.StatusConflict, "contract_changed", "The contract was updated. Read it again before signing.")
 	}
+	var deal *int64
+	var signer string
+	if err := m.d.DB.QueryRow(r.Context(), `select bitrix_deal_id, signer_name from app.student_contracts where id = $1`, contractID).
+		Scan(&deal, &signer); err != nil {
+		return err
+	}
+	tellStaff := func(pgx.Tx, string) error { return nil }
+	if deal != nil {
+		tellStaff = m.signedTodo(r.Context(), *deal, signer, true)
+	}
 	var id string
 	var signedAt time.Time
 	// The insert re-checks that the copy is still live, locking it so a void can't land in between: staff may
@@ -254,6 +264,9 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if err := m.notifyChild(r.Context(), tx, studentID, relation, out.ClassID); err != nil {
+			return err
+		}
+		if err := tellStaff(tx, contractID); err != nil {
 			return err
 		}
 		// The signed copy is built again with the guardian's signature; until then it is the student's alone.

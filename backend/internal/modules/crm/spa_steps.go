@@ -33,6 +33,9 @@ type SPAStep struct {
 	WaitingOn string // WaitYou | WaitUs | WaitThem; "" once it ended
 	Action    string // "documents" | "pay" | ""
 	Outcome   string // "" while it is under way
+	// Quiet: the app shows the step, but moving there sends no push. For Eduline's own work, staff flags, and an end
+	// the student decided on. A push is for something to do, an answer, or news the student can't know otherwise.
+	Quiet bool
 }
 
 // SPAMilestone is one pipeline of a smart process. Steps are in the order students go through them; Ends are
@@ -67,6 +70,12 @@ func end(label, outcome string) SPAStep {
 }
 func st(id string, s SPAStep) spaStage { return spaStage{ID: id, SPAStep: s} }
 
+// quiet marks a step that sends no push (SPAStep.Quiet).
+func quiet(s SPAStep) SPAStep {
+	s.Quiet = true
+	return s
+}
+
 const (
 	docs = "documents"
 	pay  = "pay"
@@ -77,72 +86,72 @@ const (
 var SPAProcesses = []SPAProcess{
 	{EntityTypeID: 1042, Title: "Хэлний бэлтгэл", PerSchool: true, Milestones: []SPAMilestone{
 		{Key: "school", Title: "Сургууль", Categories: []int{19}, Steps: []spaStage{
-			st("NEW", us("Бүртгэл эхэлсэн")),
+			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_RSS1BZ", you("Бичиг баримт бүрдүүлэх", docs)),
-			st("PREPARATION", us("Сургуульд онлайн бүртгүүлж байна")),
+			st("PREPARATION", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
 			st("CLIENT", you("Ярилцлагад орох", "")),
 			st("UC_T9JOE9", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_4C7R12", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 			st("UC_SA20MK", you("Сургалтын төлбөр төлөх", pay)),
 			st("UC_JJ0W19", you("Үл хөдлөх хөрөнгийн бичиг баримт", docs)),
-			st("UC_IVPHZN", us("Үл хөдлөх хөрөнгийг баталгаажуулж байна")),
-			st("UC_0CK6X6", us("Дотуур байранд бүртгүүлж байна")),
+			st("UC_IVPHZN", quiet(us("Үл хөдлөх хөрөнгийг баталгаажуулж байна"))),
+			st("UC_0CK6X6", quiet(us("Дотуур байранд бүртгүүлж байна"))),
 			st("UC_0NQF10", you("Түвшин тогтоох шалгалт өгөх", "")),
 			st("UC_C8L9ZE", you("Дотуур байрны төлбөр төлөх", pay)),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Сургуульд элсэлээ", OutcomeChosen)),
 			st("UC_NNSZ2P", end("Сургуульд тэнцээгүй", OutcomeRejected)),
 			st("UC_ZEAZOL", end("Элсэлт хойшилсон", OutcomeStopped)),
-			st("FAIL", end("Явахаа больсон", OutcomeStopped)),
+			st("FAIL", quiet(end("Явахаа больсон", OutcomeStopped))),
 		}},
 		{Key: "visa", Title: "Виз", Categories: []int{21}, Steps: []spaStage{
 			st("NEW", you("Визийн бичиг баримт бүрдүүлэх", docs)),
 			st("UC_41LF8J", you("Үл хөдлөх хөрөнгийн гэрээ", docs)),
-			st("CLIENT", us("Үл хөдлөх хөрөнгийн гэрээг шалгаж байна")),
+			st("CLIENT", quiet(us("Үл хөдлөх хөрөнгийн гэрээг шалгаж байна"))),
 			st("PREPARATION", you("Зуучлалын хөлс төлөх", pay)),
 			st("UC_DKSYXZ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
-			st("UC_PPYECO", us("Онгоцны тийз захиалж байна")),
+			st("UC_PPYECO", quiet(us("Онгоцны тийз захиалж байна"))),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Виз гарлаа", OutcomeDone)),
 			st("FAIL", end("Виз гараагүй", OutcomeRejected)),
-			st("UC_8LXOR3", end("Гэрээ цуцалсан", OutcomeStopped)),
+			st("UC_8LXOR3", quiet(end("Гэрээ цуцалсан", OutcomeStopped))),
 		}},
 		{Key: "travel", Title: "Солонгос явах", Categories: []int{41}, Steps: []spaStage{
 			st("PREPARATION", us("Нислэгийн өдөр товлогдлоо")),
 			st("UC_605N4R", you("Хилээр гарах зөвлөгөө авах", "")),
-			st("CLIENT", us("Солонгос сим карт холбож байна")),
+			st("CLIENT", quiet(us("Солонгос сим карт холбож байна"))),
 			st("NEW", us("Онгоцны буудлаас тосох")),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Солонгост очлоо", OutcomeDone)),
-			st("FAIL", end("Явахаа больсон", OutcomeStopped)),
+			st("FAIL", quiet(end("Явахаа больсон", OutcomeStopped))),
 		}},
 		{Key: "korea", Title: "Солонгост", Categories: []int{43}, Steps: []spaStage{
-			st("NEW", us("1-р улирал")), st("UC_B2PLD6", us("2-р улирал")), st("UC_NO8FO5", us("3-р улирал")),
-			st("UC_75D61X", us("4-р улирал")), st("UC_F7CJBG", us("5-р улирал")), st("UC_HV72R8", us("6-р улирал")),
-			st("UC_5XGBMF", us("7-р улирал")), st("UC_ZRMNIE", us("8-р улирал")),
-			st("UC_95DQXS", us("Суралцаж байна")), // staff's own flag: the student only sees that they are studying
+			st("NEW", quiet(us("1-р улирал"))), st("UC_B2PLD6", quiet(us("2-р улирал"))), st("UC_NO8FO5", quiet(us("3-р улирал"))),
+			st("UC_75D61X", quiet(us("4-р улирал"))), st("UC_F7CJBG", quiet(us("5-р улирал"))), st("UC_HV72R8", quiet(us("6-р улирал"))),
+			st("UC_5XGBMF", quiet(us("7-р улирал"))), st("UC_ZRMNIE", quiet(us("8-р улирал"))),
+			st("UC_95DQXS", quiet(us("Суралцаж байна"))), // staff's own flag: the student only sees that they are studying
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Үл хөдлөх хөрөнгө чөлөөлөгдлөө", OutcomeDone)),
-			st("FAIL", end("Монголд буцсан", OutcomeStopped)),
-			st("UC_11GMBR", end("Хөтөлбөр дууссан", OutcomeStopped)),
+			st("FAIL", quiet(end("Монголд буцсан", OutcomeStopped))),
+			st("UC_11GMBR", quiet(end("Хөтөлбөр дууссан", OutcomeStopped))),
 		}},
 	}},
 	{EntityTypeID: 1046, Title: "Их сургууль", PerSchool: true, Milestones: []SPAMilestone{
 		{Key: "school", Title: "Сургууль", Categories: []int{25}, Steps: []spaStage{
-			st("NEW", us("Бүртгэл эхэлсэн")),
+			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_DGBEVJ", you("Бичиг баримт бүрдүүлэх", docs)),
-			st("PREPARATION", you("Онлайн бүртгэлийн мэдээлэл өгөх", "")),
-			st("UC_67QD00", us("Сургуульд онлайн бүртгүүлж байна")),
+			st("PREPARATION", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
+			st("UC_67QD00", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
 			st("UC_D3WEKG", them("Материал шуудангаар илгээсэн")),
 			st("CLIENT", you("Ярилцлагад орох", "")),
 			st("UC_EP0QW9", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_1NFBPZ", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 			st("UC_N5RWDO", you("Сургалтын төлбөр төлөх", pay)),
 			st("UC_BKCXGD", you("Үл хөдлөх хөрөнгийн бичиг баримт", docs)),
-			st("UC_3V444Z", us("Дотуур байранд бүртгүүлж байна")),
+			st("UC_3V444Z", quiet(us("Дотуур байранд бүртгүүлж байна"))),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Энэ сургуульд суралцана", OutcomeChosen)),
-			st("UC_4RXEOX", end("Өөр сургууль сонгосон", OutcomeNotChosen)),
+			st("UC_4RXEOX", quiet(end("Өөр сургууль сонгосон", OutcomeNotChosen))),
 			st("FAIL", end("Сургуульд тэнцээгүй", OutcomeRejected)),
 		}},
 		{Key: "visa", Title: "Виз", Categories: []int{31}, Steps: []spaStage{
@@ -161,22 +170,22 @@ var SPAProcesses = []SPAProcess{
 			st("DT1050_33:NEW", you("Монголоос бичиг баримт бүрдүүлэх", docs)),
 			st("DT1050_33:UC_0E6F5U", you("Дутуу бичиг баримт байна", docs)),
 			st("DT1050_33:UC_T0Q802", us("Бичиг баримт бүрэн болсон")),
-			st("DT1050_33:UC_XU3GY2", us("Солонгос руу илгээхэд бэлэн")),
+			st("DT1050_33:UC_XU3GY2", quiet(us("Солонгос руу илгээхэд бэлэн"))),
 			st("NEW", you("Бичиг баримт бүрдүүлэх", docs)),
-			st("UC_LCDFHV", you("Онлайн бүртгэлийн мэдээлэл өгөх", "")),
-			st("PREPARATION", us("Сургуульд онлайн бүртгүүлж байна")),
+			st("UC_LCDFHV", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
+			st("PREPARATION", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
 			st("CLIENT", you("Ярилцлагад орох", "")),
 			st("UC_O5ALGL", you("Шалгалт өгөх", "")),
 			st("UC_658QFR", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_ME3XE2", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 		}, Ends: []spaStage{
 			st("DT1050_33:SUCCESS", end("Бичиг баримт Солонгос руу илгээсэн", OutcomeDone)),
-			st("DT1050_33:FAIL", end("Явахаа больсон", OutcomeStopped)),
+			st("DT1050_33:FAIL", quiet(end("Явахаа больсон", OutcomeStopped))),
 			st("SUCCESS", end("Энэ сургуульд суралцана", OutcomeChosen)),
-			st("UC_OW1CBD", end("Өөр сургууль сонгосон", OutcomeNotChosen)),
-			st("UC_OLUV5K", end("Өөр сургууль сонгосон", OutcomeNotChosen)),
+			st("UC_OW1CBD", quiet(end("Өөр сургууль сонгосон", OutcomeNotChosen))),
+			st("UC_OLUV5K", quiet(end("Өөр сургууль сонгосон", OutcomeNotChosen))),
 			st("FAIL", end("Сургуульд тэнцээгүй", OutcomeRejected)),
-			st("UC_9RTVKX", end("Гэрээ цуцалсан", OutcomeStopped)),
+			st("UC_9RTVKX", quiet(end("Гэрээ цуцалсан", OutcomeStopped))),
 		}},
 		{Key: "enroll", Title: "Төлбөр ба виз", Categories: []int{35}, Steps: []spaStage{
 			st("NEW", you("Сургалтын төлбөр төлөх", pay)),
@@ -207,14 +216,14 @@ func trainingLevels() []SPAMilestone {
 		n := i + 1
 		out[i] = SPAMilestone{Key: fmt.Sprintf("level%d", n), Title: fmt.Sprintf("%d-р түвшин", n), Categories: []int{cat},
 			Steps: []spaStage{
-				st(ids[i][0], us(fmt.Sprintf("%dA анги эхлэхийг хүлээж байна", n))),
-				st(ids[i][1], us(fmt.Sprintf("%dA ангид суралцаж байна", n))),
-				st(ids[i][2], us(fmt.Sprintf("%dB анги эхлэхийг хүлээж байна", n))),
-				st(ids[i][3], us(fmt.Sprintf("%dB ангид суралцаж байна", n))),
+				st(ids[i][0], quiet(us(fmt.Sprintf("%dA анги эхлэхийг хүлээж байна", n)))),
+				st(ids[i][1], quiet(us(fmt.Sprintf("%dA ангид суралцаж байна", n)))),
+				st(ids[i][2], quiet(us(fmt.Sprintf("%dB анги эхлэхийг хүлээж байна", n)))),
+				st(ids[i][3], quiet(us(fmt.Sprintf("%dB ангид суралцаж байна", n)))),
 				st(ids[i][4], you("Түвшний шалгалт өгөх", "")),
 			}, Ends: []spaStage{
 				st("SUCCESS", end(fmt.Sprintf("%d-р түвшин төгссөн", n), OutcomeDone)),
-				st("FAIL", end("Сургалтаас гарсан", OutcomeStopped)),
+				st("FAIL", quiet(end("Сургалтаас гарсан", OutcomeStopped))),
 			}}
 	}
 	return out

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -182,7 +183,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	}
 }
 
-// queueTemplates books the copy of the templates we have no file of our own for (data/documents: today only the
+// queueTemplates books the copy of the templates we have no file of our own for (contractdoc/templates: today only the
 // robots' 33) when it isn't in our database yet.
 func (m *Module) queueTemplates(q *jobs.Queue) {
 	if (m.d.Config.CRMContracts == "" && m.d.Config.CRMRules == "") || !m.d.Bitrix.Configured() {
@@ -190,7 +191,7 @@ func (m *Module) queueTemplates(q *jobs.Queue) {
 	}
 	var want []string
 	for _, id := range slices.Concat(slices.Collect(maps.Values(contractTemplate)), robotDocuments) {
-		if _, ours, _ := embeddedTemplate(id); !ours {
+		if _, ours, _ := contractdoc.Template(id); !ours {
 			want = append(want, id)
 		}
 	}

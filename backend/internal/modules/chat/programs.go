@@ -25,6 +25,11 @@ func convDeal(c, s string) string {
 		case when %[1]s.program = coalesce(%[2]s.group_id, '') then %[2]s.bitrix_deal_id end)`, c, s)
 }
 
+// KTProgram is the student's chat with the KT agent (the phone partner). It is not a program they study in: every
+// student has it, next to their consultant chats, and only the KT section reads and answers it (kt/chat.go). The
+// consultants' inbox and routes leave it out, and it has no consultant or deal.
+const KTProgram = "kt"
+
 func validProgram(p string) bool {
 	return p == "academy" || p == "language" || p == "higher"
 }
@@ -34,8 +39,8 @@ func validProgram(p string) bool {
 // one of the student's active programs (or their main one).
 func (m *Module) programFor(ctx context.Context, studentID, asked string) (string, error) {
 	asked = strings.TrimSpace(asked)
-	if asked != "" && !validProgram(asked) {
-		return "", httpx.BadRequest("program must be academy, language or higher")
+	if asked != "" && asked != KTProgram && !validProgram(asked) {
+		return "", httpx.BadRequest("program must be academy, language, higher or kt")
 	}
 	var main string
 	var enrolled bool
@@ -51,6 +56,9 @@ func (m *Module) programFor(ctx context.Context, studentID, asked string) (strin
 	}
 	if asked == "" || asked == main {
 		return main, nil
+	}
+	if asked == KTProgram {
+		return KTProgram, nil
 	}
 	if !enrolled {
 		return "", httpx.ErrNotFound

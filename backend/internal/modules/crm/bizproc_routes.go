@@ -235,23 +235,27 @@ type staffTodo struct {
 	Text         string     `json:"text"`
 	DueAt        *time.Time `json:"dueAt"`
 	CreatedAt    time.Time  `json:"createdAt"`
+	// Alert: from the app itself (a contract signed, a form sent), so the dashboard also pops it up.
+	Alert bool `json:"alert"`
 }
 
-// todos: what robots asked of the person (as viewed: an admin viewing as someone sees theirs), open ones, newest first.
+// todos: what robots and the app asked of the person (as viewed: an admin viewing as someone sees theirs), open ones, newest first.
 func (m *Module) todos(w http.ResponseWriter, r *http.Request) error {
 	p := personaFrom(r.Context())
 	out := []staffTodo{}
 	if p.BitrixUserID == nil {
 		return httpx.OK(w, out)
 	}
-	rows, err := m.d.DB.Query(r.Context(), `select id::text, entity_type_id, item_id, title, text, due_at, created_at from app.staff_todos
+	rows, err := m.d.DB.Query(r.Context(), `select id::text, entity_type_id, item_id, title, text, due_at, created_at, source from app.staff_todos
 		where bitrix_user_id = $1 and done_at is null order by coalesce(due_at, created_at), created_at limit 200`, *p.BitrixUserID)
 	if err != nil {
 		return err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (staffTodo, error) {
 		var x staffTodo
-		err := row.Scan(&x.ID, &x.EntityTypeID, &x.ItemID, &x.Title, &x.Text, &x.DueAt, &x.CreatedAt)
+		var source string
+		err := row.Scan(&x.ID, &x.EntityTypeID, &x.ItemID, &x.Title, &x.Text, &x.DueAt, &x.CreatedAt, &source)
+		x.Alert = ownSource(source)
 		return x, err
 	})
 	if err != nil {
@@ -272,13 +276,19 @@ func (m *Module) todoDone(w http.ResponseWriter, r *http.Request) error {
 	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		var et int
 		var item int64
+		var source string
 		err := tx.QueryRow(ctx, `update app.staff_todos set done_at = now(), done_by = $3
-			where id::text = $1 and bitrix_user_id = $2 and done_at is null returning entity_type_id, item_id`, id, *p.BitrixUserID, who.Email).Scan(&et, &item)
+			where id::text = $1 and bitrix_user_id = $2 and done_at is null returning entity_type_id, item_id, source`, id, *p.BitrixUserID, who.Email).Scan(&et, &item, &source)
 		if db.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if ownSource(source) { // the same to-do went to several managers: one of them is enough
+			if err := todoDoneBySource(ctx, tx, source, who.Email); err != nil {
+				return err
+			}
 		}
 		return audit.Log(ctx, tx, who.AccountID, "todo.done", "todo:"+id,
 			map[string]any{"record": strconv.Itoa(et) + "/" + strconv.FormatInt(item, 10)})

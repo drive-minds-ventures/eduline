@@ -4,7 +4,7 @@ import type { LanguageSchool, SchoolTerm } from '../types';
 
 /**
  * STATIC EXAMPLE DATA — Korean university language centres (M10, M14, M15). Replaced by the backend later.
- * Fees stay as [placeholders] on purpose.
+ * The fees aren't known yet, so they say "Заагаагүй", as a university without a fee does.
  */
 
 export const koreanCities = ['Сөүл', 'Пусан', 'Тэжон', 'Инчон', 'Тэгү', 'Кванжу'] as const;
@@ -17,7 +17,8 @@ const terms = (open: string): SchoolTerm[] =>
     { term: 'Өвөл', month: '12 сар' },
   ].map((t) => ({ ...t, open: t.term === open }));
 
-const fees = (dorm: boolean) => ({ registration: '₩ [дүн]', tuition: '₩ [дүн]', dorm: dorm ? '₩ [дүн]' : undefined });
+const NO_FEE = 'Заагаагүй';
+const fees = (dorm: boolean) => ({ registration: NO_FEE, tuition: NO_FEE, dorm: dorm ? NO_FEE : undefined });
 
 const d4 = { label: 'D-4', tone: 'info' } as const;
 const dormTag = { label: 'Дотуур байртай', tone: 'success' } as const;
