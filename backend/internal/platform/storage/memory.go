@@ -56,12 +56,16 @@ func (m *Memory) PresignGet(_ context.Context, key string, _ time.Duration) (str
 	return "memory://" + key, nil
 }
 
+func (m *Memory) PresignGetWithType(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
+	return "memory://" + key, nil
+}
+
 func (m *Memory) Get(_ context.Context, key string, max int64) ([]byte, error) {
 	m.mu.Lock()
 	b, ok := m.objects[key]
 	m.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("storage: no object %q", key)
+		return nil, fmt.Errorf("%w: %q", ErrNotFound, key)
 	}
 	return readMax(bytes.NewReader(b), max)
 }

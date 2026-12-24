@@ -35,6 +35,21 @@ ENV GOMAXPROCS=1 GOMEMLIMIT=96MiB
 USER 10001:10001
 ENTRYPOINT ["/ocr"]
 
+FROM source AS topdf-build
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /topdf ./cmd/topdf
+
+# Word contracts to PDF, for the API (internal/docxpdf). Fonts: Liberation has Times New Roman's and Arial's widths, so
+# lines and pages break where they do in Word; Nanum is for the Korean, DejaVu for the bullets.
+FROM ubuntu:24.04 AS topdf
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-writer-nogui \
+    fonts-liberation fonts-nanum fonts-dejavu-core \
+    && command -v soffice && rm -rf /var/lib/apt/lists/*
+COPY --from=topdf-build /topdf /topdf
+USER 10001:10001
+EXPOSE 8070
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD ["/topdf", "-check"]
+ENTRYPOINT ["/topdf"]
+
 # Keep the API as the default target for existing deployments.
 FROM alpine:3.23 AS api
 RUN apk add --no-cache ca-certificates

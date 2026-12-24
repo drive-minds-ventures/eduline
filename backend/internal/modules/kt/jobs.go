@@ -74,9 +74,10 @@ func (m *Module) hourly(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// sendReminders tells students with a bill still due: N days before the due date and on the day, from the set
-// hour (Seoul time). Each reminder goes once (app.kt_sent); a bill whose amount or due date changes starts over.
-// A student who got the "bill is ready" message today gets no reminder on top of it.
+// sendReminders tells students with a bill still due: N days before the due date, on the day and once N days after,
+// from the set hour (Seoul time). Each reminder goes once (app.kt_sent); a bill whose amount or due date changes starts over.
+// A student who got the "bill is ready" message or the agent's own reminder (remindBills) today gets no reminder on
+// top of it.
 func (m *Module) sendReminders(ctx context.Context) (int, error) {
 	set, err := m.settings(ctx, m.d.DB)
 	if err != nil {
@@ -99,34 +100,48 @@ func (m *Module) sendReminders(ctx context.Context) (int, error) {
 	if r.OnDueDay {
 		plan = append(plan, due{0, "due-0"})
 	}
+	if r.OverdueDays > 0 {
+		plan = append(plan, due{-r.OverdueDays, fmt.Sprintf("overdue-%d", r.OverdueDays)})
+	}
 	sent := 0
 	for _, p := range plan {
 		dueOn := today.AddDate(0, 0, p.days)
 		rows, err := m.d.DB.Query(ctx, `
-			select b.id::text, b.student_id::text from app.kt_bills b
+			select b.id::text, b.student_id::text, b.bill_month from app.kt_bills b
 			where b.state = 'due' and b.amount_krw > 0 and b.due_on = $1
 			  and (b.ready_notified_at is null or (b.ready_notified_at at time zone 'Asia/Seoul')::date <> $2::date)
-			  and not exists (select 1 from app.kt_sent s where s.key = 'bill:' || b.id || ':' || $3)`, dueOn, today, p.key)
+			  and (b.reminded_at is null or (b.reminded_at at time zone 'Asia/Seoul')::date <> $2::date)
+			  and not exists (select 1 from app.kt_sent s where s.key = 'bill:' || b.id || ':' || $3)
+			  and `+fmt.Sprintf(payable, 4), dueOn, today, p.key, set.Bills.EarlierUnpaid == "show")
 		if err != nil {
 			return sent, err
 		}
-		type target struct{ bill, student string }
+		type target struct {
+			bill, student string
+			month         time.Time
+		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (target, error) {
 			var t target
-			return t, r.Scan(&t.bill, &t.student)
+			return t, r.Scan(&t.bill, &t.student, &t.month)
 		})
 		if err != nil {
 			return sent, err
 		}
 		for _, t := range list {
 			title, body := dueSoonText(dueOn)
-			if p.days == 0 {
+			switch {
+			case p.days == 0:
 				title, body = dueTodayText()
+			case p.days < 0:
+				title, body = overdueText(t.month)
 			}
 			err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 				tag, err := tx.Exec(ctx, `insert into app.kt_sent (key, account_id) values ($1, $2) on conflict do nothing`,
 					"bill:"+t.bill+":"+p.key, t.student)
 				if err != nil || tag.RowsAffected() == 0 {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `update app.kt_bills set reminded_at = $2 where id = $1`, t.bill, m.now()); err != nil {
 					return err
 				}
 				sent++

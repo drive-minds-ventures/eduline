@@ -13,7 +13,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 
 | Step in the app | The student does | Staff do | Deal stage (D4 · D2 Монгол · D2 Солонгос) |
 |---|---|---|---|
-| 1 Бүртгэл | Signs up, consents, picks a programme | Nothing yet: "Зөвлөхтэй холбогдох" shows until someone picks the deal up | 1.1 |
+| 1 Бүртгэл | Signs up, consents, picks a programme | Nothing yet: "Зөвлөхтэй холбогдох" shows until someone picks the deal up. If only the phone matches a student we have, staff say whether it is them first (below) | 1.1 |
 | 2 Сургууль сонгох | Chooses schools | Move to "2. Зөвлөгөө": the consultant's name appears | 2 |
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
@@ -25,6 +25,16 @@ The student's five steps follow **what the student did in the app**, not the dea
 To confirm a contract the dashboard asks staff for: D4 term, year, consultant, fee type, advice date · D2 Монгол
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
+
+### Who the app links to a card
+
+- A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such
+  card, a new contact and deal are made.
+- A card that only has the same **phone** (or an e-mail from an old app build, which asks for no code) isn't linked:
+  anyone can type a number. The deal's consultant gets a to-do, and the card's App section and Апп → Хэрэглэгчид ask
+  «Энэ нэг хүн мөн үү?». "Мөн" links it, "Өөр хүн" makes a new card. Until then the student uses the app as someone
+  without a card.
+- **Birth date:** a student can correct theirs, except from under 18 to 18 or older. Staff do that in Апп → Хэрэглэгчид.
 
 ### What the contract stage needs
 
@@ -46,9 +56,58 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 
 - **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
   their next stage. Nothing reaches the contract until a consultant approves it.
-- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there.
-- The lists: `backend/internal/modules/crm/contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
+  What they already wrote in another form (register number, parents' phones, address, passport number) is filled in for
+  them, in both directions. The consultant gets a to-do when a form arrives.
+- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there. The card shows each value as the
+  contract will print it. `Засах` corrects one, and the corrected phone or e-mail is what the contract prints. The
+  register and passport numbers aren't shown on the card, only in the student's form (`Сурагчийн хариуг харах`), which
+  staff can send back until the contract is made.
+- The contract also waits, with everything filled in, while:
+
+  | Why | Who clears it |
+  |---|---|
+  | The student's school choices aren't answered yet | Consultant, on the same card |
+  | The student's contract form isn't checked, or was sent back and hasn't returned | Consultant, or the student |
+  | The contract form and the admission form have different register or passport numbers | Consultant |
+  | A visa answer is a risk: a refused visa, or illegal stay or a G1 request in the family (D2 Mongolia, D4) | A manager, with a written reason (kept in the change log) |
+
+- The lists: `backend/internal/modules/crm/contract_stops.go` (what stops it), `contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
   `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
+
+### When the contract is signed in the app
+
+- **Who hears:** the person responsible for the deal gets a to-do on their dashboard home page, and a pop-up within about
+  30 seconds while the dashboard is open (a desktop notification when they are looking at something else and have alerts
+  on). If nobody is responsible, or that person has no active dashboard account, the managers of that deal's team get
+  it; without any, the admins. One of them doing it is enough. A student's form tells staff the same way.
+- **When:** as the student signs. Under 18, once the parent has signed too; until then the card says it waits for them.
+- **Until:** the deal leaves the contract stage, someone ticks it off, or the signature is voided.
+- The deal's card shows that it was signed, when, and what comes next. In D2 Seoul (C9) that is still the student's
+  confirmation with the link in the e-mail: the app's signature doesn't set `Гэрээ баталгаажсан эсэх`.
+- Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
+
+### What staff hear of a student's actions in the app
+
+The same people as for a signed contract hear of it (a meeting: whoever's calendar it is in). The **bell** in the
+dashboard's top bar lists what their students did, with a count of what is new and a pop-up for each new line. What
+needs an answer is also a to-do on the home page.
+
+| The student | Bell | To-do | The to-do goes away when |
+|---|---|---|---|
+| Chooses, removes or reorders universities | Yes, from what to what | Names what waits for an answer | All are approved or declined |
+| Sends papers | One line for papers within 30 minutes of each other | One for all of them | All are accepted or taken back |
+| Books a meeting | Yes | Yes | It is moved, cancelled or over |
+| Cancels a meeting | Yes | Yes | The time has passed |
+| Sends a form | Yes | Yes | It is approved or sent back |
+| Signs the contract | Yes | Yes | See above |
+| Writes in the chat | One line per chat until it is read | No | |
+
+- The bell's tabs: Бүгд, Сургууль (universities), Баримт (papers, forms, signed contracts), Уулзалт, Чат, each with how many are new.
+- Anyone can also tick a to-do off. Opening the bell marks all its lines read, whatever the tab.
+- The card's "Тэмдэглэл, түүх" shows the student's actions between staff's notes and changes, papers taken back too.
+  It starts from the day this was released: earlier actions weren't recorded.
+- Not in the bell: tuition receipts (Finance), level tests and KT requests (their own menu counts).
+- Code: `backend/internal/modules/crm/activity.go`, `apps/admin/web/activity.ts`.
 
 ## 2. After the contract
 
@@ -112,8 +171,35 @@ Two records per school run side by side: "1. МОНГОЛ" (papers from Mongolia
 
 ### Сургалт (1038)
 
-Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the pushes but **not
+Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the exam and finished-level pushes but **not
 the levels on screen** (gap 3).
+
+### Which papers are asked for, and when
+
+- `Одоо хэрэгтэй` holds only what the current stage needs (`backend/internal/modules/documents/phase.go`). Once papers have gone to
+  the school or the embassy, the ones never sent leave the student's list; staff still see them, marked "Энэ шатанд
+  хэрэггүй", and can ask for one. Papers for after admission are due once the student is admitted.
+- The same paper in several lists (passport, ARC, photo, language score, study plan, portfolio, birth record, the bank
+  guarantee for after admission) is asked for once, and one upload counts everywhere (`documents/twins.go`). Parents' papers are
+  separate.
+- At "Онлайн бүртгэлийн мэдээлэл өгөх" (D2, 1.2.1 and 2.2.1) the personal, education, family, language and school registration
+  forms are due, and the step opens that page.
+
+### Which moves send a push
+
+A move is pushed when the student has something to do, gets an answer, or couldn't know the news otherwise. Every other
+move only changes what the app shows. `TestWhichStagesPush` lists all the silent stages.
+
+| | Pushed | Silent |
+|---|---|---|
+| Before the contract | "2. Зөвлөгөө" (a consultant took them on), contract, fee, БАТАЛГААЖСАН | New, Eduline's own student, "Бүртгэх боломжтой", call back later, moved to another programme, can't register, lost |
+| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, real estate check, papers ready to send, another school chosen, gave up, contract cancelled |
+| Visa, travel | Student's turn, visa filed, granted or refused, D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, D4 ticket booking, SIM card, gave up, contract cancelled |
+| In Korea | Real estate released | Terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
+| Сургалт | Exam, level finished | A and B waiting or active, left |
+
+The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
+stage in Bitrix24 is silent until it is added.
 
 ## 3. Key dates (Чухал огноо)
 
@@ -149,7 +235,7 @@ button to the consultant) · a finished journey still said "Одоо сургу�
 | 6 | **News is worded as routine** | A visa in D2 Монгол arrives as "Танаас хүлээгдэж буй алхам". A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | Titles for a visa and for a rejection, with what happens next | Product |
 | 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decide if Eduline follows these students further | Management |
 | 8 | **Pushes don't name the school** | With five schools, "Ярилцлагад орох" doesn't say which | Put the school first in the text | Product |
-| 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage | Say what happened, as after the contract | Product |
+| 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage that pushes | Say what happened, as after the contract | Product |
 | 10 | **Home still sells schools** | After the contract Home still lists schools to pick (the hero no longer says "их сургуулиа … сонгоорой") | Hide the lists after the contract | Product |
 | 11 | **Dates can pile up** | Several schools' dates share one list of five | A full list on Үйл явц, or each date on its school's card | Product |
 | 12 | **Parents get no dates** | They see the stages, not the interview or payment day | Same route for the parent | Product |

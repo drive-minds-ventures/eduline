@@ -32,6 +32,7 @@ type Store interface {
 	PutWithMeta(ctx context.Context, key string, content io.Reader, size int64, contentType string, meta map[string]string) error
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	PresignGetWithType(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error)
 	// Get reads a whole object, up to max bytes (more is an error). For files the API builds from, not for
 	// streaming to clients: those get a presigned URL.
 	Get(ctx context.Context, key string, max int64) ([]byte, error)
@@ -137,7 +138,16 @@ func (s *s3Store) PresignPut(ctx context.Context, key string, ttl time.Duration)
 }
 
 func (s *s3Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	u, err := s.pc.PresignedGetObject(ctx, s.bucket, key, ttl, url.Values{})
+	return s.PresignGetWithType(ctx, key, ttl, "")
+}
+
+func (s *s3Store) PresignGetWithType(ctx context.Context, key string, ttl time.Duration, contentType string) (string, error) {
+	params := url.Values{}
+	if contentType != "" {
+		params.Set("response-content-type", contentType)
+		params.Set("response-content-disposition", "inline")
+	}
+	u, err := s.pc.PresignedGetObject(ctx, s.bucket, key, ttl, params)
 	if err != nil {
 		return "", err
 	}
@@ -150,7 +160,11 @@ func (s *s3Store) Get(ctx context.Context, key string, max int64) ([]byte, error
 		return nil, err
 	}
 	defer obj.Close()
-	return readMax(obj, max)
+	b, err := readMax(obj, max) // GetObject is lazy: a missing object shows here
+	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+		return nil, fmt.Errorf("%w: %q", ErrNotFound, key)
+	}
+	return b, err
 }
 
 func (s *s3Store) Open(ctx context.Context, key string) (io.ReadSeekCloser, ObjectInfo, error) {
@@ -206,6 +220,9 @@ func (disabled) PresignPut(context.Context, string, time.Duration) (string, erro
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
 func (disabled) PresignGet(context.Context, string, time.Duration) (string, error) {
+	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
+func (disabled) PresignGetWithType(context.Context, string, time.Duration, string) (string, error) {
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
 func (disabled) Get(context.Context, string, int64) ([]byte, error) {

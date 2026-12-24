@@ -17,6 +17,16 @@ export const schoolQuickOptions: { value: SchoolQuick; label: string }[] = [
 
 export const openTerm = (s: LanguageSchool) => s.terms.find((t) => t.open) ?? null;
 
+const quickMatches: Record<SchoolQuick, (s: LanguageSchool) => boolean> = {
+  dorm: (s) => !!s.hasDorm,
+  installments: (s) => s.installments,
+  spring: (s) => openTerm(s)?.term === 'Хавар',
+};
+
+/** The quick filters worth offering: those at least one centre in the list matches (staff may not have filled
+ *  in the dorm, payment or open intake yet, and a filter that always finds nothing only confuses). */
+export const quickOptionsFor = (list: LanguageSchool[]) => schoolQuickOptions.filter((o) => list.some(quickMatches[o.value]));
+
 export function openIntakeLabel(s: LanguageSchool) {
   const t = openTerm(s);
   return t ? `${termGenitive[t.term] ?? t.term} элсэлт нээлттэй` : null;
@@ -27,10 +37,8 @@ export function filterSchools(list: LanguageSchool[], query: string, city: strin
   return list.filter(
     (s) =>
       (!city || s.city === city) &&
-      (!quick.includes('dorm') || s.hasDorm) &&
-      (!quick.includes('installments') || s.installments) &&
-      (!quick.includes('spring') || openTerm(s)?.term === 'Хавар') &&
-      (!q || [s.name, s.city, s.district].some((x) => x.toLowerCase().includes(q))),
+      quick.every((k) => quickMatches[k](s)) &&
+      (!q || [s.name, s.shortName, s.fullName, s.city, s.district].some((x) => x.toLowerCase().includes(q))),
   );
 }
 

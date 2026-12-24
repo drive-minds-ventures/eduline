@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
-import type { GuardianChild, Profile, Tokens } from '@eduline/api';
+import type { GuardianChild, Profile, SchoolChoices, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
+import { readLanguageSchoolChoice } from '@/data/languageSchools';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
 import { rememberSignup } from '@/features/welcomePreference';
@@ -91,7 +92,8 @@ export function toUser(p: Profile & { group: Group }, activeGroup?: Group | null
     // Step 1 (registration) is done once the group is chosen. Later steps come from Bitrix24 (Module 5).
     journeyStep: step,
     stepDates: doneDates(step, monthDay(p.createdAt)),
-    // Only test accounts: a real student's own choice isn't saved yet, and another school must not stand in for it.
+    // Test accounts start with a made-up pick. A language student's own pick is read from the server afterwards
+    // (loadCurrentAccount); another school must not stand in for it.
     choice: (p.demoJourneyStep ?? 0) >= 3 ? demoChoice(p.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
@@ -111,24 +113,64 @@ export type Guardian = {
 };
 
 /** Who is signed in: a student, a guardian, or nobody (no session, or a sign-up that isn't finished). */
-export type Account = { user: User; guardian?: undefined } | { guardian: Guardian; user?: undefined } | null;
+export type Account =
+  /** startForm: the student picked a school in step 2, but step 3 was never started on the server. */
+  | { user: User; startForm?: boolean; guardian?: undefined }
+  | { guardian: Guardian; user?: undefined }
+  | null;
 
 async function loadGuardian(me: Profile): Promise<Guardian> {
   const { items } = await api<{ items: GuardianChild[] }>('/v1/guardian/children');
   return { id: me.id, email: me.email ?? '', children: items };
 }
 
+/** An account whose sign-up stopped before the profile was saved (the connection dropped, the app was closed). */
+export type UnfinishedSignUp = { accountId: string; email: string };
+
 /** Loads the signed-in account. A student without a group yet counts as not signed in (clears orphaned tokens). */
 export async function loadCurrentAccount(): Promise<Account> {
+  const account = await loadAccount(false);
+  return account && 'unfinished' in account ? null : account;
+}
+
+async function loadAccount(keepUnfinished: boolean): Promise<Account | { unfinished: UnfinishedSignUp }> {
   if (!(await hasSession())) return null;
   const me = await api<Profile>('/v1/me');
   if (me.kind === 'guardian') return { guardian: await loadGuardian(me) };
   if (me.hasProfile && me.group) {
     const saved = await readActiveGroup(me.id);
-    return { user: toUser({ ...me, group: me.group }, saved) };
+    const user = toUser({ ...me, group: me.group }, saved);
+    // A language student's pick of centre is kept on the server (MU-4): read it back, so it survives a restart
+    if (user.group === 'language') {
+      const choice = await readLanguageSchoolChoice(me.id);
+      if (choice) user.choice = choice;
+      // A pick means step 2 is done, even if the phone lost its connection before step 3 was saved as started
+      if (choice && me.demoJourneyStep == null) {
+        user.stepDates = { ...user.stepDates, 2: user.stepDates[2] ?? monthDay(new Date().toISOString()) };
+        user.journeyStep = Math.max(user.journeyStep, 3);
+        return { user, startForm: !me.formStartedAt };
+      }
+    }
+    // The same for universities: a saved choice means step 2 is done (older builds moved on only for a programme)
+    if (user.group === 'higher' && user.journeyStep === 2 && me.demoJourneyStep == null && (await hasSchoolChoice())) {
+      user.stepDates = { ...user.stepDates, 2: user.stepDates[2] ?? monthDay(new Date().toISOString()) };
+      user.journeyStep = 3;
+      return { user, startForm: true };
+    }
+    return { user };
   }
+  if (keepUnfinished && me.kind === 'student' && me.email) return { unfinished: { accountId: me.id, email: me.email } };
   await signOut().catch(() => undefined);
   return null;
+}
+
+/** Has the student chosen a university? A failed request counts as no: the next refresh asks again. */
+async function hasSchoolChoice(): Promise<boolean> {
+  try {
+    return (await api<SchoolChoices>('/v1/school-choices')).choices.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Loads the signed-in student. Null = no session, a guardian, or an account without a finished sign-up. */
@@ -192,7 +234,11 @@ export async function confirmSignupEmail(email: string, code: string) {
 }
 
 export type Result = { user: User; error?: undefined } | { user?: undefined; error: string };
-export type SignInResult = { account: NonNullable<Account>; error?: undefined } | { account?: undefined; error: string };
+export type SignInResult =
+  | { account: NonNullable<Account>; unfinished?: undefined; error?: undefined }
+  /** Signed in, but the profile is still missing: the student finishes sign-up from the name on. */
+  | { unfinished: UnfinishedSignUp; account?: undefined; error?: undefined }
+  | { account?: undefined; unfinished?: undefined; error: string };
 
 /**
  * Creates the account, then the student profile. The API links the profile to a Bitrix24 contact + deal
@@ -254,7 +300,8 @@ export async function signIn(email: string, password: string, resetCode?: string
       body: { email: email.trim(), password, code: resetCode },
     });
     await setTokens(tokens);
-    const account = await loadCurrentAccount();
+    const account = await loadAccount(true);
+    if (account && 'unfinished' in account) return account;
     if (!account) {
       await signOut();
       return { error: 'Бүртгэл бүрэн биш байна. Дахин бүртгүүлнэ үү.' };

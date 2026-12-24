@@ -132,6 +132,7 @@ const styles = StyleSheet.create({
     // The surrounding field already draws focus around the icon and text together.
     ...(Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineColor: 'transparent', outlineWidth: 0 }),
     flex: 1,
+    minWidth: 0, // a browser's input is otherwise wider than the space beside the prefix
     height: '100%',
     fontFamily: fontFamily.regular,
     fontSize: 15,

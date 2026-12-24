@@ -179,14 +179,14 @@ export function trainingPerms(me: Me) {
   };
 }
 
-export type TrainingDealStage = 'account' | 'assessment' | 'placed' | 'contract' | 'payment';
-export const TRAINING_DEAL_STAGES: TrainingDealStage[] = ['account', 'assessment', 'placed', 'contract', 'payment'];
+export type TrainingDealStage = 'account' | 'placed' | 'contract' | 'payment';
+export const TRAINING_DEAL_STAGES: TrainingDealStage[] = ['account', 'placed', 'contract', 'payment'];
 
 /** Derive a student's Phase 1 admissions/re-enrollment stage from Postgres state (null = Phase 2 / graduated). */
 export function trainingDealStage(
   s: Pick<
     TrainingStudentOption,
-    'activeClassId' | 'enrollmentStatus' | 'contractStatus' | 'paidAt' | 'trainingStatus' | 'graduated' | 'openAssessmentStatus' | 'eligibleCourseId'
+    'activeClassId' | 'enrollmentStatus' | 'contractStatus' | 'paidAt' | 'trainingStatus' | 'graduated' | 'eligibleCourseId'
   >,
 ): TrainingDealStage | null {
   if (s.activeClassId && (s.enrollmentStatus === 'pending' || s.enrollmentStatus === 'active' || s.enrollmentStatus === 'paused')) {
@@ -196,9 +196,115 @@ export function trainingDealStage(
     return null;
   }
   if (s.trainingStatus === 'completed' || s.graduated) return null;
-  if (s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') return 'assessment';
   if (s.eligibleCourseId) return 'placed';
   return 'account';
+}
+
+export interface BandValidationResult {
+  ok: boolean;
+  reason?: 'empty' | 'missing_course' | 'inactive_course' | 'invalid_range' | 'must_start_zero' | 'gap_or_overlap' | 'max_mismatch';
+  expectedMax: number;
+}
+
+/** Validate contiguous, non-overlapping placement test score bands covering 0..maxScore. */
+export function validatePlacementBands(
+  bands: { minScore: number; maxScore: number; courseId: string }[],
+  maxScore: number,
+  activeCourseIds?: Set<string>,
+): BandValidationResult {
+  if (maxScore <= 0) return { ok: false, reason: 'empty', expectedMax: maxScore };
+  if (bands.length === 0) return { ok: false, reason: 'empty', expectedMax: maxScore };
+  for (const b of bands) {
+    if (!b.courseId) return { ok: false, reason: 'missing_course', expectedMax: maxScore };
+    if (activeCourseIds && !activeCourseIds.has(b.courseId)) {
+      return { ok: false, reason: 'inactive_course', expectedMax: maxScore };
+    }
+    if (!Number.isInteger(b.minScore) || !Number.isInteger(b.maxScore) || b.minScore < 0 || b.maxScore < b.minScore) {
+      return { ok: false, reason: 'invalid_range', expectedMax: maxScore };
+    }
+  }
+  const sorted = [...bands].sort((a, b) => a.minScore - b.minScore || a.maxScore - b.maxScore);
+  if (sorted[0].minScore !== 0) return { ok: false, reason: 'must_start_zero', expectedMax: maxScore };
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].minScore !== sorted[i - 1].maxScore + 1) {
+      return { ok: false, reason: 'gap_or_overlap', expectedMax: maxScore };
+    }
+  }
+  if (sorted[sorted.length - 1].maxScore !== maxScore) {
+    return { ok: false, reason: 'max_mismatch', expectedMax: maxScore };
+  }
+  return { ok: true, expectedMax: maxScore };
+}
+
+export interface PlacementDraftIssue {
+  questionIndex?: number; // 0-based index when tied to a specific question
+  code:
+    | 'missing_title'
+    | 'no_questions'
+    | 'question_empty'
+    | 'options_min'
+    | 'option_empty'
+    | 'correct_count'
+    | 'band_invalid';
+  bandReason?: BandValidationResult['reason'];
+}
+
+/** Validate a placement test draft client-side before publish confirmation so errors show in Mongolian with 1-based numbering. */
+export function validatePlacementDraft(
+  draft: {
+    title: string;
+    questions: {
+      prompt: string;
+      imageKey?: string | null;
+      audioKey?: string | null;
+      options: { text: string; imageKey?: string | null; isCorrect: boolean }[];
+    }[];
+    bands: { minScore: number; maxScore: number; courseId: string }[];
+  },
+  activeCourseIds?: Set<string>,
+): PlacementDraftIssue | null {
+  if (!draft.title.trim()) return { code: 'missing_title' };
+  if (draft.questions.length === 0) return { code: 'no_questions' };
+  for (let i = 0; i < draft.questions.length; i += 1) {
+    const q = draft.questions[i];
+    if (!q.prompt.trim() && !q.imageKey && !q.audioKey) {
+      return { questionIndex: i, code: 'question_empty' };
+    }
+    if (q.options.length < 2) {
+      return { questionIndex: i, code: 'options_min' };
+    }
+    if (q.options.some((o) => !o.text.trim() && !o.imageKey)) {
+      return { questionIndex: i, code: 'option_empty' };
+    }
+    const correctCount = q.options.filter((o) => o.isCorrect).length;
+    if (correctCount !== 1) {
+      return { questionIndex: i, code: 'correct_count' };
+    }
+  }
+  const maxScore = draft.questions.reduce((sum, q) => sum + ((q as { points?: number }).points || 0), 0);
+  const bandCheck = validatePlacementBands(draft.bands, maxScore, activeCourseIds);
+  if (!bandCheck.ok) {
+    return { code: 'band_invalid', bandReason: bandCheck.reason };
+  }
+  return null;
+}
+
+/** Distribute 0..maxScore evenly across existing band rows (in order) to fix gaps quickly. */
+export function autoFillPlacementBands<T extends { minScore: number; maxScore: number }>(
+  bands: T[],
+  maxScore: number,
+): T[] {
+  const totalValues = maxScore + 1;
+  if (bands.length === 0 || maxScore <= 0 || bands.length > totalValues) return bands;
+  const base = Math.floor(totalValues / bands.length);
+  const rem = totalValues % bands.length;
+  let cursor = 0;
+  return bands.map((b, i) => {
+    const span = base + (i < rem ? 1 : 0);
+    const next = { ...b, minScore: cursor, maxScore: cursor + span - 1 };
+    cursor += span;
+    return next;
+  });
 }
 
 export function isReturningTrainingStudent(

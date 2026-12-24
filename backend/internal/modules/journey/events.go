@@ -23,6 +23,20 @@ import (
 // StageChangedTitle is the push an app student gets when their deal moves to another stage.
 const StageChangedTitle = "Таны өргөдлийн явц шинэчлэгдлээ"
 
+// dealPushes: the deal stages a student hears about. Every other deal stage is staff's own sorting (new, "can be
+// registered", call back later, moved to another programme, lost): the stage is saved, but nothing is sent. A stage
+// added in Bitrix24 is silent until it is listed here.
+var dealPushes = map[string]bool{
+	// A consultant took the student on: the app now shows their name.
+	"C5:UC_8O3XVR": true, "C7:PREPARATION": true, "C9:PREPARATION": true,
+	// The contract is open in the app.
+	"C5:PREPARATION": true, "C7:PREPAYMENT_INVOICE": true, "C9:EXECUTING": true,
+	// The fee is due.
+	"C3:UC_OQQN2T": true, "C5:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C9:PREPAYMENT_INVOICE": true,
+	// Confirmed.
+	"C3:WON": true, "C5:WON": true, "C7:WON": true, "C9:WON": true,
+}
+
 // After the contract, a move of one of the student's smart-process items says what happened (crm/spa_steps.go).
 const (
 	SPAGoodNewsTitle = "Баяр хүргэе! 🎉"
@@ -31,12 +45,12 @@ const (
 	TrainingTitle    = "Сургалтын явц шинэчлэгдлээ"
 )
 
-// spaPush: the push for a smart-process stage; ok=false for stages the student doesn't see, and for "another school
-// was chosen" (the other schools all move there at once when the student picks one: their choice is no news).
-func spaPush(stageID string) (title, body string, ok bool) {
+// spaPush: the push for a smart-process stage. shown=false for stages the student doesn't see; quiet=true for the
+// ones they see but aren't told about (crm.SPAStep.Quiet).
+func spaPush(stageID string) (title, body string, quiet, shown bool) {
 	place, ok := crm.SPAStepOf(stageID)
-	if !ok || place.Outcome == crm.OutcomeNotChosen {
-		return "", "", false
+	if !ok {
+		return "", "", false, false
 	}
 	switch {
 	case place.Outcome == crm.OutcomeAccepted || place.Outcome == crm.OutcomeChosen || place.Outcome == crm.OutcomeDone:
@@ -49,7 +63,7 @@ func spaPush(stageID string) (title, body string, ok bool) {
 		title = SPAMovedTitle
 	}
 	// shortcut: the push doesn't name the school (this module can't read school lists); add it if students ask.
-	return title, place.Label, true
+	return title, place.Label, place.Quiet, true
 }
 
 // A deal with no saved stage yet (the first event after this shipped, or after the student linked) can't be
@@ -116,10 +130,14 @@ func spaGroupOf(et int) string {
 // ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
 func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error {
 	var students []linkedStudent
-	var err error
 	spaGroup := spaGroupOf(et)
+	// Records made here first keep our own number, which is what students and to-dos carry (crmsync/ids.go).
+	ownID, err := m.ownID(ctx, et, ev.ID)
+	if err != nil {
+		return err
+	}
 	if et == 2 {
-		if students, err = m.studentsOnDeal(ctx, ev.ID); err != nil || len(students) == 0 {
+		if students, err = m.studentsOnDeal(ctx, ownID); err != nil || len(students) == 0 {
 			return err // most deals have no app student: no Bitrix24 call for them
 		}
 	}
@@ -141,13 +159,19 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		slog.WarnContext(ctx, "journey: item has no stage", "entityTypeId", et, "id", ev.ID)
 		return nil
 	}
-	title, body := StageChangedTitle, ""
+	title, body, quiet := StageChangedTitle, "", !dealPushes[stage]
 	if et != 2 {
 		var shown bool
-		if title, body, shown = spaPush(stage); !shown {
+		if title, body, quiet, shown = spaPush(stage); !shown {
 			return nil
 		}
-		if students, err = m.studentsOnContact(ctx, num(it["contactId"]), spaGroup); err != nil || len(students) == 0 {
+	}
+	itemContact, err := m.ownID(ctx, 3, num(it["contactId"]))
+	if err != nil {
+		return err
+	}
+	if et != 2 {
+		if students, err = m.studentsOnContact(ctx, itemContact, spaGroup); err != nil || len(students) == 0 {
 			return err
 		}
 	}
@@ -195,6 +219,12 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		return err
 	}
 
+	if et == 2 && moved != nil {
+		if err := crm.CloseSignedTodos(ctx, tx, ownID, stage, *moved, "bitrix24"); err != nil {
+			return err
+		}
+	}
+
 	// An amount or visa decision may arrive after the stage change.
 	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 		kind := jobs.KindDemoFeeSync
@@ -202,15 +232,15 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 			kind = jobs.KindBankFeeSync
 		}
 		for _, s := range students {
-			if s.contactID != nil && *s.contactID == num(it["contactId"]) {
+			if s.contactID != nil && *s.contactID == itemContact {
 				if err := jobs.EnqueueTx(ctx, tx, kind, s.accountID); err != nil {
 					return err
 				}
 			}
 		}
 	}
-	if notify {
-		itemContact := num(it["contactId"])
+	// A quiet stage is saved above like any other, so the next move is compared with where the item really is.
+	if notify && !quiet {
 		// The app reads the item again when the student opens it: make sure it isn't a cached copy.
 		m.d.Bitrix.Invalidate(strconv.FormatInt(ev.ID, 10))
 		for _, s := range students {
@@ -230,6 +260,16 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// ownID: our number for a record Bitrix24 knows as id, or id itself for one that has no number of ours.
+func (m *Module) ownID(ctx context.Context, et int, id int64) (int64, error) {
+	var own int64
+	err := m.d.DB.QueryRow(ctx, `select own_id from app.crm_ids where entity_type_id = $1 and bitrix_id = $2`, et, id).Scan(&own)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, nil
+	}
+	return own, err
 }
 
 // studentsOnDeal: every active app student linked to the deal via an active student_programs row

@@ -8,7 +8,8 @@ import (
 
 // The document templates we have as files: templates/<Bitrix24 template id>-<name>.docx (the files Cyberio uploaded;
 // the contracts 53, 55, 61 and 63 are the 20 Dec 2026 texts). To change a wording, replace the file. The repository is
-// public: never commit one with the company stamp or a signature in it (crm's TestRobotDocumentTemplates checks).
+// public: never commit one with the company stamp or a signature in it. Their places hold blank pictures instead, which
+// a new file needs too (seal.go; TestTemplatesSealIsBlank checks both).
 //
 //go:embed templates/*.docx
 var templateFiles embed.FS

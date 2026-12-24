@@ -45,7 +45,7 @@ func TestSignUpLinkReadsTheCopy(t *testing.T) {
 	e.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
 	x := env{e, crmsync.New(e.Deps)}
 	x.run(t)
-	m := accounts.New(e.Deps, x.sync)
+	m := accounts.New(e.Deps, x.sync, nil)
 	// The test database is shared and the demo portal's ids start again each run: unlink earlier runs' students.
 	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where last_name in ('Copy', 'New') and first_name = 'test'`)
 
@@ -61,6 +61,11 @@ func TestSignUpLinkReadsTheCopy(t *testing.T) {
 	e.Exec(t, `update app.accounts set phone = '+976' || right(regexp_replace($2, '\D', '', 'g'), 8) where id = $1`, id, phone)
 	bx.take()
 	res, err := m.LinkBitrix(t.Context(), id)
+	if match := get[int64](t, x, `select coalesce(match_contact_id, 0) from app.students where account_id = $1`, id); err != nil || res.Status != "pending" || match != contact {
+		t.Fatalf("got %+v, %v, match %d; want staff asked about contact %d", res, err, match, contact)
+	}
+	e.Exec(t, `update app.students set bitrix_contact_id = match_contact_id, match_contact_id = null where account_id = $1`, id) // they said yes
+	res, err = m.LinkBitrix(t.Context(), id)
 	if err != nil || res.Status != "matched" || res.ContactID != contact || res.DealID != deal {
 		t.Fatalf("got %+v, %v; want contact %d with its open deal %d", res, err, contact, deal)
 	}

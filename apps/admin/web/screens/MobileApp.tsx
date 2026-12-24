@@ -3,22 +3,27 @@ import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, Download,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
+import { useSchoolT } from '../schoolText';
 import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
+import { BirthDateEdit } from '../components/BirthDateEdit';
+import { MatchQuestion } from '../components/MatchQuestion';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { StudentGuardians } from './appGuardians';
+import { AddSchool } from './appSchools';
+import { SchoolEditor } from './SchoolEditor';
 import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
 import type {
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
@@ -73,6 +78,7 @@ export function MobileAppScreen({ me }: { me: Me }) {
         <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
         <Route path="training/*" element={<Navigate to="/training" replace />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
+        {x.schools && <Route path="schools/:id" element={<SchoolEditor canEdit={['admin', 'editor'].includes(me.actual.appRole ?? '')} />} />}
         <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
       </Routes>
     </div>
@@ -216,6 +222,7 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
+  const openRec = useOpenRecord();
   const [open, setOpen] = useState(false);
   const relink = useMutation({
     mutationFn: () => api.post<AppStudent>(`/api/app/students/${s.id}/relink`),
@@ -264,21 +271,27 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
               <span>{a.signedUp} {shortDate(s.createdAt, lang)}</span>
             </span>
           </span>
-          <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
+          {!s.matchContactId && <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>}
           <ChevronDown size={16} className="xrow-chev" />
         </button>
         <div className="xrow-act">
           {linked
             ? <button className="btn btn-sm" onClick={() => openStudent(s.id, s)}><IdCard size={15} /> {a.openCard}</button>
+            : s.matchContactId ? !open && <button className="btn btn-sm btn-primary" onClick={() => setOpen(true)}><Eye size={14} /> {a.match.badge}</button>
             : <button className="btn btn-sm btn-primary" disabled={relink.isPending} onClick={() => relink.mutate()}><RefreshCw size={14} /> {a.relink}</button>}
         </div>
       </div>
       {open && (
         <div className="xrow-more">
-          <p className={`xrow-why ${isProblem(s) ? 'text-warning' : ''}`}>{a.x.linkHelp[s.bitrixStatus]}{s.bitrixError ? ` (${s.bitrixError})` : ''}</p>
+          {s.matchContactId ? (
+            <MatchQuestion studentId={s.id} action={s.matchDealId && (
+              <button type="button" className="btn btn-sm" onClick={() => openRec({ entityTypeId: 2, id: s.matchDealId! })}><IdCard size={14} /> {a.match.seeCard}</button>
+            )} />
+          ) : <p className={`xrow-why ${isProblem(s) ? 'text-warning' : ''}`}>{a.x.linkHelp[s.bitrixStatus]}{s.bitrixError ? ` (${s.bitrixError})` : ''}</p>}
           <dl className="xkv">
             {s.phone && <><dt>{a.x.phone}</dt><dd><button className="xcopy" onClick={() => copy(s.phone!)} title={a.x.copy}>{s.phone} <Copy size={12} /></button></dd></>}
             {s.email && <><dt>{a.x.email}</dt><dd><button className="xcopy" onClick={() => copy(s.email!)} title={a.x.copy}>{s.email} <Copy size={12} /></button></dd></>}
+            <dt>{a.birthDate.label}</dt><dd><BirthDateEdit key={s.birthDate} s={s} /></dd>
             <dt>{a.x.group}</dt>
             <dd style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span>{[programIds.map(labelOf).join(' · ') || '-', pkg?.name].filter(Boolean).join(' · ')}</span>
@@ -973,6 +986,9 @@ function Schools() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
+  const [adding, setAdding] = useState(false);
+  const nav = useNavigate();
+  const st = useSchoolT();
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
@@ -987,7 +1003,10 @@ function Schools() {
     <div className="stack">
       <div className="xbar">
         <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
+        {list.data?.full && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {a.schoolEdit.add}</button>}
+        {list.data?.full && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
       </div>
+      {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => nav(`/app/schools/${id}`)} />}
       {list.data && <Chips value={show} onChange={setShow} options={[
         { value: '', label: a.x.all, count: all.length }, { value: 'shown', label: a.x.shownN(shownN).replace(/\s*\d+$/, ''), count: shownN },
         { value: 'hidden', label: a.x.hiddenN(all.length - shownN).replace(/\s*\d+$/, ''), count: all.length - shownN },
@@ -1014,6 +1033,7 @@ function Schools() {
                       </span>
                     </span>
                   </span>
+                  {list.data!.full && <Link className="btn btn-sm" to={`/app/schools/${s.id}`}><Pencil size={14} /> {a.schoolEdit.edit}</Link>}
                   <label className="xswitch" title={shown ? a.hide : a.show}>
                     <input type="checkbox" role="switch" checked={shown} disabled={toggle.isPending || !list.data!.full} onChange={() => toggle.mutate(s)} />
                     <span className="xswitch-track"><span className="xswitch-dot" /></span>

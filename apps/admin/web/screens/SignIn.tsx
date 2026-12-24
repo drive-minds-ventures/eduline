@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '../i18n';
+import logo from '../logo.svg';
 import { bitrixSignInHref } from '../backend';
 
 export function SignIn({ notStaff }: { notStaff?: boolean }) {
@@ -37,7 +38,7 @@ export function SignIn({ notStaff }: { notStaff?: boolean }) {
   return (
     <div className="center">
       <div className="signin-box">
-        <span className="brand-mark brand-mark-lg">E</span>
+        <img className="brand-mark brand-mark-lg" src={logo} alt="" />
         <h1>{t.appName}</h1>
         {(why && t.signInWhy[why] || (methods.data?.bitrix && !methods.data?.emailCode)) && <p>{why && t.signInWhy[why] ? t.signInWhy[why] : t.signInLead}</p>}
         {methods.data?.emailCode && <EmailCode first={!methods.data?.bitrix} />}

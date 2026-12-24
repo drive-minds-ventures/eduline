@@ -71,19 +71,20 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
 	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
 	jour := journey.New(d, notif, mirror)
-	acc := accounts.New(d, mirror)
+	activity := crm.NewActivity(d, mirror)
+	acc := accounts.New(d, mirror, activity)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif, mirror)
-	docs := documents.New(d, mirror)
+	docs := documents.New(d, mirror, activity)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
-	trainingMod := training.New(d, guard)
+	trainingMod := training.New(d, guard, activity)
 	fin := finance.New(d, crmMod, trainingMod)
-	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod)
+	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod, crmMod)
 	contentMod := content.New(d, notif)
-	ktMod := kt.New(d, notif, crmMod)
+	ktMod := kt.New(d, notif, crmMod, chatMod)
 	filesMod := files.New(d)
 
 	mods := []module{
@@ -100,8 +101,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		docs,
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
-		staff.New(d),
-		calendar.New(d, notif),
+		staff.New(d, crmMod),
+		calendar.New(d, notif, activity),
 		crmMod,   // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,      // the staff dashboard's accounting, under /admin/v1/finance
 		ktMod,    // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
@@ -277,9 +278,10 @@ func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Che
 	return box.Checklist, err
 }
 
-// OpenLine: the label of a line on the student's current list that staff haven't accepted yet ("" when there is none).
+// OpenLine: the label of a line staff can ask for and haven't accepted yet ("" when there is none), one from an earlier
+// stage too.
 func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement string) (string, error) {
-	box, err := b.m.Box(ctx, studentID)
+	box, err := b.m.StaffBox(ctx, studentID, false)
 	for _, g := range box.Groups {
 		for _, l := range g.Items {
 			if l.ID == requirement && !l.Received {

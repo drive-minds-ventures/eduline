@@ -77,6 +77,8 @@ export const assessmentFormatLabel: Record<PlacementAssessment['format'], string
   online: 'Онлайн түвшин тогтоох шалгалт',
 };
 
+const unknownFormatLabel = 'Түвшин тогтоох шалгалт';
+
 export function TrainingStatusCard({
   profile,
   eligibility,
@@ -134,10 +136,10 @@ export function AssessmentStatusCard({
 
   return (
     <Card style={styles.assessmentCard}>
-      <View style={styles.rowBetween}>
-        <View style={styles.metaRow}>
+      <View style={styles.enrollHead}>
+        <View style={[styles.metaRow, { flex: 1, minWidth: 0 }]}>
           <Icon icon={ClipboardCheck} size={16} color="primary" />
-          <Text variant="title" color="primary">
+          <Text variant="title" color="primary" style={{ flex: 1 }}>
             Түвшин тогтоох шалгалт
           </Text>
         </View>
@@ -145,7 +147,7 @@ export function AssessmentStatusCard({
       </View>
 
       <Text variant="captionStrong" color="text">
-        {assessmentFormatLabel[assessment.format]}
+        {metaFor(assessmentFormatLabel, assessment.format, unknownFormatLabel)}
       </Text>
 
       {assessment.scheduledAt && (
@@ -235,6 +237,8 @@ export function TrainingEligibilityBanner({
       );
     }
 
+    if (hasOpenEnrollment) return null;
+
     if (openAssessment) {
       return (
         <AssessmentStatusCard
@@ -254,9 +258,9 @@ export function TrainingEligibilityBanner({
           </Text>
         </View>
         <Text variant="caption" color="text">
-          Шинээр суралцаж буй бүх суралцагч эхлээд багштай уулзах эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоно.
+          Онлайн түвшин тогтоох шалгалт өгч түвшнээ шууд тогтоолгох эсвэл анх удаа сурч байгаа бол 1A түвшнээс шууд эхлээрэй.
         </Text>
-        <Button label="Түвшин тогтоох шалгалт захиалах" size="sm" onPress={onOpenRegister} />
+        <Button label="Түвшин тогтоох шалгалт өгөх" size="sm" onPress={onOpenRegister} />
       </Card>
     );
   }

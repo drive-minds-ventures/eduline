@@ -3,7 +3,7 @@ import { goPath } from './backend';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** Live chat updates from the Go API's WebSocket (same origin, so the sign-in cookie goes along). */
-export function useChatSocket(conversationId: string | null, recordType?: number, recordId?: number) {
+export function useChatSocket(conversationId: string | null, recordType?: number, recordId?: number, kt = false) {
   const client = useQueryClient();
   const [connectedId, setConnectedId] = useState<string | null>(null);
 
@@ -15,6 +15,12 @@ export function useChatSocket(conversationId: string | null, recordType?: number
     let timer: number | undefined;
     let delay = 1000;
     const refresh = () => {
+      if (kt) { // the KT agents' inbox (screens/KtChat.tsx)
+        void client.invalidateQueries({ queryKey: ['kt', 'chat', conversationId] });
+        void client.invalidateQueries({ queryKey: ['kt', 'chats'] });
+        void client.invalidateQueries({ queryKey: ['kt', 'me'] });
+        return;
+      }
       void client.invalidateQueries({ queryKey: ['app', 'msgs', conversationId] });
       void client.invalidateQueries({ queryKey: ['app', 'convs'] });
       if (recordType !== undefined && recordId !== undefined) {
@@ -23,7 +29,7 @@ export function useChatSocket(conversationId: string | null, recordType?: number
     };
 
     function connect() {
-      const path = recordType !== undefined && recordId !== undefined
+      const path = kt ? `/admin/v1/kt/chats/${encodeURIComponent(id)}/ws` : recordType !== undefined && recordId !== undefined
         ? goPath(`/api/app/record/${recordType}/${recordId}/ws`)
         : `/admin/v1/chat/ws?conversationId=${encodeURIComponent(id)}`;
       const url = new URL(path, window.location.href);
@@ -52,7 +58,7 @@ export function useChatSocket(conversationId: string | null, recordType?: number
       window.clearTimeout(timer);
       socket?.close();
     };
-  }, [client, conversationId, recordType, recordId]);
+  }, [client, conversationId, recordType, recordId, kt]);
 
   return !!conversationId && connectedId === conversationId;
 }

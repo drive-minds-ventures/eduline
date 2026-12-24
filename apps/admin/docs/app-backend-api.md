@@ -86,7 +86,8 @@ filters before pagination.
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
 | Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
-| Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?}` | ✅ (new schools, photos: Cyber) |
+| Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?, details?}` · `POST` a new one | ✅ (photos: Cyber) |
+| Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 | Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 
@@ -176,7 +177,7 @@ Replaces management's Google Sheet (a file per intake, a tab per university). `b
 builds the rows from the D2 teams' university applications in Bitrix24, one per student, university and intake.
 
 - **What the student's card says is locked here**; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
-  kept in our Postgres (`app.uni_answers`, migration 00088), never sent to Bitrix24.
+  kept in our Postgres (`app.uni_answers`, migration 00091), never sent to Bitrix24.
 - **Students who aren't in Bitrix24** (Vietnam, Myanmar) are kept in `app.uni_students` and `app.uni_applications`.
   Only the dashboard shows them: no app account, no Bitrix24 card. Their passport number is encrypted
   (`CRM_TOKEN_KEY`; without it a number can't be saved). Their contracts are added in Санхүү by hand.

@@ -75,6 +75,15 @@ func (m *Module) extras(w http.ResponseWriter, r *http.Request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	if et == 2 {
+		signed, err := m.appContract(ctx, id)
+		if err != nil {
+			return err
+		}
+		if signed != nil {
+			out["appContract"] = signed
+		}
+	}
 	return httpx.OK(w, out)
 }
 

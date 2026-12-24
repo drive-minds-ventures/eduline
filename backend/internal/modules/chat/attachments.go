@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -111,7 +112,13 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender str
 	if !allowed {
 		return httpx.NewError(http.StatusUnsupportedMediaType, "unsupported_file", "")
 	}
-	name := path.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+	filename := header.Filename
+	if p := r.Header.Get("X-App-Platform"); p == "ios" || p == "android" { // Expo sends the name percent-encoded
+		if decoded, err := url.PathUnescape(filename); err == nil {
+			filename = decoded
+		}
+	}
+	name := path.Base(strings.ReplaceAll(filename, "\\", "/"))
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1

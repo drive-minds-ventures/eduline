@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,6 +39,7 @@ type contractField struct {
 	Cats       []int
 	Code       string // a deal list field; "" is the contact's or the parents' (contractValuesOf)
 	Format     string
+	Risk       []string // answers a contract needs a manager's yes for (option ids, contractRisks)
 }
 
 // Register and passport numbers use the admissions keys, so the form keeps them sealed (sealed_answers.go).
@@ -53,9 +56,9 @@ var contractFields = []contractField{
 	{Key: "parentPhone", Label: "Эцэг эх, асран хамгаалагчийн утас", Cats: []int{3, 5, 7}, Format: "phone"},
 	{Key: "parentPhone2", Label: "Эцэг эх, асран хамгаалагчийн утас 2", Cats: []int{5, 7}, Format: "phone"},
 	{Key: "parentFacebook", Label: "Эцэг эх, асран хамгаалагчийн Facebook", Cats: []int{5, 7}},
-	{Key: "visaApplied", Label: "Солонгосын виз мэдүүлж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779887855"},
-	{Key: "parentsIllegal", Label: "Эцэг эх Солонгост хууль бусаар оршин сууж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779949846"},
-	{Key: "parentsG1", Label: "Эцэг эх Солонгосын G1 виз хүсэж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1792212830688"},
+	{Key: "visaApplied", Label: "Солонгосын виз мэдүүлж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779887855", Risk: []string{"2633"}},
+	{Key: "parentsIllegal", Label: "Эцэг эх Солонгост хууль бусаар оршин сууж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779949846", Risk: []string{"157", "161"}},
+	{Key: "parentsG1", Label: "Эцэг эх Солонгосын G1 виз хүсэж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1792212830688", Risk: []string{"2637"}},
 	{Key: "langCentre", Label: "Сурч байгаа/байсан сургалтын төв", Cats: []int{5, 7}, Code: "UF_CRM_1779950008"},
 }
 
@@ -261,8 +264,8 @@ func samePhone(v string) func(string) bool {
 }
 
 // saveContractInfo writes checked answers (checkContractAnswers) to the student's contact, their parents' company and
-// the deal, as the signed-in person. Phones, e-mail and Facebook are added to what is there, never replaced. Every
-// step can be repeated, so a failure halfway is mended by saving again.
+// the deal, as the signed-in person. Phones, e-mail and Facebook take the place the contract prints them from (putWays).
+// Every step can be repeated, so a failure halfway is mended by saving again.
 func (m *Module) saveContractInfo(ctx context.Context, p *Portal, dealID int64, in map[string]string) error {
 	if !m.d.Bitrix.WriteEnabled() {
 		return errWritesOff
@@ -292,9 +295,9 @@ func (m *Module) saveContractInfo(ctx context.Context, p *Portal, dealID int64, 
 			fields[code] = v
 		}
 	}
-	addWays(fields, contact, "PHONE", "MOBILE", samePhone, in["phone"], in["phone2"])
-	addWays(fields, contact, "EMAIL", "HOME", sameText, in["email"])
-	addWays(fields, contact, "IM", "FACEBOOK", sameText, in["facebook"])
+	putWays(fields, contact, "PHONE", "MOBILE", samePhone, in["phone"], in["phone2"])
+	putWays(fields, contact, "EMAIL", "HOME", sameText, in["email"])
+	putWays(fields, contact, "IM", "FACEBOOK", sameText, in["facebook"])
 	if len(fields) > 0 {
 		d := LogData{Title: str(deal["title"]), Changes: formChanges(contact, fields), Via: via}
 		c := who
@@ -320,7 +323,16 @@ func (m *Module) saveContractInfo(ctx context.Context, p *Portal, dealID int64, 
 		}
 	}
 	if len(never) > 0 {
+		student, err := m.studentByContact(ctx, contactID)
+		if err != nil {
+			return err
+		}
 		if err := m.saveWithNever(ctx, contactID, never, func(tx pgx.Tx) error {
+			if student != nil {
+				if err := m.sameNumbersInAnket(ctx, tx, student.ID, in); err != nil {
+					return err
+				}
+			}
 			return m.logTx(ctx, tx, "update", contactType, contactID, LogData{Title: str(deal["title"]), Changes: hidden, Via: via})
 		}); err != nil {
 			return err
@@ -328,8 +340,8 @@ func (m *Module) saveContractInfo(ctx context.Context, p *Portal, dealID int64, 
 	}
 
 	parents := map[string]any{}
-	addWays(parents, company, "PHONE", "MOBILE", samePhone, in["parentPhone"], in["parentPhone2"])
-	addWays(parents, company, "IM", "FACEBOOK", sameText, in["parentFacebook"])
+	putWays(parents, company, "PHONE", "MOBILE", samePhone, in["parentPhone"], in["parentPhone2"])
+	putWays(parents, company, "IM", "FACEBOOK", sameText, in["parentFacebook"])
 	if len(parents) > 0 {
 		if err := m.saveParents(ctx, deal, company, parents, who); err != nil {
 			return err
@@ -361,13 +373,19 @@ func (m *Module) saveParents(ctx context.Context, deal, company item, fields map
 		} else if waiting {
 			return httpx.NewError(http.StatusServiceUnavailable, "try_again", "Эцэг эхийн мэдээлэл хадгалагдаж байна. Хэдэн секундын дараа дахин оролдоно уу.")
 		}
-		added := map[string]any{}
+		sent := map[string]any{}
 		for k, v := range fields {
 			all, _ := v.([]any)
 			old, _ := company[k].([]any)
-			added[k] = all[len(old):] // Bitrix24 adds entries sent without an ID
+			var diff []any // Bitrix24 changes the entries sent with their ID and adds those without
+			for i, x := range all {
+				if i >= len(old) || !reflect.DeepEqual(x, old[i]) {
+					diff = append(diff, x)
+				}
+			}
+			sent[k] = diff
 		}
-		if err := m.live().Call(ctx, "crm.company.update", map[string]any{"id": num(deal["companyId"]), "fields": added}, nil); err != nil {
+		if err := m.live().Call(ctx, "crm.company.update", map[string]any{"id": num(deal["companyId"]), "fields": sent}, nil); err != nil {
 			return bitrixErr(err)
 		}
 		m.logAction(ctx, "update", companyType, num(deal["companyId"]), LogData{Title: str(deal["title"]), Changes: formChanges(company, fields), Via: who.Via})
@@ -388,17 +406,51 @@ func sameText(v string) func(string) bool {
 	return func(x string) bool { return strings.EqualFold(strings.TrimSpace(x), v) }
 }
 
-// addWays puts into fields the record's list with the values it doesn't have yet.
-func addWays(fields map[string]any, record item, field, kind string, same func(string) func(string) bool, values ...string) {
-	list := record[field]
-	for _, v := range values {
+// putWays puts into fields the record's list with values in the places the contract prints: the first value first, the
+// second one second ("" leaves its place alone). An entry keeps its Bitrix24 ID when its value changes. The value it
+// replaces moves behind the printed ones, unless there it would be printed itself (a lone old number would become
+// "phone 2"): then only the change log keeps it.
+func putWays(fields map[string]any, record item, field, kind string, same func(string) func(string) bool, values ...string) {
+	old, _ := record[field].([]any)
+	list := slices.Clone(old)
+	var places []int // the entries that count, in order: Bitrix24's own open-channel ids don't
+	for i, x := range list {
+		if e, ok := x.(map[string]any); ok {
+			if v := strings.TrimSpace(str(e["VALUE"])); v != "" && !strings.HasPrefix(v, "imol|") {
+				places = append(places, i)
+			}
+		}
+	}
+	var replaced []any
+	changed := false
+	for n, v := range values {
 		if v == "" {
 			continue
 		}
-		if more, add := withMulti(list, v, kind, same(v)); add {
-			list, fields[field] = more, more
+		if n >= len(places) {
+			places = append(places, len(list))
+			list, changed = append(list, map[string]any{"VALUE": v, "VALUE_TYPE": kind}), true
+			continue
+		}
+		e, _ := list[places[n]].(map[string]any)
+		if same(v)(str(e["VALUE"])) {
+			continue
+		}
+		replaced = append(replaced, map[string]any{"VALUE": e["VALUE"], "VALUE_TYPE": e["VALUE_TYPE"]})
+		e = maps.Clone(e)
+		e["VALUE"] = v
+		list[places[n]], changed = e, true
+	}
+	if !changed {
+		return
+	}
+	for _, x := range replaced {
+		v := str(x.(map[string]any)["VALUE"])
+		if len(places) >= len(values) && !slices.ContainsFunc(allValues(list), same(v)) {
+			list = append(list, x)
 		}
 	}
+	fields[field] = list
 }
 
 /* ───────────── the student's form ───────────── */
@@ -406,8 +458,10 @@ func addWays(fields map[string]any, record item, field, kind string, same func(s
 type contractAsk struct {
 	form   advisorForm
 	deal   int64
+	open   bool // the deal has no contract yet
 	due    bool // the contract is the deal's next stage and something is still missing
 	filled map[string]string
+	anket  map[string]string // what the student's anket says about a question with nothing on file (fromAnket)
 }
 
 // contractAsks: a "Гэрээний мэдээлэл" form for each of the student's deals that has no contract yet, or whose form they
@@ -430,7 +484,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 			sel = append(sel, f.Code)
 		}
 	}
-	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contactID, 0, nil, sel, 50)
+	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contactID, 0, outsideCC, sel, 50)
 	if err != nil {
 		logWarn(ctx, "crm: contract form: deals not read", err)
 		return nil, nil
@@ -440,6 +494,10 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 	secrets, err := m.secrets(ctx, contactType, contactID)
 	if err != nil {
 		logWarn(ctx, "crm: contract form: sealed numbers not read", err)
+	}
+	anket, err := m.anketAnswers(ctx, student)
+	if err != nil {
+		return nil, err
 	}
 	var out []contractAsk
 	seen := map[int]bool{}
@@ -455,7 +513,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 		if !open && !slices.Contains(kept, contractForms[cat]) {
 			continue
 		}
-		ask := contractAsk{deal: num(deal["id"]), form: advisorForm{Key: contractForms[cat], Title: "Гэрээний мэдээлэл"}}
+		ask := contractAsk{deal: num(deal["id"]), open: open, anket: map[string]string{}, form: advisorForm{Key: contractForms[cat], Title: "Гэрээний мэдээлэл"}}
 		if ask.filled, err = m.contractValuesOf(ctx, p, deal, false); err != nil {
 			logWarn(ctx, "crm: contract form: details not read", err)
 			ask.filled = map[string]string{}
@@ -468,6 +526,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 				q.Label += " (бүртгэлтэй, зөвхөн өөрчлөгдсөн бол бичнэ)"
 			} else if ask.filled[f.Key] == "" {
 				missing = true
+				ask.anket[f.Key] = fromAnket(anket, f.Key)
 			}
 			if f.Code != "" {
 				q.Type = "select"
@@ -505,10 +564,13 @@ type contractInfoField struct {
 	Options []string `json:"options"`
 	Filled  bool     `json:"filled"`
 	Locked  bool     `json:"locked"` // this person may not see or type it
+	Value   string   `json:"value"`  // as the contract prints it; never the register or passport number
+	Hidden  bool     `json:"hidden"` // filled in, but the value isn't shown here (Never fields)
 }
 
-// GET /admin/v1/crm/record/2/{id}/contract-info: which of the contact's and parents' contract details are filled in
-// (never the values). PUT {answers}: fills them in.
+// GET /admin/v1/crm/record/2/{id}/contract-info: the contact's and parents' details as the contract will print them,
+// and what stops the contract. The register and passport numbers are Never fields: only whether they are there.
+// PUT {answers}: fills them in or corrects them.
 func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	et, id, err := etID(r)
@@ -547,6 +609,9 @@ func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 		if err := m.saveContractInfo(ctx, p, id, answers); err != nil {
 			return err
 		}
+		if err := m.staffAnswered(ctx, num(deal["contactId"]), contractForms[ref.CategoryID], answers); err != nil {
+			return err
+		}
 		if deal, _, err = m.pageItem(ctx, 2, id); err != nil {
 			return err
 		}
@@ -555,14 +620,24 @@ func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	stops, err := m.contractStops(ctx, p, deal)
+	if err != nil {
+		return err
+	}
 	out := struct {
-		StageID string              `json:"stageId"` // the pipeline's contract stage, "" when it has none
-		FormKey string              `json:"formKey"`
-		Fields  []contractInfoField `json:"fields"`
-	}{contractStages[ref.CategoryID], contractForms[ref.CategoryID], []contractInfoField{}}
+		StageID     string              `json:"stageId"` // the pipeline's contract stage, "" when it has none
+		FormKey     string              `json:"formKey"`
+		Fields      []contractInfoField `json:"fields"`
+		Stops       []contractStop      `json:"stops"`
+		CanOverride bool                `json:"canOverride"`
+	}{contractStages[ref.CategoryID], contractForms[ref.CategoryID], []contractInfoField{}, stops, IsManager(personaFrom(ctx))}
 	for _, f := range contractFieldsOf(ref.CategoryID) {
 		if f.Code == "" { // the deal's own fields are on the stage card already
-			out.Fields = append(out.Fields, contractInfoField{Key: f.Key, Label: f.Label, Options: []string{}, Filled: got[f.Key] != "", Locked: locked(f)})
+			x := contractInfoField{Key: f.Key, Label: f.Label, Options: []string{}, Filled: got[f.Key] != "", Locked: locked(f)}
+			if x.Hidden = x.Filled && (x.Locked || admissionsNever[f.Key] != ""); !x.Hidden {
+				x.Value = got[f.Key]
+			}
+			out.Fields = append(out.Fields, x)
 		}
 	}
 	return httpx.OK(w, out)

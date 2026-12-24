@@ -29,6 +29,12 @@ type Module struct {
 	d                  *deps.Deps
 	crm                CRM
 	countClientFailure func(operation, platform string)
+	staff              StaffNotice
+}
+
+// StaffNotice tells staff that an account needs them to say who it is (crm.Activity).
+type StaffNotice interface {
+	PhoneMatch(ctx context.Context, student, name string, contact int64) func(tx pgx.Tx) error
 }
 
 // CRM is Bitrix24 as sign-up linking reads and writes it: our copy of the CRM (crmsync) where it has the answer,
@@ -37,11 +43,12 @@ type CRM interface {
 	Call(ctx context.Context, method string, params, out any) error
 }
 
-func New(d *deps.Deps, c CRM) *Module {
+// New: a nil staff (tests, tools) tells nobody.
+func New(d *deps.Deps, c CRM, staff StaffNotice) *Module {
 	if c == nil {
 		c = d.Bitrix
 	}
-	return &Module{d: d, crm: c}
+	return &Module{d: d, crm: c, staff: staff}
 }
 
 func (m *Module) ObserveClientFailures(count func(operation, platform string)) {
@@ -113,6 +120,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			`delete from app.student_forms where student_id = $1`,
 			`delete from app.student_school_choices where student_id = $1`,
 			`delete from app.advisor_forms where student_id = $1`,
+			`delete from app.student_activity where student_id = $1`,
 			`delete from app.calendar_events where student_id = $1`, // meetings the student booked
 			`delete from app.guardian_links where student_id = $1 or guardian_id = $1`,
 			`delete from app.devices where account_id = $1`,
@@ -131,7 +139,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			`update app.students set first_name = '', last_name = '', birth_date = null,
 				bitrix_contact_id = null, bitrix_deal_id = null, bitrix_error = null where account_id = $1`,
 			`update app.student_programs set bitrix_deal_id = null, status = 'withdrawn' where student_id = $1`,
-			`update app.accounts set email = null, phone = null, phone_verified_at = null where id = $1`,
+			`update app.accounts set email = null, phone = null, phone_verified_at = null, email_verified_at = null where id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, q, accountID); err != nil {
 				return err
@@ -310,7 +318,10 @@ func (m *Module) putProfile(w http.ResponseWriter, r *http.Request) error {
 			update app.students set
 			  first_name = coalesce(nullif($2, ''), first_name),
 			  last_name  = coalesce(nullif($3, ''), last_name),
-			  birth_date = coalesce($4, birth_date),
+			  -- Whether a parent must co-sign depends on it, so someone under 18 can't make themselves 18 here: that change
+			  -- is ignored (an installed build sends its old answers again). Staff make it (staff/birthdate.go).
+			  birth_date = case when birth_date > current_date - interval '18 years' and $4::date <= current_date - interval '18 years'
+			                    then birth_date else coalesce($4, birth_date) end,
 			  package_id = coalesce($5, package_id)
 			where account_id = $1`,
 			p.AccountID, in.FirstName, in.LastName, birth, in.PackageID); err != nil {

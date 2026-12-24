@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowRight, CalendarCheck, ChevronRight, ClipboardCheck, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarCheck, ChevronRight, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
@@ -16,7 +16,7 @@ import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { Fold } from './Homes';
-import { useOpenAssessments, useUnmarkedSessions } from './Training';
+import { useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor } from './trainingColors';
 import { activeClassCount, computeLevelCapacity, fetchAllPages, isClassStartOverdue, isStudyingTrainingStudent, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
@@ -78,14 +78,11 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       ),
     ),
   });
-  const openAssessQ = useOpenAssessments(true);
-
   const classes = classesQ.data?.items || [];
   const courses = (coursesQ.data?.items || []).filter((c) => c.active);
   const students = scopeStudentsForCaller(studentsQ.data?.items || [], canViewAll);
   const unmarked = unmarkedQ.data?.items || [];
   const todaySessions = (todaySessQ.data?.items || []).filter((s) => s.status !== 'cancelled');
-  const openAssessCount = openAssessQ.data?.items.length || 0;
 
   const loading = classesQ.isLoading || coursesQ.isLoading || studentsQ.isLoading;
   const err = classesQ.error || coursesQ.error || studentsQ.error || unmarkedQ.error || todaySessQ.error;
@@ -271,7 +268,6 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
           <Stat label={tr.ws.todaySessions} value={loading ? '…' : liveTodaySessions.length} tone="brand" icon={<CalendarCheck size={18} />} onClick={() => (liveTodaySessions[0] ? openClass(liveTodaySessions[0].classId, liveTodaySessions[0].id) : nav('/classes'))} />
           <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'warning' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
           <Stat label={tr.ws.myActiveStudents} value={loading ? '…' : students.filter((s) => s.enrollmentStatus === 'active').length} tone="success" icon={<Users size={18} />} onClick={() => nav('/students')} />
-          <Stat label={tr.placementTab} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?view=appointments')} />
         </div>
 
         {loading ? (
@@ -369,15 +365,6 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       tone: 'warning',
       icon: <Users size={18} />,
       onClick: () => nav('/flow/deal?stage=payment'),
-    });
-  }
-  if (openAssessCount > 0) {
-    inboxItems.push({
-      key: 'assess',
-      text: `${tr.flowKpi.assessments}: ${openAssessCount}`,
-      tone: 'warning',
-      icon: <ClipboardCheck size={18} />,
-      onClick: () => nav('/flow/deal?stage=assessment'),
     });
   }
   if (pendingTotal > 0) {
@@ -480,7 +467,6 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       </Card>
 
       <div className="tr-kpi-strip">
-        <Stat label={tr.flowKpi.assessments} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/flow/deal?stage=assessment')} />
         <Stat label={tr.flowKpi.pendingEnroll} value={loading ? '…' : pendingTotal} tone={pendingTotal > 0 ? 'warning' : 'neutral'} icon={<Users size={18} />} onClick={() => nav('/flow/deal?stage=contract')} />
         <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'danger' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => nav('/classes?unmarked=1')} />
         <Stat label={tr.flowKpi.inProgress} value={loading ? '…' : activeClassesTotal} tone="brand" icon={<GraduationCap size={18} />} onClick={() => nav('/classes')} />

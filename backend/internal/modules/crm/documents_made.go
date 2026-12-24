@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -86,8 +86,7 @@ func (m *Module) addItemFields(ctx context.Context, p *Portal, et int, it item, 
 // document is the robots' "make a document" step: the PDF kept and listed with the step's row, in one transaction.
 // The step's note is the document's id, so later steps can link to it.
 func (r *bpRun) document(n bpNode) error {
-	paras, err := r.m.templateText(r.ctx, n.Key)
-	if err != nil {
+	if _, err := r.m.templateText(r.ctx, n.Key); err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}
 	if r.e.Preview {
@@ -105,7 +104,10 @@ func (r *bpRun) document(n bpNode) error {
 	}
 	at := time.Now()
 	title := n.Name
-	pdf, err := contractdoc.Render(title, contractdoc.Fill(paras, r.m.itemDocValues(r.ctx, r.portal, r.e.ET, r.e.Item, contact, at)), at)
+	pdf, err := r.m.templatePDF(r.ctx, n.Key, title, r.m.itemDocValues(r.ctx, r.portal, r.e.ET, r.e.Item, contact, at), at)
+	if errors.Is(err, errNoPDF) {
+		return err // the job tries again
+	}
 	if err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}

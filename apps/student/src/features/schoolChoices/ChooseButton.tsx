@@ -49,9 +49,13 @@ export function ChooseButton({ pick, label, size, flex }: { pick: ChoicePick; la
       setError(why);
       return;
     }
-    // The journey's step 2 follows the first programme chosen (step 3's form is written for it).
-    if (user && !user.choice && pick.programIndex != null) {
-      choose({ kind: 'program', universityId: pick.pageId, programId: `${pick.pageId}~${pick.programIndex}` });
+    // The first choice finishes the journey's step 2, a university without a programme too.
+    if (user && !user.choice) {
+      choose({
+        kind: 'program',
+        universityId: pick.pageId,
+        programId: pick.programIndex == null ? undefined : `${pick.pageId}~${pick.programIndex}`,
+      });
     }
     router.navigate('/my-schools');
   };

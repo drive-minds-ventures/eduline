@@ -1,12 +1,15 @@
 package crm_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
@@ -206,6 +209,55 @@ func TestContractMadeHere(t *testing.T) {
 }
 
 // Settings → Prices: dashboard admins read and change the fee table; everyone else is refused; each change is logged.
+// The contract is the Word file, converted. While the converter is down the move is refused and nothing is made: no
+// student gets a contract in our simple layout instead.
+func TestContractIsTheWordFile(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMContracts = "test" })}
+	mem := storage.NewMemory()
+	e.Deps.Storage = mem
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	const stage = "C7:PREPAYMENT_INVOICE"
+	deal := e.contractDeal(t, admin, 7, stage, map[string]any{"UF_CRM_1789377157591": "1839"})
+	before := e.card(t, admin, 2, deal).StageID
+	contracts := func() (n int) { // the demo portal gives other tests' deals the same id
+		if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.contract_app_documents where deal_id = $1`, deal).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	had := contracts()
+
+	e.Deps.ToPDF = func(context.Context, []byte) ([]byte, error) { return nil, errors.New("down") }
+	r := e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", deal), admin, map[string]any{"stageId": stage})
+	if r.Code != 503 || !strings.Contains(r.Body.String(), "contract_pdf_unavailable") {
+		t.Fatalf("converter down: %d %s", r.Code, r.Body)
+	}
+	if got := e.card(t, admin, 2, deal).StageID; got != before {
+		t.Fatalf("the deal moved without a contract: %s", got)
+	}
+	if n := contracts(); n != had {
+		t.Fatalf("a contract was kept: %d, had %d", n, had)
+	}
+
+	var given []byte
+	e.Deps.ToPDF = func(_ context.Context, docx []byte) ([]byte, error) { given = docx; return []byte("%PDF-word"), nil }
+	e.checkContract(t, admin, deal, stage)
+	var key string
+	if err := e.Pool.QueryRow(t.Context(), `select pdf_key from app.contract_app_documents where deal_id = $1 order by id desc limit 1`, deal).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	if pdf, err := mem.Get(t.Context(), key, 1<<20); err != nil || string(pdf) != "%PDF-word" {
+		t.Fatalf("kept contract: %q %v", pdf, err)
+	}
+	paras, err := contractdoc.Parse(given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := contractdoc.Placeholders(paras); len(left) > 0 {
+		t.Fatalf("not filled in: %v", left)
+	}
+}
+
 func TestPrices(t *testing.T) {
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")

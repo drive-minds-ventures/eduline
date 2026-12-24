@@ -1,5 +1,4 @@
 import type { KtBill, KtPlan, KtPlanSnapshot, KtRequestInfo, KtStudentDeal, KtStudentHome } from '@eduline/api';
-import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import * as WebBrowser from 'expo-web-browser';
 import { CardSim, QrCode, ShoppingCart, Smartphone, type LucideIcon } from 'lucide-react-native';
 import { Linking, Platform, Share } from 'react-native';
@@ -7,7 +6,9 @@ import { Linking, Platform, Share } from 'react-native';
 import { api, ApiError } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
 import { palette } from '@/theme';
+import { appendFile } from '@/lib/formFile';
 import { metaFor } from '@/lib/known';
+import { pickFrom, type Picked } from '@/lib/pickFile';
 
 /**
  * The student's KT screen (/v1/kt): plans before a request, a four-step tracker while it is open, then their
@@ -95,22 +96,17 @@ const RECEIPT_MAX = 20 * 1024 * 1024;
  * null when the student closed the picker, or a message to show.
  */
 export async function sendReceipt(billId: string): Promise<KtStudentHome | string | null> {
-  let file: DocumentPickerAsset | undefined;
+  let file: Picked | string | null;
   try {
-    const res = await getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
-    file = res.canceled ? undefined : res.assets?.[0];
+    file = await pickFrom(['image/*', 'application/pdf']);
   } catch {
     return 'Файл сонгогчийг нээж чадсангүй. Дахин оролдоно уу.';
   }
-  if (!file) return null;
+  if (!file || typeof file === 'string') return file;
   if (file.size && file.size > RECEIPT_MAX) return codeText.file_too_large;
-  const form = new FormData();
-  if (Platform.OS === 'web' && file.file) {
-    form.append('file', file.file, file.name);
-  } else {
-    form.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as unknown as Blob);
-  }
   try {
+    const form = new FormData();
+    await appendFile(form, 'file', file);
     return await api<KtStudentHome>(`/v1/kt/bills/${encodeURIComponent(billId)}/receipt`, { method: 'POST', body: form });
   } catch (e) {
     return errorText(e);
@@ -158,6 +154,33 @@ export function whenLabel(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '-';
   return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** A visit's date-time in Ulaanbaatar, where the office is (UTC+8 all year), whatever zone the phone is in. */
+export function visitLabel(iso: string | null | undefined): string {
+  const d = new Date(iso ?? '');
+  if (Number.isNaN(d.getTime())) return '-';
+  const ub = new Date(d.getTime() + 8 * 3_600_000);
+  return `${ub.getUTCMonth() + 1}-р сарын ${ub.getUTCDate()}, ${pad2(ub.getUTCHours())}:${pad2(ub.getUTCMinutes())} (УБ цагаар)`;
+}
+
+/** "+821012345678" → "010-1234-5678", as it is dialled in Korea. */
+export function koreanNumber(n: string | null | undefined): string {
+  if (!n) return '-';
+  const m = /^\+8210(\d{4})(\d{4})$/.exec(n);
+  return m ? `010-${m[1]}-${m[2]}` : n;
+}
+
+/** What is still owed on a bill: after its amount went up, only what the student hasn't marked paid yet. */
+export function toPay(b: KtBill): number {
+  return b.state === 'due' ? Math.max(0, b.amountKrw - (b.paidBeforeKrw ?? 0)) : 0;
+}
+
+/** Every bill the student can pay now, the oldest first. */
+export function unpaidBills(home: KtStudentHome): KtBill[] {
+  return [...home.earlierUnpaid, ...(home.bill ? [home.bill] : [])]
+    .filter((b) => b.state === 'due' && !b.nothingToPay)
+    .sort((a, b) => a.billMonth.localeCompare(b.billMonth));
 }
 
 /** The date part of a date-time, in the phone's own time. */
@@ -213,9 +236,9 @@ export function trackerSteps(deal: KtStudentDeal): TrackerStep[] {
   const handed = deal.simHandedOn ?? deal.esimSentOn;
   return [
     { label: 'Хүсэлт илгээсэн', date: dayLabel(localDay(deal.requestedAt)), done: at >= 0 },
-    { label: 'Уулзалт товлосон', date: deal.visitAt ? whenLabel(deal.visitAt) : '', done: at >= 1 },
-    { label: 'Гэрээ байгуулж, төлсөн', date: deal.signedOn ? dayLabel(deal.signedOn) : '', done: at >= 2 },
-    { label: deal.simType === 'esim' ? 'eSIM илгээсэн' : 'SIM гардуулсан', date: handed ? dayLabel(handed) : '', done: at >= 3 },
+    { label: at >= 1 ? 'Уулзалт товлосон' : 'KT-ийн агент уулзалт товлоно', date: deal.visitAt ? visitLabel(deal.visitAt) : '', done: at >= 1 },
+    { label: at >= 2 ? 'Гэрээ байгуулсан' : 'Уулзалт дээр гэрээ байгуулна', date: deal.signedOn ? dayLabel(deal.signedOn) : '', done: at >= 2 },
+    { label: deal.simType === 'esim' ? (at >= 3 ? 'eSIM илгээсэн' : 'eSIM авна') : at >= 3 ? 'SIM гардуулсан' : 'SIM картаа авна', date: handed ? dayLabel(handed) : '', done: at >= 3 },
   ];
 }
 
@@ -223,7 +246,7 @@ export type BillLook = { label: string; tone: 'success' | 'warning' | 'danger' |
 
 export function billLook(b: KtBill): BillLook {
   if (b.nothingToPay) return { label: 'Төлөх зүйлгүй', tone: 'success' };
-  if (b.state === 'marked_paid') return { label: 'Төлсөн', tone: 'success' };
+  if (b.state === 'marked_paid') return { label: 'Төлсөн гэж мэдэгдсэн', tone: 'success' };
   if (b.state === 'withdrawn') return { label: 'Хүчингүй', tone: 'neutral' };
   if (b.overdue) return { label: 'Хугацаа хэтэрсэн', tone: 'danger' };
   return { label: 'Төлөх', tone: 'warning' };

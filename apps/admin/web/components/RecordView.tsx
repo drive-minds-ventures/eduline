@@ -9,14 +9,16 @@ import {
 import { api, ApiError } from '../api';
 import { goPath } from '../backend';
 import { useT } from '../i18n';
-import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, toLocalInput, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { activityText, activityWords } from '../activity';
+import type { StudentActivity } from '@eduline/api';
 import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
 import { SP, teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
-import { canChangeFee, isSeoulDeal } from '../../shared/perms';
+import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
@@ -28,10 +30,11 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { useFT } from '../flowText';
 import { AdvisorForms } from './AdvisorForms';
-import { ContractInfo, useContractInfo } from './ContractInfo';
+import { ContractInfo, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
+import { SignedInApp } from './SignedInApp';
 import { useTask, isWaitStage } from '../taskText';
 import { useQuestion } from '../questionText';
 
@@ -51,6 +54,7 @@ export interface Rec {
   bitrixId?: number | null;
   unsent?: UnsentChange[];
   comments: { id: number; at: string; authorId: number | null; text: string }[];
+  activity: StudentActivity[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
 }
 
@@ -132,6 +136,7 @@ export function useRefresh(r: { entityTypeId: number; id: number }) {
     qc.invalidateQueries({ queryKey: ['record'] });
     qc.invalidateQueries({ queryKey: ['records'] });
     qc.invalidateQueries({ queryKey: ['mywork'] });
+    qc.invalidateQueries({ queryKey: ['contract-info'] });
   };
 }
 
@@ -189,7 +194,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     </>
   ) : (
     <>
-      <section className="actzone">
+      <section className="actzone" data-tour="nextstep">
         <h4 className="zone-label">{t.doNowZone}</h4>
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
@@ -233,7 +238,7 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
   const { t } = useT();
   return (
     <>
-      <section className="actzone">
+      <section className="actzone" data-tour="nextstep">
         <h4 className="zone-label">{t.doNowZone}</h4>
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
@@ -290,12 +295,12 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
     box.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     box.current.focus({ preventScroll: true });
   }, [tick]);
-  const notes = r.comments.length + r.log.length;
+  const notes = r.comments.length + r.log.length + r.activity.length;
   const simple = useMode().mode === 'simple';
   const [shown, setShown] = useState(false);
   useEffect(() => { if (tick) setShown(true); }, [tick]);
   if (simple && !shown) {
-    return <button className="link-btn more-link" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
+    return <button className="link-btn more-link" data-tour="more" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
   }
   return (
     <section className="refzone">
@@ -373,14 +378,14 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
   const owner = users?.find((u) => u.id === r.assignedById)?.name;
   const contactIcons = compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
     <div className="head-contacts">
-      {toggleChat ? <button type="button" className={`icon-btn head-icon head-chat ${chatOpen ? 'on' : ''}`} aria-expanded={chatOpen} onClick={toggleChat} title={chatOpen ? t.closeChat : t.openChat} aria-label={chatOpen ? t.closeChat : t.openChat}><MessageCircle size={18} /></button>
+      {toggleChat ? <button type="button" data-tour="chat" className={`icon-btn head-icon head-chat ${chatOpen ? 'on' : ''}`} aria-expanded={chatOpen} onClick={toggleChat} title={chatOpen ? t.closeChat : t.openChat} aria-label={chatOpen ? t.closeChat : t.openChat}><MessageCircle size={18} /></button>
         : r.chat && <a className="icon-btn head-icon head-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint} aria-label={t.openChat}><MessageCircle size={18} /></a>}
       {r.contact?.phones.map((ph) => <button key={ph} type="button" className="icon-btn head-icon" onClick={() => copy(ph)} title={`${ph} · ${t.copy}`} aria-label={`${ph} · ${t.copy}`}><Phone size={17} /></button>)}
       {r.contact?.emails.map((e) => <button key={e} type="button" className="icon-btn head-icon" onClick={() => copy(e)} title={`${e} · ${t.copy}`} aria-label={`${e} · ${t.copy}`}><Mail size={17} /></button>)}
     </div>
   ) : null;
   return (
-    <header className={`record-head ${compact ? 'record-head-compact' : ''}`}>
+    <header className={`record-head ${compact ? 'record-head-compact' : ''}`} data-tour="record-head">
       <Avatar name={name} size={variant === 'page' ? 52 : 44} />
       <div className="record-title">
         {compact && <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>}
@@ -400,7 +405,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
         </div>
         {!compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
           <div className="contact-actions">
-            {toggleChat ? <button type="button" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
+            {toggleChat ? <button type="button" data-tour="chat" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
               <MessageCircle size={14} /> {chatOpen ? t.closeChat : t.openChat}
             </button> : r.chat && <a className="contact-pill contact-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint}><MessageCircle size={14} /> {t.openChat}</a>}
             {r.contact?.phones.map((p) => (
@@ -468,7 +473,7 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const failed = pipe.stages.find((s) => s.id === r.stageId && s.semantics === 'failure');
   const d = daysSince(r.movedTime);
   return (
-    <div className="track">
+    <div className="track" data-tour="track">
       <div className="track-bar">
         {steps.map((s, i) => (
           <span key={s.id} className={`track-step ${i < here ? 'done' : i === here ? 'now' : ''}`} title={nice(s.name)} />
@@ -515,7 +520,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const req = next ? r.required[next.id] || [] : [];
   // Intake year and season are filled in with the season everyone is applying for, unless someone changes them
   const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
-  useEffect(() => { setDraft({}); setTarget(null); setStep(0); }, [r.stageId, r.id]);
+  useEffect(() => { setDraft({}); setTarget(null); setStep(0); setRisk(undefined); }, [r.stageId, r.id]);
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
   const contract = useContractInfo(r.entityTypeId, r.id, next?.id);
   const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
@@ -531,10 +536,12 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
   const broken = guardsBroken(rule, { ...r.values, ...draft });
 
+  // A visa risk the server found in answers not saved yet; the saved ones come with the contract's details
+  const [risk, setRisk] = useState<string[]>();
   const move = useMutation({
-    mutationFn: (b: { stageId: string; fields: Record<string, unknown> }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
+    mutationFn: (b: { stageId: string; fields: Record<string, unknown>; reason?: string }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
     onSuccess: (_d, b) => { toast(t.moved(stageInfo(portal, b.stageId).name)); setTarget(null); refresh(); },
-    onError: (e) => toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
+    onError: (e) => e instanceof ApiError && e.code === 'visa_risk' ? setRisk(e.data.about) : toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
   });
   const save = useMutation({
     mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
@@ -569,6 +576,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
     if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
     return (
       <section className="guided">
+        <SignedInApp r={r} />
         <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
         {code && def ? (
           <div className="guided-q" key={code}>
@@ -592,12 +600,13 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
-                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
             </div>
           </div>
         )}
         {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
-          onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+          onCancel={() => { setTarget(null); setRisk(undefined); }} risk={risk ?? (target === next?.id ? contract.risk : undefined)}
+          onConfirm={(fields, reason) => move.mutate({ stageId: target, fields, reason })} fillTest={r.isTest ? fillTest : undefined} />}
       </section>
     );
   }
@@ -605,8 +614,9 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
   return (
-    <section className="nextstep">
+    <section className="nextstep" data-tour="nextstep">
       {waitingCallout}
+      <SignedInApp r={r} />
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
@@ -614,7 +624,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
           {next && task(next.id) && <div className="nextstep-to muted small"><ArrowRight size={13} /> {nice(next.name)}</div>}
         </div>
         <Popover open={menu} setOpen={setMenu} align="right" width={300}
-          trigger={<button className="link-btn nextstep-other" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
+          trigger={<button className="link-btn nextstep-other" data-tour="other-stage" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
           <div className="menu">
             <div className="menu-label">{t.moveStages}</div>
             {process.map((s) => <button key={s.id} className="menu-item" onClick={() => { setMenu(false); setTarget(s.id); }}><span className="stage-dot" style={{ background: s.color || undefined }} />{nice(s.name)}</button>)}
@@ -682,7 +692,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             </dl>
           )}
           <div className="nextstep-actions">
-            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}
+            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}
               title={stillMissing.length + (contract.left ?? 0) ? t.fillBeforeMove(stillMissing.length + (contract.left ?? 0)) : undefined}>
               {Object.keys(draft).length ? t.saveAndMove : t.moveTo(nice(next.name))} <ArrowRight size={16} />
             </button>
@@ -694,14 +704,17 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
       )}
 
       {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
-        onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+        onCancel={() => { setTarget(null); setRisk(undefined); }} risk={risk ?? (target === next?.id ? contract.risk : undefined)}
+          onConfirm={(fields, reason) => move.mutate({ stageId: target, fields, reason })} fillTest={r.isTest ? fillTest : undefined} />}
     </section>
   );
 }
 
-function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, fillTest }: {
+function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, fillTest, risk }: {
   r: Rec; stageId: string; draft: Record<string, unknown>; setDraft: (d: Record<string, unknown>) => void;
-  onCancel: () => void; onConfirm: (f: Record<string, unknown>) => void; busy: boolean; fillTest?: (s: string) => Promise<void>;
+  onCancel: () => void; onConfirm: (f: Record<string, unknown>, reason?: string) => void; busy: boolean; fillTest?: (s: string) => Promise<void>;
+  /** Visa answers that need a manager's reason before the contract. */
+  risk?: string[];
 }) {
   const { t } = useT();
   const portal = usePortal().data;
@@ -712,12 +725,15 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
   const still = missing.filter((c) => isEmpty(c in draft ? draft[c] : r.values[c], typeOf(c)));
   const danger = info.stage?.semantics === 'failure';
   const ux = useUX();
+  const me = useMe().data;
+  const manager = !!me && isManager(me.persona);
+  const [reason, setReason] = useState('');
   return (
     <Modal title={ux.sheetTitle(info.name)} onClose={onCancel} size="md"
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0} onClick={() => onConfirm(draft)}>{ux.sheetYes}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>
@@ -726,6 +742,8 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
           <ul>{effectsOf(stageId, info.stage?.semantics, ux).map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="muted small">{ux.sheetNote}</p>
         </div>
+        {risk && <RiskCallout about={risk} manager={manager} />}
+        {risk && manager && <RiskReason value={reason} onChange={setReason} />}
         {missing.length > 0 && (
           <div className="req-list">
             {missing.map((code) => {
@@ -769,9 +787,9 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
   });
   return (
     <div className="record-tabs" ref={box} tabIndex={-1}>
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" data-tour="tabs">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
-        <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
+        <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length + r.activity.length}</span></button>
         {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}{unread > 0 && tab !== 'app' && <span className="count count-alert" title={a.unreadMsgs(unread)}>{unread}</span>}</button>}
       </div>
       {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel hideChat et={r.entityTypeId} id={r.id} />}
@@ -1509,7 +1527,8 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
         </ul>
       ),
     })),
-  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    ...r.activity.map((x) => ({ key: x.id, at: x.at, kind: 'student' as const, who: x.studentName || activityWords(lang).student, body: <p className="note-text">{activityText(x, lang)}</p> })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <div className="notes">
       <div className="composer">
@@ -1524,9 +1543,9 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
         <ol className="feed">
           {feed.map((f) => (
             <li key={f.key} className={`feed-item feed-${f.kind}`}>
-              <span className="feed-icon">{f.kind === 'note' ? <MessageSquare size={14} /> : <History size={14} />}</span>
+              <span className="feed-icon">{f.kind === 'note' ? <MessageSquare size={14} /> : f.kind === 'student' ? <Smartphone size={14} /> : <History size={14} />}</span>
               <div>
-                <div className="feed-meta"><b>{f.who || me.config.portalUrl.replace(/^https:\/\//, '')}</b> · {shortDate(f.at, lang)} {String(f.at).slice(11, 16)}</div>
+                <div className="feed-meta"><b>{f.who || me.config.portalUrl.replace(/^https:\/\//, '')}</b> · {shortDate(f.at, lang)} {toLocalInput(f.at).slice(11)}</div>
                 {f.body}
               </div>
             </li>

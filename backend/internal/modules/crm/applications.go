@@ -113,7 +113,8 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			sel = append(sel, code, other)
 		}
 		cmds["deal"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2,
-			"filter": map[string]any{"id": *dealID, "contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
+			// "@id": our copy answers a list of numbers; a plain "id" would go to Bitrix24.
+			"filter": map[string]any{"@id": []int64{*dealID}, "contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
 	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {

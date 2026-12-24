@@ -111,5 +111,10 @@ test('training dates read in Mongolian, in the phone time', () => {
 
 test('mapTrainingErrorCode words the new server codes', () => {
   assert.match(mapTrainingErrorCode('course_inactive'), /түвшний сургалт/);
-  assert.match(mapTrainingErrorCode('already_placed'), /түвшинг/);
+  assert.match(mapTrainingErrorCode('already_placed'), /түвшин/);
+  assert.match(mapTrainingErrorCode('test_unavailable'), /идэвхгүй/);
+  assert.match(mapTrainingErrorCode('attempt_expired'), /хугацаа/);
+  assert.match(mapTrainingErrorCode('attempt_expired_empty'), /хадгалагдсан хариулт алга/);
+  assert.match(mapTrainingErrorCode('retake_limit_reached'), /менежертэй/);
+  assert.match(mapTrainingErrorCode('attempt_closed'), /хаагдсан/);
 });

@@ -131,7 +131,7 @@ func TestRequirementRoutes(t *testing.T) {
 	if f := forms.Forms[1].Fields[11]; f.Type != "string" || f.Format != "phone" {
 		t.Fatalf("phone field: %+v", f)
 	}
-	if len(forms.Formats) != 5 || forms.Formats[0].Key != "phone" || forms.Formats[0].Pattern == "" {
+	if len(forms.Formats) != 7 || forms.Formats[0].Key != "phone" || forms.Formats[0].Pattern == "" {
 		t.Fatalf("formats: %+v", forms.Formats)
 	}
 

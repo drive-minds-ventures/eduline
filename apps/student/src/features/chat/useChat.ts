@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { useNotifications } from '@/features/notifications/notifications';
 
-import { chatSocketConnection, getChatMessages, messagePageSize, sendChatAttachment, sendChatMessage, type ChatProgram } from './api';
+import { KT_CHAT, chatSocketConnection, getChatMessages, messagePageSize, sendChatAttachment, sendChatMessage, type ChatProgram } from './api';
 
 /** The chat of one program (the screen is keyed by it, so switching programs starts a fresh thread). */
 export function useChat(program: ChatProgram) {
@@ -57,6 +57,14 @@ export function useChat(program: ChatProgram) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let delay = 1000;
 
+    // The KT chat has its own badge (the KT screen's) and its messages are in the inbox; the tab's is the consultant's.
+    const kt = program === KT_CHAT;
+    const seen = () => {
+      const notes = useNotifications.getState();
+      if (kt) notes.ktChatRead();
+      else notes.chatRead();
+    };
+
     const reconnect = () => {
       if (!active) return;
       setLive(false);
@@ -81,7 +89,7 @@ export function useChat(program: ChatProgram) {
             const payload = JSON.parse(event.data);
             if (payload.type === 'message' && Number.isSafeInteger(payload.message?.id)) {
               merge([payload.message]);
-              if (!payload.message.fromStudent) useNotifications.getState().chatRead(); // seen as it arrives
+              if (!payload.message.fromStudent) seen(); // seen as it arrives
             }
           } catch {
             // Ignore an unreadable event. Reconnection also refreshes stored messages.
@@ -96,13 +104,14 @@ export function useChat(program: ChatProgram) {
 
     // On screen: its messages are read (fetching the newest page marks them on the server) and its pushes are quiet.
     const notes = useNotifications.getState();
-    notes.setChatOpen(true);
-    void sync(() => active).then(() => { if (active) notes.chatRead(); });
+    const setOpen = kt ? notes.setKtChatOpen : notes.setChatOpen;
+    setOpen(true);
+    void sync(() => active).then(() => { if (active) seen(); });
     void connect();
     const refresh = setInterval(() => { void sync(() => active); }, 60_000);
     return () => {
       active = false;
-      notes.setChatOpen(false);
+      setOpen(false);
       clearTimeout(retry);
       clearInterval(refresh);
       socket?.close();

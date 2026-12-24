@@ -3,25 +3,47 @@ import { useSession } from '@/state/session';
 import { studentAction } from './studentAction';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
 import type { StudentChecklists, StudentChatMessage } from '@eduline/api';
-import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
-import { FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
+import { ArrowLeft, FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { colors, palette, radius, size, space } from '@/theme';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { ApiError } from '@/lib/api';
+import { appendFile } from '@/lib/formFile';
+import { pickFrom, type Picked } from '@/lib/pickFile';
 import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
+import { goBack } from '@/features/navigation';
 import { ProgramSwitcher } from '@/features/ProgramSwitcher';
 
-import { getChatAttachmentURL, type ChatProgram } from './api';
+import { KT_CHAT, getChatAttachmentURL, type ChatProgram } from './api';
 import { useChat } from './useChat';
 
 const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const urlPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const urlPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл WebP файл сонгоно уу.';
+const tooLarge = 'Файл 10 МБ-аас их байна. Жижиг файл сонгоно уу.';
+const wrongType = 'Энэ төрлийн файл илгээх боломжгүй. PDF эсвэл зураг (JPG, PNG, GIF, WebP) сонгоно уу.';
+
+/** Who the chat is with, in the screen's words. */
+const WORDS = {
+  advisor: {
+    who: 'Зөвлөх',
+    title: 'Зөвлөх',
+    sub: 'Эдүлайны зөвлөхтэй чатлах',
+    welcome: 'Зөвлөхтэйгөө холбогдоорой',
+    ask: 'Сургууль, элсэлт болон бичиг баримтын талаар асуугаарай.',
+  },
+  kt: {
+    who: 'KT-ийн агент',
+    title: 'KT-ийн агент',
+    sub: 'Дугаар, SIM, төлбөрийн асуулт',
+    welcome: 'KT-ийн агентаас асуугаарай',
+    ask: 'Дугаар, багц, SIM карт, сарын төлбөрийн талаар бичээрэй. Агент хариулахад танд мэдэгдэл ирнэ.',
+  },
+};
 
 type Checklist = { list?: StudentChecklists['forms']; error: string | null };
 
@@ -52,7 +74,7 @@ function ChatBubble({ message, mine, startsGroup, docs, forms, program }: { docs
   const text = action?.text ?? message.body;
   const [linkError, setLinkError] = useState(false);
   const time = dateTime.format(new Date(message.createdAt));
-  const name = message.senderName?.trim() || (mine ? 'Та' : 'Зөвлөх');
+  const name = message.senderName?.trim() || (mine ? 'Та' : WORDS[program === KT_CHAT ? 'kt' : 'advisor'].who);
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
   return (
     <View style={[styles.message, mine ? styles.messageSent : styles.messageReceived]}>
@@ -102,8 +124,13 @@ function ChatBubble({ message, mine, startsGroup, docs, forms, program }: { docs
   );
 }
 
-/** One program's chat. program is set only for a student in two programs (each has its own chat and consultant). */
+/**
+ * One program's chat. program is set for a student in two programs (each has its own chat and consultant), and to
+ * KT_CHAT for the chat with the KT agent, a screen of its own with a back button instead of a tab.
+ */
 export function ChatThread({ accountId, program }: { accountId: string; program?: ChatProgram }) {
+  const kt = program === KT_CHAT;
+  const words = WORDS[kt ? 'kt' : 'advisor'];
   const { messages, loading, error, live, hasOlder, loadingOlder, loadOlder, send, retry } = useChat(program);
   const hasRequests = messages.some(m => m.senderId && m.senderId !== accountId && m.body.includes('https://student.eduline.mn/'));
   const { data, error: listError, reload } = useGet<StudentChecklists>(hasRequests ? '/v1/checklists' : null);
@@ -117,7 +144,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
   const forms = { error: listError, list: data?.forms };
 
   const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<DocumentPickerAsset | File>();
+  const [file, setFile] = useState<Picked | File>();
   const [fileError, setFileError] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
@@ -125,9 +152,9 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
   const attempt = useRef<{ body: string; file: typeof file; id: string }>(undefined);
   const webInput = useRef<HTMLInputElement>(null);
 
-  const selectAttachment = (selected: DocumentPickerAsset | File) => {
+  const selectAttachment = (selected: Picked | File) => {
     if ((selected.size ?? 0) > 10 * 1024 * 1024) {
-      setFileError(attachmentHint);
+      setFileError(tooLarge);
       return;
     }
     setFile(selected);
@@ -140,12 +167,9 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
       return;
     }
     try {
-      const result = await getDocumentAsync({
-        type: attachmentTypes,
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled) return;
-      selectAttachment(result.assets[0]);
+      const picked = await pickFrom(attachmentTypes);
+      if (typeof picked === 'string') setFileError(picked);
+      else if (picked) selectAttachment(picked);
     } catch {
       setFileError('Файл сонгогчийг нээж чадсангүй. Дахин оролдоно уу.');
     }
@@ -169,7 +193,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
         form.append('body', body);
         form.append('clientMessageId', clientMessageId);
         if ('uri' in file) {
-          form.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as unknown as Blob);
+          await appendFile(form, 'file', file);
         } else {
           form.append('file', file, file.name);
         }
@@ -183,7 +207,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
     } catch (error) {
       reportFailure(error);
       if (file && error instanceof ApiError && [413, 415].includes(error.status)) {
-        setFileError(attachmentHint);
+        setFileError(error.status === 413 ? tooLarge : wrongType);
       } else if (file && error instanceof ApiError && error.code === 'storage_unavailable') {
         setFileError('Файл хадгалах үйлчилгээ түр ажиллахгүй байна. Дараа дахин оролдоно уу.');
       } else {
@@ -197,7 +221,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
 
   return (
     <Screen
-      inTabs
+      inTabs={!kt}
       keyboard
       scroll={false}
       padding="none"
@@ -205,10 +229,14 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
       header={
         <View style={styles.headerWrap}>
         <View style={styles.header}>
-          <IconTile icon={MessageSquareText} bg={palette.blueSoft} fg={palette.navy} />
+          {kt ? (
+            <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/partners/kt')} />
+          ) : (
+            <IconTile icon={MessageSquareText} bg={palette.blueSoft} fg={palette.navy} />
+          )}
           <View style={styles.title}>
-            <Text variant="h4">Зөвлөх</Text>
-            <Text variant="caption" color="textMuted">Эдүлайны зөвлөхтэй чатлах</Text>
+            <Text variant="h4">{words.title}</Text>
+            <Text variant="caption" color="textMuted">{words.sub}</Text>
           </View>
           <View style={[styles.connection, live && styles.connectionLive]}>
             <Text variant="smallStrong" color={live ? 'success' : 'textMuted'}>
@@ -217,7 +245,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
           </View>
         </View>
         {/* Each program has its own chat and consultant: the switcher picks which one this is. */}
-        {program && <View style={styles.switcher}><ProgramSwitcher /></View>}
+        {program && !kt && <View style={styles.switcher}><ProgramSwitcher /></View>}
         </View>
       }>
       {error && (
@@ -233,8 +261,8 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
           {!error && (
             <Card padding={space[5]} style={styles.welcome}>
               <IconTile icon={MessageSquareText} bg={palette.greenSoft} fg={palette.greenText} />
-              <Text variant="title" align="center">Зөвлөхтэйгөө холбогдоорой</Text>
-              <Text color="textMuted" align="center">Сургууль, элсэлт болон бичиг баримтын талаар асуугаарай.</Text>
+              <Text variant="title" align="center">{words.welcome}</Text>
+              <Text color="textMuted" align="center">{words.ask}</Text>
             </Card>
           )}
         </View>
@@ -280,7 +308,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
         {file && (
           <View style={styles.composerRow}>
             <Text variant="caption" style={styles.title} numberOfLines={1}>{file.name}</Text>
-            <IconButton icon={X} variant="ghost" accessibilityLabel="Хавсралт хасах" onPress={sending ? undefined : () => setFile(undefined)} />
+            <IconButton icon={X} variant="ghost" accessibilityLabel="Хавсралт хасах" onPress={sending ? undefined : () => { setFile(undefined); setFileError(''); }} />
           </View>
         )}
         <View style={styles.composerRow}>

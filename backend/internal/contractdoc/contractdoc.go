@@ -1,7 +1,7 @@
-// Package contractdoc makes a contract PDF from a Bitrix24 document template (a .docx with {Placeholder}s): its
-// paragraphs are read, the placeholders filled and the text set in our own layout. The wording is the template's,
-// word for word, so an edit to the template in Bitrix24 shows in the next contract; the logo, stamps and tables are
-// not copied (Cyberio, 19 Dec 2026: "copy straight from Bitrix24 for now").
+// Package contractdoc makes a contract PDF from a Bitrix24 document template (a .docx with {Placeholder}s). PDF
+// (fill.go) fills in the Word file itself and has it converted, so the contract looks as the company wrote it. Parse,
+// Fill and Render are the wording without the layout: what the app shows as text, and the PDF where there is no
+// converter or we have no file for the template. Both have the template's words, one for one.
 package contractdoc
 
 import (

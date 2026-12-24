@@ -38,10 +38,11 @@ type Module struct {
 	crm bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
 	items func(ctx context.Context, contactID int64) ([]bxItem, error)
+	tell  *crm.Activity // tells the consultant what the student sent
 }
 
-func New(d *deps.Deps, crm bitrix.Reader) *Module {
-	m := &Module{d: d, crm: crm}
+func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity) *Module {
+	m := &Module{d: d, crm: bx, tell: tell}
 	m.items = m.bitrixItems
 	return m
 }
@@ -84,11 +85,13 @@ type BoxLine struct {
 }
 
 type BoxGroup struct {
-	ID    string    `json:"id"`
-	Title string    `json:"title"`
-	Stage string    `json:"stage"`
-	Hint  string    `json:"hint"`
-	Later bool      `json:"later"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Stage string `json:"stage"`
+	Hint  string `json:"hint"`
+	Later bool   `json:"later"`
+	// Past: its time is over. Only the dashboard gets such a group with lines the student never sent.
+	Past  bool      `json:"past"`
 	Items []BoxLine `json:"items"`
 }
 
@@ -112,16 +115,17 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 // Box is a student's document box as the app shows it: GET /v1/documents, and the dashboard's student card
 // (crm/app.go), so staff see the same groups, lines and files as the student.
 func (m *Module) Box(ctx context.Context, studentID string) (Box, error) {
-	return m.buildBox(ctx, studentID, false)
+	return m.buildBox(ctx, studentID, false, false)
 }
 
-// StaffBox includes previous and upcoming requirements for progress reporting only.
+// StaffBox is the student's box and, marked past, the lines they never sent for a stage that is over, so staff can
+// still ask for one. cumulative includes previous and upcoming requirements, for progress reporting only.
 func (m *Module) StaffBox(ctx context.Context, studentID string, cumulative bool) (Box, error) {
-	return m.buildBox(ctx, studentID, cumulative)
+	return m.buildBox(ctx, studentID, cumulative, true)
 }
 
-func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool) (Box, error) {
-	files, err := m.files(ctx, studentID)
+func (m *Module) buildBox(ctx context.Context, studentID string, cumulative, staff bool) (Box, error) {
+	files, papers, err := m.files(ctx, studentID)
 	if err != nil {
 		return Box{}, err
 	}
@@ -133,9 +137,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 	if err != nil {
 		return Box{}, err
 	}
+	groups = joinTwins(groups, files, requested, papers)
 	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
-		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Items: []BoxLine{}}
+		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Past: g.Past, Items: []BoxLine{}}
 		for _, l := range g.Lines {
 			ol := BoxLine{ID: l.ID, Label: l.Label, Section: l.Section, Received: l.Received, Files: files[l.ID],
 				Detail: l.Detail, NeededFor: l.NeededFor, Optional: l.Optional}
@@ -163,13 +168,18 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 			if at, ok := requested[l.ID]; ok && !ol.Received {
 				ol.Requested = !slices.ContainsFunc(ol.Files, func(f BoxFile) bool { return f.UploadedAt != nil && f.UploadedAt.After(at) })
 			}
+			if g.Past && !staff && !ol.Received && !ol.Requested && len(ol.Files) == 0 {
+				continue
+			}
 			// The app group without a purpose contains historical uploads.
-			if !l.Optional && !g.Later && (g.ID != appGroupID || g.Hint != "") {
+			if !l.Optional && !g.Later && (!g.Past || ol.Requested) && (g.ID != appGroupID || g.Hint != "") {
 				out.Checklist.Add(l.ID, l.Label, ol.Received || len(ol.Files) > 0)
 			}
 			og.Items = append(og.Items, ol)
 		}
-		out.Groups = append(out.Groups, og)
+		if len(og.Items) > 0 {
+			out.Groups = append(out.Groups, og)
+		}
 	}
 	out.Outstanding = out.Checklist.Total - out.Checklist.Done
 	return out, nil
@@ -193,6 +203,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		return nil, false, err
 	}
 	var groups []Group
+	var at phase
 	linked := dealID != nil && m.d.Bitrix.Configured()
 	if linked && contactID != nil {
 		items, err := m.items(ctx, *contactID)
@@ -201,6 +212,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
 		groups = loadIndex().checklist(items, cumulative)
+		at = loadIndex().phaseOf(items, *dealID, deref(group), deref(applyFrom))
 	}
 	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
 	// and the sponsor's) and what the chosen universities ask for (schools.go). It belongs to step 3 ("Мэдээлэл
@@ -215,12 +227,20 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			return nil, linked, err
 		}
 	}
+	if !cumulative {
+		for i := range schools {
+			schools[i].at(at.school(schools[i].ID))
+		}
+		for i := range early {
+			early[i].at(at.early())
+		}
+	}
 	// Keep the same application and school line IDs across the handoff to CRM.
 	// Do not also add sentLines: that would repeat each earlier upload.
 	if cumulative {
 		return append(append(early, schools...), groups...), linked, nil
 	}
-	if !onStep3 || len(groups) > 0 {
+	if !onStep3 || len(groups) > 0 || at.early() == duePast {
 		// Chosen schools keep their own upload lines as the CRM workflow advances.
 		// Only the generic early checklist moves into upload history.
 		if onStep3 {
@@ -269,7 +289,7 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 	ix := loadIndex()
 	cmds := map[string]bitrix.Cmd{}
 	for _, et := range checklistTypes {
-		sel := append([]string{"id", "title", "stageId", "categoryId"}, ix.codesByET[et]...)
+		sel := append([]string{"id", "title", "stageId", "categoryId", "parentId2"}, ix.codesByET[et]...)
 		cmds[fmt.Sprint(et)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
 			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
@@ -307,22 +327,25 @@ func (m *Module) requests(ctx context.Context, studentID string) (map[string]tim
 	return out, rows.Err()
 }
 
-func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, error) {
-	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at, verified, stale from app.document_ocr_reviews where student_id = $1 order by uploaded_at`, studentID)
+// files are the student's uploads by line, and the paper (twins.go) each of those lines is for.
+func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, map[string]string, error) {
+	rows, err := m.d.DB.Query(ctx, `select id, requirement, label, filename, size_bytes, uploaded_at, verified, stale from app.document_ocr_reviews where student_id = $1 order by uploaded_at`, studentID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := map[string][]BoxFile{}
+	out, papers := map[string][]BoxFile{}, map[string]string{}
 	for rows.Next() {
 		var f BoxFile
-		var req string
-		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt, &f.Verified, &f.stale); err != nil {
-			return nil, err
+		var req, label string
+		if err := rows.Scan(&f.ID, &req, &label, &f.Filename, &f.SizeBytes, &f.UploadedAt, &f.Verified, &f.stale); err != nil {
+			return nil, nil, err
 		}
 		out[req] = append(out[req], f)
+		list, _, _ := strings.Cut(req, ".")
+		papers[req] = paperOf(Group{ID: list}, Requirement{ID: req, Label: label})
 	}
-	return out, rows.Err()
+	return out, papers, rows.Err()
 }
 
 /* ───────────── upload: presign → PUT to the bucket → complete ───────────── */
@@ -404,6 +427,7 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		_, _ = m.d.DB.Exec(r.Context(), `update app.student_documents set deleted_at = now() where id = $1`, id)
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
+	tellStaff := m.tell.PaperSent(r.Context(), p.AccountID, label)
 	if err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `update app.student_documents set status='uploaded',size_bytes=$2, uploaded_at=now(),ocr_reason='pending'
  where id=$1 and student_id=$3 and status='uploading' and deleted_at is null`, id, size, p.AccountID)
@@ -425,15 +449,14 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
 			return err
 		}
+		if err := tellStaff(tx); err != nil {
+			return err
+		}
 		return audit.Log(r.Context(), tx, p.AccountID, "document.upload", id, map[string]any{"requirement": req, "label": label, "size": size})
 	}); err != nil {
 		return err
 	}
-	// TODO(Bel): tell the consultant in Bitrix24. Planned: a timeline comment on the smart-process item
-	// (crm.timeline.comment.add, ENTITY_TYPE "dynamic_<et>") with the label and a link to the file in the
-	// staff dashboard, which presigns a fresh URL on open. Not the presigned URL itself: it expires in
-	// minutes and would leak the file to anyone who sees the comment. Don't write the yes/no field: ticking
-	// it is the staff's "checked and accepted", and some of these fields are watched by triggers.
+	// Don't write the Bitrix24 yes/no field: ticking it is the staff's "checked and accepted", and triggers watch some.
 	return httpx.OK(w, map[string]any{"id": id, "status": "uploaded"})
 }
 
@@ -460,11 +483,16 @@ func (m *Module) fileURL(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	id := chi.URLParam(r, "id")
-	var key string
+	var key, label, status string
 	err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `update app.student_documents set deleted_at = now()
-			where id = $1 and student_id = $2 and deleted_at is null returning object_key`, id, p.AccountID).Scan(&key); err != nil {
+			where id = $1 and student_id = $2 and deleted_at is null returning object_key, label, status`, id, p.AccountID).Scan(&key, &label, &status); err != nil {
 			return err
+		}
+		if status == "uploaded" {
+			if err := m.tell.PaperRemoved(r.Context(), tx, p.AccountID, label); err != nil {
+				return err
+			}
 		}
 		return audit.Log(r.Context(), tx, p.AccountID, "document.delete", id, nil)
 	})

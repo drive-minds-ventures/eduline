@@ -1,4 +1,3 @@
-import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Linking } from 'react-native';
@@ -9,6 +8,7 @@ import type { DocumentBox, DocumentLine } from '@eduline/api';
 import type { User } from '@/data/types';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
+import { pickFrom, type Picked } from '@/lib/pickFile';
 
 export type { DocumentBox, DocumentLine };
 
@@ -92,10 +92,9 @@ const setSending = (lineId: string, name: string | null) =>
   });
 
 /** Open the picker for a PDF or photo. null = cancelled; a string = why it can't be sent. */
-export async function pickFile(): Promise<DocumentPicker.DocumentPickerAsset | string | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
-  if (res.canceled || !res.assets?.[0]) return null;
-  const file = res.assets[0];
+export async function pickFile(): Promise<Picked | string | null> {
+  const file = await pickFrom(['application/pdf', 'image/*']);
+  if (!file || typeof file === 'string') return file;
   if (file.size && file.size > MAX_BYTES) return 'Файл 10MB-аас их байна.';
   return file;
 }
@@ -104,7 +103,7 @@ export async function pickFile(): Promise<DocumentPicker.DocumentPickerAsset | s
  * Send one picked file for checklist line `lineId`: the API hands out a presigned URL, the file goes straight
  * to storage, then the API checks it arrived. Returns an error message, or null.
  */
-export async function uploadFile(lineId: string, file: DocumentPicker.DocumentPickerAsset): Promise<string | null> {
+export async function uploadFile(lineId: string, file: Picked): Promise<string | null> {
   const reportFailure = criticalFailure('document_upload');
   setSending(lineId, file.name);
   try {

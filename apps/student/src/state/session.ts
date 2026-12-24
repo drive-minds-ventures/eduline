@@ -1,7 +1,14 @@
+import { Alert, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
+import {
+  onLanguageSchoolRefused,
+  readLanguageSchoolChoice,
+  saveLanguageSchoolChoice,
+  setLanguageSchoolOwner,
+} from '@/data/languageSchools';
 import { clearUniversityRetryWait } from '@/data/universityData';
 import { useSchoolChoices } from '@/features/schoolChoices/store';
 import {
@@ -12,7 +19,9 @@ import {
   saveActiveGroup,
   signIn,
   signOutStudent,
+  type Account,
   type Guardian,
+  type UnfinishedSignUp,
 } from '@/features/account';
 import { registerChatProgram, registerProgramSwitcher, stopPush, useNotifications } from '@/features/notifications/notifications';
 import { mergeRefreshedUser } from '@/features/programs';
@@ -47,11 +56,17 @@ type SessionState = {
   /** The signed-in parent or guardian (read-only view under /guardian). Null for a student. */
   guardian: Guardian | null;
   draft: SignUpDraft | null;
+  /** Signed in to an account whose sign-up was never finished: the sign-up screens go on from the name. */
+  unfinished: UnfinishedSignUp | null;
   /** False until the stored session has been checked on launch. */
   ready: boolean;
+  /** Signed in, but the account couldn't be loaded (no connection, or the server is restarting). */
+  offline: boolean;
 
   /** Restores the saved session on launch and follows sign-outs. Call once. */
   init: () => Promise<void>;
+  /** Loads the stored session's account; sets `offline` when the server can't be reached. */
+  restore: () => Promise<void>;
   /** Email + password (Eduline API). Resolves to an error message, or null on success. */
   signIn: (email: string, password: string, resetCode?: string) => Promise<string | null>;
   /** Signs in to one of the demo accounts (`eduline seed-demo`). Resolves to an error message, or null. */
@@ -89,8 +104,9 @@ function today() {
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Anything tied to the previous user (filters, saved schools) is cleared when the user changes. */
-function resetUserScopedState() {
+/** Anything tied to the previous user (filters, saved schools) is cleared when the user changes (nextStudent: who is signed in now). */
+function resetUserScopedState(nextStudent?: string) {
+  setLanguageSchoolOwner(nextStudent);
   useUniversityUi.getState().reset();
   useSaved.getState().reset();
   useStep3.getState().reset();
@@ -100,7 +116,18 @@ function resetUserScopedState() {
   profileRefreshInFlight = false;
 }
 
+/** Step 3's start didn't reach the server when the student picked a school: start it now. */
+function startFormIfMissing(account: Account) {
+  if (account?.user && account.startForm) void useStep3.getState().save(account.user);
+}
+
+function showNotice(title: string, body: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n${body}`);
+  else Alert.alert(title, body);
+}
+
 let initStarted = false;
+let restoring = false;
 let lastProfileRefresh = 0;
 let profileRefreshInFlight = false;
 
@@ -113,7 +140,9 @@ export const useSession = create<SessionState>((set, get) => ({
   user: null,
   guardian: null,
   draft: null,
+  unfinished: null,
   ready: false,
+  offline: false,
 
   init: async () => {
     if (initStarted) return;
@@ -123,20 +152,47 @@ export const useSession = create<SessionState>((set, get) => ({
       const u = get().user;
       return u && (u.programs?.length ?? 0) > 1 ? u.group : undefined;
     });
+    onLanguageSchoolRefused((accountId, schoolId) => {
+      showNotice('Өөр хэлний төв сонгоно уу', 'Таны сонгосон хэлний төвийг одоогоор сонгох боломжгүй байна.');
+      const picked = () => {
+        const u = get().user;
+        return u?.id === accountId && u.choice?.kind === 'school' && u.choice.schoolId === schoolId ? u : null;
+      };
+      if (!picked()) return;
+      // Back to what the server has, if anything
+      void readLanguageSchoolChoice(accountId).then((choice) => {
+        const u = picked();
+        if (u) set({ user: { ...u, choice } });
+      });
+    });
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
       stopPush();
+      set({ offline: false });
       if (get().user || get().guardian) {
         resetUserScopedState();
         set({ user: null, guardian: null });
       }
     });
+    await get().restore();
+  },
+
+  restore: async () => {
+    if (restoring) return;
+    restoring = true;
     try {
       const account = await loadCurrentAccount();
+      setLanguageSchoolOwner(account?.user?.id);
+      if (account?.user) await useSaved.getState().load(account.user.id);
       if (account) set({ user: account.user ?? null, guardian: account.guardian ?? null });
+      set({ offline: false });
+      startFormIfMissing(account);
     } catch (e) {
       console.warn('[session] restore failed', e);
+      // Still signed in on this phone: say so and try again, instead of showing the welcome screen.
+      set({ offline: await hasSession().catch(() => false) });
     } finally {
+      restoring = false;
       set({ ready: true });
     }
   },
@@ -144,8 +200,15 @@ export const useSession = create<SessionState>((set, get) => ({
   signIn: async (email, password, resetCode) => {
     const result = await signIn(email, password, resetCode);
     if (result.error !== undefined) return result.error;
-    resetUserScopedState();
-    set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null });
+    if (result.unfinished) {
+      resetUserScopedState();
+      set({ user: null, guardian: null, draft: null, unfinished: result.unfinished });
+      return null;
+    }
+    resetUserScopedState(result.account.user?.id);
+    if (result.account.user) await useSaved.getState().load(result.account.user.id);
+    set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null, unfinished: null });
+    startFormIfMissing(result.account);
     return null;
   },
 
@@ -192,8 +255,9 @@ export const useSession = create<SessionState>((set, get) => ({
       if (get().draft === draft) set({ draft: { ...draft, createdAccountId, signupToken: '', password: '' } });
     });
     if (result.error !== undefined) return result.error;
-    resetUserScopedState();
-    set({ draft: null, user: result.user });
+    resetUserScopedState(result.user.id);
+    await useSaved.getState().load(result.user.id);
+    set({ draft: null, unfinished: null, user: result.user });
     return null;
   },
 
@@ -225,6 +289,7 @@ export const useSession = create<SessionState>((set, get) => ({
         void saveActiveGroup(latest.id, merged.group);
       }
       set({ user: merged });
+      startFormIfMissing(account);
     } catch {
       // keep existing session state on transient network errors
     } finally {
@@ -243,6 +308,8 @@ export const useSession = create<SessionState>((set, get) => ({
         stepDates: { ...user.stepDates, 2: user.stepDates[2] ?? today() },
       },
     });
+    // A language centre is saved on the server too, so the consultant sees it on the student's card (MU-4).
+    if (choice.kind === 'school') void saveLanguageSchoolChoice(user.id, choice.schoolId, choice.intake);
     // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
     // A new choice changes some of its answers (eg. the intake), until the form has been sent.
     const next = get().user;
@@ -271,11 +338,12 @@ export const useSession = create<SessionState>((set, get) => ({
 
   signOut: () => {
     resetUserScopedState();
-    set({ user: null, guardian: null, draft: null });
+    set({ user: null, guardian: null, draft: null, unfinished: null, offline: false });
     signOutStudent().catch((e) => console.warn('[session] sign out failed', e));
   },
   deleteAccount: async () => {
     await deleteAccount();
+    useSaved.getState().forget();
     resetUserScopedState();
     set({ user: null, guardian: null, draft: null });
   },

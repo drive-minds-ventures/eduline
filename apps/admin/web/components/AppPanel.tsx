@@ -12,8 +12,9 @@ import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import { MatchQuestion } from './MatchQuestion';
 import { DocumentScreening } from './DocumentScreening';
-import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
+import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm, LanguageSchoolChoice } from '@eduline/api';
 import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
 import { useKtT } from '../ktText';
 import { localNumber, visitText } from '../kt';
@@ -54,7 +55,8 @@ const chatDownloadPath = (base: string, id: string) => {
   return goPath(path);
 };
 
-const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const chatLinkPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 
 type ActionCard = (typeof materialCards)[number];
 
@@ -86,9 +88,11 @@ function SentChecklist({ title, list, failed }: { title: string; list?: Checklis
   </section>;
 }
 
-export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName, cards = true }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
   studentName?: string; record?: ChatRecord; studentId?: string;
+  /** The consultant's quick requests (documents, forms); the KT agent's chat has none. */
+  cards?: boolean;
 }) {
   const a = useAppT();
   const { lang } = useT();
@@ -206,17 +210,17 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
                   <FileText size={16} /> <span>{file.name}</span>
                 </a>
               ))}
-              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
+              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
             </div>
           );
         })}
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-          <div className="app-reply-status chat-actions">
+          {cards && <div className="app-reply-status chat-actions">
             {materialCards.map(card => <button type="button" className="btn btn-sm" key={card.url}
               disabled={sending} onClick={() => void send(card)}>{card.title}</button>)}
-          </div>
+          </div>}
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
@@ -298,6 +302,13 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
   if (link.error) return <AppError error={link.error} onRetry={() => link.refetch()} />;
   const d = link.data!;
   if (!d.configured) return <EmptyState icon={<PlugZap size={22} />} title={a.notConfiguredTitle} />;
+  if (!d.student && d.match) {
+    return (
+      <MatchQuestion studentId={d.match.id}>
+        <p><b>{a.match.account}:</b> {[d.match.name, d.match.phone, d.match.email].filter(Boolean).join(' · ')} · {shortDate(d.match.createdAt, lang)}</p>
+      </MatchQuestion>
+    );
+  }
   if (!d.student) return <EmptyState icon={<Smartphone size={22} />} title={a.notInApp}>{a.notInAppHint}</EmptyState>;
   const s = d.student;
   return (
@@ -309,7 +320,8 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}{s.appVersion ? ` · ${a.appBuild(APP_PLATFORM[s.appPlatform ?? 'web'], s.appVersion)}` : ''}</span>
       </div>}
       {!inline && d.kt && <KtLineView kt={d.kt} />}
-      {!inline && <StudentSchoolChoices et={et} id={id} />}
+      {!inline && <StudentSchoolChoices et={et} id={id} hideEmpty={s.group === 'language'} />}
+      {!inline && <StudentLanguageSchool et={et} id={id} />}
       {!inline && <StudentFormAnswers et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
       {!inline && d.canWrite && <AdvisorForms et={et} id={id} studentId={s.id} />}
@@ -461,11 +473,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       </section>}
       {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
       {box.groups.map((g) => (
-        <div key={g.id} className={`box-group${g.later ? ' is-later' : ''}`}>
-          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.later ? a.box.later : g.hint || g.stage}</small></div>
+        <div key={g.id} className={`box-group${g.later || g.past ? ' is-later' : ''}`}>
+          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.past ? a.box.past : g.later ? a.box.later : g.hint || g.stage}</small></div>
           <ul className="doc-list">
             {g.items.map((l) => {
-              const status = l.received ? 'received' : l.files.length ? 'reviewing' : l.optional ? 'optional' : g.later ? 'later' : 'due';
+              const status = l.received ? 'received' : l.files.length ? 'reviewing' : g.past ? 'past' : l.optional ? 'optional' : g.later ? 'later' : 'due';
               const tone = status === 'received' ? 'success' : status === 'reviewing' ? 'warning' : status === 'due' ? 'danger' : 'neutral';
               return (
                 <li key={l.id} className="box-line">
@@ -494,6 +506,42 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
   );
 }
 
+interface CardLanguageSchool {
+  inApp: boolean;
+  choice: LanguageSchoolChoice | null;
+  deal: { id: number; school: string } | null;
+}
+
+/** The language centre a D4 student picked in the app (MU-4), next to the D4 deal's school in Bitrix24. Shown only
+ *  when there is either: degree students have the school choices above instead. */
+function StudentLanguageSchool({ et, id }: { et: number; id: number }) {
+  const a = useAppT().language;
+  const { lang } = useT();
+  const q = useQuery({ queryKey: ['app', 'language-school', et, id], staleTime: 30_000, queryFn: () => api.get<CardLanguageSchool>(`/api/record/${et}/${id}/language-school`) });
+  if (q.isLoading) return <Skeleton lines={1} />;
+  if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
+  const d = q.data!;
+  if (!d.choice && !d.deal) return null;
+  const c = d.choice;
+  return (
+    <div className="app-panel-docs">
+      <div className="form-label">{a.title}</div>
+      {!c ? <p className="muted small">{a.none}</p> : (
+        <ul className="doc-list choice-list">
+          <li>
+            <span className="doc-name">
+              <b>{c.school.name}</b>
+              <small className="muted">{[c.school.city, c.intake ? a.intake(c.intake) : '', a.chosen(shortDate(c.chosenAt, lang))].filter(Boolean).join(' · ')}</small>
+            </span>
+          </li>
+        </ul>
+      )}
+      {d.deal && <p className="small"><span className="muted">{a.deal}:</span> {d.deal.school || <span className="muted">{a.dealEmpty}</span>}</p>}
+      {c && <p className="muted small">{a.hint}</p>}
+    </div>
+  );
+}
+
 interface CardChoices {
   inApp: boolean; max: number; choices: SchoolChoice[]; slots: { n: number; school: string; major: string }[];
   blocked: '' | 'no_deal' | 'read_only' | 'contract_started' | 'writes_off';
@@ -503,7 +551,7 @@ const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'dange
 
 /** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
  *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
-function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
+export function StudentSchoolChoices({ et, id, hideEmpty }: { et: number; id: number; hideEmpty?: boolean }) {
   const a = useAppT().choices;
   const toast = useToast();
   const qc = useQueryClient();
@@ -512,7 +560,7 @@ function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const [declining, setDeclining] = useState<string>();
   const [reason, setReason] = useState('');
   const done = () => {
-    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms']]) {
+    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms'], ['contract-info', id]]) {
       void qc.invalidateQueries({ queryKey });
     }
   };
@@ -530,6 +578,7 @@ function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const busy = approve.isPending || decline.isPending;
+  if (hideEmpty && !d.choices.length) return null; // a language student picks a language centre instead
   return (
     <div className="app-panel-docs">
       <div className="form-label">{a.title} · {d.choices.length}/{d.max}</div>

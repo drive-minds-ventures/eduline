@@ -16,7 +16,7 @@ func TestPurge(t *testing.T) {
 	files := storage.NewMemory()
 	d := *e.Deps
 	d.Storage = files
-	m := accounts.New(&d, nil)
+	m := accounts.New(&d, nil, nil)
 
 	id, _ := e.SeedStudent(t, "test", "Purge")
 	contact := 600_000_000 + rand.Int64N(99_000_000) // the test database is shared and never cleaned

@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -30,7 +31,9 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/devseed"
+	"github.com/drive-minds-ventures/eduline/backend/internal/docxpdf"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -129,6 +132,20 @@ func run(args []string) error {
 			return errors.New("usage: eduline grant-staff <email> <admin|consultant|editor|viewer>")
 		}
 		return devseed.GrantStaff(ctx, d, args[1], args[2])
+	case "contract-seal": // reads a contract with the stamp and signature in it from the standard input
+		docx, err := io.ReadAll(io.LimitReader(os.Stdin, 20<<20))
+		if err != nil {
+			return err
+		}
+		seal, err := contractdoc.SealFrom(docx)
+		if err != nil {
+			return err
+		}
+		if err := contractdoc.StoreSeal(ctx, d.Storage, seal); err != nil {
+			return err
+		}
+		fmt.Println("stored: contracts made from now on have this stamp and signature")
+		return nil
 	case "seed-demo":
 		if cfg.IsProd() {
 			return errors.New("seed-demo is for dev/staging only")
@@ -195,9 +212,13 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		WebhookURL: cfg.BitrixWebhookURL, RatePerSec: cfg.BitrixRatePerSec,
 		CacheTTL: cfg.BitrixCacheTTL, WriteEnabled: cfg.BitrixWriteEnable,
 	})
+	var toPDF contractdoc.Convert
+	if cfg.ToPDFURL != "" {
+		toPDF = contractdoc.WithSeal(docxpdf.Client(cfg.ToPDFURL), store)
+	}
 	if cfg.BitrixDemo {
 		slog.Warn("BITRIX_DEMO=1: every Bitrix24 call is answered by the made-up demo portal")
-		bx = demo.NewClient(cfg.BitrixCacheTTL)
+		bx = demo.NewClientWith(cfg.BitrixCacheTTL, toPDF)
 	}
 	mailer, err := mail.New(mail.Options{Driver: cfg.MailDriver, From: cfg.MailFrom, ResendAPIKey: cfg.ResendAPIKey})
 	if err != nil {
@@ -212,6 +233,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		Storage:     store,
 		Push:        push.New(cfg.PushDriver, cfg.ExpoPushToken),
 		Mail:        mailer,
+		ToPDF:       toPDF,
 	}, nil
 }
 

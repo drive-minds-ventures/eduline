@@ -198,17 +198,20 @@ func (m *Module) queryStudentMe(ctx context.Context, studentID string) (Training
 
 const placementAssessmentSelect = `
 	select pa.id, pa.student_id, trim(s.first_name || ' ' || s.last_name),
-	       pa.format, pa.status, pa.scheduled_at, pa.test_url,
+	       pa.format, pa.method, pa.attempt_id, pta.score, pta.max_score,
+	       pa.status, pa.scheduled_at, pa.test_url,
 	       pa.placed_course_id, pc.level_code, pc.title,
 	       pa.evaluated_at, pa.note, pa.created_at
 	from app.placement_assessments pa
 	join app.students s on s.account_id = pa.student_id
-	left join app.courses pc on pc.id = pa.placed_course_id`
+	left join app.courses pc on pc.id = pa.placed_course_id
+	left join app.placement_test_attempts pta on pta.id = pa.attempt_id`
 
 func scanPlacementAssessment(r rowScanner) (PlacementAssessment, error) {
 	var a PlacementAssessment
-	err := r.Scan(&a.ID, &a.StudentID, &a.StudentName, &a.Format, &a.Status,
-		&a.ScheduledAt, &a.TestURL, &a.PlacedCourseID, &a.PlacedLevelCode, &a.PlacedCourseTitle,
+	err := r.Scan(&a.ID, &a.StudentID, &a.StudentName,
+		&a.Format, &a.Method, &a.AttemptID, &a.Score, &a.MaxScore,
+		&a.Status, &a.ScheduledAt, &a.TestURL, &a.PlacedCourseID, &a.PlacedLevelCode, &a.PlacedCourseTitle,
 		&a.EvaluatedAt, &a.Note, &a.CreatedAt)
 	return a, err
 }

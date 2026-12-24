@@ -77,7 +77,6 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
     qc.invalidateQueries({ queryKey: ['training', 'courses'] });
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
     qc.invalidateQueries({ queryKey: ['training', 'student'] });
-    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
   };
 
   const patchEnroll = useMutation({

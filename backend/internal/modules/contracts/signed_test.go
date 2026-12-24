@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
@@ -60,6 +62,71 @@ func open(t *testing.T, e *testutil.Env, mem *storage.Memory, link string) (key 
 		t.Fatal(err)
 	}
 	return key, pdf
+}
+
+// fakeWord stands in for LibreOffice: a PDF of n pages, and a note of what it was given.
+func fakeWord(t *testing.T, n int, got *[][]byte) func(context.Context, []byte) ([]byte, error) {
+	return func(_ context.Context, docx []byte) ([]byte, error) {
+		*got = append(*got, docx)
+		pdf := fpdf.New("P", "mm", "A4", "")
+		for range n {
+			pdf.AddPage()
+		}
+		var b bytes.Buffer
+		if err := pdf.Output(&b); err != nil {
+			t.Error(err)
+		}
+		return b.Bytes(), nil
+	}
+}
+
+// With the Word converter, the signed copy of the app's own contract is the company's Word file, filled in as the
+// student read it, and the parent's copy is the same one: it isn't made again.
+func TestSignedCopyIsTheWordFile(t *testing.T) {
+	e := testutil.Open(t)
+	mem := storage.NewMemory()
+	var given [][]byte
+	e.Deps.Storage, e.Deps.ToPDF = mem, fakeWord(t, 7, &given)
+	student, _ := e.SeedStudent(t, "Болд", "Бат")
+	e.Exec(t, `update app.students set group_id = 'language', birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-16, 0, 0))
+	stok := e.Token(t, student)
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, student)
+
+	c := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign: %d %s", res.Code, res.Body)
+	}
+	runJobs(t, e)
+	if _, pdf := open(t, e, mem, signedURL(t, e, "/v1/contract", stok)); pageCount(t, pdf) != 9 {
+		t.Fatalf("want the 7 pages of the Word file, a signature and an audit page, got %d", pageCount(t, pdf))
+	}
+	// The queue may hold other tests' contracts too: ours is among what was converted.
+	ours := slices.ContainsFunc(given, func(docx []byte) bool {
+		paras, err := contractdoc.Parse(docx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all string
+		for _, p := range paras {
+			all += p.Text + "\n"
+		}
+		return strings.Contains(all, "хэлний бэлтгэлийн") && strings.Contains(all, "Овог: Бат\nНэр: Болд\n") && !strings.Contains(all, "{")
+	})
+	if !ours {
+		t.Fatalf("no Word file filled in for the student among %d", len(given))
+	}
+	given = nil
+
+	path := "/v1/guardian/children/" + student + "/contract/sign"
+	if res := e.Do(t, "POST", path, e.Token(t, guardian), signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("guardian: %d %s", res.Code, res.Body)
+	}
+	runJobs(t, e)
+	key, pdf := open(t, e, mem, signedURL(t, e, "/v1/contract", stok))
+	if !strings.HasSuffix(key, "-signed-2.pdf") || pageCount(t, pdf) < 9 || len(given) != 0 {
+		t.Fatalf("parent's copy: %s, %d pages, converted %d times", key, pageCount(t, pdf), len(given))
+	}
 }
 
 // The app's own text: the student signs, then a guardian; each signature gets its own signed copy.
@@ -137,6 +204,7 @@ func TestSignedCopyWithGuardian(t *testing.T) {
 
 	// Staff see it too; after a void the student has no signed copy until they sign again.
 	editor, _ := e.SeedStaff(t, auth.RoleEditor)
+	e.SetDashboard(t, editor, "admin")
 	if u := signedURL(t, e, "/admin/v1/students/"+student+"/contract", e.Token(t, editor)); u == "" {
 		t.Fatal("staff should get the signed copy")
 	}

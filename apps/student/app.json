@@ -2,12 +2,17 @@
   "expo": {
     "name": "Eduline",
     "slug": "frontend",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "eduline",
     "userInterfaceStyle": "light",
     "ios": {
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon-dark.png",
+        "tinted": "./assets/images/icon-tinted.png"
+      },
       "bundleIdentifier": "com.driveminds.eduline",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -16,9 +21,11 @@
     "android": {
       "package": "com.driveminds.eduline",
       "googleServicesFile": "./google-services.json",
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#A2E01E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -41,13 +48,29 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#A2E01E",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 140
+          "imageWidth": 200
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Eduline танд бичиг баримт, төлбөрийн баримтынхаа зургийг дарж илгээхэд камер ашиглана.",
+          "photosPermission": "Eduline танд бичиг баримт, төлбөрийн баримтынхаа зургийг сонгож илгээхэд зургийн санг ашиглана.",
+          "microphonePermission": false
         }
       ],
       "@sentry/react-native",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

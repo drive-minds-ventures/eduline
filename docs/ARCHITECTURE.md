@@ -122,6 +122,20 @@ Bitrix24 refuses it in a filter, so the dashboard finds them by `contactId` (`cr
 only to see whether staff generated a newer one: at most every 10 minutes while the contract is viewed, and always
 before the student signs. If it can't be reached, the stored copy is served, and can be signed.
 
+**A contract our app makes is the company's Word file.** `contractdoc.FillDocx` writes the values into the template
+(`contractdoc/templates/*.docx`) and leaves the rest of the file alone; the `topdf` service (`cmd/topdf`, LibreOffice in
+its own container, `TOPDF_URL`) turns it into a PDF, so columns, tables, numbering and pictures stay. To change a
+contract's wording or layout, replace the file. While `topdf` is down no contract is made: the move to the contract
+stage answers 503 and staff try again. Without `TOPDF_URL` (a developer's machine, tests) the wording is set in a simple
+layout. In the app, a demo or test student without a Bitrix24 contract reads the same wording as text, and their signed
+copy is the Word file. To see every template filled in: `CONTRACT_SAMPLES=<folder> go test -run TestWriteSamples ./internal/contractdoc`.
+
+**The company's stamp and the director's signature** are not in the repository, which is public. The contracts' Word
+files have a blank picture where each goes (`word/media/stamp.png`, `signature.png`), and `contractdoc.WithSeal` puts
+the real ones in before the conversion. They are in the private object storage (`contract-seal/seal.json`), stored with
+`eduline contract-seal` from one of the company's own Word contracts. Until that is done contracts are made without them;
+if the storage doesn't answer, no contract is made. The Seoul contract (53) has the stamp only: it doesn't name the director.
+
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
 
@@ -156,9 +170,11 @@ it within about a second.
   Bitrix24 has the first time it is opened (then it is kept here, below), making a new contact or deal at sign-up
   (Bitrix24 gives the id), and anything while the copy is off or stale (`Holds` is false): those send the student's
   waiting changes first (`Settle`), then read Bitrix24 itself.
-- Sign-up linking (`accounts/bitrixlink.go`) looks for the student's contact by phone, then e-mail, in our copy; a
-  number the copy doesn't know is asked of Bitrix24 before a contact is made, since people who only called or wrote are
-  contacts there and not here. The open or WON deal is read from the copy; a new contact or deal is read back into it.
+- Sign-up linking (`accounts/bitrixlink.go`) looks for the student's contact by the e-mail they proved with a code, in
+  our copy. One that only shares their phone waits for staff to say who it is (`match_contact_id`, `POST
+  /admin/v1/students/{id}/relink`). What the copy doesn't know is asked of Bitrix24 before a contact is made, since
+  people who only called or wrote are contacts there and not here. The open or WON deal is read from the copy; a new
+  contact or deal is read back into it.
 - `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at

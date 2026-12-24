@@ -1,6 +1,9 @@
 import type {
+  BeginnerPlacementResult,
   EnrolledClass,
-  PlacementAssessment,
+  PlacementTestAttempt,
+  PlacementTestResult,
+  PlacementTestStudentInfo,
   TrainingAttendanceHistory,
   TrainingCourse,
   TrainingCourseDetail,
@@ -15,7 +18,6 @@ import { useGet } from '@/lib/useGet';
 import { mapTrainingErrorCode } from './logic';
 
 export type AttendanceStatusFilter = '' | 'present' | 'absent' | 'late' | 'excused';
-export type AssessmentFormat = PlacementAssessment['format'];
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return mapTrainingErrorCode(e.code);
@@ -159,13 +161,6 @@ export function useTrainingAttendance(
   return { data, loading, loadingMore, refreshing, error, refresh, loadMore };
 }
 
-export function requestPlacementAssessment(format: AssessmentFormat, note?: string): Promise<PlacementAssessment> {
-  return api<PlacementAssessment>('/v1/training/assessments', {
-    method: 'POST',
-    body: note?.trim() ? { format, note: note.trim() } : { format },
-  });
-}
-
 export function cancelPlacementAssessment(assessmentId: string): Promise<void> {
   return api<void>(`/v1/training/assessments/${assessmentId}`, { method: 'DELETE' });
 }
@@ -179,6 +174,45 @@ export function enrollInClass(classId: string, note?: string): Promise<EnrolledC
 
 export function cancelClassEnrollment(classId: string): Promise<void> {
   return api<void>(`/v1/training/classes/${classId}/enroll`, { method: 'DELETE' });
+}
+
+export function usePlacementTest(externalTick = 0, enabled = true) {
+  return useGet<PlacementTestStudentInfo>(enabled ? '/v1/training/placement-test' : null, {
+    externalTick,
+    formatError: errorText,
+  });
+}
+
+export function startPlacementTestAttempt(): Promise<PlacementTestAttempt> {
+  return api<PlacementTestAttempt>('/v1/training/placement-test/attempts', { method: 'POST' });
+}
+
+export function savePlacementTestAnswers(
+  attemptId: string,
+  answers: Record<string, string>,
+  audioPlays?: Record<string, number>,
+): Promise<{ savedCount: number; audioPlays?: Record<string, number> }> {
+  return api<{ savedCount: number; audioPlays?: Record<string, number> }>(
+    `/v1/training/placement-test/attempts/${attemptId}/answers`,
+    {
+      method: 'PATCH',
+      body: audioPlays ? { answers, audioPlays } : { answers },
+    },
+  );
+}
+
+export function submitPlacementTestAttempt(
+  attemptId: string,
+  answers: Record<string, string>,
+): Promise<PlacementTestResult> {
+  return api<PlacementTestResult>(`/v1/training/placement-test/attempts/${attemptId}/submit`, {
+    method: 'POST',
+    body: { answers },
+  });
+}
+
+export function selectBeginnerPlacement(): Promise<BeginnerPlacementResult> {
+  return api<BeginnerPlacementResult>('/v1/training/placement-test/beginner', { method: 'POST' });
 }
 
 export { formatDateTime, formatSessionDate, formatSessionTimeRange, timeZoneNote } from './logic';

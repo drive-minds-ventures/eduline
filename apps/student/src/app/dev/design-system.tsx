@@ -13,9 +13,11 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react-native';
+import { Redirect } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { IS_PRODUCTION } from '@/lib/auth';
 import { colors, groupThemes, palette, radius, typography, type Group, type TypographyVariant } from '@/theme';
 import {
   Avatar,
@@ -62,8 +64,12 @@ import {
   type TabKey,
 } from '@/ui';
 
-/** Dev-only gallery of every design-system component. Open at /dev/design-system. */
+/** Dev-only gallery of every design-system component. Open at /dev/design-system; a store build goes home instead. */
 export default function DesignSystemScreen() {
+  return IS_PRODUCTION ? <Redirect href="/" /> : <Gallery />;
+}
+
+function Gallery() {
   const [seg, setSeg] = useState<'mn' | 'kr'>('mn');
   const [chips, setChips] = useState<string[]>(['Сөүл']);
   const [solid, setSolid] = useState('Бүгд');

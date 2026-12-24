@@ -26,6 +26,8 @@ type StatusReader interface {
 // ApplicationsReader is crm.Module.Applications: the child's school applications after the contract.
 type ApplicationsReader interface {
 	Applications(ctx context.Context, studentID string) (map[string]any, error)
+	// ReadsAppStudent: may this person on staff open the student (crm/student_access.go)?
+	ReadsAppStudent(r *http.Request, studentID string) (bool, error)
 }
 
 // Bitrix is Bitrix24 itself for the guardian's company, with the records our app made asked for under Bitrix24's

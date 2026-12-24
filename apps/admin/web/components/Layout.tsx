@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
+import logo from '../logo.svg';
 import { useTrainingT } from '../trainingText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
@@ -20,6 +21,7 @@ import { RecordDrawer, useOpenRecord } from './RecordView';
 import { TrainingDrawerHost, TrainingFocusProvider, useOpenTraining } from './TrainingDrawerHost';
 import type { AdminTrainingClass, Page, TrainingStudentOption } from '../../shared/appapi';
 import { UnsentBar } from './Unsent';
+import type { StudentActivity } from '@eduline/api';
 import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
@@ -27,12 +29,15 @@ import { useFin } from '../financeText';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
+import { useActivity } from '../useActivity';
+import { Bell } from './Bell';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
-import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
+import { useUnmarkedSessions } from '../screens/Training';
 import { useFilesT } from '../filesText';
 import { useUni } from '../uniText';
 import { seesUni } from '../uni';
+import { TourHost, tourCtx } from './Tour';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -73,8 +78,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const advanced = mode === 'advanced';
   const isTrainingWs = team?.id === 'surgalt';
   const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
-  const openAssess = useOpenAssessments(trainingMenu);
-  const trainingWaiting = openAssess.data?.items.length || 0;
   const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
   const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
@@ -86,9 +89,17 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const ktMe = useKtMe().data;
   const ktText = useKtT();
   const ktMenu = !!ktMe?.can.workspace;
+  const ktNew = (ktMe?.newRequests ?? 0) + (ktMe?.unreadChats ?? 0); // new requests and unanswered chats
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const openRecord = useOpenRecord();
+  const openActivity = (x: StudentActivity) => {
+    if (x.dealId) openRecord({ entityTypeId: 2, id: x.dealId });
+    else if (x.kind === 'chat' && access?.chatInbox) nav(`/app/chat?c=${encodeURIComponent(x.id.slice(1))}`);
+    else if (x.kind.startsWith('meeting')) nav('/calendar');
+    else if (x.kind.startsWith('placement_')) nav('/flow/deal');
+  };
+  const activity = useActivity(me.persona.bitrixUserId, !me.persona.viewAs, alerts.on, openActivity);
   const loc = useLocation();
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
@@ -122,7 +133,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
         <aside className={`sidebar ${navOpen ? 'open' : ''}`} id="main-nav">
           <button className="icon-btn nav-close" onClick={() => setNavOpen(false)} aria-label={t.close}><X size={18} /></button>
-          <div className="brand"><span className="brand-mark">E</span><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
+          <div className="brand"><img className="brand-mark" src={logo} alt="" /><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
           <TeamSwitcher me={me} team={team} setTeam={(id) => {
             setTeam(id);
             const next = TEAMS.find((x) => x.id === id);
@@ -133,7 +144,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
               <>
                 {director ? (
                   <>
-                    <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
+                    <NavLink to="/" end title={ux.overviewAll} data-tour="home"><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
                     <NavLink to="/team" title={tr.ws.overview}><LayoutDashboard size={18} />{tr.ws.overview}</NavLink>
                   </>
                 ) : (
@@ -144,22 +155,23 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 )}
                 {canViewAll ? (
                   <>
+                    <div className="nav-group" data-tour="journey">
                     <div className="nav-label">{t.journey}</div>
-                    <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle}>
+                    <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle} data-tour="phase-deal">
                       <span className="nav-phase phase-deal">1</span>
                       <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
-                    <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle}>
+                    <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle} data-tour="phase-spa">
                       <span className="nav-phase phase-spa">2</span>
                       <span className="nav-two"><b>{tr.ws.deals.navSpa}</b><small>{tr.ws.deals.navSpaSub}</small></span>
                     </NavLink>
+                    </div>
                     <div className="nav-sep" />
-                    <NavLink to="/classes" title={tr.ws.classes}>
+                    <NavLink to="/classes" title={tr.ws.classes} data-tour="classes">
                       <GraduationCap size={18} />{tr.ws.classes}
                       {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
                     </NavLink>
-                    <NavLink to="/calendar" title={tr.ws.calTitle}>
+                    <NavLink to="/calendar" title={tr.ws.calTitle} data-tour="calendar">
                       <CalendarClock size={18} />{cal.nav}
                     </NavLink>
                     <NavLink to="/sheet" title={tr.ws.sheetTitle} data-tour="sheet">
@@ -171,16 +183,15 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                   </>
                 ) : (
                   <>
-                    <NavLink to="/classes" title={tr.ws.classes}>
+                    <NavLink to="/classes" title={tr.ws.classes} data-tour="classes">
                       <GraduationCap size={18} />{tr.ws.classes}
                       {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
                     </NavLink>
-                    <NavLink to="/calendar" title={tr.ws.calTitle}>
+                    <NavLink to="/calendar" title={tr.ws.calTitle} data-tour="calendar">
                       <CalendarClock size={18} />{cal.nav}
                     </NavLink>
                     <NavLink to="/students" title={tr.myStudentsTab} data-tour="students">
                       <Users size={18} />{tr.myStudentsTab}
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
                   </>
                 )}
@@ -191,19 +202,21 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
               <>
                 {director ? (
                   <>
-                    <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
+                    <NavLink to="/" end title={ux.overviewAll} data-tour="home"><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
                     {home === 'manager' && <NavLink to="/team" title={t.overview}><LayoutDashboard size={18} />{t.overview}</NavLink>}
                   </>
                 ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
                 {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
                 {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
-                {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
+                {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav} data-tour="calendar"><CalendarClock size={18} />{cal.nav}</NavLink>}
                 {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
                 {hasJourney(team) && (
                   <>
+                    <div className="nav-group" data-tour="journey">
                     <div className="nav-label">{t.journey}</div>
-                    <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
-                    <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
+                    <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`} data-tour="phase-deal"><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
+                    <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`} data-tour="phase-spa"><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
+                    </div>
                     <div className="nav-sep" />
                   </>
                 )}
@@ -212,14 +225,14 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
-            <NavLink to="/files" title={ft.navHint}><FolderOpen size={18} />{ft.nav}</NavLink>
-            {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
-            {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
-            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
-            {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
+            <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
+            {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
+            {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
+            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint} data-tour="training"><GraduationCap size={18} />{tr.nav}</NavLink>}
+            {appMenu && <NavLink to="/app" title={a.menuHint} data-tour="app"><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
-            <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
+            <NavLink to="/help" title={ux.help} data-tour="help"><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>
           <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} />
         </aside>
@@ -230,6 +243,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>
           {alerts.ask && (
             <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>
@@ -245,6 +259,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
       </div>
       <RecordDrawer me={me} />
       {trainingMenu && <TrainingDrawerHost me={me} />}
+      <TourHost ctx={tourCtx(me, team)} autoStart={!!team && loc.pathname === '/'} />
     </div>
     </TrainingFocusProvider>
   );
@@ -262,10 +277,10 @@ function TeamSwitcher({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id
       {many && <ChevronsUpDown size={16} className="muted" />}
     </>
   );
-  if (!many) return <div className="team-switch">{body}</div>;
+  if (!many) return <div className="team-switch" data-tour="team">{body}</div>;
   return (
     <Popover open={open} setOpen={setOpen} width={240}
-      trigger={<button className="team-switch" onClick={() => setOpen(!open)} aria-label={t.workspace}>{body}</button>}>
+      trigger={<button className="team-switch" data-tour="team" onClick={() => setOpen(!open)} aria-label={t.workspace}>{body}</button>}>
       <div className="menu">
         <div className="menu-label">{t.workspace}</div>
         {me.teams.map((x) => (
@@ -289,7 +304,7 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
   return (
     <Popover open={open} setOpen={setOpen} width={250}
       trigger={
-        <button className="user-btn" onClick={() => setOpen(!open)}>
+        <button className="user-btn" data-tour="user" onClick={() => setOpen(!open)}>
           <Avatar name={me.actual.name} size={30} />
           <span className="user-text"><b>{me.actual.name}</b><small>{me.actual.email}</small></span>
         </button>
@@ -325,6 +340,19 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 }
 
 /** Search from anywhere: results appear as you type; Enter opens the first one. Ctrl/⌘ K focuses it. */
+/** Bell wrapper mounted inside TrainingFocusProvider so placement events open the training drawer directly. */
+function ActivityBellHost({ list, fallback }: { list: StudentActivity[]; fallback: (x: StudentActivity) => void }) {
+  const { openStudent } = useOpenTraining();
+  const handleOpen = (x: StudentActivity) => {
+    if ((x.kind === 'placement_test' || x.kind === 'placement_beginner') && x.studentId) {
+      openStudent(x.studentId);
+      return;
+    }
+    fallback(x);
+  };
+  return <Bell list={list} open={handleOpen} />;
+}
+
 function CommandSearch({ me, team, trainingMenu }: { me: Me; team?: Team; trainingMenu: boolean }) {
   const { t } = useT();
   const tr = useTrainingT();
@@ -396,7 +424,7 @@ function CommandSearch({ me, team, trainingMenu }: { me: Me; team?: Team; traini
   const fetching = (isTrainingSearch && trStudentsQ.isFetching && !trStudentsQ.data) || (showCrmSearch && res.isFetching && !res.data);
 
   return (
-    <div className="cmd">
+    <div className="cmd" data-tour="search">
       <Search size={17} className="cmd-icon" />
       <input ref={ref} value={q} placeholder={isTrainingSearch ? tr.ws.cmdPlaceholder : t.searchPlaceholder} aria-label={t.search}
         onChange={(e) => setQ(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}

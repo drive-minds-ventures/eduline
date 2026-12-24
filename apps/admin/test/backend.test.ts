@@ -56,6 +56,11 @@ describe('goPath', () => {
     ['/api/app/training/schedule-types', '/admin/v1/training/schedule-types'],
     ['/api/app/training/teachers', '/admin/v1/training/teachers'],
     ['/api/app/training/assessments?status=open', '/admin/v1/training/assessments?status=open'],
+    ['/api/app/training/placement-test', '/admin/v1/training/placement-test'],
+    ['/api/app/training/placement-test/draft', '/admin/v1/training/placement-test/draft'],
+    ['/api/app/training/placement-test/publish', '/admin/v1/training/placement-test/publish'],
+    ['/api/app/training/placement-test/uploads', '/admin/v1/training/placement-test/uploads'],
+    ['/api/app/training/placement-test/attempts/a1', '/admin/v1/training/placement-test/attempts/a1'],
     ['/v1/schools?q=x', '/v1/schools?q=x'],
   ])('%s → %s', (from, to) => expect(goPath(from)).toBe(to));
 });

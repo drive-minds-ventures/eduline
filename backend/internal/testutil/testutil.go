@@ -203,3 +203,13 @@ func (e *Env) SeedStaff(t *testing.T, role auth.StaffRole) (id, email string) {
 	e.Exec(t, `insert into app.staff_members (account_id, role, display_name) values ($1, $2, $3)`, id, string(role), "Test "+string(role))
 	return id, email
 }
+
+// SetDashboard gives a staff account its dashboard role (admin, manager, accountant, staff) and teams, which decide the
+// students they see. SeedStaff's have none: dashboard role staff, no team, so no student.
+func (e *Env) SetDashboard(t *testing.T, staffID, role string, teams ...string) {
+	t.Helper()
+	if teams == nil {
+		teams = []string{}
+	}
+	e.Exec(t, `update app.staff_members set dashboard_role = $2, teams = $3 where account_id = $1`, staffID, role, teams)
+}

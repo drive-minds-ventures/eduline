@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { User } from '@/data/types';
+import { useContractOnFocus } from '@/features/contract/contract';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
+import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Icon, IconTile, JourneyTimeline, Tag, Text, type StepState, type TagTone, type TimelineStep } from '@/ui';
 
@@ -90,7 +92,9 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
   const muted = failed(a);
   // Only when the box has lines for this school: some stages ask for papers Bitrix24 has no checklist for.
   const pay = !forParent && a.action === 'pay' && !muted;
-  const toDocs = missing > 0 && !muted && !pay;
+  // The online registration waits for the forms on the same page, whatever papers are missing.
+  const forms = !forParent && a.action === 'documents' && a.waitingOn === 'you';
+  const toDocs = (missing > 0 || forms) && !muted && !pay;
   return (
     <Pressable
       accessibilityRole={toDocs || pay ? 'button' : undefined}
@@ -112,7 +116,7 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
         <View style={styles.docs}>
           <Icon icon={FileWarning} size={14} color={palette.amberText} />
           <Text variant="small" color={palette.amberText} style={{ flex: 1 }}>
-            {missing} бичиг баримт илгээх ›
+            {missing > 0 ? `${missing} бичиг баримт илгээх ›` : 'Материал ба анкет нээх ›'}
           </Text>
         </View>
       )}
@@ -209,16 +213,25 @@ export function EndedCards({ tracks }: { tracks: ApplicationTrack[] }) {
 
 /** Journey tab after the contract: the contract step done, then each track's milestones. Also the parent's Явц tab. */
 export function AfterContractJourney({ tracks, forParent }: { tracks: ApplicationTrack[]; forParent?: boolean }) {
+  const user = useSession((s) => s.user);
+  // Only a contract signed in the app can be read there; one signed on paper has nothing to open.
+  const readable = useContractOnFocus(forParent ? null : user).data?.status === 'signed';
   return (
     <View style={{ gap: 16 }}>
-      <Card padding={14} style={styles.contractDone}>
+      <Card
+        padding={14}
+        style={styles.contractDone}
+        onPress={readable ? () => router.push('/contract') : undefined}
+        accessibilityLabel={readable ? 'Гэрээ байгуулсан, гэрээгээ үзэх' : undefined}>
         <View style={styles.check}>
           <Icon icon={Check} size={16} color={palette.navy} strokeWidth={3} />
         </View>
         <Text variant="bodyStrong" color="primary" style={{ flex: 1 }}>
           Гэрээ байгуулсан
         </Text>
-        <Tag label="Дууссан" tone="success" size="sm" />
+        <View>
+          <Tag label={readable ? 'Үзэх' : 'Дууссан'} tone="success" size="sm" />
+        </View>
       </Card>
       {tracks.map((t) => (
         <View key={t.process} style={{ gap: 10 }}>
