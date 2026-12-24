@@ -8665,6 +8665,608 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/uni-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** University lists: the applications of one intake at every university (crm/unilists.go), from Bitrix24's university items and the students kept only here. Consultants get their own students */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 2027-spring or 2027-fall; empty = no intake filled in; left out = the intake that starts next */
+                    intake?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniLists"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of my own students' applications still need an answer, and the earliest intake with one */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            count: number;
+                            intake: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The rows of one university with their passport numbers, for the list sent to it. Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        intake: string;
+                        school: string;
+                        /** @description only these rows; left out = all */
+                        keys?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: (components["schemas"]["UniRow"] & {
+                                passport: string;
+                            })[];
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rows pasted from the spreadsheet, for one university and intake. Fills blanks, never changes what is there; students unknown to Bitrix24 are added unless they are Mongolian. apply false only says what would happen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        intake: string;
+                        school: string;
+                        apply: boolean;
+                        /** @description the spreadsheet's consultant name → account */
+                        consultants?: {
+                            [key: string]: string;
+                        };
+                        rows: {
+                            name?: string;
+                            nameKo?: string;
+                            gender?: string;
+                            birthDate?: string;
+                            nationality?: string;
+                            passport?: string;
+                            consultant?: string;
+                            fields?: {
+                                [key: string]: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description What happened (or would) to each row */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniImport"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/rows/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fields: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description The row now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description from_card */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a student who isn't in Bitrix24, with their first university. Kept in our database only */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        student: components["schemas"]["UniStudentInput"];
+                        school: string;
+                        intake: string;
+                        fields?: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Their row */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_key: passport numbers can't be sealed on this server */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the students kept only here */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniStudent"];
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Take a student kept only here off every list */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change one of the students kept only here; fields left out stay */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UniStudentInput"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students/{id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a student kept only here on another university's list */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        school: string;
+                        intake: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The new row */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_there */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a student kept only here off one university's list; with their last one the student goes too */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/own/{id}": {
         parameters: {
             query?: never;
@@ -12715,6 +13317,8 @@ export interface paths {
                     "application/json": {
                         employeeId?: string;
                         excluded?: boolean;
+                        /** @description keep a bonus that would be taken back */
+                        bonusKept?: boolean;
                         note?: string;
                         cancelledOn?: string;
                         cancelReason?: string;
@@ -12768,6 +13372,10 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description bonuses the visa earned */
+                            earned: number;
+                            /** @description bonuses taken back */
+                            lost: number;
                             added: number;
                             pending: number;
                             paid: number;
@@ -22411,6 +23019,111 @@ export interface components {
                 reopen: boolean;
             };
         };
+        /** @description One student's application to one university */
+        UniRow: {
+            /** @description 1050-123 (the first Bitrix24 item) or own-7 */
+            key: string;
+            /** @description 1046 or 1050; 0 for a student kept only here */
+            entityTypeId: number;
+            /**
+             * Format: int64
+             * @description the Bitrix24 item to open
+             */
+            itemId: number;
+            stageId: string;
+            /**
+             * Format: int64
+             * @description the student kept only here; 0 for a Bitrix24 student
+             */
+            studentId: number;
+            name: string;
+            /** @description m, f or empty */
+            gender: string;
+            birthDate: string;
+            /** @description ISO 3166 code, or as typed */
+            nationality: string;
+            hasPassport: boolean;
+            school: string;
+            intake: string;
+            consultant: {
+                id: string;
+                name: string;
+            };
+            /** @description nameKo, degree, round, major, major2, entry, visaType, topik, ielts, cert, examNo, result, enrol, reason, visa, final, note */
+            values: {
+                [key: string]: string;
+            };
+            /** @description columns the student's card answers */
+            locked: string[];
+            missing: string[];
+            mine: boolean;
+            canEdit: boolean;
+        };
+        UniLists: {
+            intakes: {
+                key: string;
+                students: number;
+            }[];
+            intake: string;
+            rows: components["schemas"]["UniRow"][];
+            /** @description The newest list prepared for each university */
+            sheets: {
+                school: string;
+                students: number;
+                by: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            schools: string[];
+            staff: {
+                id: string;
+                name: string;
+            }[];
+            /** @description sees everyone's students */
+            all: boolean;
+            canAdd: boolean;
+            canImport: boolean;
+        };
+        UniStudentInput: {
+            name?: string;
+            nameKo?: string;
+            gender?: string;
+            birthDate?: string;
+            nationality?: string;
+            /** @description kept sealed */
+            passport?: string;
+            phone?: string;
+            /** @description the consultant's account */
+            assignedTo?: string;
+        };
+        UniStudent: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            nameKo: string;
+            gender: string;
+            birthDate: string;
+            nationality: string;
+            passport: string;
+            phone: string;
+            assignedTo: string;
+        };
+        UniImport: {
+            applied: boolean;
+            /** @description this server has no key to seal passport numbers with */
+            passportsNotKept: boolean;
+            lines: {
+                line: number;
+                name: string;
+                /** @enum {string} */
+                action: "new" | "apply" | "fill" | "same" | "skip";
+                /** @enum {string} */
+                why?: "not_in_bitrix" | "no_application" | "no_name" | "twice" | "not_yours";
+                filled?: string[];
+                differs?: string[];
+                unread?: string[];
+            }[];
+        };
         FinContract: {
             /** Format: int64 */
             id: number;
@@ -22440,6 +23153,25 @@ export interface components {
             /** @description at the success stage but the fee isn't paid yet; no bonus or income until it is */
             feePending: boolean;
             note: string;
+            /**
+             * @description When the bonus is earned: at signing, or once the visa is approved (D2 Mongolia)
+             * @enum {string}
+             */
+            bonusBasis: "signed" | "visa";
+            /**
+             * Format: date-time
+             * @description basis visa: the visa was approved; null while waiting
+             */
+            bonusAt: string | null;
+            /**
+             * Format: date-time
+             * @description D2 Korea: accepted by a university but enrolling in none, so the bonus is taken back
+             */
+            bonusLostAt: string | null;
+            /** @description The universities that accepted them */
+            bonusLostReason: string;
+            /** @description the accountant keeps the bonus all the same */
+            bonusKept: boolean;
             /** @description The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none */
             code: string;
         };

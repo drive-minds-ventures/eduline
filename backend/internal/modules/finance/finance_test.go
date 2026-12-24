@@ -261,6 +261,11 @@ func TestSyncFromDemoPortal(t *testing.T) {
 type fakeFeed struct {
 	deals   []finance.DealSignal
 	pending []int64
+	bonus   []finance.BonusSignal
+}
+
+func (f *fakeFeed) BonusSignals(context.Context, []int64) ([]finance.BonusSignal, error) {
+	return f.bonus, nil
 }
 
 func (f *fakeFeed) ContractDeals(_ context.Context, _ time.Time, _, pending []int64) ([]finance.DealSignal, error) {
@@ -837,4 +842,96 @@ func TestVoidedPayrollCanBePaidAgain(t *testing.T) {
 	if rows := list(); len(rows) != 2 {
 		t.Fatalf("payments = %v", rows)
 	}
+}
+
+// Mongolia's D2 bonus counts in the month the visa is approved; Seoul's counts at signing and is taken back when the
+// student was accepted and enrols nowhere, unless the accountant keeps it. Income stays with the signing either way.
+func TestD2BonusRules(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	feed := &fakeFeed{}
+	env.App.Finance.SetFeed(feed)
+	acc := seed(t, env, auth.RoleConsultant, "accountant")
+	director := seed(t, env, auth.RoleConsultant, "staff", "mgmt")
+	person := func(name, branch, team, currency string, bitrix int64) {
+		t.Helper()
+		e := call(t, env, acc, "POST", "/employees", map[string]any{"name": name, "branch": branch, "teams": []string{team}, "bitrixUserId": bitrix}, http.StatusCreated)
+		call(t, env, acc, "POST", "/employees/"+e["id"].(string)+"/pay-rules", map[string]any{"effectiveMonth": "2026-09",
+			"rule": map[string]any{"currency": currency, "monthlyBase": 1000000, "deductions": []any{}}}, http.StatusCreated)
+		call(t, env, acc, "POST", "/employees/"+e["id"].(string)+"/bonus-plans", map[string]any{"effectiveMonth": "2026-09",
+			"plan": map[string]any{"currency": currency, "parts": []map[string]any{{"id": "own", "label": "Own", "basis": "own", "quota": 10, "mode": "flat",
+				"tiers": []map[string]any{{"upToPct": nil, "amount": 50000}}}}}}, http.StatusCreated)
+	}
+	person("Test UB", "mn", "d2mn", "MNT", 501)
+	person("Test Seoul", "kr", "d2kr", "KRW", 502)
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 12, 0, 0, 0, time.UTC) }
+	feed.deals = []finance.DealSignal{
+		{DealID: 9101, CategoryID: 7, Team: "d2mn", Title: "Visa student", AssignedTo: 501, Amount: 1000, Currency: "MNT", State: "signed", At: day(10, 5)},
+		{DealID: 9102, CategoryID: 9, Team: "d2kr", Title: "Enrols nowhere", AssignedTo: 502, Amount: 2000, Currency: "KRW", State: "signed", At: day(10, 6)},
+	}
+	pay := func(branch, month string) (bonus, reversal float64) {
+		t.Helper()
+		run := call(t, env, acc, "POST", "/payroll/"+branch+"/"+month+"/calculate", nil, http.StatusOK)
+		l := run["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
+		return l["bonus"].(float64), l["reversal"].(float64)
+	}
+	check := func(what, branch, month string, bonus, reversal float64) {
+		t.Helper()
+		if b, r := pay(branch, month); b != bonus || r != reversal {
+			t.Fatalf("%s: %s %s bonus %v reversal %v, want %v %v", what, branch, month, b, r, bonus, reversal)
+		}
+	}
+	check("before the visa", "mn", "2026-10", 0, 0)
+	check("signed in Seoul", "kr", "2026-10", 50000, 0)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+
+	// The visa comes in November, and the Seoul student turns every offer down on a day of the approved October.
+	visa, lost := day(11, 20), day(10, 30)
+	feed.bonus = []finance.BonusSignal{{DealID: 9101, VisaAt: &visa}, {DealID: 9102, LostAt: &lost, LostReason: "Gachon"}}
+	res := call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	if res["earned"].(float64) != 1 || res["lost"].(float64) != 1 {
+		t.Fatalf("sync: %v", res)
+	}
+	check("still nothing for October", "mn", "2026-10", 0, 0)
+	check("the visa's month", "mn", "2026-11", 50000, 0)
+	check("taken back in the first open month", "kr", "2026-11", 0, -50000)
+	if res := call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK); res["earned"].(float64) != 0 || res["lost"].(float64) != 0 {
+		t.Fatalf("a second sync: %v", res)
+	}
+
+	var id int
+	for _, c := range call(t, env, acc, "GET", "/contracts?from=2026-10-01&to=2026-12-31", nil, http.StatusOK)["contracts"].([]any) {
+		c := c.(map[string]any)
+		if c["team"] == "d2kr" {
+			id = int(c["id"].(float64))
+			if c["bonusBasis"] != "signed" || c["bonusLostReason"] != "Gachon" || c["cancelledAt"] != nil {
+				t.Fatalf("contract: %v", c)
+			}
+		}
+	}
+	rep := call(t, env, acc, "GET", "/reports/income-expense?from=2026-10-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
+	income := 0.0
+	for _, r := range rep["rows"].([]any) {
+		if r := r.(map[string]any); r["source"] == "contract" {
+			income += r["amount"].(float64)
+		}
+	}
+	if income != 2000 {
+		t.Fatalf("income moved with the bonus: %v", income)
+	}
+
+	// The accountant keeps it; then the student enrols after all, and there is nothing to keep.
+	call(t, env, acc, "PATCH", fmt.Sprintf("/contracts/%d", id), map[string]any{"bonusKept": true}, http.StatusOK)
+	check("kept", "kr", "2026-11", 0, 0)
+	call(t, env, acc, "PATCH", fmt.Sprintf("/contracts/%d", id), map[string]any{"bonusKept": false}, http.StatusOK)
+	check("not kept", "kr", "2026-11", 0, -50000)
+	feed.bonus = feed.bonus[:1]
+	check("enrolled after all", "kr", "2026-11", 0, 0)
+	call(t, env, acc, "PATCH", fmt.Sprintf("/contracts/%d", id), map[string]any{"bonusKept": true}, http.StatusBadRequest)
+
+	// Once November is approved, the visa's bonus stays paid even if the answer is taken away.
+	pay("mn", "2026-11")
+	call(t, env, director, "POST", "/payroll/mn/2026-11/approve", nil, http.StatusOK)
+	feed.bonus = nil
+	check("already paid", "mn", "2026-12", 0, 0)
 }

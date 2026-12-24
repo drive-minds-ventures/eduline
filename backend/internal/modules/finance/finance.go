@@ -37,6 +37,17 @@ import (
 // ContractFeed reads signed and cancelled contracts from Bitrix24 (implemented by the crm module).
 type ContractFeed interface {
 	ContractDeals(ctx context.Context, since time.Time, open, pending []int64) ([]DealSignal, error)
+	// BonusSignals: what the students' university applications mean for these D2 deals' bonuses.
+	BonusSignals(ctx context.Context, deals []int64) ([]BonusSignal, error)
+}
+
+// BonusSignal: VisaAt = accepted by a university and the visa approved (Mongolia's bonus is earned); LostAt = accepted
+// by LostReason's universities and enrolling in none (Seoul's bonus is taken back). Deals with neither aren't listed.
+type BonusSignal struct {
+	DealID     int64
+	VisaAt     *time.Time
+	LostAt     *time.Time
+	LostReason string
 }
 
 // DealSignal: one deal that is at its pipeline's success stage ("signed") or, for a deal we already hold as

@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -178,4 +179,84 @@ func (m *Module) listAllDeals(ctx context.Context, filter map[string]any) ([]ite
 		items = append(items, decodeItems(res.Results[fmt.Sprintf("p%d", start)], "items")...)
 	}
 	return items, nil
+}
+
+// BonusSignals says, for the D2 contracts finance holds, what the student's university applications mean for the bonus
+// (decided Dec 2026): Mongolia's is earned once a university accepted the student and their visa is approved; Seoul's
+// is taken back when universities accepted the student and they decided to enrol in none. An enrolment put off to a
+// later intake isn't a decision against it, and neither is a refused visa. It reads the University lists, so an answer
+// typed there counts too.
+func (m *Module) BonusSignals(ctx context.Context, deals []int64) ([]finance.BonusSignal, error) {
+	want := map[int64]bool{}
+	for _, id := range deals {
+		want[id] = true
+	}
+	out := []finance.BonusSignal{}
+	if len(want) == 0 {
+		return out, nil
+	}
+	rows, err := m.uniAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byDeal := map[int64][]uniRow{}
+	for _, r := range rows {
+		if want[r.dealID] {
+			byDeal[r.dealID] = append(byDeal[r.dealID], r)
+		}
+	}
+	for _, id := range deals {
+		if s, ok := uniBonus(byDeal[id]); ok {
+			s.DealID = id
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// uniBonus reads one contract's applications; false when they say nothing about the bonus.
+func uniBonus(rows []uniRow) (finance.BonusSignal, bool) {
+	var s finance.BonusSignal
+	accepted, last := []string{}, time.Time{}
+	for _, r := range rows {
+		v := r.Values
+		if r.EntityTypeID == spD2MN {
+			if v["result"] == "accepted" && v["visa"] == "approved" {
+				at := r.at
+				if !r.visaAt.IsZero() {
+					at = r.visaAt
+				}
+				if s.VisaAt == nil || at.Before(*s.VisaAt) {
+					s.VisaAt = &at
+				}
+			}
+			continue
+		}
+		putOff := v["enrol"] == "no" && uniPutOff(v["reason"])
+		switch {
+		case v["enrol"] == "yes", v["final"] == "yes", v["visa"] == "refused", putOff:
+			return s, false
+		case v["result"] == "accepted" && v["enrol"] != "no", v["result"] == "" && v["enrol"] != "no":
+			return s, false // still deciding, or another university hasn't answered
+		case v["result"] == "accepted":
+			accepted = append(accepted, r.School)
+		}
+		if r.at.After(last) {
+			last = r.at
+		}
+	}
+	if s.VisaAt != nil {
+		return s, true
+	}
+	if len(accepted) == 0 || last.IsZero() {
+		return s, false
+	}
+	slices.Sort(accepted)
+	s.LostAt, s.LostReason = &last, strings.Join(slices.Compact(accepted), ", ")
+	return s, true
+}
+
+func uniPutOff(reason string) bool {
+	r := strings.ToLower(reason)
+	return slices.ContainsFunc([]string{"хойшил", "연기", "다음학기", "다음 학기", "postpon", "defer"}, func(w string) bool { return strings.Contains(r, w) })
 }

@@ -43,6 +43,14 @@ type ContractRow struct {
 	Excluded     bool       `json:"excluded"`
 	FeePending   bool       `json:"feePending"` // at the success stage but the fee isn't paid: not counted yet
 	Note         string     `json:"note"`
+	// BonusBasis: "signed" (the bonus counts in the month of signing) or "visa" (only once the student's visa is approved,
+	// from BonusAt). BonusLostAt: accepted by a university but decided to enrol in none, so the bonus is taken back then,
+	// unless the accountant keeps it (BonusKept). Income doesn't depend on any of these.
+	BonusBasis      string     `json:"bonusBasis"`
+	BonusAt         *time.Time `json:"bonusAt"`
+	BonusLostAt     *time.Time `json:"bonusLostAt"`
+	BonusLostReason string     `json:"bonusLostReason"` // the universities that accepted them
+	BonusKept       bool       `json:"bonusKept"`
 	// Code: the code of the newest contract our app made for the deal (D2KR2709-000001), "" when none.
 	Code string `json:"code"`
 }
@@ -51,6 +59,7 @@ const contractSelect = `
 	select c.id, c.source, c.bitrix_deal_id, c.category_id, c.team, c.title, c.bitrix_user_id, c.employee_id::text,
 	       coalesce(c.employee_id, e.id)::text, coalesce(ce.name, e.name, ''),
 	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.fee_pending, c.note,
+	       c.bonus_basis, c.bonus_at, c.bonus_lost_at, c.bonus_lost_reason, c.bonus_kept,
 	       coalesce((select d.code from app.contract_app_documents d where d.deal_id = c.bitrix_deal_id and d.code is not null order by d.id desc limit 1), '')
 	from app.fin_contracts c
 	left join app.fin_employees e on c.employee_id is null and e.bitrix_user_id = c.bitrix_user_id
@@ -59,9 +68,27 @@ const contractSelect = `
 func scanContract(row pgx.Row) (ContractRow, error) {
 	var c ContractRow
 	err := row.Scan(&c.ID, &c.Source, &c.BitrixDealID, &c.CategoryID, &c.Team, &c.Title, &c.BitrixUserID, &c.EmployeeID,
-		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.FeePending, &c.Note, &c.Code)
+		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.FeePending, &c.Note,
+		&c.BonusBasis, &c.BonusAt, &c.BonusLostAt, &c.BonusLostReason, &c.BonusKept, &c.Code)
 	c.Branch = BranchOfTeam(c.Team)
 	return c, err
+}
+
+// bonusDates: when the contract's bonus is earned and when it is taken back; false while it isn't earned yet.
+func (c ContractRow) bonusDates() (earned time.Time, lost *time.Time, ok bool) {
+	earned, lost = c.SignedAt, c.CancelledAt
+	if c.BonusBasis == "visa" {
+		if c.BonusAt == nil {
+			return earned, lost, false
+		}
+		if c.BonusAt.After(earned) {
+			earned = *c.BonusAt
+		}
+	}
+	if c.BonusLostAt != nil && !c.BonusKept && (lost == nil || c.BonusLostAt.Before(*lost)) {
+		lost = c.BonusLostAt
+	}
+	return earned, lost, true
 }
 
 func (m *Module) contracts(ctx context.Context, where string, args ...any) ([]ContractRow, error) {
@@ -109,7 +136,8 @@ func (m *Module) listContracts(w http.ResponseWriter, r *http.Request) error {
 		list, err = m.contracts(r.Context(), `c.title ilike $1 or c.bitrix_deal_id::text = $2 or exists (select 1 from app.contract_app_documents d
 			where d.deal_id = c.bitrix_deal_id and d.code ilike $1)`, like, text)
 	} else {
-		list, err = m.contracts(r.Context(), `(c.signed_at >= $1 and c.signed_at < $2) or (c.cancelled_at >= $1 and c.cancelled_at < $2)`, from, to)
+		list, err = m.contracts(r.Context(), `(c.signed_at >= $1 and c.signed_at < $2) or (c.cancelled_at >= $1 and c.cancelled_at < $2)
+			or (c.bonus_at >= $1 and c.bonus_at < $2) or (c.bonus_lost_at >= $1 and c.bonus_lost_at < $2)`, from, to)
 	}
 	if err != nil {
 		return err
@@ -138,6 +166,7 @@ type contractIn struct {
 	CancelledOn  *string  `json:"cancelledOn"`
 	CancelReason *string  `json:"cancelReason"`
 	Excluded     *bool    `json:"excluded"`
+	BonusKept    *bool    `json:"bonusKept"` // keep a bonus that would be taken back (bonusLostAt)
 	Note         *string  `json:"note"`
 }
 
@@ -208,7 +237,7 @@ func (m *Module) addContract(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusCreated, rows[0])
 }
 
-// PATCH /finance/contracts/{id} {employeeId?, excluded?, note?, cancelledOn?, cancelReason?}
+// PATCH /finance/contracts/{id} {employeeId?, excluded?, bonusKept?, note?, cancelledOn?, cancelReason?}
 // cancelledOn "" un-cancels. Signed and cancelled dates inside an approved payroll can't move; a contract signed in one
 // can still be cancelled on a later day. Only a field whose value changes is checked, as the form sends them all.
 func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
@@ -232,9 +261,11 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	before := c
 	ctx := r.Context()
 	if (in.EmployeeID != nil && *in.EmployeeID != deref(c.EmployeeID)) || (in.Excluded != nil && *in.Excluded != c.Excluded) {
-		// Who gets the bonus, and whether it counts, are settled once the signing month's payroll is approved.
-		if err := m.checkContractOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
-			return err
+		// Who gets the bonus, and whether it counts, are settled once the payroll of the month it counts in is approved.
+		if earned, _, ok := c.bonusDates(); ok {
+			if err := m.checkContractOpen(ctx, c.Branch, monthOf(earned, c.Branch)); err != nil {
+				return err
+			}
 		}
 	}
 	if in.EmployeeID != nil {
@@ -249,6 +280,15 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Excluded != nil {
 		c.Excluded = *in.Excluded
+	}
+	if in.BonusKept != nil && *in.BonusKept != c.BonusKept {
+		if c.BonusLostAt == nil {
+			return httpx.BadRequest("this contract's bonus isn't being taken back")
+		}
+		if err := m.checkContractOpen(ctx, c.Branch, monthOf(*c.BonusLostAt, c.Branch)); err != nil {
+			return err
+		}
+		c.BonusKept = *in.BonusKept
 	}
 	if in.Note != nil {
 		c.Note = textIn(*in.Note, 500)
@@ -289,8 +329,8 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	err = m.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `update app.fin_contracts set employee_id = $2::uuid, excluded = $3, note = $4, cancelled_at = $5, cancel_reason = $6 where id = $1`,
-			c.ID, c.EmployeeID, c.Excluded, c.Note, c.CancelledAt, c.CancelReason); err != nil {
+		if _, err := tx.Exec(ctx, `update app.fin_contracts set employee_id = $2::uuid, excluded = $3, note = $4, cancelled_at = $5, cancel_reason = $6, bonus_kept = $7 where id = $1`,
+			c.ID, c.EmployeeID, c.Excluded, c.Note, c.CancelledAt, c.CancelReason, c.BonusKept); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, a.AccountID, "finance.contract.update", target("contract", c.ID), map[string]any{"before": before, "change": in})
@@ -319,6 +359,8 @@ type SyncResult struct {
 	Cancelled int    `json:"cancelled"`
 	Restored  int    `json:"restored"`
 	Updated   int    `json:"updated"`
+	Earned    int    `json:"earned"` // bonuses that count from now on (the visa came)
+	Lost      int    `json:"lost"`   // bonuses taken back (accepted, enrolled nowhere)
 	Error     string `json:"error,omitempty"`
 }
 
@@ -396,9 +438,9 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 						note = movedNote("", d.At.In(Zone(branch)).Format("2006-01-02"))
 					}
 					if err := tx.QueryRow(ctx, `
-						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, fee_pending, note, synced_at)
-						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) returning id`,
-						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, at, deferred, note).Scan(&id); err != nil {
+						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, fee_pending, note, bonus_basis, synced_at)
+						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) returning id`,
+						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, at, deferred, note, bonusBasis(d.Team)).Scan(&id); err != nil {
 						return err
 					}
 					if deferred {
@@ -498,7 +540,76 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 		}
 		return nil
 	})
-	return res, err
+	if err != nil {
+		return res, err
+	}
+	return res, m.syncBonuses(ctx, actor, &res)
+}
+
+// bonusBasis: Mongolia's D2 team earns its bonus when the visa is approved, everyone else when the contract is signed.
+func bonusBasis(team string) string {
+	if team == "d2mn" {
+		return "visa"
+	}
+	return "signed"
+}
+
+// syncBonuses sets when the D2 contracts' bonuses are earned (the visa) and taken back (accepted, enrolled nowhere).
+// Like a cancellation, a date inside an approved payroll moves to the first open day, and one already inside an
+// approved payroll stays.
+func (m *Module) syncBonuses(ctx context.Context, actor string, res *SyncResult) error {
+	held, err := m.contracts(ctx, `c.source = 'bitrix' and c.bitrix_deal_id is not null and c.cancelled_at is null and (c.bonus_basis = 'visa' or c.team = 'd2kr')`)
+	if err != nil || len(held) == 0 {
+		return err
+	}
+	ids := make([]int64, 0, len(held))
+	for _, c := range held {
+		ids = append(ids, *c.BitrixDealID)
+	}
+	signals, err := m.feed.BonusSignals(ctx, ids)
+	if err != nil {
+		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "Bitrix24 didn't answer: "+err.Error())
+	}
+	by := map[int64]BonusSignal{}
+	for _, s := range signals {
+		by[s.DealID] = s
+	}
+	return m.inTx(ctx, func(tx pgx.Tx) error {
+		for _, c := range held {
+			s := by[*c.BitrixDealID]
+			column, was, now, counted, state := "bonus_lost_at", c.BonusLostAt, s.LostAt, &res.Lost, "bonus_lost"
+			if c.BonusBasis == "visa" {
+				column, was, now, counted, state = "bonus_at", c.BonusAt, s.VisaAt, &res.Earned, "bonus_earned"
+			}
+			if (was == nil) == (now == nil) {
+				continue
+			}
+			if now == nil {
+				if m.checkContractOpen(ctx, c.Branch, monthOf(*was, c.Branch)) != nil {
+					continue // already paid (or taken back) in an approved payroll
+				}
+				state += "_undone"
+			} else {
+				at := *now
+				if at.Before(c.SignedAt) {
+					at = c.SignedAt
+				}
+				if at, err = m.firstOpenMoment(ctx, c.Branch, at); err != nil {
+					return err
+				}
+				now = &at
+				*counted++
+			}
+			if _, err := tx.Exec(ctx, `update app.fin_contracts set `+column+` = $2, bonus_lost_reason = $3, bonus_kept = bonus_kept and $4 where id = $1`,
+				c.ID, now, textIn(s.LostReason, 300), now != nil); err != nil {
+				return err
+			}
+			if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", c.ID), map[string]any{"deal": *c.BitrixDealID, "state": state, "at": now}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // logAmountChange writes the audit entry for a deal whose amount or currency changed in Bitrix24 since the last sync,
