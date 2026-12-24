@@ -150,7 +150,11 @@ func (s *s3Store) Get(ctx context.Context, key string, max int64) ([]byte, error
 		return nil, err
 	}
 	defer obj.Close()
-	return readMax(obj, max)
+	b, err := readMax(obj, max) // GetObject is lazy: a missing object shows here
+	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+		return nil, fmt.Errorf("%w: %q", ErrNotFound, key)
+	}
+	return b, err
 }
 
 func (s *s3Store) Open(ctx context.Context, key string) (io.ReadSeekCloser, ObjectInfo, error) {

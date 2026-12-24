@@ -54,6 +54,10 @@ Only ports 22, 80 and 443 are open externally. Postgres and Prometheus publish o
 accounts (`test.academy@example.com`, `test.<group>.<step>@example.com`, password `demo1234`, the ones the app's login
 screen lists). Only students: no staff, posts or training data. They are never linked to Bitrix24. Safe to re-run.
 
+**Stamp and signature on the contracts:** once, from a company contract (`.docx`) that has both pictures in it, copied to
+the server: `docker compose exec -T backend /eduline contract-seal < contract.docx`, then delete the copy. Contracts made
+after that have them. Run it again with a new file to change them. Never put that file in the repository: it is public.
+
 ## Every deploy
 
 ```bash
