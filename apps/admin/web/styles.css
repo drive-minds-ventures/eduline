@@ -429,6 +429,8 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 }
 .sync-btn:hover { background: var(--surface-3); color: var(--text); }
 .sync-btn:disabled { cursor: default; }
+/* The side panel is narrow: the name comes first, "N min ago" stays in the tooltip */
+.record-drawer .record-head .sync-btn > span { display: none; }
 .contact-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .contact-pill { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 10px; height: 30px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); }
 .contact-pill a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 520; font-size: 13px; text-decoration: none; }

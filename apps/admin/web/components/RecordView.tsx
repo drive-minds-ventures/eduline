@@ -463,7 +463,7 @@ function SyncButton({ r }: { r: Rec }) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(r.syncedAt!).getTime()) / 60_000));
   const ago = t.syncedAgo(minutes);
   return (
-    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={t.syncNow} aria-label={`${ago}. ${t.syncNow}`}>
+    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={`${ago}. ${t.syncNow}`} aria-label={`${ago}. ${t.syncNow}`}>
       <span>{ago}</span><RefreshCw size={15} className={pull.isPending ? 'spin' : undefined} />
     </button>
   );
