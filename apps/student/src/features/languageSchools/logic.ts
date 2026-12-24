@@ -38,7 +38,7 @@ export function filterSchools(list: LanguageSchool[], query: string, city: strin
     (s) =>
       (!city || s.city === city) &&
       quick.every((k) => quickMatches[k](s)) &&
-      (!q || [s.name, s.city, s.district].some((x) => x.toLowerCase().includes(q))),
+      (!q || [s.name, s.shortName, s.fullName, s.city, s.district].some((x) => x.toLowerCase().includes(q))),
   );
 }
 

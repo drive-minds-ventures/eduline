@@ -4,7 +4,7 @@ import { create } from 'zustand';
 
 import type { LanguageSchool as ApiLanguageSchool, LanguageSchoolChoice } from '@eduline/api';
 
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { palette } from '@/theme';
 
 import type { Choice, LanguageSchool } from './types';
@@ -48,12 +48,16 @@ function toApp(s: ApiLanguageSchool, i: number): LanguageSchool {
 type State = {
   status: 'idle' | 'loading' | 'ready' | 'error';
   schools: LanguageSchool[];
+  /** The school of the student's own pick, as the server sent it with the pick. It is kept apart from the list, so
+   *  its name shows before the list is loaded, when loading fails, and after staff hide the school. */
+  picked: LanguageSchool | null;
   load: (force?: boolean) => Promise<void>;
 };
 
 export const useLanguageSchoolData = create<State>((set, get) => ({
   status: 'idle',
   schools: [],
+  picked: null,
   load: async (force) => {
     const { status } = get();
     if (status === 'loading' || (status === 'ready' && !force)) return;
@@ -63,23 +67,18 @@ export const useLanguageSchoolData = create<State>((set, get) => ({
       set({ status: 'ready', schools: res.items.map(toApp) });
     } catch (e) {
       console.warn('[language-schools] load failed', e instanceof Error ? e.message : e);
-      // Only a list that was loaded whole counts (not the one school remembered from the student's pick)
       set({ status: status === 'ready' ? 'ready' : 'error' });
     }
   },
 }));
 
-/** Keeps a school the server sent with the student's pick, so its name shows before the whole list is loaded. */
-function rememberLanguageSchool(s: ApiLanguageSchool) {
-  const { schools } = useLanguageSchoolData.getState();
-  if (schools.some((x) => x.id === s.id)) return;
-  useLanguageSchoolData.setState({ schools: [...schools, toApp(s, schools.length)] });
+/** A school by id from the loaded list, or the student's own pick; null when neither has it. */
+export function findLanguageSchool(state: Pick<State, 'schools' | 'picked'>, id: string | undefined): LanguageSchool | null {
+  if (!id) return null;
+  return state.schools.find((s) => s.id === id) ?? (state.picked?.id === id ? state.picked : null);
 }
 
-/** A school by id from the loaded list, or null (not loaded yet, or hidden by staff since). */
-export function languageSchoolById(id: string | undefined): LanguageSchool | null {
-  return (id && useLanguageSchoolData.getState().schools.find((s) => s.id === id)) || null;
-}
+export const languageSchoolById = (id: string | undefined) => findLanguageSchool(useLanguageSchoolData.getState(), id);
 
 /** The cities that have a centre, in the order the staff list them. */
 export function citiesOf(schools: LanguageSchool[]): string[] {
@@ -88,16 +87,35 @@ export function citiesOf(schools: LanguageSchool[]): string[] {
 
 // ---------------------------------------------------------------- the student's pick
 
-/** A pick not yet on the server (the save failed): kept on the phone and sent again until it is. */
+/** A pick not yet on the server (the save failed): kept on the phone, per account, and sent again until it is. */
 type Pending = { accountId: string; schoolId: string; intake: string };
-const PENDING_KEY = 'eduline.languageSchoolChoice.pending';
+type SendResult = 'sent' | 'failed' | 'refused';
+const pendingKey = (accountId: string) => `eduline.languageSchoolChoice.pending.${accountId}`;
 const RETRY_MS = 30_000;
 const storageOk = () => !(Platform.OS === 'web' && typeof window === 'undefined');
+
+/** Whose pick may be sent: the request carries the signed-in account's token, so nobody else's. */
+let owner: string | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let queue: Promise<unknown> = Promise.resolve(); // one save at a time, so the last pick is the one that stays
+let refused: (accountId: string, schoolId: string) => void = () => undefined;
+
+/** Called when the server no longer offers the picked school (staff hid it): the session drops the pick. */
+export function onLanguageSchoolRefused(fn: typeof refused) {
+  refused = fn;
+}
+
+/** The signed-in account changed (or signed out): another account's unsent pick waits on the phone for its owner. */
+export function setLanguageSchoolOwner(accountId: string | undefined) {
+  if (owner === accountId) return;
+  owner = accountId;
+  clearTimeout(retryTimer);
+  useLanguageSchoolData.setState({ picked: null });
+}
 
 async function readPending(accountId: string): Promise<Pending | null> {
   if (!storageOk()) return null;
-  const raw = await AsyncStorage.getItem(PENDING_KEY).catch(() => null);
+  const raw = await AsyncStorage.getItem(pendingKey(accountId)).catch(() => null);
   try {
     const p = raw ? (JSON.parse(raw) as Pending) : null;
     return p && p.accountId === accountId && p.schoolId ? p : null;
@@ -106,23 +124,43 @@ async function readPending(accountId: string): Promise<Pending | null> {
   }
 }
 
-async function send(p: Pending): Promise<boolean> {
-  try {
-    await api('/v1/language-school-choice', { method: 'PUT', body: { schoolId: p.schoolId, intake: p.intake } });
-  } catch (e) {
-    console.warn('[language-schools] save choice failed', e instanceof Error ? e.message : e);
-    return false;
-  }
-  // Sent: forget it, unless a newer pick replaced it meanwhile
+/** Forgets a pick that is settled, unless a newer one replaced it meanwhile. */
+async function forget(p: Pending) {
   const now = await readPending(p.accountId);
-  if (now && now.schoolId === p.schoolId && now.intake === p.intake) await AsyncStorage.removeItem(PENDING_KEY).catch(() => undefined);
-  return true;
+  if (now && now.schoolId === p.schoolId && now.intake === p.intake) {
+    await AsyncStorage.removeItem(pendingKey(p.accountId)).catch(() => undefined);
+  }
 }
 
-/** Sends a pick that didn't reach the server yet. True when nothing is left to send. */
-export async function sendPendingLanguageSchoolChoice(accountId: string): Promise<boolean> {
+function send(p: Pending): Promise<SendResult> {
+  const run = queue.then(async (): Promise<SendResult> => {
+    if (owner !== p.accountId) return 'failed';
+    try {
+      await api('/v1/language-school-choice', { method: 'PUT', body: { schoolId: p.schoolId, intake: p.intake } });
+    } catch (e) {
+      console.warn('[language-schools] save choice failed', e instanceof Error ? e.message : e);
+      if (e instanceof ApiError && e.code === 'unknown_school') {
+        await forget(p);
+        void useLanguageSchoolData.getState().load(true);
+        refused(p.accountId, p.schoolId);
+        return 'refused';
+      }
+      if (owner === p.accountId) {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => void sendPending(p.accountId), RETRY_MS);
+      }
+      return 'failed';
+    }
+    await forget(p);
+    return 'sent';
+  });
+  queue = run;
+  return run;
+}
+
+async function sendPending(accountId: string) {
   const p = await readPending(accountId);
-  return !p || send(p);
+  if (p) await send(p);
 }
 
 /**
@@ -132,28 +170,26 @@ export async function sendPendingLanguageSchoolChoice(accountId: string): Promis
  */
 export async function saveLanguageSchoolChoice(accountId: string, schoolId: string, intake: string) {
   const p: Pending = { accountId, schoolId, intake };
-  if (storageOk()) await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(p)).catch(() => undefined);
-  if (await send(p)) return;
-  clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => void sendPendingLanguageSchoolChoice(accountId), RETRY_MS);
+  if (storageOk()) await AsyncStorage.setItem(pendingKey(accountId), JSON.stringify(p)).catch(() => undefined);
+  await send(p);
 }
 
 /**
- * The student's pick, for the session: one not sent yet (it is sent now), else the one on the server
+ * The signed-in student's pick: one not sent yet (it is sent now), else the one on the server
  * (GET /v1/language-school-choice). Undefined when there is none, or the server can't be reached.
  */
 export async function readLanguageSchoolChoice(accountId: string): Promise<Choice | undefined> {
+  setLanguageSchoolOwner(accountId);
   const pending = await readPending(accountId);
   if (pending) {
-    void send(pending);
     // The journey names the school from the list: have it before the session starts
-    await useLanguageSchoolData.getState().load();
-    return { kind: 'school', schoolId: pending.schoolId, intake: pending.intake };
+    const [result] = await Promise.all([send(pending), useLanguageSchoolData.getState().load()]);
+    if (result !== 'refused') return { kind: 'school', schoolId: pending.schoolId, intake: pending.intake };
   }
   try {
     const { choice } = await api<{ choice: LanguageSchoolChoice | null }>('/v1/language-school-choice');
     if (!choice) return undefined;
-    rememberLanguageSchool(choice.school);
+    if (owner === accountId) useLanguageSchoolData.setState({ picked: toApp(choice.school, 0) });
     return { kind: 'school', schoolId: choice.school.id, intake: choice.intake };
   } catch (e) {
     console.warn('[language-schools] read choice failed', e instanceof Error ? e.message : e);

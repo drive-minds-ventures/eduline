@@ -21,7 +21,8 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
   const [query, setQuery] = useState('');
   const [picked, setCity] = useState<string | null | undefined>(undefined);
   // Until the student picks one: the first city on the list (Сөүл), once the list is in.
-  const city = picked === undefined ? (cities[0] ?? null) : picked;
+  // A search looks in every city.
+  const city = query.trim() ? null : picked === undefined ? (cities[0] ?? null) : picked;
   const [quick, setQuick] = useState<SchoolQuick[]>([]);
 
   const quickOptions = quickOptionsFor(all);
@@ -70,7 +71,10 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={c}
-              onPress={() => setCity(on ? null : c)}
+              onPress={() => {
+                setQuery('');
+                setCity(on ? null : c);
+              }}
               style={styles.city}>
               <View style={[styles.cityBadge, on && styles.cityBadgeOn]}>
                 <Text variant="h5" color={on ? palette.white : 'primary'} style={{ fontSize: 15 }}>
@@ -144,7 +148,10 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
   const intake = openIntakeLabel(s);
   const chosen = user.choice?.kind === 'school' && user.choice.schoolId === s.id;
   const pick = () => {
-    choose({ kind: 'school', schoolId: s.id, intake: openTerm(s)?.term ?? s.terms[0].term });
+    const open = openTerm(s);
+    // No open intake: the student picks the term on the centre's page
+    if (!open) return goToSchool(s.id);
+    choose({ kind: 'school', schoolId: s.id, intake: open.term });
     router.navigate('/journey');
   };
 

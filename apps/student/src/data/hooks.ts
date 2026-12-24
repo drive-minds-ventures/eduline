@@ -4,13 +4,12 @@
  */
 import { useEffect } from 'react';
 
-import { useLanguageSchoolData } from './languageSchools';
+import { findLanguageSchool, useLanguageSchoolData } from './languageSchools';
 import type { University } from './types';
 import { findProgram, loadDetail, loadUniversities, useUniversityData } from './universityData';
 
 type Query<T> = { data: T; isLoading: boolean };
 
-/* Language schools (M10, M14, M15) */
 /* Language schools (M10, M14, M15), from the backend: see ./languageSchools.ts */
 function useLanguageList() {
   const load = useLanguageSchoolData((s) => s.load);
@@ -21,7 +20,7 @@ function useLanguageList() {
   return { schools: useLanguageSchoolData((s) => s.schools), isLoading: status === 'idle' || status === 'loading', error: status === 'error' };
 }
 
-/** error: the list couldn't be read at all (offline on first launch); retry() tries again. */
+/** error: the list couldn't be read (offline on first launch); retry() tries again. */
 export function useLanguageSchools(city?: string) {
   const { schools, isLoading, error } = useLanguageList();
   const data = city ? schools.filter((s) => s.city === city) : schools;
@@ -29,9 +28,9 @@ export function useLanguageSchools(city?: string) {
 }
 
 export function useLanguageSchool(id: string | undefined) {
-  const { schools, isLoading, error } = useLanguageList();
-  const school = schools.find((s) => s.id === id) ?? null;
-  return { data: school, isLoading: isLoading && !school, error: error && !school };
+  const { isLoading, error } = useLanguageList();
+  const school = useLanguageSchoolData((s) => findLanguageSchool(s, id));
+  return { data: school, isLoading: isLoading && !school, error: error && !school, retry: () => void useLanguageSchoolData.getState().load(true) };
 }
 
 /* Universities (University Finder data, from the backend: see ./universityData.ts) — filtering/sorting for the

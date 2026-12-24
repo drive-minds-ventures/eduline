@@ -27,19 +27,29 @@ export default function LanguageSchoolScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useSession((s) => s.user);
   const choose = useSession((s) => s.choose);
-  const { data: school, isLoading } = useLanguageSchool(id);
+  const { data: school, isLoading, error, retry } = useLanguageSchool(id);
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('general');
   const chosenTerm = user?.choice?.kind === 'school' && user.choice.schoolId === id ? user.choice.intake : undefined;
-  // The list may arrive after the first render: until the student taps a term, use the chosen or open one.
+  // The list may arrive after the first render: until the student taps a term, use the chosen or open one (none open: they pick).
   const [tapped, setTerm] = useState<string | null>(null);
-  const term = tapped ?? chosenTerm ?? (school ? (openTerm(school)?.term ?? school.terms[0]?.term ?? '') : '');
+  const term = tapped ?? chosenTerm ?? ((school && openTerm(school)?.term) ?? '');
 
   if (!user) return null;
   if (!school && isLoading) {
     return (
       <Screen header={<ScreenHeader title="Хэлний төв" onBack={() => goBack('/choose')} />}>
         <ActivityIndicator color={colors.primary} style={{ paddingVertical: 32 }} />
+      </Screen>
+    );
+  }
+  if (!school && error) {
+    return (
+      <Screen header={<ScreenHeader title="Хэлний төв" onBack={() => goBack('/choose')} />}>
+        <Text variant="bodyLg" color="textMuted">
+          Мэдээллийг ачаалж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.
+        </Text>
+        <Button label="Дахин оролдох" variant="outline" onPress={retry} />
       </Screen>
     );
   }
@@ -54,7 +64,8 @@ export default function LanguageSchoolScreen() {
   }
 
   const intake = openIntakeLabel(school);
-  const chosen = chosenTerm === term;
+  const chosen = chosenTerm !== undefined && chosenTerm === term;
+  const needsTerm = !term && school.terms.length > 0;
   const pick = () => {
     choose({ kind: 'school', schoolId: school.id, intake: term });
     router.dismissAll();
@@ -74,6 +85,8 @@ export default function LanguageSchoolScreen() {
           </Pressable>
           {chosen ? (
             <Button label="Сонгосон · Үйл явц руу" variant="accent" iconLeft={Check} flex onPress={() => router.navigate('/journey')} />
+          ) : needsTerm ? (
+            <Button label="Элсэлтийн улирлаа сонгоно уу" variant="outline" flex onPress={() => setTab('general')} />
           ) : (
             <Button label="Энэ сургуулийг сонгох" flex onPress={pick} />
           )}

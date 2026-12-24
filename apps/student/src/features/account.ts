@@ -113,7 +113,11 @@ export type Guardian = {
 };
 
 /** Who is signed in: a student, a guardian, or nobody (no session, or a sign-up that isn't finished). */
-export type Account = { user: User; guardian?: undefined } | { guardian: Guardian; user?: undefined } | null;
+export type Account =
+  /** startForm: the student picked a school in step 2, but step 3 was never started on the server (no connection). */
+  | { user: User; startForm?: boolean; guardian?: undefined }
+  | { guardian: Guardian; user?: undefined }
+  | null;
 
 async function loadGuardian(me: Profile): Promise<Guardian> {
   const { items } = await api<{ items: GuardianChild[] }>('/v1/guardian/children');
@@ -132,6 +136,12 @@ export async function loadCurrentAccount(): Promise<Account> {
     if (user.group === 'language') {
       const choice = await readLanguageSchoolChoice(me.id);
       if (choice) user.choice = choice;
+      // A pick means step 2 is done, even if the phone lost its connection before step 3 was saved as started
+      if (choice && me.demoJourneyStep == null) {
+        user.stepDates = { ...user.stepDates, 2: user.stepDates[2] ?? monthDay(new Date().toISOString()) };
+        user.journeyStep = Math.max(user.journeyStep, 3);
+        return { user, startForm: !me.formStartedAt };
+      }
     }
     return { user };
   }

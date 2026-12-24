@@ -312,7 +312,7 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}{s.appVersion ? ` · ${a.appBuild(APP_PLATFORM[s.appPlatform ?? 'web'], s.appVersion)}` : ''}</span>
       </div>}
       {!inline && d.kt && <KtLineView kt={d.kt} />}
-      {!inline && <StudentSchoolChoices et={et} id={id} />}
+      {!inline && <StudentSchoolChoices et={et} id={id} hideEmpty={s.group === 'language'} />}
       {!inline && <StudentLanguageSchool et={et} id={id} />}
       {!inline && <StudentFormAnswers et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
@@ -543,7 +543,7 @@ const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'dange
 
 /** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
  *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
-export function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
+export function StudentSchoolChoices({ et, id, hideEmpty }: { et: number; id: number; hideEmpty?: boolean }) {
   const a = useAppT().choices;
   const toast = useToast();
   const qc = useQueryClient();
@@ -570,6 +570,7 @@ export function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const busy = approve.isPending || decline.isPending;
+  if (hideEmpty && !d.choices.length) return null; // a language student picks a language centre instead
   return (
     <div className="app-panel-docs">
       <div className="form-label">{a.title} · {d.choices.length}/{d.max}</div>

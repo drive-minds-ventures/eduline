@@ -1,8 +1,14 @@
+import { Alert, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
-import { saveLanguageSchoolChoice } from '@/data/languageSchools';
+import {
+  onLanguageSchoolRefused,
+  readLanguageSchoolChoice,
+  saveLanguageSchoolChoice,
+  setLanguageSchoolOwner,
+} from '@/data/languageSchools';
 import { clearUniversityRetryWait } from '@/data/universityData';
 import { useSchoolChoices } from '@/features/schoolChoices/store';
 import {
@@ -13,6 +19,7 @@ import {
   saveActiveGroup,
   signIn,
   signOutStudent,
+  type Account,
   type Guardian,
 } from '@/features/account';
 import { registerChatProgram, registerProgramSwitcher, stopPush, useNotifications } from '@/features/notifications/notifications';
@@ -90,8 +97,9 @@ function today() {
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Anything tied to the previous user (filters, saved schools) is cleared when the user changes. */
-function resetUserScopedState() {
+/** Anything tied to the previous user (filters, saved schools) is cleared when the user changes (nextStudent: who is signed in now). */
+function resetUserScopedState(nextStudent?: string) {
+  setLanguageSchoolOwner(nextStudent);
   useUniversityUi.getState().reset();
   useSaved.getState().reset();
   useStep3.getState().reset();
@@ -99,6 +107,16 @@ function resetUserScopedState() {
   useSchoolChoices.getState().reset();
   lastProfileRefresh = 0;
   profileRefreshInFlight = false;
+}
+
+/** Step 3's start didn't reach the server when the student picked a school: start it now. */
+function startFormIfMissing(account: Account) {
+  if (account?.user && account.startForm) void useStep3.getState().save(account.user);
+}
+
+function showNotice(title: string, body: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n${body}`);
+  else Alert.alert(title, body);
 }
 
 let initStarted = false;
@@ -124,6 +142,19 @@ export const useSession = create<SessionState>((set, get) => ({
       const u = get().user;
       return u && (u.programs?.length ?? 0) > 1 ? u.group : undefined;
     });
+    onLanguageSchoolRefused((accountId, schoolId) => {
+      showNotice('Өөр хэлний төв сонгоно уу', 'Таны сонгосон хэлний төвийг одоогоор сонгох боломжгүй байна.');
+      const picked = () => {
+        const u = get().user;
+        return u?.id === accountId && u.choice?.kind === 'school' && u.choice.schoolId === schoolId ? u : null;
+      };
+      if (!picked()) return;
+      // Back to what the server has, if anything
+      void readLanguageSchoolChoice(accountId).then((choice) => {
+        const u = picked();
+        if (u) set({ user: { ...u, choice } });
+      });
+    });
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
       stopPush();
@@ -134,7 +165,9 @@ export const useSession = create<SessionState>((set, get) => ({
     });
     try {
       const account = await loadCurrentAccount();
+      setLanguageSchoolOwner(account?.user?.id);
       if (account) set({ user: account.user ?? null, guardian: account.guardian ?? null });
+      startFormIfMissing(account);
     } catch (e) {
       console.warn('[session] restore failed', e);
     } finally {
@@ -145,8 +178,9 @@ export const useSession = create<SessionState>((set, get) => ({
   signIn: async (email, password, resetCode) => {
     const result = await signIn(email, password, resetCode);
     if (result.error !== undefined) return result.error;
-    resetUserScopedState();
+    resetUserScopedState(result.account.user?.id);
     set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null });
+    startFormIfMissing(result.account);
     return null;
   },
 
@@ -193,7 +227,7 @@ export const useSession = create<SessionState>((set, get) => ({
       if (get().draft === draft) set({ draft: { ...draft, createdAccountId, signupToken: '', password: '' } });
     });
     if (result.error !== undefined) return result.error;
-    resetUserScopedState();
+    resetUserScopedState(result.user.id);
     set({ draft: null, user: result.user });
     return null;
   },
@@ -226,6 +260,7 @@ export const useSession = create<SessionState>((set, get) => ({
         void saveActiveGroup(latest.id, merged.group);
       }
       set({ user: merged });
+      startFormIfMissing(account);
     } catch {
       // keep existing session state on transient network errors
     } finally {
