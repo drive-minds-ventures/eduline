@@ -80,6 +80,9 @@ func New(d *deps.Deps, feed ContractFeed, training TrainingActivation) *Module {
 	return m
 }
 
+// SetClock swaps the time clock-ins are recorded at. Only tests use it.
+func (m *Module) SetClock(now func() time.Time) { m.now = now }
+
 // SetFeed swaps the contract reader. Only tests use it, to feed made-up contracts.
 func (m *Module) SetFeed(f ContractFeed) { m.feed = f }
 
@@ -95,6 +98,7 @@ func (m *Module) Routes(r chi.Router) {
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
+	m.clockRoutes(r)
 	write := auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor) // viewers only read, as everywhere
 	r.Route("/finance", func(r chi.Router) {
 		r.Use(m.withAccess)

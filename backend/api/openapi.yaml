@@ -2473,6 +2473,91 @@ components:
         createdAt: { type: string, format: date-time }
         rule: { $ref: '#/components/schemas/FinRuleVersion' }
         plan: { $ref: '#/components/schemas/FinPlanVersion' }
+    ClockLocation:
+      type: object
+      description: What the browser knows, or nothing when it has no location. Only used for the comparison.
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        accuracy: { type: number, description: metres }
+        reason: { type: string }
+    ClockMark:
+      type: object
+      required: [status, place, distanceM, accuracyM, reason]
+      properties:
+        status: { type: string, enum: [ok, outside, unsure, no_location, manual] }
+        place: { type: [string, 'null'] }
+        distanceM: { type: [integer, 'null'] }
+        accuracyM: { type: [integer, 'null'] }
+        reason: { type: string }
+    ClockChange:
+      type: object
+      required: [action, by, at, reason, oldStarted, oldEnded]
+      properties:
+        action: { type: string, enum: [add, edit, confirm, remove, forgotten] }
+        by: { type: string }
+        at: { type: string, format: date-time }
+        reason: { type: string }
+        oldStarted: { type: [string, 'null'], format: date-time }
+        oldEnded: { type: [string, 'null'], format: date-time }
+    ClockShift:
+      type: object
+      required: [id, accountId, name, branch, workDate, startedAt, endedAt, minutes, start, end, needsCheck, forgotten, removed, locked, canEdit, changes]
+      properties:
+        id: { type: integer, format: int64 }
+        accountId: { type: string }
+        name: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        workDate: { type: string, format: date }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        minutes: { type: integer }
+        start: { $ref: '#/components/schemas/ClockMark' }
+        end: { oneOf: [{ $ref: '#/components/schemas/ClockMark' }, { type: 'null' }] }
+        needsCheck: { type: boolean, description: Not counted until someone else confirms it }
+        forgotten: { type: boolean, description: Still open since an earlier day }
+        removed: { type: boolean }
+        locked: { type: boolean, description: The month's payroll is approved }
+        canEdit: { type: boolean }
+        changes: { type: array, items: { $ref: '#/components/schemas/ClockChange' } }
+    ClockMe:
+      type: object
+      required: [on, canClock, branch, today, open, todayMinutes, team, admin, toCheck]
+      properties:
+        on: { type: boolean, description: An admin has set at least one place }
+        canClock: { type: boolean }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        today: { type: string, format: date }
+        open: { oneOf: [{ $ref: '#/components/schemas/ClockShift' }, { type: 'null' }] }
+        todayMinutes: { type: integer, description: Finished entries of today }
+        team: { type: boolean, description: Looks after other people's hours }
+        admin: { type: boolean }
+        toCheck: { type: integer }
+    ClockPerson:
+      type: object
+      required: [id, name, branch]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+    ClockHours:
+      type: object
+      required: [employeeId, hours, waiting, own]
+      properties:
+        employeeId: { type: string }
+        hours: { type: number, description: Confirmed and finished }
+        waiting: { type: integer, description: 'Entries to check or still open, not in hours' }
+        own: { type: boolean, description: "The caller's own record, which someone else has to save" }
+    ClockPlace:
+      type: object
+      required: [id, name, lat, lng, radiusM, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        radiusM: { type: integer }
+        active: { type: boolean }
     FinTimesheet:
       type: object
       required: [regularHours, overtimeHours, lateMinutes, lateCount, absentDays, otherAdditions, otherDeductions, note]
@@ -7128,6 +7213,115 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: integer } } } } }
       responses:
         '200': { description: Saved }
+  /admin/v1/timeclock/me:
+    get:
+      summary: The clock-in button of the caller, and how many entries wait for them to check
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+  /admin/v1/timeclock/in:
+    post:
+      summary: "Clock in. The location is compared with the admins' places and not kept. Without a clear match a reason is needed, and the hours wait for a check."
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ClockLocation' } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: 'already_in, forgotten (finish the earlier day first) or clock_off (no places set)' }
+        '422': { description: 'reason_needed, with status, place, distanceM and accuracyM' }
+  /admin/v1/timeclock/out:
+    post:
+      summary: Clock out, with the same location check
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ClockLocation' } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: not_in or forgotten }
+        '422': { description: 'reason_needed, with status, place, distanceM and accuracyM' }
+  /admin/v1/timeclock/forgotten:
+    post:
+      summary: Say when an earlier day ended, after forgetting to clock out. Someone else checks it.
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [end], properties: { end: { type: string, description: "2026-12-23T18:00, in the branch's time" }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: not_forgotten }
+  /admin/v1/timeclock/shifts:
+    get:
+      summary: "A month's entries, newest first (the caller's own, or of the people they look after). check: what waits for the caller, from any month"
+      tags: [admin, timeclock]
+      parameters:
+        - { name: month, in: query, description: Needed except for check, schema: { type: string } }
+        - { name: view, in: query, schema: { type: string, enum: [mine, team, check] } }
+      responses:
+        '200': { description: Entries, content: { application/json: { schema: { type: object, required: [month, shifts], properties: { month: { type: string }, shifts: { type: array, items: { $ref: '#/components/schemas/ClockShift' } } } } } } }
+    post:
+      summary: Add hours someone couldn't clock themselves (never one's own)
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accountId, start, end, reason], properties: { accountId: { type: string }, start: { type: string }, end: { type: string }, reason: { type: string } } } } } }
+      responses:
+        '201': { description: Added }
+        '409': { description: overlap or month_locked }
+  /admin/v1/timeclock/shifts/{id}:
+    patch:
+      summary: Correct the times, which also confirms them. Refused once the month's payroll is approved.
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [start, reason], properties: { start: { type: string }, end: { type: string, description: empty keeps an open entry open }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: Saved }
+        '409': { description: 'overlap, month_locked, removed or changed' }
+  /admin/v1/timeclock/shifts/{id}/remove:
+    post:
+      summary: Take an entry out of the hours (it stays in the list, crossed out)
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Removed }
+        '409': { description: month_locked or removed }
+  /admin/v1/timeclock/confirm:
+    post:
+      summary: Confirm entries as they are, so their hours count
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: integer } } } } } } }
+      responses:
+        '200': { description: Confirmed }
+        '409': { description: month_locked or removed }
+  /admin/v1/timeclock/people:
+    get:
+      summary: The people whose hours the caller looks after
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { $ref: '#/components/schemas/ClockPerson' } } } } } } }
+  /admin/v1/timeclock/hours:
+    get:
+      summary: Clocked hours of a branch's month, to fill the payroll's hours. People who didn't clock are left out.
+      tags: [admin, timeclock]
+      parameters:
+        - { name: branch, in: query, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Hours, content: { application/json: { schema: { type: object, required: [month, rows], properties: { month: { type: string }, rows: { type: array, items: { $ref: '#/components/schemas/ClockHours' } } } } } } }
+  /admin/v1/timeclock/places:
+    get:
+      summary: Where people may clock in and out (admins)
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: Places, content: { application/json: { schema: { type: object, required: [places], properties: { places: { type: array, items: { $ref: '#/components/schemas/ClockPlace' } } } } } } }
+    post:
+      summary: Add a place (admins)
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, lat, lng, radiusM], properties: { name: { type: string }, lat: { type: number }, lng: { type: number }, radiusM: { type: integer, minimum: 20, maximum: 5000 } } } } } }
+      responses:
+        '201': { description: The place, content: { application/json: { schema: { $ref: '#/components/schemas/ClockPlace' } } } }
+  /admin/v1/timeclock/places/{id}:
+    patch:
+      summary: Change a place, or stop using it with active false (admins)
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, lat: { type: number }, lng: { type: number }, radiusM: { type: integer }, active: { type: boolean } } } } } }
+      responses:
+        '200': { description: The place, content: { application/json: { schema: { $ref: '#/components/schemas/ClockPlace' } } } }
   /admin/v1/finance/timesheets:
     get:
       summary: Hours of a branch's month
