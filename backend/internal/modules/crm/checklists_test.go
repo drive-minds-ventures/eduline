@@ -73,7 +73,30 @@ func TestLinkedSchoolChecklists(t *testing.T) {
 		}
 		return base + "documents/" + id + "/verify"
 	}
+	requested := func() bool {
+		for _, g := range box().Groups {
+			for _, line := range g.Items {
+				if line.ID == req {
+					return line.Requested
+				}
+			}
+		}
+		return false
+	}
+	ask, body := base+"documents/request", map[string]any{"requirement": req}
+	if requested() || e.do(t, "POST", ask, viewer, body).Code != 403 ||
+		e.do(t, "POST", ask, admin, map[string]any{"requirement": "school:nope"}).Code != 404 {
+		t.Fatal("invalid document request")
+	}
+	for range 2 {
+		if w := e.do(t, "POST", ask, admin, body); w.Code != 204 || !requested() {
+			t.Fatalf("request %d %s", w.Code, w.Body)
+		}
+	}
 	file := upload(sid, "test/first")
+	if requested() {
+		t.Fatal("still requested after the upload")
+	}
 	if box().Checklist.Done != initial.Checklist.Done+1 {
 		t.Fatal("upload missing")
 	}

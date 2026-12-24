@@ -30,6 +30,7 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
   const books = (b: string) => me.access.admin || me.access.accountant.includes(b as Branch);
   const canAdd = me.access.admin || me.access.accountant.length > 0;
   const q = useQuery({
+    refetchInterval: 15000,
     queryKey: ['fin', 'payments', from, to, branch, voided],
     queryFn: () => api.get<{ rows: Payment[]; totals: PaymentTotal[]; names: Record<string, string> }>(`${F}/payments?${qs({ from, to, branch, voided: voided ? '1' : undefined })}`),
   });
@@ -40,9 +41,9 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
   const who = (id: string | null) => (id ? names[id] || '' : '');
   const signed = (p: Payment) => (p.direction === 'out' ? -p.amount : p.amount);
   const download = () => saveXlsx(`cash-${from}-${to}`, f.rep.cash, subtitle, [
-    [f.colDate, f.colBranch, f.colDirection, f.colCategory, f.colDesc, f.payMethod, f.payRef, 'Bitrix24', f.colAmount, f.colCurrency, f.payBy, f.payVoided],
+    [f.colDate, f.colBranch, f.colDirection, f.colCategory, f.colDesc, f.payMethod, f.payRef, '№', 'Bitrix24', f.colAmount, f.colCurrency, f.payBy, f.payVoided],
     ...rows.map((p) => [p.paidOn, f.branch[p.branch], p.direction === 'in' ? f.payIn : f.payOut, f.payKind[p.kind] || p.kind, p.description, f.pm[p.method] || p.method,
-      p.reference, p.bitrixDealId ?? '', signed(p), p.currency, who(p.createdBy), p.voidedAt ? `${p.voidedAt.slice(0, 10)} ${p.voidReason}` : '']),
+      p.reference, p.invoiceRef ?? '', p.bitrixDealId ?? '', signed(p), p.currency, who(p.createdBy), p.voidedAt ? `${p.voidedAt.slice(0, 10)} ${p.voidReason}` : '']),
   ]);
   return (
     <div className="stack">
@@ -71,7 +72,7 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
                   <td>{f.payKind[p.kind] || p.kind}{p.branch && me.branches.length > 1 ? <span className="muted small"> · {f.branch[p.branch]}</span> : null}</td>
                   <td>{p.description}{p.bitrixDealId ? <span className="muted small"> · #{p.bitrixDealId}</span> : null}
                     {p.voidedAt && <div className="muted small">{f.payVoided}: {p.voidReason}</div>}</td>
-                  <td className="small">{f.pm[p.method] || p.method}{p.reference ? <span className="muted"> · {p.reference}</span> : null}</td>
+                  <td className="small">{f.pm[p.method] || p.method}{p.invoiceRef && <div>№ {p.invoiceRef}</div>}{p.reference ? <span className="muted"> · {p.reference}</span> : null}</td>
                   <td className={`num ${p.direction === 'out' ? 'fin-neg' : ''}`}>{p.direction === 'out' ? '−' : ''}{fmt(p.amount, p.currency)}</td>
                   <td>{p.voidedAt ? <Badge>{f.payVoided}</Badge> : books(p.branch) && (
                     <button className="btn btn-sm btn-ghost" onClick={() => setVoiding(p)} aria-label={`${f.payVoid}: ${p.description}`}><Ban size={14} />{f.payVoid}</button>)}</td>

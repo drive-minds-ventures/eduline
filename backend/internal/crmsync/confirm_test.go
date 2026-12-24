@@ -28,6 +28,7 @@ func TestSeoulContractConfirmationIsOurs(t *testing.T) {
 	fill.Values["UF_CRM_1785657202"], fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "719", "149", "263"
 	fill.Values["UF_CRM_1795152770637"] = ""
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	s.run(t)
 	s.id = made.ID
 	s.Exec(t, `delete from app.contract_app_documents where deal_id = $1`, s.id)

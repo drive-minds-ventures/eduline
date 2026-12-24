@@ -1,9 +1,10 @@
 import { CircleHelp } from 'lucide-react-native';
-import { useCallback } from 'react';
+import { useCallback, useReducer } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
+import { PaymentCard } from '@/features/PaymentCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
-import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
+import { AfterContractJourney, afterContractCheer, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
 import { openSupport } from '@/features/legal';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -12,7 +13,6 @@ import { deriveTrainingJourney } from '@/features/training/journey';
 import { useUniversityDataVersion } from '@/data/universityData';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { useSession } from '@/state/session';
-import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
 import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 
@@ -23,16 +23,17 @@ import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text }
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
   useUniversityDataVersion(); // step 2's summary names the chosen programme
-  const formDone = useStep3Progress(user);
   const isAcademy = user?.group === 'academy';
-  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
   // After the contract (language / higher only): the school applications' milestones replace the five steps.
   const after = useApplications(isAcademy ? null : user);
   const { reload: reloadAfter } = after;
   const training = useTrainingMe(isAcademy);
   const { reload: reloadTraining } = training;
   useReloadOnFocus(reloadTraining);
+  const [refreshTick, refreshPayments] = useReducer((n: number) => n + 1, 0);
   const refresh = useCallback(() => {
+    refreshPayments();
     appRefresh?.();
     if (isAcademy) reloadTraining();
     else reloadAfter();
@@ -46,11 +47,11 @@ export default function JourneyScreen() {
     ? milestoneProgress(after.tracks)
     : { done: academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5), total: 5 };
   const cheer = phase2
-    ? { title: 'Гэрээ байгуулсан!', body: 'Одоо сургууль, виз, Солонгос руу явах хүртэл хамтдаа.' }
+    ? afterContractCheer(after.tracks)
     : academyJourney
       ? academyJourney.encouragement
       : journeyEncouragement(user);
-  const steps = academyJourney ? academyJourney.steps : timelineSteps(user, formDone);
+  const steps = academyJourney ? academyJourney.steps : timelineSteps(user);
   const refreshing = (isAcademy ? training.refreshing : appRefreshing) || after.refreshing;
 
   return (
@@ -65,6 +66,8 @@ export default function JourneyScreen() {
         <IconButton icon={CircleHelp} accessibilityLabel="Тусламж" onPress={openSupport} />
       </View>
 
+      {user.account && <PaymentCard key={user.id + ':' + refreshTick} owner={user.id}
+        training={isAcademy && !!training.data?.enrollments.some(e => e.enrollmentStatus === 'pending' && e.contractStatus === 'signed' && !e.paidAt)} />}
       {waitingTraining ? (
         training.error ? (
           <Card style={{ gap: 10 }}>

@@ -11,6 +11,7 @@
 //   android-icon-foreground.png  1024, transparent mark inside Android's safe zone (centre 66%)
 //   android-icon-background.png  1024, white
 //   android-icon-monochrome.png  1024, white silhouette (Android 13 themed icons)
+//   notification-icon.png        96, white with a gap around the cap (Android's status bar and notification icon)
 //   splash-icon.png              transparent mark (on white, see app.json)
 //   logo-mark.png                216, transparent mark cropped square: the one in <Logo />
 import { Buffer } from 'node:buffer';
@@ -105,6 +106,36 @@ function placed(mark, size, fraction) {
   return canvas;
 }
 
+/**
+ * The mark for Android's notification icon, which keeps only the alpha channel and tints it (`color` in app.json).
+ * A plain silhouette would be a blob at 24dp, so a thin gap around the green cap separates it from the navy shapes.
+ */
+function capOutlined(src) {
+  const out = src.clone();
+  const { width: w, height: h, data: d } = out.bitmap;
+  const cap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) cap[p] = d[p * 4 + 1] > 95 && d[p * 4 + 3] > 128 ? 1 : 0; // green channel: navy 40, cap 150
+  const gap = Math.round(w * 0.037); // just under 1dp
+  const nearCap = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (!cap[p] || (cap[p - 1] && cap[p + 1] && cap[p - w] && cap[p + w])) continue; // only the cap's edge
+      for (let dy = -gap; dy <= gap; dy++) {
+        for (let dx = -gap; dx <= gap; dx++) {
+          const [nx, ny] = [x + dx, y + dy];
+          if (dx * dx + dy * dy <= gap * gap && nx >= 0 && nx < w && ny >= 0 && ny < h) nearCap[ny * w + nx] = 1;
+        }
+      }
+    }
+  }
+  for (let p = 0; p < w * h; p++) {
+    if (nearCap[p] && !cap[p]) d[p * 4 + 3] = 0;
+    d.fill(255, p * 4, p * 4 + 3);
+  }
+  return out;
+}
+
 const mark = cutOut(logo);
 
 await writeOpaquePng(new Jimp(SIZE, SIZE, WHITE).composite(logo, 0, 0), img('icon.png'));
@@ -116,7 +147,9 @@ const mono = foreground.clone();
 mono.scan(0, 0, SIZE, SIZE, (x, y, i) => mono.bitmap.data.fill(255, i, i + 3));
 await mono.writeAsync(img('android-icon-monochrome.png'));
 
+await placed(capOutlined(mark), 96, 0.92).writeAsync(img('notification-icon.png')); // 1dp of air on each side
+
 await mark.clone().resize(600, 600, Jimp.RESIZE_BICUBIC).writeAsync(img('splash-icon.png'));
 await mark.clone().resize(216, 216, Jimp.RESIZE_BICUBIC).writeAsync(img('logo-mark.png'));
 
-console.log(`from ${path.relative(process.cwd(), source)}: icon.png, android-icon-*.png, splash-icon.png, logo-mark.png`);
+console.log(`from ${path.relative(process.cwd(), source)}: icon.png, android-icon-*.png, notification-icon.png, splash-icon.png, logo-mark.png`);

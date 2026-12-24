@@ -1,3 +1,4 @@
+import { StudentInvoices } from './StudentInvoices';
 import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
@@ -190,6 +191,7 @@ function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
           ...groups.map((g) => ({ value: g.id, label: g.name, count: list.data && !group ? byGroup(g.id) : undefined })),
         ]} />
       )}
+      <StudentInvoices rows={rows} />
       {list.isLoading && <Skeleton lines={5} />}
       {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
       {list.data && rows.length === 0 && <EmptyState icon={<Users size={22} />} title={a.noUsers} />}

@@ -2,8 +2,10 @@ package training
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,18 +45,24 @@ func decodeStepIDBody(r *http.Request) (*string, error) {
 	return &s, nil
 }
 
+const enrollmentAttendanceRateSQL = `
+	(select count(*) filter (where ar.status in ('present', 'late'))::double precision / nullif(count(*), 0)
+	 from app.attendance_records ar
+	 join app.class_sessions cs on cs.id = ar.session_id and cs.status <> 'cancelled'
+	 where cs.class_id = e.class_id and ar.student_id = e.student_id)`
+
 func queryEnrollmentItem(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, classID, studentID string) (TrainingEnrollmentItem, error) {
 	var out TrainingEnrollmentItem
 	err := q.QueryRow(ctx, `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, `+enrollmentAttendanceRateSQL+`, e.created_at
 		from app.enrollments e
 		join app.students s on s.account_id = e.student_id
 		where e.class_id = $1 and e.student_id = $2`, classID, studentID).
 		Scan(&out.AccountID, &out.FullName, &out.BitrixContactID, &out.Status,
-			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.ContractStatus, &out.PaymentReportedAt, &out.EnrolledAt)
+			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.ContractStatus, &out.PaymentReportedAt, &out.AttendanceRate, &out.EnrolledAt)
 	return out, err
 }
 func validEnrollmentTransition(from, to string) bool {
@@ -92,7 +100,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 
 	rows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, `+enrollmentAttendanceRateSQL+`, e.created_at
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
@@ -114,7 +122,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingEnrollmentItem
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.BitrixContactID, &it.Status,
-			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.ContractStatus, &it.PaymentReportedAt, &it.EnrolledAt); err != nil {
+			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.ContractStatus, &it.PaymentReportedAt, &it.AttendanceRate, &it.EnrolledAt); err != nil {
 			return err
 		}
 		items = append(items, it)
@@ -148,6 +156,9 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	}
 	if in.Status == nil && in.ExamResult == nil && in.MarkPaid == nil && in.MarkContracted == nil && in.Note == nil {
 		return httpx.BadRequest("at least one field is required")
+	}
+	if (in.MarkPaid != nil || in.MarkContracted != nil || (in.Status != nil && in.ExamResult == nil)) && !staffAccessFrom(r.Context()).canManageCatalog() {
+		return httpx.ErrForbidden
 	}
 	if in.ExamResult != nil {
 		er := strings.TrimSpace(*in.ExamResult)
@@ -551,6 +562,7 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	courseID := strings.TrimSpace(r.URL.Query().Get("courseId"))
 	if courseID != "" {
@@ -558,46 +570,171 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			return httpx.BadRequest("invalid courseId")
 		}
 	}
+	mineParam := strings.TrimSpace(r.URL.Query().Get("mine"))
+	mineOnly := mineParam == "1" || strings.EqualFold(mineParam, "true")
+	// Operating teachers querying the full levels list (no courseId picker) see their own class students + unplaced students.
+	if courseID == "" && !staffAccessFrom(r.Context()).canViewAllStudents() {
+		mineOnly = true
+	}
+	limit := 30
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n < 1 || n > 200 {
+			return httpx.BadRequest("limit must be between 1 and 200")
+		}
+		limit = n
+	}
+	offset := 0
+	if rawCursor := strings.TrimSpace(r.URL.Query().Get("cursor")); rawCursor != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(rawCursor)
+		if err != nil {
+			return httpx.BadRequest("invalid cursor")
+		}
+		n, err := strconv.Atoi(string(decoded))
+		if err != nil || n < 0 {
+			return httpx.BadRequest("invalid cursor")
+		}
+		offset = n
+	}
 	like := ""
 	if q != "" {
 		like = "%" + escapeLike(strings.ToLower(q)) + "%"
 	}
 
+	const isMyStudentExpr = `exists (
+		select 1 from app.enrollments e
+		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+		join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null and t.status = 'active'
+		where e.student_id = s.account_id
+		  and t.account_id = $3::uuid
+		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
+	)`
+
+	orderSQL := `order by m.graduated asc, m.has_open_enrollment desc, (m.open_assessment_id is not null) desc, (m.eligible_course_id is not null) desc, m.full_name asc, m.account_id asc`
+	if courseID != "" {
+		orderSQL = `order by coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) desc, m.has_open_enrollment asc, m.full_name asc, m.account_id asc`
+	}
+
 	rows, err := m.d.DB.Query(r.Context(), `
-		select s.account_id,
-		       trim(s.first_name || ' ' || s.last_name) as full_name,
-		       a.phone,
-		       s.training_status,
-		       s.eligible_course_id,
-		       ec.level_code,
+		with matched as (
+			select s.account_id,
+			       trim(s.first_name || ' ' || s.last_name) as full_name,
+			       a.phone,
+			       a.created_at as account_created_at,
+			       (select sp.enrolled_at from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' limit 1) as academy_enrolled_at,
+			       coalesce(
+			         (select sp.bitrix_deal_id from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy'),
+			         case when s.group_id = 'academy' then s.bitrix_deal_id end
+			       ) as academy_bitrix_deal_id,
+			       s.training_status,
+			       `+studentGraduatedSQL+` as graduated,
+			       ec.id as eligible_course_id,
+			       ec.level_code as eligible_level_code,
+			       s.eligibility_source,
+			       s.eligibility_updated_at,
+			       oa.id as open_assessment_id,
+			       oa.status as open_assessment_status,
+			       oa.created_at as open_assessment_created_at,
+			       (select count(*) from app.enrollments ce where ce.student_id = s.account_id and ce.status in ('completed', 'failed'))::int as completed_cycles,
+			       `+isMyStudentExpr+` as is_my_student,
+			       exists (select 1 from app.enrollments e where e.student_id = s.account_id and e.status in ('active', 'pending', 'paused')) as has_open_enrollment
+			from app.students s
+			join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
+			left join app.courses ec on ec.id = s.eligible_course_id and ec.active = true and ec.deleted_at is null
+			left join lateral (
+				select pa.id, pa.status, pa.created_at
+				from app.placement_assessments pa
+				where pa.student_id = s.account_id and pa.status in ('requested', 'scheduled')
+				order by pa.created_at desc
+				limit 1
+			) oa on true
+			where s.deleted_at is null
+			  and s.training_status <> 'withdrawn'
+			  and (
+			    exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' and sp.status = 'active')
+			    or s.eligible_course_id is not null
+			    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
+			    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
+			  )
+			  and ($1 = '' or lower(trim(s.first_name || ' ' || s.last_name)) like $1 escape '\'
+			               or lower(coalesce(a.phone, '')) like $1 escape '\')
+			  and (not $4 or ec.id is null or `+isMyStudentExpr+`)
+		),
+		limited as (
+			select * from matched m
+			`+orderSQL+`
+			limit $5 offset $6
+		)
+		select m.account_id,
+		       m.full_name,
+		       m.phone,
+		       m.training_status,
+		       m.graduated,
+		       m.eligible_course_id,
+		       m.eligible_level_code,
+		       m.eligibility_source,
 		       ac.class_id,
 		       ac.class_name,
-		       coalesce(s.eligible_course_id = nullif($2, '')::uuid, false) as eligible_for_course
-		from app.students s
-		join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
-		left join app.courses ec on ec.id = s.eligible_course_id and ec.deleted_at is null
+		       ac.active_class_course_id,
+		       ac.active_class_level_code,
+		       ac.enrollment_status,
+		       ac.paid_at,
+		       ac.payment_reported_at,
+		       ac.contract_status,
+		       ac.enrolled_at,
+		       case
+		         when ac.class_id is not null then
+		           case
+		             when ac.contract_status = 'pending_guardian' then coalesce(ac.contract_student_signed_at, ac.enrolled_at)
+		             when ac.contract_status = 'unsigned' then ac.enrolled_at
+		             when ac.paid_at is null then coalesce(ac.payment_reported_at, ac.contract_signed_at, ac.enrolled_at)
+		             else ac.enrolled_at
+		           end
+		         when m.open_assessment_status in ('requested', 'scheduled') then m.open_assessment_created_at
+		         when m.eligible_course_id is not null then coalesce(m.eligibility_updated_at, m.academy_enrolled_at, m.account_created_at)
+		         else coalesce(m.academy_enrolled_at, m.account_created_at)
+		       end as stage_since,
+		       m.completed_cycles,
+		       m.academy_bitrix_deal_id,
+		       ac.attendance_rate,
+		       ac.teacher_name,
+		       coalesce(ac.completed_steps, 0),
+		       coalesce(ac.total_steps, 0),
+		       m.open_assessment_id,
+		       m.open_assessment_status,
+		       m.is_my_student,
+		       coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) as eligible_for_course
+		from limited m
 		left join lateral (
-			select cc.id as class_id, cc.name as class_name
+			select cc.id as class_id,
+			       cc.name as class_name,
+			       cc.course_id as active_class_course_id,
+			       ac_c.level_code as active_class_level_code,
+			       e.status as enrollment_status,
+			       e.paid_at as paid_at,
+			       `+paymentReportedSQL+` as payment_reported_at,
+			       e.created_at as enrolled_at,
+			       e.contract_signed_at as contract_signed_at,
+			       (select sc.signed_at from app.student_contracts sc where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null limit 1) as contract_student_signed_at,
+			       `+contractStatusSQL+` as contract_status,
+			       `+enrollmentAttendanceRateSQL+` as attendance_rate,
+			       ct.full_name as teacher_name,
+			       coalesce((select cs.step_order from app.curriculum_steps cs
+			                 where cs.id = e.last_completed_step_id
+			                   and cs.course_id = cc.course_id
+			                   and cs.curriculum_version = cc.curriculum_version), 0) as completed_steps,
+			       (select count(*) from app.curriculum_steps cs
+			        where cs.course_id = cc.course_id
+			          and cs.curriculum_version = cc.curriculum_version) as total_steps
 			from app.enrollments e
 			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-			where e.student_id = s.account_id and e.status in ('active', 'pending', 'paused')
+			join app.courses ac_c on ac_c.id = cc.course_id and ac_c.deleted_at is null
+			left join app.teachers ct on ct.id = cc.teacher_id and ct.deleted_at is null
+			where e.student_id = m.account_id and e.status in ('active', 'pending', 'paused')
 			order by case e.status when 'active' then 0 when 'pending' then 1 else 2 end, e.created_at desc
 			limit 1
 		) ac on true
-		where s.deleted_at is null
-		  and s.training_status <> 'withdrawn'
-		  and (
-		    exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' and sp.status = 'active')
-		    or s.eligible_course_id is not null
-		    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
-		    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
-		  )
-		  and ($1 = '' or lower(trim(s.first_name || ' ' || s.last_name)) like $1 escape '\'
-		               or lower(coalesce(a.phone, '')) like $1 escape '\')
-		order by coalesce(s.eligible_course_id = nullif($2, '')::uuid, false) desc,
-		         (ac.class_id is null) desc,
-		         full_name asc
-		limit 30`, like, courseID)
+		`+orderSQL, like, courseID, p.AccountID, mineOnly, limit+1, offset)
 	if err != nil {
 		return err
 	}
@@ -607,8 +744,14 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingStudentOption
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.Phone, &it.TrainingStatus,
-			&it.EligibleCourseID, &it.EligibleLevelCode, &it.ActiveClassID, &it.ActiveClassName,
-			&it.EligibleForCourse); err != nil {
+			&it.Graduated, &it.EligibleCourseID, &it.EligibleLevelCode, &it.EligibilitySource,
+			&it.ActiveClassID, &it.ActiveClassName,
+			&it.ActiveClassCourseID, &it.ActiveClassLevelCode, &it.EnrollmentStatus,
+			&it.PaidAt, &it.PaymentReportedAt, &it.ContractStatus, &it.EnrolledAt, &it.StageSince,
+			&it.CompletedCycles, &it.AcademyBitrixDealID, &it.AttendanceRate, &it.TeacherName,
+			&it.CompletedSteps, &it.TotalSteps,
+			&it.OpenAssessmentID, &it.OpenAssessmentStatus,
+			&it.IsMyStudent, &it.EligibleForCourse); err != nil {
 			return err
 		}
 		items = append(items, it)
@@ -616,7 +759,13 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"items": items})
+	var nextCursor *string
+	if len(items) > limit {
+		items = items[:limit]
+		tok := base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(offset + limit)))
+		nextCursor = &tok
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": nextCursor})
 }
 
 func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) error {
@@ -626,9 +775,10 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	var in struct {
-		StudentID string `json:"studentId"`
-		Status    string `json:"status"`
-		Note      string `json:"note"`
+		StudentID           string `json:"studentId"`
+		Status              string `json:"status"`
+		Note                string `json:"note"`
+		OverrideEligibility bool   `json:"overrideEligibility"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -653,16 +803,19 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 
 	// Lock student first (consistent with createPendingEnrollment) to prevent lock inversions.
 	var (
-		trainingStatus   string
-		eligibleCourseID *string
+		trainingStatus      string
+		rawEligibleCourseID *string
+		beforeSource        *string
+		eligibleCourseID    *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		select s.training_status, ec.id
+		select s.training_status, s.eligible_course_id, s.eligibility_source, ec.id
 		from app.students s
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
 		left join app.courses ec on ec.id = s.eligible_course_id and ec.active = true and ec.deleted_at is null
 		where s.account_id = $1 and s.deleted_at is null
-		for update of s`, studentID).Scan(&trainingStatus, &eligibleCourseID)
+		  and `+trainingStudentScopeSQL+`
+		for update of s`, studentID).Scan(&trainingStatus, &rawEligibleCourseID, &beforeSource, &eligibleCourseID)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -701,10 +854,12 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 	if classStatus != "open" && classStatus != "in_progress" {
 		return httpx.NewError(http.StatusConflict, "class_not_open", "class is not accepting enrollments")
 	}
-	if eligibleCourseID == nil {
-		return httpx.NewError(http.StatusForbidden, "assessment_required", "student must complete placement assessment before enrollment")
-	}
-	if *eligibleCourseID != courseID {
+	needsOverride := eligibleCourseID == nil || *eligibleCourseID != courseID
+	canMoveFreely := staffAccessFrom(r.Context()).canManageCatalog()
+	if needsOverride && !in.OverrideEligibility {
+		if eligibleCourseID == nil {
+			return httpx.NewError(http.StatusForbidden, "assessment_required", "student must complete placement assessment before enrollment")
+		}
 		return httpx.NewError(http.StatusForbidden, "level_not_eligible", "student is not eligible for this course level")
 	}
 
@@ -723,6 +878,18 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 	}
 	if err := assertSeatAvailable(r.Context(), tx, classID, seats); err != nil {
 		return err
+	}
+
+	var completedAssessmentID *string
+	if needsOverride {
+		completedAssessmentID, err = applyEligibilityTx(
+			r.Context(), tx, p.AccountID, canMoveFreely, studentID, courseID,
+			rawEligibleCourseID, beforeSource, note,
+			httpx.NewError(http.StatusForbidden, "level_not_eligible", "student is not eligible for this course level"),
+		)
+		if err != nil {
+			return err
+		}
 	}
 
 	if _, err := tx.Exec(r.Context(), `
@@ -757,12 +924,18 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 
-	if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.create", "training:enrollment:"+classID+":"+studentID, map[string]any{
-		"classId":   classID,
-		"courseId":  courseID,
-		"studentId": studentID,
-		"status":    out.Status,
-	}); err != nil {
+	auditMeta := map[string]any{
+		"classId":             classID,
+		"courseId":            courseID,
+		"studentId":           studentID,
+		"status":              out.Status,
+		"overrideEligibility": needsOverride,
+	}
+	if needsOverride {
+		auditMeta["previousEligibleCourseId"] = rawEligibleCourseID
+		auditMeta["completedAssessmentId"] = completedAssessmentID
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.create", "training:enrollment:"+classID+":"+studentID, auditMeta); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {

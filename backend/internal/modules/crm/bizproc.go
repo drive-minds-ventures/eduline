@@ -405,6 +405,7 @@ func (r *bpRun) act(n bpNode) error {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}
 	if r.e.Passed && n.Type == "move" {
+		r.moved = true // the stage's later steps are for a record that stays: Bitrix24 drops them after a move too
 		return r.mark(r.m.d.DB, n, "skipped", nil, note+": the record had moved on")
 	}
 	if r.e.Preview {

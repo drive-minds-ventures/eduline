@@ -183,7 +183,7 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
-  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is in our own files (`crm/data/documents`; replace the file to
+  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is in our own files (`internal/contractdoc/templates`; replace the file to
   change the wording), into a PDF in our storage
   (`app.contract_app_documents`), and sends the move with `UF_CRM_CONTRACT_BY_APP = Y` and
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and

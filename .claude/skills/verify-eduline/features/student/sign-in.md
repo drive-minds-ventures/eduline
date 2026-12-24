@@ -28,7 +28,7 @@ Preconditions:
 - **Demo sign-in.** Click `Үндсэн анги · Солонгосоос, 3-р алхам: тест профайлаар нэвтрэх`. The URL becomes `/` and the text contains `Сайн уу, test Билгүүн!` and `ДАРААГИЙН АЛХАМ · 3/5`.
 - **Wrong password.** Signed out: fill `Имэйл` = `test.university-mn.3@example.com` and `Нууц үг` = `wrong`, then press Enter. The URL stays `/login` and the text contains `Имэйл эсвэл нууц үг буруу байна.`
 - **Form sign-in.** Replace `Нууц үг` with `demo1234` (triple-click the field, then type) and press Enter. The URL becomes `/`.
-- **Parent card.** Signed out, on `/login`, click `Эцэг эхийн демо профайлаар нэвтрэх` (below the step cards; scroll to it). The URL becomes `/guardian` and the text contains `Ээж · Эцэг эхийн хэсэг`, `Сайн байна уу` and `ТАНЫ ХҮҮХДҮҮД` with `test Тэмүүлэн` and `test Сарнай Бат`.
+- **Parent card.** Signed out, on `/login`, click `Эцэг эхийн демо профайлаар нэвтрэх` (below the step cards; scroll to it). The URL becomes `/guardian` and the text contains `Сайн байна уу, Ээж` and `ТАНЫ ХҮҮХДҮҮД` with `test Тэмүүлэн` and `test Сарнай Бат`.
 - **API.** `$V api POST /v1/auth/login '{"email":"test.higher@example.com","password":"demo1234"}' --as none --save signin` → HTTP 200 with `accessToken`, `refreshToken`, `accountId`. With `"password":"wrong"` → HTTP 401 `{"error":{"code":"invalid_credentials"}}`.
 - **Proof.** The URL and screen text after each step, plus `signin.http.txt`.
 

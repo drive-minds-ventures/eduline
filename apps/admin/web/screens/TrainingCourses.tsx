@@ -1,23 +1,23 @@
-// Курс & Хөтөлбөр (/training/courses): Course templates, versioned curriculum editor, and course-scoped class list.
+// Курс & Хөтөлбөр (/training/setup): Course templates & versioned curriculum editor (classes live on /training/classes).
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive, ArrowDown, ArrowRight, ArrowUp, BookOpen, ChevronDown, GraduationCap, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
-import { useT } from '../i18n';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { Badge, Callout, EmptyState, Modal, Skeleton, useToast } from '../components/ui';
+import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { AppError } from '../components/AppPanel';
-import { ClassModal, ClassRow } from './TrainingClasses';
-import { ClassWorkspaceModal } from './TrainingClassWorkspace';
+import { ClassModal } from './TrainingClasses';
 import { parseOptionalInt } from './trainingHelpers';
 import type {
-  CourseStepsResult, TrainingClass, TrainingCourse, TrainingDetail, TrainingOverview,
+  CourseStepsResult, TrainingCourse, TrainingDetail, TrainingOverview,
 } from '../../shared/appapi';
 
-export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOnly: boolean }) {
+export function CoursesTab({ canManage, classesPath = '/classes' }: { canManage: boolean; classesPath?: string }) {
   const a = useAppT();
   const tr = useTrainingT();
   const list = useQuery({ queryKey: ['training', 'courses'], queryFn: () => api.get<TrainingOverview>('/api/app/training/courses') });
@@ -84,7 +84,7 @@ export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOn
                     </span>
                   )}
                 </div>
-                {on && <CourseTemplatePanel course={c} canManage={canManage} readOnly={readOnly} onAddClass={() => setAddClassCourse(c)} />}
+                {on && <CourseTemplatePanel course={c} canManage={canManage} classesPath={classesPath} onAddClass={() => setAddClassCourse(c)} />}
               </section>
             );
           })}
@@ -104,24 +104,19 @@ export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOn
   );
 }
 
-function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
-  course: TrainingCourse; canManage: boolean; readOnly: boolean; onAddClass: () => void;
+function CourseTemplatePanel({ course, canManage, classesPath, onAddClass }: {
+  course: TrainingCourse; canManage: boolean; classesPath: string; onAddClass: () => void;
 }) {
-  const a = useAppT();
   const tr = useTrainingT();
-  const { lang } = useT();
   const q = useQuery({
     queryKey: ['training', 'course', course.id],
     queryFn: () => api.get<TrainingDetail>(`/api/app/training/courses/${course.id}`),
   });
-  const [openClass, setOpenClass] = useState<{ id: string; name: string } | null>(null);
-  const [editCls, setEditCls] = useState<TrainingClass | null>(null);
   const [editSteps, setEditSteps] = useState(false);
 
   if (q.isLoading) return <div className="app-classes"><Skeleton lines={3} /></div>;
   if (q.error) return <div className="app-classes"><AppError error={q.error} onRetry={() => q.refetch()} /></div>;
   const detail = q.data!;
-  const classes = detail.classes;
 
   return (
     <div className="app-classes" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -141,7 +136,7 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
         {detail.steps.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>{tr.curriculumNoSteps}</p>
         ) : (
-          <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+          <ol className="tr-steps-ol">
             {detail.steps.map((s) => (
               <li key={s.id}>
                 <b>{s.title}</b>
@@ -152,36 +147,18 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
         )}
       </div>
 
-      {/* Instantiated classes under this course */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{tr.tabs.classes} ({classes.length})</span>
-          {canManage && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onAddClass}>
-              <Plus size={13} /> {tr.addClass}
-            </button>
-          )}
-        </div>
-        {classes.length === 0 ? <p className="muted small" style={{ margin: 0 }}>{a.noClasses}</p> : classes.map((k) => (
-          <ClassRow
-            key={k.id}
-            cls={k}
-            canManage={canManage}
-            onOpen={() => setOpenClass({ id: k.id, name: k.name })}
-            onEdit={() => setEditCls(k)}
-          />
-        ))}
+      {/* Link to the filtered Classes board instead of duplicating class rows here */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <Link className="btn btn-sm tr-class-btn-link" to={`${classesPath}?courseId=${encodeURIComponent(course.id)}`}>
+          {tr.viewClassesCount(detail.classes.length)} <ArrowRight size={14} />
+        </Link>
+        {canManage && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onAddClass}>
+            <Plus size={13} /> {tr.addClass}
+          </button>
+        )}
       </div>
 
-      {openClass && (
-        <ClassWorkspaceModal
-          classId={openClass.id}
-          initialTitle={openClass.name}
-          readOnly={readOnly}
-          onClose={() => setOpenClass(null)}
-        />
-      )}
-      {editCls && <ClassModal courseId={course.id} cls={editCls} lockCourse onClose={() => setEditCls(null)} />}
       {editSteps && <CurriculumEditorModal detail={detail} onClose={() => setEditSteps(false)} />}
     </div>
   );
@@ -196,6 +173,7 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
   const [rows, setRows] = useState<{ key: string; title: string; description: string }[]>(() =>
     detail.steps.map((s) => ({ key: s.id, title: s.title, description: s.description })),
   );
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const addRow = () => setRows((cur) => [...cur, { key: `new-${Date.now()}-${cur.length}`, title: '', description: '' }]);
   const updateRow = (idx: number, patch: Partial<{ title: string; description: string }>) =>
@@ -229,11 +207,15 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
   });
 
   const handleSave = () => {
-    if (rows.length === 0 && detail.steps.length > 0 && !window.confirm(tr.clearCurriculumConfirm)) return;
+    if (rows.length === 0 && detail.steps.length > 0) {
+      setConfirmClear(true);
+      return;
+    }
     save.mutate();
   };
 
   return (
+    <>
     <Modal title={`${tr.editCurriculum} · ${detail.levelCode || detail.title}`} onClose={onClose} size="lg"
       footer={
         <>
@@ -288,6 +270,17 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
         )}
       </div>
     </Modal>
+    {confirmClear && (
+      <TrainingConfirmModal
+        open
+        danger
+        message={tr.clearCurriculumConfirm}
+        busy={save.isPending}
+        onClose={() => setConfirmClear(false)}
+        onConfirm={() => { setConfirmClear(false); save.mutate(); }}
+      />
+    )}
+    </>
   );
 }
 
@@ -350,15 +343,17 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
     onError: (e) => toast(errText(e), 'error'),
   });
 
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const busy = save.isPending || archive.isPending;
 
   return (
+    <>
     <Modal title={course ? tr.editCourse : tr.newCourse} onClose={onClose}
       footer={
         <>
           {course && (
             <button type="button" className="btn btn-ghost" style={{ marginRight: 'auto', color: 'var(--danger)' }} disabled={busy}
-              onClick={() => { if (window.confirm(tr.archiveConfirm(course.title))) archive.mutate(); }}>
+              onClick={() => setConfirmArchive(true)}>
               <Archive size={14} /> {tr.archiveCourse}
             </button>
           )}
@@ -401,5 +396,16 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
         </label>
       </div>
     </Modal>
+    {course && confirmArchive && (
+      <TrainingConfirmModal
+        open
+        danger
+        message={tr.archiveConfirm(course.title)}
+        busy={archive.isPending}
+        onClose={() => setConfirmArchive(false)}
+        onConfirm={() => { setConfirmArchive(false); archive.mutate(); }}
+      />
+    )}
+    </>
   );
 }

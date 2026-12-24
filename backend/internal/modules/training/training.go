@@ -70,10 +70,15 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/courses/{id}", httpx.H(m.adminGetCourse))
 			r.Get("/classes", httpx.H(m.adminListClasses))
 			r.Get("/classes/{id}", httpx.H(m.adminGetClass))
+			r.Get("/classes/{id}/attendance-matrix", httpx.H(m.adminGetClassAttendanceMatrix))
+			r.Get("/sessions", httpx.H(m.adminListSessions))
 			r.Get("/classes/{id}/sessions", httpx.H(m.adminListClassSessions))
 			r.Get("/sessions/{id}/attendance", httpx.H(m.adminGetSessionAttendance))
 			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
 			r.Get("/teachers", httpx.H(m.adminListTeachers))
+			r.Get("/students", httpx.H(m.adminListTrainingStudents))
+			r.Get("/students/{studentId}", httpx.H(m.adminGetTrainingStudent))
+			r.Get("/students/{studentId}/attendance", httpx.H(m.adminGetTrainingStudentAttendance))
 			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
 			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
 			r.Get("/assessments", httpx.H(m.adminListAssessments))
@@ -84,10 +89,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canOperate))
-			r.Get("/students", httpx.H(m.adminListTrainingStudents))
-			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
+			r.Patch("/students/{studentId}/eligibility", httpx.H(m.adminSetStudentEligibility))
 			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
-			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
 			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
 			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
 			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
@@ -98,11 +101,13 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
 		})
 
-		// Catalog management: admins and surgalt managers only.
+		// Catalog and admissions management: admins and surgalt managers only.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
+			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
+			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
 			r.Post("/courses", httpx.H(m.adminCreateCourse))
 			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
 			r.Put("/courses/{id}/steps", httpx.H(m.adminPutCourseSteps))
@@ -180,14 +185,40 @@ type AdminTrainingClass struct {
 	LevelCode            *string `json:"levelCode"`
 	SessionCount         int     `json:"sessionCount"`
 	UpcomingSessionCount int     `json:"upcomingSessionCount"`
+	PendingCount         int     `json:"pendingCount"`
+	UnmarkedSessionCount int     `json:"unmarkedSessionCount"`
+	IsMine               bool    `json:"isMine"`
+	// CanOperate says whether the caller may change this class's roster, progress, sessions and attendance:
+	// admins, surgalt managers, and the class's own teacher (any surgalt operator when it has no teacher).
+	CanOperate bool `json:"canOperate"`
 }
 
 type AdminTrainingClassDetail struct {
 	AdminTrainingClass
 	Steps []CurriculumStep `json:"steps"`
-	// CanOperate says whether the caller may change this class's roster, progress, sessions and attendance:
-	// admins, surgalt managers, and the class's own teacher (any surgalt operator when it has no teacher).
-	CanOperate bool `json:"canOperate"`
+}
+
+type AdminStudentEnrollment struct {
+	EnrolledClass
+	CurriculumVersion   int        `json:"curriculumVersion"`
+	LastCompletedStepID *string    `json:"lastCompletedStepId"`
+	CanOperate          bool       `json:"canOperate"`
+	PaymentReportedAt   *time.Time `json:"paymentReportedAt"`
+	AttendanceRate      *float64   `json:"attendanceRate"`
+}
+
+type AdminTrainingStudentDetail struct {
+	Profile             TrainingProfile          `json:"profile"`
+	Phone               *string                  `json:"phone"`
+	Email               *string                  `json:"email"`
+	BitrixContactID     *int64                   `json:"bitrixContactId"`
+	AcademyBitrixDealID *int64                   `json:"academyBitrixDealId"`
+	Graduated           bool                     `json:"graduated"`
+	Eligibility         TrainingEligibility      `json:"eligibility"`
+	LatestAssessment    *PlacementAssessment     `json:"latestAssessment"`
+	Enrollments         []AdminStudentEnrollment `json:"enrollments"`
+	Progress            []CourseProgress         `json:"progress"`
+	AttendanceSummary   AttendanceSummary        `json:"attendanceSummary"`
 }
 
 type ClassSessionItem struct {
@@ -201,6 +232,19 @@ type ClassSessionItem struct {
 	LocationOrLink  string    `json:"locationOrLink"`
 	Status          string    `json:"status"`
 	AttendanceCount int       `json:"attendanceCount"`
+	CanOperate      bool      `json:"canOperate"`
+}
+
+type AdminTrainingSession struct {
+	ClassSessionItem
+	ClassName           string  `json:"className"`
+	CourseID            string  `json:"courseId"`
+	CourseTitle         string  `json:"courseTitle"`
+	LevelCode           *string `json:"levelCode"`
+	ClassStatus         string  `json:"classStatus"`
+	IsMine              bool    `json:"isMine"`
+	ActiveStudentsCount int     `json:"activeStudentsCount"`
+	PresentCount        int     `json:"presentCount"`
 }
 
 type SessionAttendance struct {
@@ -210,16 +254,58 @@ type SessionAttendance struct {
 	Items     []AttendanceDayItem `json:"items"`
 }
 
+type AttendanceMatrixSession struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	StartsAt   time.Time `json:"startsAt"`
+	Status     string    `json:"status"`
+	CanOperate bool      `json:"canOperate"`
+}
+
+type AttendanceMatrixStudent struct {
+	AccountID           string            `json:"accountId"`
+	FullName            string            `json:"fullName"`
+	Status              string            `json:"status"`
+	Rate                *float64          `json:"rate"`
+	ConsecutiveAbsences int               `json:"consecutiveAbsences"`
+	Marks               map[string]string `json:"marks"`
+}
+
+type ClassAttendanceMatrix struct {
+	ClassID  string                    `json:"classId"`
+	Sessions []AttendanceMatrixSession `json:"sessions"`
+	Students []AttendanceMatrixStudent `json:"students"`
+}
+
 type TrainingStudentOption struct {
-	AccountID         string  `json:"accountId"`
-	FullName          string  `json:"fullName"`
-	Phone             *string `json:"phone"`
-	TrainingStatus    string  `json:"trainingStatus"`
-	EligibleCourseID  *string `json:"eligibleCourseId"`
-	EligibleLevelCode *string `json:"eligibleLevelCode"`
-	ActiveClassID     *string `json:"activeClassId"`
-	ActiveClassName   *string `json:"activeClassName"`
-	EligibleForCourse bool    `json:"eligibleForCourse"`
+	AccountID            string     `json:"accountId"`
+	FullName             string     `json:"fullName"`
+	Phone                *string    `json:"phone"`
+	TrainingStatus       string     `json:"trainingStatus"`
+	Graduated            bool       `json:"graduated"`
+	EligibleCourseID     *string    `json:"eligibleCourseId"`
+	EligibleLevelCode    *string    `json:"eligibleLevelCode"`
+	EligibilitySource    *string    `json:"eligibilitySource"`
+	ActiveClassID        *string    `json:"activeClassId"`
+	ActiveClassName      *string    `json:"activeClassName"`
+	ActiveClassCourseID  *string    `json:"activeClassCourseId"`
+	ActiveClassLevelCode *string    `json:"activeClassLevelCode"`
+	EnrollmentStatus     *string    `json:"enrollmentStatus"`
+	PaidAt               *time.Time `json:"paidAt"`
+	PaymentReportedAt    *time.Time `json:"paymentReportedAt"`
+	ContractStatus       *string    `json:"contractStatus"`
+	EnrolledAt           *time.Time `json:"enrolledAt"`
+	StageSince           *time.Time `json:"stageSince"`
+	CompletedCycles      int        `json:"completedCycles"`
+	AcademyBitrixDealID  *int64     `json:"academyBitrixDealId"`
+	AttendanceRate       *float64   `json:"attendanceRate"`
+	TeacherName          *string    `json:"teacherName"`
+	CompletedSteps       int        `json:"completedSteps"`
+	TotalSteps           int        `json:"totalSteps"`
+	OpenAssessmentID     *string    `json:"openAssessmentId"`
+	OpenAssessmentStatus *string    `json:"openAssessmentStatus"`
+	IsMyStudent          bool       `json:"isMyStudent"`
+	EligibleForCourse    bool       `json:"eligibleForCourse"`
 }
 
 type CourseStepsResult struct {
@@ -379,6 +465,7 @@ type TrainingEnrollmentItem struct {
 	ContractSignedAt    *time.Time `json:"contractSignedAt"`
 	ContractStatus      string     `json:"contractStatus"`
 	PaymentReportedAt   *time.Time `json:"paymentReportedAt"` // the student says they transferred the fee
+	AttendanceRate      *float64   `json:"attendanceRate"`
 	EnrolledAt          time.Time  `json:"enrolledAt"`
 }
 
@@ -450,6 +537,10 @@ func (m *Module) getMyAttendance(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (m *Module) serveStudentAttendance(w http.ResponseWriter, r *http.Request, studentID string) error {
+	return m.serveStudentAttendanceFiltered(w, r, studentID, "")
+}
+
+func (m *Module) serveStudentAttendanceFiltered(w http.ResponseWriter, r *http.Request, studentID, classID string) error {
 	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
 	if statusFilter != "" && !validAttendanceStatus(statusFilter) {
 		return httpx.BadRequest("status must be present, absent, late, or excused")
@@ -463,7 +554,7 @@ func (m *Module) serveStudentAttendance(w http.ResponseWriter, r *http.Request, 
 		}
 		cur = &c
 	}
-	res, err := m.queryStudentAttendance(r.Context(), studentID, statusFilter, page.Limit, cur)
+	res, err := m.queryStudentAttendance(r.Context(), studentID, classID, statusFilter, page.Limit, cur)
 	if err != nil {
 		return err
 	}

@@ -55,23 +55,44 @@ type DealSignal struct {
 }
 
 type Module struct {
-	d    *deps.Deps
-	feed ContractFeed
-	now  func() time.Time
+	training TrainingActivation
+	d        *deps.Deps
+	feed     ContractFeed
+	now      func() time.Time
 }
 
 // New builds the module; feed reads the contracts Bitrix24 shows as signed (bonuses are paid on them).
-func New(d *deps.Deps, feed ContractFeed) *Module { return &Module{d: d, feed: feed, now: time.Now} }
+func New(d *deps.Deps, feed ContractFeed, training TrainingActivation) *Module {
+	m := &Module{d: d, feed: feed, now: time.Now, training: training}
+	d.Jobs.Handle(advanceJob, m.advance)
+	m.registerFeeSync()
+	return m
+}
 
 // SetFeed swaps the contract reader. Only tests use it, to feed made-up contracts.
 func (m *Module) SetFeed(f ContractFeed) { m.feed = f }
 
-func (m *Module) Routes(chi.Router) {}
+func (m *Module) Routes(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireKind(auth.KindStudent))
+		r.Get("/payments", httpx.H(m.studentInvoices))
+		r.Post("/payments/{id}/method", httpx.H(m.mockMethod))
+		r.Post("/payments/refresh", httpx.H(m.refreshPayments))
+		r.Post("/payments/proofs", httpx.H(m.uploadProof))
+		r.Post("/payments/{id}/simulate", httpx.H(m.simulate))
+	})
+}
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	write := auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor) // viewers only read, as everywhere
 	r.Route("/finance", func(r chi.Router) {
 		r.Use(m.withAccess)
+		r.Get("/qpay", httpx.H(m.staffInvoices))
+		r.Get("/qpay/proofs/{id}", httpx.H(m.proofURL))
+		r.With(write).Post("/qpay/proofs/{id}", httpx.H(m.reviewProof))
+		r.With(write).Post("/qpay/{id}/retry", httpx.H(m.retryProgress))
+		r.With(write).Post("/qpay/{id}/bank", httpx.H(m.bankReceipt))
+		r.With(write).Post("/qpay", httpx.H(m.issue))
 		r.Get("/me", httpx.H(m.me))
 		r.Get("/inbox", httpx.H(m.inbox))
 		r.Get("/people", httpx.H(m.people))
@@ -439,7 +460,8 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return httpx.OK(w, map[string]any{
-		"access": a, "branches": a.seenBranches(), "canRequestBudget": a.canRequestBudget(),
+		"invoicesEnabled": m.d.Config.QPay.Mode != "" && m.d.Config.QPay.Mode != "off",
+		"access":          a, "branches": a.seenBranches(), "canRequestBudget": a.canRequestBudget(),
 		"budgetCategories": s.BudgetCategories, "incomeCategories": s.IncomeCategories, "expenseCategories": s.ExpenseCategories,
 		"approversSet": len(s.Approvers.Budget["mn"]) > 0 && len(s.Approvers.Budget["kr"]) > 0,
 	})
@@ -478,6 +500,18 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out["myOpen"] = n
+	if mode := m.d.Config.QPay.Mode; mode != "" && mode != "off" && (a.keepsBooks("mn") || a.keepsBooks("kr")) {
+		if err := m.d.DB.QueryRow(ctx, `select count(*) from app.qpay_invoices where mode=$1 and paid_at is null and ((currency='MNT' and $2) or (currency='KRW' and $3))`, mode, a.keepsBooks("mn"), a.keepsBooks("kr")).Scan(&n); err != nil {
+			return err
+		}
+		out["unpaidInvoices"] = n
+		if (mode == "mock" || mode == "bank") && a.keepsBooks("kr") {
+			if err := m.d.DB.QueryRow(ctx, `select count(*) from app.transfer_proofs where status='pending' and mode=$1`, mode).Scan(&n); err != nil {
+				return err
+			}
+			out["pendingProofs"] = n
+		}
+	}
 	return httpx.OK(w, out)
 }
 

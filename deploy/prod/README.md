@@ -71,6 +71,8 @@ lists what was deployed when.
 
 ### The order of a release
 
+The step-by-step list to tick off is `docs/RELEASE_CHECKLIST.md`.
+
 1. **Server first.** Merge, deploy, and let the smoke check pass (below). The new server must serve the app builds
    that are already on phones: CI checks that on every PR (root `AGENTS.md`, "Old app versions").
 2. **Then the app**, if the release has one: build, send to the stores, and once it is live set

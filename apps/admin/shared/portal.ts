@@ -57,6 +57,17 @@ export function pipelineOfStage(p: Portal, stageId: string) {
   return p.pipelines.find((x) => x.stages.some((s) => s.id === stageId));
 }
 
+/** Deal fields the contract needs besides Bitrix24's own required ones, asked at the contract stage (Eduline, 23 Dec
+ *  2026). The student's and parents' details are checked by the API (crm/contract_info.go). */
+export const CONTRACT_FIELDS: Record<string, string[]> = {
+  // Class, level, schedule, branch, teacher, start date
+  'C3:UC_OQQN2T': ['UF_CRM_1791775656', 'UF_CRM_1782110589', 'UF_CRM_1781515601', 'UF_CRM_1791776987', 'UF_CRM_1791776373', 'UF_CRM_1782108767', 'UF_CRM_1782108610'],
+  // Visa history (3), language centre, contract type; school and intake are Bitrix24's
+  'C5:PREPARATION': ['UF_CRM_1779887855', 'UF_CRM_1779949846', 'UF_CRM_1792212830688', 'UF_CRM_1779950008', 'UF_CRM_1790518341559'],
+  'C7:PREPAYMENT_INVOICE': ['UF_CRM_1779887855', 'UF_CRM_1779949846', 'UF_CRM_1792212830688', 'UF_CRM_1779950008', 'UF_CRM_1790518341559'],
+  'C9:EXECUTING': ['UF_CRM_1790518341559'],
+};
+
 /** Codes required while an item sits in stageId (Bitrix24 "required from stage X to Y"), plus always-required fields. */
 export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, stageId: string): string[] {
   const pipe = pipelineOf(p, entityTypeId, categoryId);
@@ -81,6 +92,7 @@ export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, 
     }
   }
   const defs = p.fields[String(entityTypeId)] || {};
+  if (entityTypeId === 2) for (const code of CONTRACT_FIELDS[stageId] ?? []) if (defs[code]) out.add(code);
   for (const [code, f] of Object.entries(defs)) if (f.mandatory) out.add(code);
   // Retired and replaced fields are never asked for, even if Bitrix24 still marks them required
   return [...out].filter((code) => !isHiddenField(defs[code]));

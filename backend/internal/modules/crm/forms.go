@@ -813,6 +813,14 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 		def.Slug, res.DealID, contactID, res.Action, strings.Join(via, " · "), consultantCode); err != nil {
 		logWarn(ctx, "crm: forms: submission not noted", err)
 	}
+	// The parent's phone is a column of the consultants' table too.
+	if out.ParentPhone != nil {
+		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+			return setOwn(ctx, tx, res.DealID, ownParentPhone, out.ParentPhone.E164, "")
+		}); err != nil {
+			logWarn(ctx, "crm: forms: parent's phone not kept for the table", err)
+		}
+	}
 	m.Bump(2)
 	m.Bump(contactType)
 	return res, nil

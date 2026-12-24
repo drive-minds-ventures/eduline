@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronDown } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -61,6 +61,16 @@ export function Screen({
   onRefresh,
   refreshing = false,
 }: ScreenProps) {
+  // The spinner only for a pull. Shown for a reload on focus too, iOS can leave its gap above the screen after a tab switch.
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    if (!refreshing) return;
+    return () => setPulled(false); // this reload ended
+  }, [refreshing]);
+  const pull = () => {
+    setPulled(true);
+    onRefresh?.();
+  };
   const px = padding === 'list' ? screen.paddingX : padding === 'form' ? screen.paddingXForm : 0;
   const body: ViewStyle = { paddingHorizontal: px, gap, paddingTop: 16, paddingBottom: footer ? 16 : 32 };
   const edges = [...(safeTop ? (['top'] as const) : []), ...(!footer && !inTabs ? (['bottom'] as const) : [])];
@@ -74,7 +84,7 @@ export function Screen({
           contentContainerStyle={[body, contentStyle]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}>
+          refreshControl={onRefresh ? <RefreshControl refreshing={pulled && refreshing} onRefresh={pull} tintColor={colors.primary} /> : undefined}>
           {children}
         </ScrollView>
       ) : (

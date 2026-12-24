@@ -30,12 +30,16 @@ func TestPurge(t *testing.T) {
 	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, content_type, status)
 		values ($1, 'passport', 'Passport', $2, 'passport.pdf', 'application/pdf', 'uploaded')`, id, key)
 	e.Exec(t, `insert into app.student_forms (student_id, answers) values ($1, '{"passportNo": "E1234567"}')`, id)
+	e.Exec(t, `insert into app.advisor_forms (student_id, form_key, status, answers) values ($1, 'study_plan', 'submitted', '{"plan": "x"}')`, id)
+	e.Exec(t, `insert into app.app_installs (account_id, platform, version) values ($1, 'ios', '1.3.0')`, id)
 
 	left := func() (docs, forms int, name string, email *string) {
 		t.Helper()
 		if err := e.Pool.QueryRow(t.Context(), `select
 			(select count(*) from app.student_documents where student_id = $1),
-			(select count(*) from app.student_forms where student_id = $1),
+			(select count(*) from app.student_forms where student_id = $1)
+				+ (select count(*) from app.advisor_forms where student_id = $1)
+				+ (select count(*) from app.app_installs where account_id = $1),
 			(select first_name from app.students where account_id = $1),
 			(select email from app.accounts where id = $1)`, id).Scan(&docs, &forms, &name, &email); err != nil {
 			t.Fatal(err)
@@ -48,7 +52,7 @@ func TestPurge(t *testing.T) {
 	if err := m.Purge(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
-	if docs, forms, name, _ := left(); docs != 1 || forms != 1 || name != "test" {
+	if docs, forms, name, _ := left(); docs != 1 || forms != 3 || name != "test" {
 		t.Fatalf("purged early: docs %d forms %d name %q", docs, forms, name)
 	}
 

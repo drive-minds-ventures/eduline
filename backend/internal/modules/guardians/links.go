@@ -237,15 +237,19 @@ var (
 // Child is a student as their guardian sees them: enough to draw the child's journey (the same steps the
 // student sees), nothing more.
 type Child struct {
-	StudentID       string     `json:"studentId"`
-	FirstName       string     `json:"firstName"`
-	LastName        string     `json:"lastName"`
-	Group           string     `json:"group"`
-	Programs        []string   `json:"programs"`
-	ApplyFrom       string     `json:"applyFrom"`
-	Degree          string     `json:"degree"`
-	IsMinor         bool       `json:"isMinor"`
-	DemoJourneyStep *int       `json:"demoJourneyStep"`
+	StudentID       string   `json:"studentId"`
+	FirstName       string   `json:"firstName"`
+	LastName        string   `json:"lastName"`
+	Group           string   `json:"group"`
+	Programs        []string `json:"programs"`
+	ApplyFrom       string   `json:"applyFrom"`
+	Degree          string   `json:"degree"`
+	IsMinor         bool     `json:"isMinor"`
+	DemoJourneyStep *int     `json:"demoJourneyStep"`
+	// FormStartedAt, FormSubmittedAt: the child's step 3 form, as on their Profile, so the parent sees the same step
+	// the child does (MU-5).
+	FormStartedAt   *time.Time `json:"formStartedAt"`
+	FormSubmittedAt *time.Time `json:"formSubmittedAt"`
 	CreatedAt       time.Time  `json:"createdAt"`
 	Relation        string     `json:"relation"`
 	AcceptedAt      *time.Time `json:"acceptedAt"`
@@ -256,12 +260,14 @@ const childCols = `s.account_id::text, s.first_name, s.last_name, coalesce(s.gro
 	          from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active'), '{}'),
 	s.apply_from, s.degree,
 	coalesce(s.birth_date > current_date - interval '18 years', false), s.demo_journey_step,
+	(select f.created_at from app.student_forms f where f.student_id = s.account_id),
+	(select f.submitted_at from app.student_forms f where f.student_id = s.account_id),
 	s.created_at, l.relation, l.accepted_at`
 
 func scanChild(row pgx.Row) (Child, error) {
 	var c Child
 	err := row.Scan(&c.StudentID, &c.FirstName, &c.LastName, &c.Group, &c.Programs, &c.ApplyFrom, &c.Degree, &c.IsMinor,
-		&c.DemoJourneyStep, &c.CreatedAt, &c.Relation, &c.AcceptedAt)
+		&c.DemoJourneyStep, &c.FormStartedAt, &c.FormSubmittedAt, &c.CreatedAt, &c.Relation, &c.AcceptedAt)
 	if c.Programs == nil {
 		c.Programs = []string{}
 	}

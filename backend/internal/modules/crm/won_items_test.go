@@ -43,6 +43,7 @@ func (e env) wonDealFor(t *testing.T, admin string, cat int, email string) int64
 	fields["UF_CRM_1785406192"], fields["UF_CRM_1785639619"] = "3701", "3902"
 	fields["UF_CRM_1789722943"], fields["UF_CRM_1795355741"] = "Computer science", "Duolingo 120"
 	decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), admin, map[string]any{"fields": fields}), 200)
+	e.contractReady(t, admin, made.ID, cat)
 	return made.ID
 }
 

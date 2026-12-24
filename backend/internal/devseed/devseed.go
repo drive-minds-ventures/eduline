@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 )
 
@@ -18,6 +19,12 @@ import (
 // dashboard@example.com staff account the dashboard signs in with in docker compose (all with password demo1234).
 // Safe to re-run. Bitrix linking follows the normal job (skipped unless BITRIX_WRITE_ENABLED).
 func Demo(ctx context.Context, d *deps.Deps) error {
+	if d.Config.BitrixDemo {
+		// Copies of the demo portal's old placeholder text: the contracts' own files (contractdoc) count instead.
+		if _, err := d.DB.Exec(ctx, `delete from app.contract_templates where template_id = any('{53,55,61,63}')`); err != nil {
+			return err
+		}
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
 	if err != nil {
 		return err
@@ -476,6 +483,28 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		return err
 	}
 
+	var managerAccountID string
+	if err := d.DB.QueryRow(ctx, `
+		with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'staff', 'test.manager@example.com')
+		             on conflict do nothing returning id)
+		select id from ins union all select id from app.accounts where lower(email) = 'test.manager@example.com' and deleted_at is null
+		limit 1`).Scan(&managerAccountID); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+		on conflict (account_id) do update set password_hash = excluded.password_hash`, managerAccountID, passwordHash); err != nil {
+		return err
+	}
+	if err := GrantStaff(ctx, d, "test.manager@example.com", "consultant"); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `
+		update app.staff_members
+		set teams = array['surgalt'], dashboard_role = 'manager', display_name = 'Сургалтын менежер', active = true
+		where account_id = $1`, managerAccountID); err != nil {
+		return err
+	}
+
 	const (
 		defaultTeacherID = "10000000-0000-4000-8000-000000000001"
 		sched3Day        = "60000000-0000-4000-8000-000000000001"
@@ -687,21 +716,24 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 			return err
 		}
 
-		now := time.Now().UTC().Truncate(time.Hour)
+		// Anchor demo evening sessions to 18:30–20:30 ULAT (10:30–12:30 UTC), with one scheduled today.
+		ulat := time.FixedZone("ULAT", 8*3600)
+		nowUlat := time.Now().In(ulat)
+		baseEvening := time.Date(nowUlat.Year(), nowUlat.Month(), nowUlat.Day(), 18, 30, 0, 0, ulat).UTC()
 		sessions := []struct {
 			id, title, loc, status string
-			startOffset            time.Duration
+			dayOffset              int
 			attStatus, attNote     string
 		}{
-			{"51000000-0000-4000-8000-000000000001", "5-р бүлэг · Өдөр тутмын төлөвлөгөө", "Eduline төв · 302 тоот", "completed", -144 * time.Hour, "present", "Идэвхтэй оролцсон."},
-			{"51000000-0000-4000-8000-000000000002", "6-р бүлэг · Зам асуух ба тээвэр", "Eduline төв · 302 тоот", "completed", -96 * time.Hour, "late", "10 минут хоцорч орсон."},
-			{"51000000-0000-4000-8000-000000000003", "7-р бүлэг · Уулзалт ба урилга", "Eduline төв · 302 тоот", "completed", -48 * time.Hour, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
-			{"51000000-0000-4000-8000-000000000004", "8-р бүлэг · Хобби ба амралтын өдөр", "Eduline төв · 302 тоот", "scheduled", 24 * time.Hour, "", ""},
-			{"51000000-0000-4000-8000-000000000005", "1B ярианы дадлага ба давталт", "Eduline төв · 302 тоот", "scheduled", 72 * time.Hour, "", ""},
-			{"51000000-0000-4000-8000-000000000006", "1B түвшний төгсөлтийн шалгалт", "Eduline төв · 302 тоот", "scheduled", 144 * time.Hour, "", ""},
+			{"51000000-0000-4000-8000-000000000001", "5-р бүлэг · Өдөр тутмын төлөвлөгөө", "Eduline төв · 302 тоот", "completed", -6, "present", "Идэвхтэй оролцсон."},
+			{"51000000-0000-4000-8000-000000000002", "6-р бүлэг · Зам асуух ба тээвэр", "Eduline төв · 302 тоот", "completed", -4, "late", "10 минут хоцорч орсон."},
+			{"51000000-0000-4000-8000-000000000003", "7-р бүлэг · Уулзалт ба урилга", "Eduline төв · 302 тоот", "completed", -2, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
+			{"51000000-0000-4000-8000-000000000004", "8-р бүлэг · Хобби ба амралтын өдөр", "Eduline төв · 302 тоот", "scheduled", 0, "", ""},
+			{"51000000-0000-4000-8000-000000000005", "1B ярианы дадлага ба давталт", "Eduline төв · 302 тоот", "scheduled", 2, "", ""},
+			{"51000000-0000-4000-8000-000000000006", "1B түвшний төгсөлтийн шалгалт", "Eduline төв · 302 тоот", "scheduled", 5, "", ""},
 		}
 		for _, s := range sessions {
-			startsAt := now.Add(s.startOffset)
+			startsAt := baseEvening.AddDate(0, 0, s.dayOffset)
 			endsAt := startsAt.Add(2 * time.Hour)
 			if _, err := d.DB.Exec(ctx, `
 				insert into app.class_sessions (id, class_id, teacher_id, title, starts_at, ends_at, location_or_link, status)
@@ -749,6 +781,50 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 			update app.students
 			set eligible_course_id = $2, eligibility_source = 'repeat_required', eligibility_updated_at = now() - interval '3 days'
 			where account_id = $1 and eligible_course_id is null`, higherStudentID, course2A); err != nil {
+			return err
+		}
+	}
+
+	// Sample CRM funnel states on stage accounts (leaves test.language@, test.academy@, test.academy.2@, test.higher@ untouched).
+	if s3ID, ok := studentByEmail("test.academy.3@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'assessment', eligibility_updated_at = now() - interval '2 days'
+			where account_id = $1 and eligible_course_id is null`, s3ID, course1A); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, contract_signed_at, paid_at)
+			values ($1, $2, 'pending', now() - interval '1 day', null)
+			on conflict (class_id, student_id) do nothing`, class1A3Day, s3ID); err != nil {
+			return err
+		}
+		class := class1A3Day
+		if err := seedSignedContract(ctx, d, signedContract{id: "81000000-0000-4000-8000-000000000001", studentID: s3ID, signer: "test Тэмүүлэн Алхам3",
+			classID: &class, paidReported: true, ago: 24 * time.Hour, party: contracts.Party{FirstName: "test Тэмүүлэн", LastName: "Алхам3", Group: "academy",
+				Training: &contracts.TrainingTerms{LevelCode: "1A", ClassName: "1A · 3 өдрийн анги", ScheduleDays: "Да, Лх, Ба", ScheduleTime: "10:00–12:00"}}}); err != nil {
+			return err
+		}
+	}
+	if s4ID, ok := studentByEmail("test.academy.4@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.placement_assessments (id, student_id, format, status, note)
+			values ('71000000-0000-4000-8000-000000000002', $1, 'in_person', 'requested', 'Түвшин тогтоох цаг хүсэв.')
+			on conflict (id) do nothing`, s4ID); err != nil {
+			return err
+		}
+	}
+	if s5ID, ok := studentByEmail("test.academy.5@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'assessment', eligibility_updated_at = now() - interval '3 days'
+			where account_id = $1 and eligible_course_id is null`, s5ID, course1A); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, contract_signed_at, paid_at)
+			values ($1, $2, 'pending', null, null)
+			on conflict (class_id, student_id) do nothing`, class1A5Day, s5ID); err != nil {
 			return err
 		}
 	}

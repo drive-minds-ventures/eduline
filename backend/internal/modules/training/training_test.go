@@ -798,7 +798,7 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL1A.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll L1: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	rec = e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"})
+	rec = e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+stuID, tokAdmin, map[string]any{"status": "active"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("activate enrollment: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -852,7 +852,7 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL2A.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll unlocked L2: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL2A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL2A.ID+"/enrollments/"+stuID, tokAdmin, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate L2: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL2A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"examResult": "passed"}); rec.Code != http.StatusOK {
@@ -869,7 +869,7 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL1A.ID+"/enroll", tokRetake, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("retake student enroll L1A: want 201, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+retakeID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+retakeID, tokAdmin, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate retake student: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+retakeID, tokTeacher, map[string]any{"examResult": "failed"}); rec.Code != http.StatusOK {

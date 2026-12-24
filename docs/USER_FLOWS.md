@@ -26,6 +26,30 @@ To confirm a contract the dashboard asks staff for: D4 term, year, consultant, f
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
 
+### What the contract stage needs
+
+A deal can't enter its contract stage in the dashboard, or skip past it, until all of these are filled in. Deals already
+there aren't stopped. Moves made in Bitrix24 itself aren't checked.
+
+| | D2 Seoul (C9) | D2 Mongolia (C7) | D4 (C5) | Academy (C3) |
+|---|---|---|---|---|
+| Surname, first name, phone | ✓ | ✓ | ✓ | ✓ |
+| E-mail, Facebook | ✓ | ✓ | ✓ | |
+| Register number | | ✓ | ✓ | ✓ |
+| Passport number | ✓ | | | |
+| Address | | ✓ | ✓ | |
+| Second phone | | ✓ | ✓ | ✓ |
+| Parents | | two phones, Facebook | two phones, Facebook | one phone (emergency) |
+| Visa history (3 questions), language centre | | ✓ | ✓ | |
+| School, intake year and season, contract type (staff) | ✓ | ✓ | ✓ | |
+| Class type and class, level, schedule, branch, teacher, start date (staff) | | | | ✓ |
+
+- **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
+  their next stage. Nothing reaches the contract until a consultant approves it.
+- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there.
+- The lists: `backend/internal/modules/crm/contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
+  `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
+
 ## 2. After the contract
 
 One card per school. "Whose turn" is what the tag on the card says. 📄 = the record has a document list, 📅 = staff
@@ -111,7 +135,9 @@ all match. A wrong term means no dates.
 ## 4. Gaps, most serious first
 
 **Fixed in this change:** a school that rejected the student kept saying "Таны ээлж" while papers were open in
-Mongolia · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц".
+Mongolia · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц" · when every application was turned down or
+stopped, Нүүр and Үйл явц still said "Одоо хийж байна" and hid the answer in a closed list (now "Өргөдлийн хариу", with a
+button to the consultant) · a finished journey still said "Одоо сургууль, виз…".
 
 | # | Gap | What happens | Suggested fix | Decide |
 |---|---|---|---|---|
@@ -124,7 +150,7 @@ Mongolia · dates didn't name their school · dates were hidden for Сургал
 | 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decide if Eduline follows these students further | Management |
 | 8 | **Pushes don't name the school** | With five schools, "Ярилцлагад орох" doesn't say which | Put the school first in the text | Product |
 | 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage | Say what happened, as after the contract | Product |
-| 10 | **Home still sells schools** | After the contract the hero says "их сургуулиа … сонгоорой" and lists schools to pick | Hide both after the contract | Product |
+| 10 | **Home still sells schools** | After the contract Home still lists schools to pick (the hero no longer says "их сургуулиа … сонгоорой") | Hide the lists after the contract | Product |
 | 11 | **Dates can pile up** | Several schools' dates share one list of five | A full list on Үйл явц, or each date on its school's card | Product |
 | 12 | **Parents get no dates** | They see the stages, not the interview or payment day | Same route for the parent | Product |
 

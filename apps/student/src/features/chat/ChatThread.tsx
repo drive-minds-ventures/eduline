@@ -48,7 +48,7 @@ function ChatBubble({ message, mine, startsGroup, docs, forms, program }: { docs
   const group = useSession(s => s.user?.group);
   const action = studentAction(message.body, !mine && !!message.senderId, group);
   const checklist = action?.href === '/documents' ? docs
-    : action?.href === '/advisor-forms' || action?.href === '/step3/form' || typeof action?.href === 'object' ? forms : undefined;
+    : action?.href === '/advisor-forms' || typeof action?.href === 'object' ? forms : undefined;
   const text = action?.text ?? message.body;
   const [linkError, setLinkError] = useState(false);
   const time = dateTime.format(new Date(message.createdAt));

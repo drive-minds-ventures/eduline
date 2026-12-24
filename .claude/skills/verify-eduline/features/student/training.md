@@ -14,7 +14,7 @@ and attendance.
 - `tr-sessions` staff generate recurring sessions (Ulaanbaatar time); the student sees the upcoming ones.
 - `tr-attendance` staff mark attendance (on screen or API); the student's summary and history show it, with the teacher's note.
 - `tr-screen-student` the `Хөтөлбөр` tab and `/training/attendance`.
-- `tr-screen-staff` `/admin/training/classes`: the class window, its students and `Хичээл ба ирц`.
+- `tr-screen-staff` `/admin/classes` in the `Сургалт` workspace: 3-column class card grid, right-side `TrainingClassDrawer` with `Сурагчид` and `Хичээл ба ирц` / `Матриц` (see [../staff/training-admin.md](../staff/training-admin.md)).
 - `tr-program-gate` a student without active `academy` in `programs` gets `403 program_not_enrolled` on training mutations (`POST /v1/training/assessments`, class enroll), and `/training` redirects away in the app.
 
 ## How to get to it (user POV)
@@ -24,9 +24,7 @@ and attendance.
   `Ирцийн хураангуй` (`Ирсэн`, `Хоцорсон`, `Тасалсан`, `Чөлөөтэй`) with `Ирцийн дэлгэрэнгүй түүх`, and
   `Хөтөлбөрийн ахиц`. Home also lists the levels, with `Суралцаж буй` on the student's own level.
 - `/training/attendance` (`Ирцийн түүх`): filter chips and one card per lesson, with `Багшийн тэмдэглэл: <note>`.
-- Teacher: sidebar `Сургалт` (`/admin/training/classes`, heading `Сургалтын төв`), tabs `Ангиуд`, `Курс & Хөтөлбөр`,
-  `Түвшин тогтоох`. Clicking a class row opens a window with `Сурагчид` and `Хичээл ба ирц (<n>)`. A session's
-  chevron opens the marks (`Ирсэн`, `Хоцорсон`, `Тасалсан`, `Чөлөөтэй`, `Бүгдийг "Ирсэн" болгох`); `Ирц хадгалах` saves.
+- Teacher: sign in to the `Сургалт` workspace (`/admin/` opens `Өнөөдөр`), then sidebar `Ангиуд` (`/admin/classes`, 3-column class card grid). Clicking a class card opens the right-side `TrainingClassDrawer` with `Сурагчид` and `Хичээл ба ирц` (`Хичээлээр` / `Матриц` views), plus `Дараагийн сэдэв` pacing in the top bar. Expand a session to mark attendance (`Ирсэн`, `Хоцорсон`, `Тасалсан`, `Чөлөөтэй`, `Бүгдийг "Ирсэн" болгох`) and save with `Ирц хадгалах`. Full staff recipes live in [../staff/training-admin.md](../staff/training-admin.md).
 
 ## Driving it with eduline-verify and Chrome
 
@@ -47,7 +45,7 @@ Preconditions:
 - **Sessions.** `$V api POST /admin/v1/training/classes/<class>/sessions/generate '{"startDate":"<last Monday>","weekdays":[1,3,5],"startTime":"10:00","endTime":"12:00","count":6,"titlePrefix":"test"}' --staff test.teacher@example.com --save tr-sessions` → `created:6`, titles `test · 1`…`test · 6`. Starting last week gives past sessions to mark.
 - **Mark (API).** `$V api PUT /admin/v1/training/sessions/<first session>/attendance '{"marks":[{"accountId":"<student>","mark":"late","reason":"test bus"}]}' --staff test.teacher@example.com --save tr-attendance` → 200. Two marks for the same student → 400 `duplicate accountId in marks`.
 - **Student screen.** Sign in with the `Сургалтын төв` card on `2-р алхам` and open `/training`. The URL becomes `/choose`, showing `Идэвхтэй`, `test Тэмүүлэн Алхам2`, `1A`, three `Ойрын хичээлүүд` (`test · 4`…) and `Хоцорсон 1`. Save `training-student.jpg`. Press `Ирцийн дэлгэрэнгүй түүх`: `/training/attendance` shows `test · 1`, `Хоцорсон` and `Багшийн тэмдэглэл: test bus`.
-- **Mark (screen).** Sign in at `/admin/` as `test.teacher@`, press `Алгасах` on the tour, then the sidebar link `Сургалтын төв: анги, хөтөлбөр, түвшин тогтоох, ирц`. Click the class row `1A · 3 өдрийн анги…` (`6 хичээл`, `1/14 суудал`). The `Сурагчид` tab lists the student with `Сууж байгаа`. Open `Хичээл ба ирц (6)`, expand `test · 2`, click `Ирсэн`, then `Ирц хадгалах`. The row shows `Ирц: 1`. Save `training-staff-mark.jpg`.
+- **Mark (screen).** Sign in at `/admin/` as `test.teacher@`, press `Алгасах` on the tour, then click sidebar `Ангиуд` (`/admin/classes`). Click the class card `1A · 3 өдрийн анги…` (`6 хичээл`, `1/14 суудал`) to open `TrainingClassDrawer`. The `Сурагчид` tab lists the student with `Сууж байгаа`. Open `Хичээл ба ирц (6)` (`Хичээлээр` or `Матриц`), expand `test · 2`, click `Ирсэн`, then `Ирц хадгалах`. The row shows `Ирц: 1`. Save `training-staff-mark.jpg`. See [../staff/training-admin.md](../staff/training-admin.md) for the full `surgalt` workspace verification recipe.
 - **After.** `$V api GET /v1/training/me/attendance --as test.academy.2@example.com --save tr-me-attendance-after` → `present:1`, `late:1`, `total:2`.
 - **Proof.** The `.http.txt` files and the three screenshots.
 

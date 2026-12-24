@@ -1,4 +1,5 @@
 import type {
+  ApplicationStatus,
   GuardianChild,
   GuardianInvite,
   GuardianLink,
@@ -30,6 +31,16 @@ export function useChildApplications(child: GuardianChild) {
   const path = `/v1/guardian/children/${encodeURIComponent(child.studentId)}/applications`;
   const { data, reload } = useGet<Applications>(child.group === 'academy' ? null : path);
   return { tracks: data?.tracks ?? [], reload };
+}
+
+/**
+ * A linked child's live deal (GET /v1/guardian/children/{id}/status, as the child's /v1/application-status). Its
+ * contractOpen moves the child's journey to step 5, as on the child's own app. Not for academy (training) children.
+ */
+export function useChildStatus(child: GuardianChild) {
+  const path = `/v1/guardian/children/${encodeURIComponent(child.studentId)}/status`;
+  const { data, reload } = useGet<ApplicationStatus>(child.group === 'academy' ? null : path);
+  return { contractOpen: !!(data && data.linked && data.deal.contractOpen), reload };
 }
 
 /** The signed-in student's invited and active guardians (GET /v1/me/guardians). */
