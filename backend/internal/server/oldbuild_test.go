@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
+	"github.com/drive-minds-ventures/eduline/backend/internal/server"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -59,7 +62,7 @@ func expect(t *testing.T, what string, res *httptest.ResponseRecorder, status in
 		return
 	}
 	if f := missing(res.Body.Bytes(), fields...); f != "" {
-		t.Fatalf("%s: build %s reads %q, which is gone: %s", what, launchBuild, f, res.Body)
+		t.Fatalf("%s: the app reads %q, which is gone: %s", what, f, res.Body)
 	}
 }
 
@@ -202,6 +205,47 @@ func TestLaunchBuildStillWorks(t *testing.T) {
 
 	// Sign out.
 	expect(t, "sign out", app("POST", "/v1/auth/logout", "", map[string]string{"refreshToken": field[string](t, res, "refreshToken")}), http.StatusNoContent)
+}
+
+// codeMail keeps the last e-mail, so a test can read the code in it.
+type codeMail struct{ last mail.Message }
+
+func (c *codeMail) Send(_ context.Context, m mail.Message) error { c.last = m; return nil }
+
+// Build 1.3.0 signs up with an e-mailed code, in steps the launch build doesn't have.
+func TestBuild130SignsUp(t *testing.T) {
+	const build = "1.3.0"
+	env := testutil.Open(t)
+	box := &codeMail{}
+	env.Deps.Config.MailDriver, env.Deps.Mail = "resend", box
+	env.Router = server.New(env.Deps, env.Verifier).Router
+	app := func(method, path, token string, body any) *httptest.ResponseRecorder {
+		return call(t, env, method, path, token, build, "ios", body)
+	}
+	email := fmt.Sprintf("build130-%s@test.local", uuid.NewString()[:8])
+
+	res := app("POST", "/v1/auth/signup/code", "", map[string]string{"email": email})
+	expect(t, "ask for a code", res, http.StatusAccepted)
+	code := regexp.MustCompile(`[0-9]{6}`).FindString(box.last.Text)
+	res = app("POST", "/v1/auth/signup/confirm", "", map[string]string{"email": email, "code": code})
+	expect(t, "confirm the code", res, http.StatusOK, "signupToken")
+	res = app("POST", "/v1/auth/signup/complete", "", map[string]string{
+		"email": email, "password": "correct horse 1", "signupToken": field[string](t, res, "signupToken")})
+	expect(t, "sign up", res, http.StatusCreated, "accessToken", "accessExpiresAt", "refreshToken", "refreshExpiresAt", "accountId")
+	access := field[string](t, res, "accessToken")
+
+	res = app("PUT", "/v1/me/profile", access, map[string]string{"firstName": "test", "lastName": "build", "birthDate": "2005-03-12",
+		"phone": "+97699112233", "group": "higher", "applyFrom": "mn", "degree": "ba"})
+	expect(t, "profile", res, http.StatusOK)
+	for _, kind := range []string{"terms", "privacy", "marketing"} {
+		res = app("POST", "/v1/me/consents", access, map[string]any{"kind": kind, "version": "2026-12-22", "granted": true})
+		expect(t, "consent to "+kind, res, http.StatusCreated)
+	}
+	res = app("GET", "/v1/me", access, nil)
+	expect(t, "who am I", res, http.StatusOK, "id", "kind", "email", "firstName", "lastName", "group", "applyFrom", "hasProfile", "isMinor", "bitrixStatus")
+	if !field[bool](t, res, "hasProfile") {
+		t.Fatalf("no profile after sign-up: %s", res.Body)
+	}
 }
 
 // A build newer than the server (after a rollback) sends a field the server doesn't know: the app's routes ignore
