@@ -17,9 +17,20 @@ export function HelpScreen({ ctx, teamId, role }: { ctx: TourCtx; teamId?: strin
   const done = useToursDone();
   const tours = toursFor(ctx);
   const [auto, setAuto] = useToursAuto();
-  // The page guides follow the menu, which is on the screen once this page is
+  // The page guides follow the menu, whose last items (Санхүү, KT, Апп) come once the person's access is loaded
   const [pages, setPages] = useState<TourDef[]>([]);
-  useEffect(() => { setPages(pageToursFor(ctx)); }, [ctx.home, ctx.journey, ctx.training]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const readMenu = () => setPages((old) => {
+      const now = pageToursFor(ctx);
+      return now.length === old.length && now.every((t, i) => t === old[i]) ? old : now;
+    });
+    readMenu();
+    const menu = document.querySelector('.sidebar .nav');
+    if (!menu) return;
+    const watch = new MutationObserver(readMenu);
+    watch.observe(menu, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [ctx.home, ctx.journey, ctx.training]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="page home-focus">
       <PageHeader title={ux.helpTitle} subtitle={ux.helpLead} />

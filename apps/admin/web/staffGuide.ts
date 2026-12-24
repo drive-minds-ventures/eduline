@@ -18,8 +18,9 @@ export const TEAM_GUIDE: Record<string, string> = {
   mgmt: 'managers', kt: 'kt',
 };
 
-/** A part's title: its first heading. */
+/** A part's title: its first heading (the general part's is the whole guide's). */
 export function guideTitle(name: string): string {
+  if (name === GENERAL) return 'Бүх хүнд';
   const m = /^#\s+(.+)$/m.exec(GUIDE[name] ?? '');
   return m ? m[1].trim() : name;
 }

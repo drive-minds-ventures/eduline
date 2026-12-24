@@ -83,6 +83,13 @@ describe('tour words', () => {
     expect(typeof body === 'function' && body({ ...ctx, home: 'unknown' })).toContain('Өнөөдөр');
   });
 
+  it('offers Сургалт only the first tour, which then points at the guide instead of the next tour', () => {
+    const training = { ...ctx, training: true };
+    expect(TOURS.filter((t) => !t.when || t.when(training)).map((t) => t.id)).toEqual(['start']);
+    const body = tourDicts.mn.steps['start.done'].body;
+    expect(typeof body === 'function' && body(training)).toContain('Багийн гарын авлага');
+  });
+
   it('only offers the journey tour to teams with a journey', () => {
     const process = TOURS.find((t) => t.id === 'process')!;
     expect(process.when!({ ...ctx, journey: false })).toBe(false);

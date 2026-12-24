@@ -108,6 +108,8 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
     dir.current = 1; setI(0); setBox(null); setStatus('finding'); setAuto(byItself); setTourId(id);
   }, [ctx, navigate]);
   const close = useCallback(() => { setTourId(null); el.current = null; setBox(null); }, []);
+  // Skipping the first tour, which opened by itself, means «not now»: the page guides stay behind their button too
+  const skip = useCallback(() => { if (auto && tourId === 'start') write(AUTO_KEY, '0'); close(); }, [auto, tourId, close]);
   const go = useCallback((d: 1 | -1) => { dir.current = d; setBox(null); setStatus('finding'); setI((n) => n + d); }, []);
   const finish = useCallback(() => { if (tourId) markDone(tourId); close(); }, [tourId, close]);
 
@@ -225,19 +227,21 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
 
   const last = !!tour && i === tour.steps.length - 1;
   const waitsForClick = !!step?.click || !!step?.until;
+  // Going back to a step that waits for something already there (the open card) would only bounce forward again
+  const canBack = !!tour && i > 0 && !tour.steps[i - 1]?.until;
 
   useEffect(() => {
     if (!tour) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); }
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); skip(); }
       else if ((e.key === 'ArrowRight' || e.key === 'Enter') && status === 'shown' && !waitsForClick && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
         e.preventDefault();
         if (last) finish(); else go(1);
-      } else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); go(-1); }
+      } else if (e.key === 'ArrowLeft' && canBack) { e.preventDefault(); go(-1); }
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [tour, status, waitsForClick, last, i, go, close, finish]);
+  }, [tour, status, waitsForClick, last, i, go, skip, canBack, finish]);
 
   if (!tour) {
     // The corner button: this page's guide again
@@ -279,7 +283,7 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
         style={waiting ? undefined : { top: place.top, left: place.left }}>
         <div className="tour-card-head">
           <span className="tour-count">{tt.ui.step(Math.max(1, at), Math.max(at, shown))}</span>
-          <button className="icon-btn icon-btn-xs" onClick={close} title={tt.ui.close} aria-label={tt.ui.close}><X size={15} /></button>
+          <button className="icon-btn icon-btn-xs" onClick={skip} title={tt.ui.close} aria-label={tt.ui.close}><X size={15} /></button>
         </div>
         <h3 id="tour-title">{words.title}</h3>
         <p>{body}</p>
@@ -288,9 +292,9 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
         )}
         <div className="tour-progress" aria-hidden><span style={{ width: `${(at / Math.max(at, shown)) * 100}%` }} /></div>
         <div className="tour-actions">
-          {!last && <button className="btn btn-ghost btn-sm" onClick={close}>{tt.ui.skip}</button>}
+          {!last && <button className="btn btn-ghost btn-sm" onClick={skip}>{tt.ui.skip}</button>}
           <span className="tour-gap" />
-          {i > 0 && <button className="btn btn-ghost btn-sm" onClick={() => go(-1)} aria-label={tt.ui.back} title={tt.ui.back}><ArrowLeft size={14} />{last && ` ${tt.ui.back}`}</button>}
+          {canBack && <button className="btn btn-ghost btn-sm" onClick={() => go(-1)} aria-label={tt.ui.back} title={tt.ui.back}><ArrowLeft size={14} />{last && ` ${tt.ui.back}`}</button>}
           {offerNext && next && <button className="btn btn-sm" onClick={() => { markDone(tour.id); begin(next.id); }}>{tt.ui.nextTour(tt.tours[next.id].title)}</button>}
           {!waitsForClick && (last
             ? <button className="btn btn-primary btn-sm" autoFocus onClick={finish}>{tt.ui.done}</button>

@@ -85,19 +85,22 @@ const mn = {
     'start.finance': { title: 'Санхүү', body: 'Төсвийн хүсэлт, төлбөр, цалин. Таны батлах зүйл улаан тоогоор гарна.' },
     'start.kt': { title: 'KT утас', body: 'Сурагчдын KT утасны хүсэлт, төлбөр.' },
     'start.training': { title: 'Сургалт', body: 'Сургалтын анги, түвшин тогтоох шалгалт, ирц.' },
-    'start.app': { title: 'Апп', body: 'Оюутны апп: мэдээ нийтлэх, мэдэгдэл илгээх, сургуулиуд, сурагчидтай чатлах. Шинэ мессеж улаан тоогоор гарна.' },
+    'start.app': { title: 'Апп', body: 'Оюутны апп: мэдээ нийтлэх, мэдэгдэл илгээх, сурагчидтай чатлах. Шинэ мессеж улаан тоогоор гарна.' },
     'start.help': { title: 'Тусламж', body: 'Энэ танилцуулга болон бусад гарын авлагыг эндээс хүссэн үедээ дахин үзнэ.' },
     'start.user': { title: 'Таны бүртгэл', body: 'Хэл солих (Монгол, English, 한국어), мэдэгдэл асаах, гарах.' },
-    'start.done': { title: 'Бэлэн боллоо!', body: 'Одоо сурагчтай хэрхэн ажиллахыг үзье: картыг нээж, дараагийн алхмаа хийж, шат хөдөлгөх.' },
+    'start.done': { title: 'Бэлэн боллоо!', body: (c) => (c.training
+      ? 'Одоо ажлаа эхэлж болно. Дэлгэрэнгүйг Тусламж хуудасны «Багийн гарын авлага»-аас уншина уу.'
+      : 'Одоо сурагчтай хэрхэн ажиллахыг үзье: картыг нээж, дараагийн алхмаа хийж, шат хөдөлгөх.') },
 
     'student.open': { title: 'Сурагч нээх', body: 'Жагсаалтаас нэг сурагч дээр дарж картыг нь нээнэ үү. Жагсаалт хоосон бол дээд талын хайлтаас нэгийг олж нээнэ.' },
     'student.head': { title: 'Сурагчийн карт', body: 'Нэр, утас, имэйл. Утас, имэйл дээр дарвал хуулна. Баруун талын товчоор Bitrix24 дээр нээнэ.' },
     'student.track': { title: 'Хаана явааг', body: 'Шатны зураас: хэдэн шат дууссан, одоо аль шатанд байгаа.' },
     'student.next': { title: 'Одоо хийх', body: 'Дараагийн шатанд хэрэгтэй зүйлсийг асуулт болгон нэг нэгээр нь асууна. Роботууд эдгээрийг уншдаг тул заавал бөглөнө. Бүгдийг бөглөсний дараа доорх товчоор дараагийн шат руу шилжүүлнэ: самбар юу болохыг хэлж, баталгаажуулахыг асууна.' },
     'student.other': { title: 'Өөр шат', body: 'Алгасах, буцаах, эсвэл цуцлах бол энд дарж шатаа сонгоно.' },
+    'student.more': { title: 'Бусад мэдээлэл', body: 'Энд дарвал сурагчийн зам, бүх мэдээлэл, тэмдэглэл, аппаас илгээсэн зүйлс (Апп) гарна.' },
     'student.tabs': { title: 'Бүх мэдээлэл', body: 'Дэлгэрэнгүй: бүх талбар. Тэмдэглэл: тэмдэглэл, өөрчлөлтийн түүх. Апп: сурагчийн аппад бөглөсөн мэдээлэл (ногоон цэг = апп ашигладаг).' },
-    'student.chat': { title: 'Аппын чат', body: 'Сурагчтай аппаар нь чатлана. Шинэ мессеж ирэхэд цэсэнд улаан тоо гарна.' },
-    'student.done': { title: 'Ингээд л болоо', body: 'Шат хөдөлгөхөд сурагчид мэдэгдэл очиж, аппад нь шинэ алхам гарна. Сурагч аппаас шат хөдөлгөж чадахгүй: зөвхөн та.' },
+    'student.chat': { title: 'Аппын чат', body: 'Энэ дүрс дээр дарж сурагчтай аппаар нь чатлана.' },
+    'student.done': { title: 'Ингээд л болоо', body: 'Шат хөдөлгөхөд сурагчийн аппад шинэ алхам нь гарна. Чухал шатанд (гэрээ, төлбөр гэх мэт) мэдэгдэл бас очно. Сурагч аппаас шат хөдөлгөж чадахгүй: зөвхөн та.' },
 
     'process.intro': { title: 'Сурагчийн явц', body: 'Сурагч хоёр үе шат дамжина: 1. Гэрээ хүртэл, 2. Гэрээний дараа. Нэг дүрэм: шатыг зөвхөн ажилтан хөдөлгөнө, апп зөвхөн харуулна.' },
     'process.deal': { title: '1. Гэрээ хүртэл', body: 'Бүртгэл, зөвлөгөө, материал, гэрээ. Энд дарж үзье.' },
@@ -116,8 +119,8 @@ const mn = {
 
     'page.manager.head': { title: 'Багийн тойм', body: 'Танай багийн байдал нэг дор.' },
     'page.manager.stats': { title: 'Гол тоо', body: 'Идэвхтэй сурагч, энэ долоо хоногийн шинэ, ахисан, анхаарах сурагчид.' },
-    'page.manager.list': { title: 'Анхаарах', body: 'Таны шийдвэр хэрэгтэй эсвэл удаан хөдлөөгүй сурагчид. Дарвал картыг нээнэ.' },
-    'page.manager.folds': { title: 'Дэлгэрэнгүй', body: 'Зөвлөх бүрийн ачаалал, шатны тоо. Дарж дэлгэнэ.' },
+    'page.manager.list': { title: 'Зөвлөхүүд', body: 'Зөвлөх бүрийн идэвхтэй, анхаарах сурагчид, хамгийн удаан хүлээлт. Мөр дээр дарвал тэр зөвлөхийн сурагчид гарна.' },
+    'page.manager.folds': { title: 'Дэлгэрэнгүй', body: 'Ойрын хуваарь, хамгийн удаан хүлээж буй сурагчид, шат бүрийн тоо. Дарж дэлгэнэ.' },
 
     'page.queue.head': { title: 'Ажлын дараалал', body: 'Танай багийн хийх ажил. Хамгийн хуучин нь дээрээ.' },
     'page.queue.summary': { title: 'Товч', body: 'Хэдэн ажил хүлээгдэж, хэд нь хугацаа хэтэрснийг харуулна.' },
@@ -139,7 +142,7 @@ const mn = {
     'page.students.list': { title: 'Жагсаалт', body: 'Сурагч дээр дарвал карт нь нээгдэнэ. «Шатаар бүлэглэх» дарвал шат бүрээр нь хуваана.' },
 
     'page.calendar.head': { title: 'Хуваарь', body: 'Ойрын ярилцлага, төлбөрийн хугацаа, материалын эцсийн хугацаа, нислэг.' },
-    'page.calendar.chips': { title: 'Шүүх', body: 'Өнөөдөр, энэ долоо хоног, хугацаа хэтэрсэн гэх мэтээр шүүнэ.' },
+    'page.calendar.chips': { title: 'Шүүх', body: 'Төлбөр, материал, нислэг гэх мэт төрлөөр шүүнэ.' },
     'page.calendar.list': { title: 'Огноонууд', body: 'Хугацаа хэтэрсэн нь улаанаар. Дарвал сурагчийн картыг нээнэ.' },
 
     'page.flow.phases': { title: 'Хоёр үе шат', body: '1. Гэрээ хүртэл, 2. Гэрээний дараа. Энд дарж хооронд нь шилжинэ.' },
@@ -158,7 +161,7 @@ const mn = {
     'page.files.head': { title: 'Файлууд', body: 'Сурагчдын илгээсэн болон багийн файлууд. Нууц хуулбарууд энд хадгалагдаж, Bitrix24-т очихгүй.' },
     'page.files.crumbs': { title: 'Хаана байна', body: 'Одоо нээсэн хавтас. Дээд хавтас руу буцахдаа дарна.' },
     'page.files.search': { title: 'Хайх', body: 'Файл, хавтсыг нэрээр нь хайна.' },
-    'page.files.toolbar': { title: 'Нэмэх', body: 'Хавтас үүсгэх, файл байршуулах. Файлаа энэ цонх руу чирч оруулж ч болно.' },
+    'page.files.toolbar': { title: 'Хэсгүүд', body: 'Таны файл, тантай хуваалцсан файл, сурагчдын файл. Шинэ хавтас, файл нэмэх товч дээд баруун талд бий.' },
     'page.files.table': { title: 'Жагсаалт', body: 'Дарвал нээнэ. Мөрийн цэснээс зөөх, нэр солих, хуваалцах, устгах.' },
 
     'page.finance.head': { title: 'Санхүү', body: 'Төсвийн хүсэлт, төлбөр, цалин.' },
@@ -167,14 +170,14 @@ const mn = {
     'page.finance.quick': { title: 'Шинэ хүсэлт', body: 'Төсөв, зардлын шинэ хүсэлт эндээс гаргана.' },
 
     'page.kt.head': { title: 'KT утас', body: 'Сурагчдын Солонгос дугаарын хүсэлт, төлбөр.' },
-    'page.kt.tabs': { title: 'Хэсгүүд', body: 'Хүсэлтүүд, сарын төлбөр, багцууд, санал, шимтгэл, тохиргоо.' },
+    'page.kt.tabs': { title: 'Хэсгүүд', body: 'Хүсэлтүүд, чат, сарын төлбөр, багцууд, санал, шимтгэл, тохиргоо. Улаан тоо нь шинэ хүсэлт, хариулаагүй чат.' },
     'page.kt.search': { title: 'Хайх', body: 'Сурагчийг нэр, утсаар хайна.' },
     'page.kt.table': { title: 'Жагсаалт', body: 'Мөр дээр дарж дугаар, төлбөрийг оруулна.' },
 
     'page.app.head': { title: 'Апп', body: 'Оюутны аппыг эндээс удирдана.' },
-    'page.app.tabs': { title: 'Хэсгүүд', body: 'Хэрэглэгчид, чат, мэдээ, мэдэгдэл, сургууль, бүлэг. Улаан тоо нь уншаагүй мессеж.' },
+    'page.app.tabs': { title: 'Хэсгүүд', body: 'Хэрэглэгчид, чат, мэдээ, мэдэгдэл. Админд сургууль, бүлэг бас харагдана. Улаан тоо нь уншаагүй мессеж.' },
     'page.app.search': { title: 'Хайх', body: 'Нэр, утас, имэйлээр хайна.' },
-    'page.app.list': { title: 'Жагсаалт', body: 'Мөр дээр дарж дэлгэрэнгүйг нээнэ, засна.' },
+    'page.app.list': { title: 'Жагсаалт', body: 'Мөрийн баруун талын товчоор нээж, засна.' },
 
     'page.training.head': { title: 'Сургалт', body: 'Сургалтын анги, түвшин тогтоох шалгалт.' },
     'page.training.tabs': { title: 'Хэсгүүд', body: 'Ангиуд, шалгалтууд, тохиргоо. Улаан тоо нь хүлээгдэж буй шалгалт.' },
@@ -195,8 +198,9 @@ const mn = {
     'page.record.track': { title: 'Хаана явааг', body: 'Шатны зураас: хэдэн шат дууссан, одоо хаана байгаа.' },
     'page.record.next': { title: 'Одоо хийх', body: 'Дараагийн шатанд хэрэгтэй зүйлсийг нэг нэгээр нь асууна. Бүгдийг бөглөөд доорх товчоор шилжүүлнэ.' },
     'page.record.other': { title: 'Өөр шат', body: 'Алгасах, буцаах, цуцлах бол энд дарна.' },
+    'page.record.more': { title: 'Бусад мэдээлэл', body: 'Энд дарвал сурагчийн зам, бүх мэдээлэл, тэмдэглэл, аппаас илгээсэн зүйлс (Апп) гарна.' },
     'page.record.tabs': { title: 'Бүх мэдээлэл', body: 'Дэлгэрэнгүй, тэмдэглэл ба түүх, аппад бөглөсөн мэдээлэл.' },
-    'page.record.chat': { title: 'Аппын чат', body: 'Сурагчтай аппаар нь чатлана.' },
+    'page.record.chat': { title: 'Аппын чат', body: 'Энэ дүрс дээр дарж сурагчтай аппаар нь чатлана.' },
 
     'page.help.head': { title: 'Тусламж', body: 'Гарын авлага, зааврууд нэг дор.' },
     'page.help.guides': { title: 'Гарын авлага', body: 'Бүх самбарыг алхам алхмаар заана. «Эхлэх» дарна.' },
@@ -264,19 +268,22 @@ const en: TourText = {
     'start.finance': { title: 'Finance', body: 'Budget requests, payments, payroll. What waits for you shows as a red number.' },
     'start.kt': { title: 'KT phones', body: "Students' KT phone requests and bills." },
     'start.training': { title: 'Training', body: 'Training classes, placement tests, attendance.' },
-    'start.app': { title: 'App', body: 'The student app: posts, push notifications, schools, chat with students. New messages show as a red number.' },
+    'start.app': { title: 'App', body: 'The student app: posts, push notifications, chat with students. New messages show as a red number.' },
     'start.help': { title: 'Help', body: 'Take this tour and the other guides again from here.' },
     'start.user': { title: 'Your account', body: 'Change the language (Монгол, English, 한국어), turn on alerts, sign out.' },
-    'start.done': { title: 'All set!', body: "Next, working with a student: open the card, do the next step, move the stage." },
+    'start.done': { title: 'All set!', body: (c) => (c.training
+      ? 'You can start working. For the details, read the «Team guide» on the Help page.'
+      : 'Next, working with a student: open the card, do the next step, move the stage.') },
 
     'student.open': { title: 'Open a student', body: 'Click a student in the list to open their card. List empty? Find one with the search on top.' },
     'student.head': { title: "The student's card", body: 'Name, phone, e-mail. Click a phone or e-mail to copy it. The button on the right opens it in Bitrix24.' },
     'student.track': { title: 'Where they are', body: 'The stage bar: how many stages are done and which one they are in now.' },
     'student.next': { title: 'Do now', body: 'What the next stage needs, asked one question at a time. Robots read these fields, so fill them in. Once all are filled, the button below moves to the next stage: the dashboard says what will happen and asks you to confirm.' },
     'student.other': { title: 'Another stage', body: 'To skip, go back or cancel, pick the stage here.' },
+    'student.more': { title: 'Everything else', body: 'Click here for the student’s path, every detail, notes, and what they sent from the app (App).' },
     'student.tabs': { title: 'Everything else', body: "Details: every field. Notes: notes and history. App: what the student filled in the app (green dot = uses the app)." },
-    'student.chat': { title: 'App chat', body: 'Chat with the student in the app. New messages show as a red number in the menu.' },
-    'student.done': { title: "That's it", body: 'When you move a stage the student gets a notification and sees the new step in the app. Students cannot move stages: only you can.' },
+    'student.chat': { title: 'App chat', body: 'Click this icon to chat with the student in the app.' },
+    'student.done': { title: 'That’s it', body: 'When you move a stage the student sees the new step in the app. At the important stages (contract, payment and so on) they also get a notification. Students cannot move stages: only you can.' },
 
     'process.intro': { title: 'Student progress', body: 'Two phases: 1. Before the contract, 2. After the contract. One rule: only staff move stages, the app only shows them.' },
     'process.deal': { title: '1. Before the contract', body: "Sign-up, advice, papers, contract. Click it to see." },
@@ -295,8 +302,8 @@ const en: TourText = {
 
     'page.manager.head': { title: 'Team overview', body: "Your team's state in one place." },
     'page.manager.stats': { title: 'Key numbers', body: 'Active students, new and moved on this week, students to look at.' },
-    'page.manager.list': { title: 'To look at', body: "Students who need your decision or haven't moved. Click to open the card." },
-    'page.manager.folds': { title: 'More', body: "Each consultant's load, students per stage. Click to open." },
+    'page.manager.list': { title: 'Consultants', body: 'Each consultant’s active students, students to look at, and the longest wait. Click a row for that consultant’s students.' },
+    'page.manager.folds': { title: 'More', body: 'Upcoming dates, the students who have waited longest, students per stage. Click to open.' },
 
     'page.queue.head': { title: 'Work queue', body: "Your team's work, oldest first." },
     'page.queue.summary': { title: 'Summary', body: 'How much is waiting and how much is overdue.' },
@@ -318,7 +325,7 @@ const en: TourText = {
     'page.students.list': { title: 'The list', body: 'Click a student to open their card. «Group by stage» splits the list by stage.' },
 
     'page.calendar.head': { title: 'Calendar', body: 'Upcoming interviews, fee deadlines, paper deadlines, flights.' },
-    'page.calendar.chips': { title: 'Filter', body: 'Today, this week, overdue and so on.' },
+    'page.calendar.chips': { title: 'Filter', body: 'By kind: payments, papers, flights and so on.' },
     'page.calendar.list': { title: 'Dates', body: "Overdue ones are red. Click to open the student's card." },
 
     'page.flow.phases': { title: 'Two phases', body: '1. Before the contract, 2. After the contract. Click to switch.' },
@@ -337,7 +344,7 @@ const en: TourText = {
     'page.files.head': { title: 'Files', body: "Students' and the team's files. Private scans are kept here and never go to Bitrix24." },
     'page.files.crumbs': { title: 'Where you are', body: 'The folder you have open. Click to go back up.' },
     'page.files.search': { title: 'Search', body: 'Find files and folders by name.' },
-    'page.files.toolbar': { title: 'Add', body: 'New folder, upload files. You can also drag files onto the window.' },
+    'page.files.toolbar': { title: 'Sections', body: 'Your files, files shared with you, students’ files. The buttons for a new folder or file are at the top right.' },
     'page.files.table': { title: 'The list', body: "Click to open. The row's menu moves, renames, shares or deletes." },
 
     'page.finance.head': { title: 'Finance', body: 'Budget requests, payments, payroll.' },
@@ -346,14 +353,14 @@ const en: TourText = {
     'page.finance.quick': { title: 'New request', body: 'Make a new budget or expense request here.' },
 
     'page.kt.head': { title: 'KT phones', body: "Students' Korean phone requests and bills." },
-    'page.kt.tabs': { title: 'Sections', body: 'Requests, monthly bills, plans, offers, commission, settings.' },
+    'page.kt.tabs': { title: 'Sections', body: 'Requests, chat, monthly bills, plans, offers, commission, settings. A red number is new requests and unanswered chats.' },
     'page.kt.search': { title: 'Find', body: 'Find a student by name or phone.' },
     'page.kt.table': { title: 'The list', body: 'Click a row to enter the number and payment.' },
 
     'page.app.head': { title: 'App', body: 'Run the student app from here.' },
-    'page.app.tabs': { title: 'Sections', body: 'Users, chat, posts, notifications, schools, groups. A red number is unread messages.' },
+    'page.app.tabs': { title: 'Sections', body: 'Users, chat, posts, notifications. Admins also see schools and groups. A red number is unread messages.' },
     'page.app.search': { title: 'Find', body: 'Search by name, phone or e-mail.' },
-    'page.app.list': { title: 'The list', body: 'Click a row to open or edit it.' },
+    'page.app.list': { title: 'The list', body: 'Open or edit a row with the button on its right.' },
 
     'page.training.head': { title: 'Training', body: 'Training classes and placement tests.' },
     'page.training.tabs': { title: 'Sections', body: 'Classes, tests, setup. A red number is tests waiting.' },
@@ -374,8 +381,9 @@ const en: TourText = {
     'page.record.track': { title: 'Where they are', body: 'The stage bar: how many stages are done and where they are now.' },
     'page.record.next': { title: 'Do now', body: 'What the next stage needs, one question at a time. Fill them in, then the button below moves the stage.' },
     'page.record.other': { title: 'Another stage', body: 'To skip, go back or cancel, click here.' },
+    'page.record.more': { title: 'Everything else', body: 'Click here for the student’s path, every detail, notes, and what they sent from the app (App).' },
     'page.record.tabs': { title: 'Everything else', body: 'Details, notes and history, what they filled in the app.' },
-    'page.record.chat': { title: 'App chat', body: 'Chat with the student in the app.' },
+    'page.record.chat': { title: 'App chat', body: 'Click this icon to chat with the student in the app.' },
 
     'page.help.head': { title: 'Help', body: 'Guides in one place.' },
     'page.help.guides': { title: 'Guides', body: 'Walk through the whole dashboard, step by step. Press «Start».' },

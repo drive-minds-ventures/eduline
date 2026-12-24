@@ -74,12 +74,15 @@ export const TOURS: TourDef[] = [
   {
     id: 'student',
     next: 'process',
+    // Сургалт's student card is another one (its own page guides explain it)
+    when: (c) => !c.training,
     steps: [
       { id: 'open', route: (c) => (c.home === 'consultant' || c.home === 'manager' ? '/students' : '/'), target: '.today-row, .wrow, .students-list .today-row', click: true, until: nav('record-head') },
       { id: 'head', target: nav('record-head') },
       { id: 'track', target: nav('track') },
       { id: 'next', target: nav('nextstep') },
       { id: 'other', target: nav('other-stage') },
+      { id: 'more', target: nav('more') },
       { id: 'tabs', target: nav('tabs') },
       { id: 'chat', target: nav('chat') },
       { id: 'done' },
@@ -87,7 +90,7 @@ export const TOURS: TourDef[] = [
   },
   {
     id: 'process',
-    when: (c) => c.journey,
+    when: (c) => c.journey && !c.training,
     steps: [
       { id: 'intro' },
       { id: 'deal', target: nav('phase-deal'), click: true },
@@ -209,6 +212,7 @@ export const PAGE_TOURS: TourDef[] = [
       { id: 'track', target: nav('track') },
       { id: 'next', target: nav('nextstep') },
       { id: 'other', target: nav('other-stage') },
+      { id: 'more', target: nav('more') },
       { id: 'tabs', target: nav('tabs') },
       { id: 'chat', target: nav('chat') },
     ],

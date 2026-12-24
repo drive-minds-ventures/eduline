@@ -297,7 +297,7 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
   const [shown, setShown] = useState(false);
   useEffect(() => { if (tick) setShown(true); }, [tick]);
   if (simple && !shown) {
-    return <button className="link-btn more-link" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
+    return <button className="link-btn more-link" data-tour="more" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
   }
   return (
     <section className="refzone">
