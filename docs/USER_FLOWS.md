@@ -41,6 +41,11 @@ programme, first school's major and language, fee type, past visa, parents' stay
 A deal can't enter its contract stage in the dashboard, or skip past it, until all of these are filled in. Deals already
 there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 
+A **manager** can go past this check, and any other the dashboard makes: it says what is missing and asks for a reason,
+which the card's history keeps with their name. For a contract signed on paper, the Seoul contract step has
+«Цаасан гэрээтэй, үргэлжлүүлэх», which records it and goes on to the fee. Neither changes a signed PDF, a confirmed
+payment or approved payroll.
+
 | | D2 Seoul (C9) | D2 Mongolia (C7) | D4 (C5) | Academy (C3) |
 |---|---|---|---|---|
 | Surname, first name, phone | ✓ | ✓ | ✓ | ✓ |
