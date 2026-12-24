@@ -19,6 +19,7 @@ import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { StudentGuardians } from './appGuardians';
+import { AddSchool, EditSchool } from './appSchools';
 import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
 import type {
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
@@ -973,6 +974,8 @@ function Schools() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string>();
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
@@ -987,7 +990,10 @@ function Schools() {
     <div className="stack">
       <div className="xbar">
         <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
+        {list.data?.full && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {a.schoolEdit.add}</button>}
       </div>
+      {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); setEditing(id); }} />}
+      {editing && <EditSchool id={editing} onClose={() => setEditing(undefined)} />}
       {list.data && <Chips value={show} onChange={setShow} options={[
         { value: '', label: a.x.all, count: all.length }, { value: 'shown', label: a.x.shownN(shownN).replace(/\s*\d+$/, ''), count: shownN },
         { value: 'hidden', label: a.x.hiddenN(all.length - shownN).replace(/\s*\d+$/, ''), count: all.length - shownN },
@@ -1014,6 +1020,7 @@ function Schools() {
                       </span>
                     </span>
                   </span>
+                  {list.data!.full && <button className="btn btn-sm" onClick={() => setEditing(s.id)}><Pencil size={14} /> {a.schoolEdit.edit}</button>}
                   <label className="xswitch" title={shown ? a.hide : a.show}>
                     <input type="checkbox" role="switch" checked={shown} disabled={toggle.isPending || !list.data!.full} onChange={() => toggle.mutate(s)} />
                     <span className="xswitch-track"><span className="xswitch-dot" /></span>

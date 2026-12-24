@@ -1406,6 +1406,35 @@ components:
         isMinor: { type: boolean, description: under 18 today }
         lastSeenAt: { type: [string, 'null'], format: date-time, description: last time one of their devices checked in }
         devices: { type: integer, description: devices registered for push }
+    AdminSchoolDetail:
+      description: A school with its app pages and (language centres) the details the app shows
+      allOf:
+        - { $ref: '#/components/schemas/AdminSchool' }
+        - type: object
+          required: [nameKo, details, pages]
+          properties:
+            nameKo: { type: [string, 'null'] }
+            details: { type: object, additionalProperties: true }
+            pages: { type: array, items: { $ref: '#/components/schemas/AdminSchoolPage' } }
+    AdminSchoolPage:
+      type: object
+      description: The fields of one app university page that the dashboard edits
+      required: [id, level, name, region, position]
+      properties:
+        id: { type: string }
+        level: { type: string, enum: [undergrad, grad, college] }
+        name: { type: string }
+        koreanName: { type: string }
+        region: { type: string }
+        campus: { type: string }
+        intake: { type: string }
+        semesterStart: { type: string }
+        tuitionMin: { type: [integer, 'null'] }
+        tuitionMax: { type: [integer, 'null'] }
+        appFee: { type: [integer, 'null'] }
+        agencyFee: { type: [integer, 'null'] }
+        position: { type: integer }
+        updatedAt: { type: [string, 'null'] }
     AdminSchool:
       type: object
       description: A school as the dashboard's school list shows it, hidden ones too.
@@ -5834,15 +5863,43 @@ paths:
             application/json:
               schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminSchool' } } } }
     post:
-      summary: "Not built yet: add a school (editor)"
-      tags: [admin]
-      x-owner: Cyber
+      summary: Add a school (editor). It starts hidden; a university or college gets an empty app page per level
+      description: >-
+        kind defaults to university. A university gets an undergrad page (degrees empty or with ba) and a grad page
+        (ma or phd); a college one college page; a language centre or academy none (language centres are listed by
+        /v1/language-schools). A page's region is the city, so for those kinds city must be one of the app's regions
+        (Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk).
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, city]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                nameKo: { type: string }
+                city: { type: string }
+                kind: { type: string, enum: [university, college, language_school, academy] }
+                degrees: { type: array, items: { type: string, enum: [ba, ma, phd, d4, college] } }
       responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+        '201': { description: The new school, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '400': { description: 'bad name, kind, city or degrees' }
   /admin/v1/schools/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One school with its app pages (staff)
+      tags: [admin, schools]
+      responses:
+        '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '404': { description: Not found }
     patch:
-      summary: Show or hide a school in the app, or fix its name, city and flags (editor)
+      summary: Show or hide a school in the app, fix its name, Korean name, city and flags, or a language centre's app details (editor)
+      description: >-
+        The app's university pages have their own name, region and fees (often the name with a campus): change those
+        with PATCH /admin/v1/schools/{id}/pages/{pageID}. details is only for a language centre; a key set to null is
+        removed.
       tags: [admin, schools]
       requestBody:
         required: true
@@ -5853,12 +5910,17 @@ paths:
               properties:
                 published: { type: boolean }
                 name: { type: string, minLength: 1, maxLength: 200 }
+                nameKo: { type: string, description: empty clears it }
                 city: { type: string }
                 hasScholarship: { type: boolean }
                 hasDorm: { type: boolean }
+                details:
+                  type: object
+                  description: 'A language centre''s app details: shortName, fullName, district, openTerm, dormNote, paymentNote (text), installments, noDorm (boolean), terms ([{term, month}]), fees ({registration, tuition, dorm})'
+                  additionalProperties: true
       responses:
         '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchool' } } } }
-        '400': { description: bad name }
+        '400': { description: 'bad name, or details on a school that is not a language centre' }
         '404': { description: Not found }
     delete:
       summary: "Not built yet: delete a school (editor)"
@@ -5866,6 +5928,38 @@ paths:
       x-owner: Cyber
       responses:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/schools/{id}/pages/{pageID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: pageID, in: path, required: true, schema: { type: string }, description: 'e.g. u-korea-university' }
+    patch:
+      summary: Change what the app shows on one university page (editor)
+      description: >-
+        Writes the page's summary (the app's list) and the same text in its overview (the app's page). Empty text
+        clears a field (name and region can't be cleared); a fee may be null. The app reads the list again on its
+        next launch, or after 15 minutes.
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                koreanName: { type: string }
+                region: { type: string, enum: [Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk] }
+                campus: { type: string }
+                intake: { type: string }
+                semesterStart: { type: string, description: 'text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар' }
+                tuitionMin: { type: [integer, 'null'] }
+                tuitionMax: { type: [integer, 'null'] }
+                appFee: { type: [integer, 'null'] }
+                agencyFee: { type: [integer, 'null'] }
+      responses:
+        '200': { description: The school with its pages, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '400': { description: "a field that can't be set, or a bad value" }
+        '404': { description: no such page on this school }
   /admin/v1/students/{id}/contract:
     get:
       summary: The student's signed contract with the signature (any staff)
