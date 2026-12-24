@@ -1048,6 +1048,40 @@ components:
         decidedBy: { type: [string, 'null'], description: the consultant's name }
         decidedAt: { type: [string, 'null'], format: date-time }
         slot: { type: [integer, 'null'], minimum: 1, maximum: 5, description: the deal's school slot an approved choice was written into }
+    LanguageSchool:
+      type: object
+      required: [id, name, shortName, fullName, nameKo, city, district, hasDorm, dormNote, installments, terms, openTerm, fees, paymentNote, updatedAt]
+      properties:
+        id: { type: string, description: 'the school''s slug, e.g. yonsei-klc' }
+        name: { type: string }
+        shortName: { type: string }
+        fullName: { type: string }
+        nameKo: { type: [string, 'null'] }
+        city: { type: string }
+        district: { type: string, description: empty when not known }
+        hasDorm: { type: [boolean, 'null'], description: 'null: not known yet (app.schools.has_dorm is false and details.noDorm is not set)' }
+        dormNote: { type: string }
+        installments: { type: boolean, description: the fee can be paid in parts }
+        terms: { type: array, items: { type: object, required: [term, month], properties: { term: { type: string }, month: { type: string } } } }
+        openTerm: { type: [string, 'null'], description: the intake open for applications now; null when not known }
+        fees:
+          type: object
+          description: 'Amounts as text (₩ …); a missing one is not known yet'
+          properties: { registration: { type: string }, tuition: { type: string }, dorm: { type: string } }
+        paymentNote: { type: string }
+        updatedAt: { type: string, format: date-time }
+    LanguageSchoolChoice:
+      type: object
+      required: [school, intake, chosenAt]
+      properties:
+        school: { $ref: '#/components/schemas/LanguageSchool' }
+        intake: { type: string, description: 'the term the student picked; empty when none' }
+        chosenAt: { type: string, format: date-time }
+    LanguageSchoolChoiceState:
+      type: object
+      required: [choice]
+      properties:
+        choice: { oneOf: [{ $ref: '#/components/schemas/LanguageSchoolChoice' }, { type: 'null' }] }
     SchoolChoices:
       type: object
       required: [max, choices]
@@ -3854,6 +3888,41 @@ paths:
         '200': { description: Sent, content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean } } } } } }
         '403': { description: Insufficient access }
         '409': { description: Stale revision or student link }
+  /v1/language-schools:
+    get:
+      summary: The Korean language centres the app lists (D4), in the staff's order
+      description: From app.schools (kind language_school), published only. Empty strings and nulls are not known yet; the app says to ask the consultant.
+      tags: [schools]
+      responses:
+        '200':
+          description: The centres
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/LanguageSchool' } } } } } }
+  /v1/language-school-choice:
+    get:
+      summary: The language centre the student picked (D4), null before they pick one
+      tags: [schools]
+      responses:
+        '200': { description: The choice, content: { application/json: { schema: { $ref: '#/components/schemas/LanguageSchoolChoiceState' } } } }
+        '403': { description: not a student }
+    put:
+      summary: Pick a language centre and intake (a new pick replaces the old)
+      description: Kept in our database only. The consultant sees it on the student's card and sets the deal's D4 school in Bitrix24.
+      tags: [schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [schoolId]
+              properties:
+                schoolId: { type: string, description: an id from /v1/language-schools }
+                intake: { type: string, description: 'one of the school''s terms (Хавар, Зун, Намар, Өвөл); anything else is saved as empty' }
+      responses:
+        '200': { description: The new choice, content: { application/json: { schema: { $ref: '#/components/schemas/LanguageSchoolChoiceState' } } } }
+        '400': { description: 'unknown_school: no such published language centre' }
+        '403': { description: not a student }
+        '404': { description: no student profile yet }
   /v1/school-choices:
     get:
       summary: The universities the student chose, in their order of preference, with the consultant's decision on each
@@ -5048,6 +5117,34 @@ paths:
                     oneOf:
                       - { $ref: '#/components/schemas/StudentForm' }
                       - { type: 'null' }
+        '403': { description: forbidden }
+  /admin/v1/crm/record/{et}/{id}/language-school:
+    get:
+      summary: The language centre the record's student picked in the app, and the D4 deal's school in Bitrix24
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Choice
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inApp, choice, deal]
+                properties:
+                  inApp: { type: boolean, description: an app account is linked to the record's student }
+                  choice: { oneOf: [{ $ref: '#/components/schemas/LanguageSchoolChoice' }, { type: 'null' }] }
+                  deal:
+                    description: 'The D4 deal (C5) and its D4 Сонгосон сургууль (UF_CRM_1787655271), by name; null when the record has no D4 deal'
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [id, school]
+                        properties:
+                          id: { type: integer }
+                          school: { type: string, description: empty when not set }
         '403': { description: forbidden }
   /admin/v1/crm/record/{et}/{id}/school-choices:
     get:

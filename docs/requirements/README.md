@@ -62,3 +62,10 @@ each format's pattern for the forms to use.
   `app.student_school_choices`. Staff approve or decline each on the student's card
   (`/admin/v1/crm/record/{et}/{id}/school-choices…`); approving writes it into a free school slot of the C7/C9 deal,
   only before 4.1 Гэрээ байгуулах.
+- Korean language centres (D4): `GET /v1/language-schools`, from `app.schools` rows of kind `language_school`
+  (published only). Their `details` hold what the app shows (shortName, fullName, district, terms, openTerm,
+  installments, dormNote, noDorm, fees, paymentNote); what is missing reads "ask your consultant" in the app.
+  Migration 00079 seeded eight centres with their names, cities and districts only: staff fill in the rest.
+- A D4 student's language centre: `GET/PUT /v1/language-school-choice`, kept in `app.student_language_schools`.
+  Staff see it on the student's card (`/admin/v1/crm/record/{et}/{id}/language-school`) next to the D4 deal's
+  D4 Сонгосон сургууль, which they set in Bitrix24 themselves (robot 265 reads it at WON).

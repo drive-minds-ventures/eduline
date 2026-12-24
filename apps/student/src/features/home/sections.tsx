@@ -8,7 +8,7 @@ import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, postMeta } from '@/features/news/components';
 import { dayLabel, hasNumber, isOpen, koreanNumber, monthLabel, toPay, unpaidBills, useKtHome, visitLabel, won } from '@/features/partners/kt';
-import { koreanCities } from '@/data/mock/languageSchools';
+import { citiesOf } from '@/data/languageSchools';
 import type { User } from '@/data/types';
 import { trackStep, type ApplicationTrack } from '@/features/applications/applications';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
@@ -301,8 +301,11 @@ export function AcademySections({ user: _user, trainingMe: me }: { user: User; t
 /* ───────────── Language school (M10) ───────────── */
 
 export function LanguageSections({ user }: { user: User }) {
-  const [city, setCity] = useState<string>(koreanCities[0]);
-  const { data: schools } = useLanguageSchools(city);
+  const { data: all } = useLanguageSchools();
+  const cities = citiesOf(all);
+  const [picked, setCity] = useState<string | null>(null);
+  const city = picked && cities.includes(picked) ? picked : (cities[0] ?? '');
+  const schools = all.filter((s) => s.city === city);
 
   return (
     <>
@@ -313,7 +316,7 @@ export function LanguageSections({ user }: { user: User }) {
           showsHorizontalScrollIndicator={false}
           style={{ marginHorizontal: -screen.paddingX }}
           contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
-          {koreanCities.map((c) => (
+          {cities.map((c) => (
             <Chip key={c} label={c} selected={city === c} onPress={() => setCity(c)} />
           ))}
         </ScrollView>
@@ -327,7 +330,7 @@ export function LanguageSections({ user }: { user: User }) {
                 {s.name}
               </Text>
               <Text variant="caption" color="textMuted">
-                {s.city} · {s.district}
+                {[s.city, s.district].filter(Boolean).join(' · ')}
               </Text>
               <View style={styles.tags}>
                 {s.tags.map((t) => (
