@@ -3,7 +3,7 @@ import { BookOpen, Building2, FileText, GraduationCap, MessageSquare, type Lucid
 
 import { academyCourses } from '@/data/mock/academy';
 import { languageSchoolById } from '@/data/languageSchools';
-import { findProgram } from '@/data/universityData';
+import { findProgram, findUniversity } from '@/data/universityData';
 import type { User } from '@/data/types';
 import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
@@ -60,6 +60,7 @@ export function choiceSummary(user: User) {
     const school = languageSchoolById(c.schoolId);
     return school ? `${school.shortName} · 2027 ${c.intake.toLowerCase()}` : null;
   }
+  if (!c.programId) return findUniversity(c.universityId)?.name ?? null;
   const found = findProgram(c.programId);
   return found ? `${found.university.name} · ${programName(found.program)}` : null;
 }

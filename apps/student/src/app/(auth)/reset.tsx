@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Check, Circle } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -56,6 +57,7 @@ export default function ResetScreen() {
     const message = await signIn(address, pw, code);
     setBusy(false);
     if (message) setError(message);
+    else if (useSession.getState().unfinished) router.replace('/sign-up');
   };
 
   const rules = [

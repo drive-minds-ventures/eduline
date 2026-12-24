@@ -21,6 +21,7 @@ import {
   signOutStudent,
   type Account,
   type Guardian,
+  type UnfinishedSignUp,
 } from '@/features/account';
 import { registerChatProgram, registerProgramSwitcher, stopPush, useNotifications } from '@/features/notifications/notifications';
 import { mergeRefreshedUser } from '@/features/programs';
@@ -55,11 +56,17 @@ type SessionState = {
   /** The signed-in parent or guardian (read-only view under /guardian). Null for a student. */
   guardian: Guardian | null;
   draft: SignUpDraft | null;
+  /** Signed in to an account whose sign-up was never finished: the sign-up screens go on from the name. */
+  unfinished: UnfinishedSignUp | null;
   /** False until the stored session has been checked on launch. */
   ready: boolean;
+  /** Signed in, but the account couldn't be loaded (no connection, or the server is restarting). */
+  offline: boolean;
 
   /** Restores the saved session on launch and follows sign-outs. Call once. */
   init: () => Promise<void>;
+  /** Loads the stored session's account; sets `offline` when the server can't be reached. */
+  restore: () => Promise<void>;
   /** Email + password (Eduline API). Resolves to an error message, or null on success. */
   signIn: (email: string, password: string, resetCode?: string) => Promise<string | null>;
   /** Signs in to one of the demo accounts (`eduline seed-demo`). Resolves to an error message, or null. */
@@ -120,6 +127,7 @@ function showNotice(title: string, body: string) {
 }
 
 let initStarted = false;
+let restoring = false;
 let lastProfileRefresh = 0;
 let profileRefreshInFlight = false;
 
@@ -132,7 +140,9 @@ export const useSession = create<SessionState>((set, get) => ({
   user: null,
   guardian: null,
   draft: null,
+  unfinished: null,
   ready: false,
+  offline: false,
 
   init: async () => {
     if (initStarted) return;
@@ -158,19 +168,31 @@ export const useSession = create<SessionState>((set, get) => ({
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
       stopPush();
+      set({ offline: false });
       if (get().user || get().guardian) {
         resetUserScopedState();
         set({ user: null, guardian: null });
       }
     });
+    await get().restore();
+  },
+
+  restore: async () => {
+    if (restoring) return;
+    restoring = true;
     try {
       const account = await loadCurrentAccount();
       setLanguageSchoolOwner(account?.user?.id);
+      if (account?.user) await useSaved.getState().load(account.user.id);
       if (account) set({ user: account.user ?? null, guardian: account.guardian ?? null });
+      set({ offline: false });
       startFormIfMissing(account);
     } catch (e) {
       console.warn('[session] restore failed', e);
+      // Still signed in on this phone: say so and try again, instead of showing the welcome screen.
+      set({ offline: await hasSession().catch(() => false) });
     } finally {
+      restoring = false;
       set({ ready: true });
     }
   },
@@ -178,8 +200,14 @@ export const useSession = create<SessionState>((set, get) => ({
   signIn: async (email, password, resetCode) => {
     const result = await signIn(email, password, resetCode);
     if (result.error !== undefined) return result.error;
+    if (result.unfinished) {
+      resetUserScopedState();
+      set({ user: null, guardian: null, draft: null, unfinished: result.unfinished });
+      return null;
+    }
     resetUserScopedState(result.account.user?.id);
-    set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null });
+    if (result.account.user) await useSaved.getState().load(result.account.user.id);
+    set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null, unfinished: null });
     startFormIfMissing(result.account);
     return null;
   },
@@ -228,7 +256,8 @@ export const useSession = create<SessionState>((set, get) => ({
     });
     if (result.error !== undefined) return result.error;
     resetUserScopedState(result.user.id);
-    set({ draft: null, user: result.user });
+    await useSaved.getState().load(result.user.id);
+    set({ draft: null, unfinished: null, user: result.user });
     return null;
   },
 
@@ -309,11 +338,12 @@ export const useSession = create<SessionState>((set, get) => ({
 
   signOut: () => {
     resetUserScopedState();
-    set({ user: null, guardian: null, draft: null });
+    set({ user: null, guardian: null, draft: null, unfinished: null, offline: false });
     signOutStudent().catch((e) => console.warn('[session] sign out failed', e));
   },
   deleteAccount: async () => {
     await deleteAccount();
+    useSaved.getState().forget();
     resetUserScopedState();
     set({ user: null, guardian: null, draft: null });
   },

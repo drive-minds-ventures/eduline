@@ -39,6 +39,7 @@ export default function LoginScreen() {
     const message = await signIn(email, password);
     setBusy(false);
     setError(message ?? undefined);
+    if (!message && useSession.getState().unfinished) router.replace('/sign-up');
   };
 
   return (

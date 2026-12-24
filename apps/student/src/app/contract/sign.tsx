@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { RotateCcw } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -43,55 +43,59 @@ export default function ContractSignScreen() {
   };
 
   return (
-    <Screen
-      header={<ScreenHeader title="Гарын үсэг" subtitle={contract?.title} onBack={back} />}
-      scroll={false}
-      keyboard
-      padding="form"
-      gap={18}
-      footer={
-        <Button
-          label="Гэрээ байгуулах"
-          disabled={!contract || !signature || !nameOk}
-          loading={sending}
-          onPress={submit}
-        />
-      }>
-      <TextField
-        label="Овог нэр"
-        value={name}
-        onChangeText={setName}
-        placeholder="Бат Болд"
-        autoCapitalize="words"
-        hint="Бичиг баримт дээрх шигээ бүтэн бичнэ үү."
-      />
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text variant="label">Гарын үсэг</Text>
+    <>
+      {/* iOS 26 goes back on a swipe anywhere on the screen, which drawing a signature is. */}
+      <Stack.Screen options={{ gestureEnabled: false }} />
+      <Screen
+        header={<ScreenHeader title="Гарын үсэг" subtitle={contract?.title} onBack={back} />}
+        scroll={false}
+        keyboard
+        padding="form"
+        gap={18}
+        footer={
           <Button
-            label="Арилгах"
-            variant="ghost"
-            size="xs"
-            inline
-            iconLeft={RotateCcw}
-            disabled={!signature}
-            onPress={() => {
-              setSignature(null);
-              setPadKey((k) => k + 1);
-            }}
+            label="Гэрээ байгуулах"
+            disabled={!contract || !signature || !nameOk}
+            loading={sending}
+            onPress={submit}
           />
+        }>
+        <TextField
+          label="Овог нэр"
+          value={name}
+          onChangeText={setName}
+          placeholder="Бат Болд"
+          autoCapitalize="words"
+          hint="Бичиг баримт дээрх шигээ бүтэн бичнэ үү."
+        />
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text variant="label">Гарын үсэг</Text>
+            <Button
+              label="Арилгах"
+              variant="ghost"
+              size="xs"
+              inline
+              iconLeft={RotateCcw}
+              disabled={!signature}
+              onPress={() => {
+                setSignature(null);
+                setPadKey((k) => k + 1);
+              }}
+            />
+          </View>
+          <SignaturePad key={padKey} onChange={setSignature} />
         </View>
-        <SignaturePad key={padKey} onChange={setSignature} />
-      </View>
-      <Text variant="small" color="textMuted">
-        «Гэрээ байгуулах» дарснаар та гэрээг уншиж, зөвшөөрснөө цахимаар баталгаажуулна. Энэ нь цаасан гэрээнд гарын
-        үсэг зурахтай адил хүчинтэй.
-      </Text>
-      {error && (
-        <Text variant="body" color="danger">
-          {error}
+        <Text variant="small" color="textMuted">
+          «Гэрээ байгуулах» дарснаар та гэрээг уншиж, зөвшөөрснөө цахимаар баталгаажуулна. Энэ нь цаасан гэрээнд гарын
+          үсэг зурахтай адил хүчинтэй.
         </Text>
-      )}
-    </Screen>
+        {error && (
+          <Text variant="body" color="danger">
+            {error}
+          </Text>
+        )}
+      </Screen>
+    </>
   );
 }
