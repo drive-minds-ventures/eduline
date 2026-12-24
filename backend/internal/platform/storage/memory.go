@@ -61,7 +61,7 @@ func (m *Memory) Get(_ context.Context, key string, max int64) ([]byte, error) {
 	b, ok := m.objects[key]
 	m.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("storage: no object %q", key)
+		return nil, fmt.Errorf("%w: %q", ErrNotFound, key)
 	}
 	return readMax(bytes.NewReader(b), max)
 }

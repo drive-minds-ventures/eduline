@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +80,24 @@ func TestMemoryPutWithMetaAndOpen(t *testing.T) {
 	}
 	if _, _, err := m.Open(ctx, "files/missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing Open err = %v, want ErrNotFound", err)
+	}
+}
+
+// A missing object is ErrNotFound; any other failure isn't.
+func TestGetNotFound(t *testing.T) {
+	for code, missing := range map[string]bool{"NoSuchKey": true, "NoSuchBucket": false, "AccessDenied": false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("<Error><Code>" + code + "</Code></Error>"))
+		}))
+		s, err := New(Options{Endpoint: strings.TrimPrefix(srv.URL, "http://"), Region: "auto", Bucket: "bucket", AccessKey: "a", SecretKey: "s", ExistingBucketOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Get(t.Context(), "k", 10); err == nil || errors.Is(err, ErrNotFound) != missing {
+			t.Errorf("%s: %v", code, err)
+		}
+		srv.Close()
 	}
 }

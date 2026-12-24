@@ -130,6 +130,12 @@ stage answers 503 and staff try again. Without `TOPDF_URL` (a developer's machin
 layout. In the app, a demo or test student without a Bitrix24 contract reads the same wording as text, and their signed
 copy is the Word file. To see every template filled in: `CONTRACT_SAMPLES=<folder> go test -run TestWriteSamples ./internal/contractdoc`.
 
+**The company's stamp and the director's signature** are not in the repository, which is public. The contracts' Word
+files have a blank picture where each goes (`word/media/stamp.png`, `signature.png`), and `contractdoc.WithSeal` puts
+the real ones in before the conversion. They are in the private object storage (`contract-seal/seal.json`), stored with
+`eduline contract-seal` from one of the company's own Word contracts. Until that is done contracts are made without them;
+if the storage doesn't answer, no contract is made. The Seoul contract (53) has the stamp only: it doesn't name the director.
+
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
 

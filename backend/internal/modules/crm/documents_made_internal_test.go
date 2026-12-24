@@ -1,7 +1,6 @@
 package crm
 
 import (
-	"bytes"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,16 +64,6 @@ func TestRobotDocumentTemplates(t *testing.T) {
 			if !slices.Contains(have, p) {
 				t.Errorf("contract template %s: no {%s}", id, p)
 			}
-		}
-	}
-	// The repository is public: no pictures in the contracts' files (the originals hold the stamp and a signature).
-	for _, id := range contractTemplate {
-		raw, ok, err := contractdoc.TemplateFile(id)
-		if err != nil || !ok {
-			t.Fatalf("contract template %s: %v %v", id, ok, err)
-		}
-		if bytes.Contains(raw, []byte("word/media/")) {
-			t.Errorf("contract template %s has pictures in it: take them out before committing", id)
 		}
 	}
 	if _, ok, _ := contractdoc.Template("33"); ok {
