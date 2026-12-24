@@ -1,55 +1,73 @@
-// "How do I use this?" in three steps, what each page is for, and the short tour again.
+// Help: the guided tours (components/Tour.tsx) to take or take again, how the site works in three steps, and what
+// each page is for.
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { RotateCcw } from 'lucide-react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { Check, CircleHelp, Play, RotateCcw } from 'lucide-react';
 import { useUX } from '../uxText';
-import { Card, Modal, PageHeader } from '../components/ui';
+import { useTourT } from '../tourText';
+import { Card, PageHeader } from '../components/ui';
+import { pageToursFor, startTour, toursFor, useToursAuto, useToursDone } from '../components/Tour';
+import type { TourCtx, TourDef } from '../tour';
+import { GUIDE, guideLink, guidePartsFor, guideTitle } from '../staffGuide';
 
-const TOUR_KEY = 'et_tour_done';
-const TOUR_EVENT = 'et-tour';
-
-export const replayTour = () => {
-  try { localStorage.removeItem(TOUR_KEY); } catch { /* ignore */ }
-  window.dispatchEvent(new Event(TOUR_EVENT));
-};
-
-/** Three short cards on the first visit; never again unless replayed from Help. */
-export function FirstVisitTour() {
+export function HelpScreen({ ctx, teamId, role }: { ctx: TourCtx; teamId?: string; role?: string }) {
   const ux = useUX();
-  const seen = () => { try { return localStorage.getItem(TOUR_KEY) === '1'; } catch { return true; } };
-  const [open, setOpen] = useState(() => !seen());
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const again = () => { setI(0); setOpen(true); };
-    window.addEventListener(TOUR_EVENT, again);
-    return () => window.removeEventListener(TOUR_EVENT, again);
-  }, []);
-  if (!open) return null;
-  const done = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch { /* ignore */ } setOpen(false); };
-  const steps = ux.helpSteps;
-  const last = i === steps.length - 1;
-  return (
-    <Modal title={steps[i].title} onClose={done} size="sm"
-      footer={<>
-        <span className="tour-step muted small">{ux.tourStep(i + 1, steps.length)}</span>
-        {!last && <button className="btn btn-ghost" onClick={done}>{ux.tourSkip}</button>}
-        <button className="btn btn-primary" autoFocus onClick={() => (last ? done() : setI(i + 1))}>{last ? ux.tourDone : ux.tourNext}</button>
-      </>}>
-      <div className="tour-body">
-        <span className="tour-n" aria-hidden>{i + 1}</span>
-        <p>{steps[i].body}</p>
-      </div>
-    </Modal>
-  );
-}
-
-export function HelpScreen() {
-  const ux = useUX();
-  const nav = useNavigate();
+  const tt = useTourT();
+  const done = useToursDone();
+  const tours = toursFor(ctx);
+  const [auto, setAuto] = useToursAuto();
+  // The page guides follow the menu, which is on the screen once this page is
+  const [pages, setPages] = useState<TourDef[]>([]);
+  useEffect(() => { setPages(pageToursFor(ctx)); }, [ctx.home, ctx.journey, ctx.training]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="page home-focus">
-      <PageHeader title={ux.helpTitle} subtitle={ux.helpLead}
-        actions={<button className="btn" onClick={() => { nav('/'); replayTour(); }}><RotateCcw size={15} /> {ux.helpReplay}</button>} />
+      <PageHeader title={ux.helpTitle} subtitle={ux.helpLead} />
+      <section className="guides" aria-label={tt.ui.guidesTitle} data-tour="guides">
+        <h2 className="guides-title">{tt.ui.guidesTitle}</h2>
+        <p className="muted guides-lead">{tt.ui.guidesLead}</p>
+        <ol className="guide-list">
+          {tours.map((tour, i) => {
+            const seen = done.has(tour.id);
+            return (
+              <li key={tour.id} className={`guide ${seen ? 'guide-done' : ''}`}>
+                <span className="guide-n" aria-hidden>{seen ? <Check size={18} /> : i + 1}</span>
+                <div className="guide-text">
+                  <b>{tt.tours[tour.id].title}</b>
+                  <p>{tt.tours[tour.id].summary}</p>
+                  {seen && <small className="guide-seen">{tt.ui.finished}</small>}
+                </div>
+                <button className={`btn btn-sm ${seen ? '' : 'btn-primary'}`} onClick={() => startTour(tour.id)}>
+                  {seen ? <><RotateCcw size={14} /> {tt.ui.again}</> : <><Play size={14} /> {tt.ui.start}</>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <section className="guides" aria-label={tt.ui.pagesTitle}>
+        <div className="guides-head">
+          <div>
+            <h2 className="guides-title">{tt.ui.pagesTitle}</h2>
+            <p className="muted guides-lead">{tt.ui.pagesLead}</p>
+          </div>
+          <label className="check guide-auto" data-tour="guide-auto">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {tt.ui.autoLabel}
+          </label>
+        </div>
+        <ul className="page-guides" data-tour="page-guides">
+          {pages.map((tour) => (
+            <li key={tour.id}>
+              <button className="page-guide" onClick={() => startTour(tour.id)}>
+                <CircleHelp size={16} aria-hidden className="muted" />
+                <span><b>{tt.tours[tour.id]?.title}</b><small className="muted">{tt.tours[tour.id]?.summary}</small></span>
+                {done.has(tour.id) && <Check size={15} className="guide-seen" aria-label={tt.ui.finished} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <TeamGuide teamId={teamId} role={role} />
       <ol className="help-steps">
         {ux.helpSteps.map((s, i) => (
           <li key={s.title} className="help-step">
@@ -64,5 +82,40 @@ export function HelpScreen() {
         </dl>
       </Card>
     </div>
+  );
+}
+
+/** The staff guide (../guide/*.md): the general part, the person's team, and any other team's on request. */
+function TeamGuide({ teamId, role }: { teamId?: string; role?: string }) {
+  const tt = useTourT();
+  const mine = guidePartsFor(teamId, role);
+  const [part, setPart] = useState(mine[1] ?? mine[0]);
+  const others = Object.keys(GUIDE).filter((p) => !mine.includes(p)).sort((x, y) => guideTitle(x).localeCompare(guideTitle(y)));
+  return (
+    <section className="guides" aria-label={tt.ui.teamGuide} data-tour="team-guide">
+      <h2 className="guides-title">{tt.ui.teamGuide}</h2>
+      <p className="muted guides-lead">{tt.ui.teamGuideLead}</p>
+      <div className="guide-tabs">
+        <div className="card-chips" role="tablist">
+          {mine.map((p) => (
+            <button key={p} role="tab" className={`chip ${part === p ? 'chip-on' : ''}`} aria-selected={part === p} onClick={() => setPart(p)}>{guideTitle(p)}</button>
+          ))}
+        </div>
+        <select value={others.includes(part) ? part : ''} onChange={(e) => e.target.value && setPart(e.target.value)} aria-label={tt.ui.otherTeam}>
+          <option value="">{tt.ui.otherTeam}</option>
+          {others.map((p) => <option key={p} value={p}>{guideTitle(p)}</option>)}
+        </select>
+      </div>
+      <article className="card guide-md">
+        <Markdown remarkPlugins={[remarkGfm]} components={{
+          // A link to another part opens it here; anything else opens in a new tab
+          a: ({ href, children }) => {
+            const to = guideLink(href);
+            return to ? <a href={`#${to}`} onClick={(e) => { e.preventDefault(); setPart(to); }}>{children}</a>
+              : <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+          },
+        }}>{GUIDE[part] ?? ''}</Markdown>
+      </article>
+    </section>
   );
 }

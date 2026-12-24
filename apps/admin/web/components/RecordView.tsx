@@ -191,7 +191,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     </>
   ) : (
     <>
-      <section className="actzone">
+      <section className="actzone" data-tour="nextstep">
         <h4 className="zone-label">{t.doNowZone}</h4>
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
@@ -235,7 +235,7 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
   const { t } = useT();
   return (
     <>
-      <section className="actzone">
+      <section className="actzone" data-tour="nextstep">
         <h4 className="zone-label">{t.doNowZone}</h4>
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
@@ -375,14 +375,14 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
   const owner = users?.find((u) => u.id === r.assignedById)?.name;
   const contactIcons = compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
     <div className="head-contacts">
-      {toggleChat ? <button type="button" className={`icon-btn head-icon head-chat ${chatOpen ? 'on' : ''}`} aria-expanded={chatOpen} onClick={toggleChat} title={chatOpen ? t.closeChat : t.openChat} aria-label={chatOpen ? t.closeChat : t.openChat}><MessageCircle size={18} /></button>
+      {toggleChat ? <button type="button" data-tour="chat" className={`icon-btn head-icon head-chat ${chatOpen ? 'on' : ''}`} aria-expanded={chatOpen} onClick={toggleChat} title={chatOpen ? t.closeChat : t.openChat} aria-label={chatOpen ? t.closeChat : t.openChat}><MessageCircle size={18} /></button>
         : r.chat && <a className="icon-btn head-icon head-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint} aria-label={t.openChat}><MessageCircle size={18} /></a>}
       {r.contact?.phones.map((ph) => <button key={ph} type="button" className="icon-btn head-icon" onClick={() => copy(ph)} title={`${ph} · ${t.copy}`} aria-label={`${ph} · ${t.copy}`}><Phone size={17} /></button>)}
       {r.contact?.emails.map((e) => <button key={e} type="button" className="icon-btn head-icon" onClick={() => copy(e)} title={`${e} · ${t.copy}`} aria-label={`${e} · ${t.copy}`}><Mail size={17} /></button>)}
     </div>
   ) : null;
   return (
-    <header className={`record-head ${compact ? 'record-head-compact' : ''}`}>
+    <header className={`record-head ${compact ? 'record-head-compact' : ''}`} data-tour="record-head">
       <Avatar name={name} size={variant === 'page' ? 52 : 44} />
       <div className="record-title">
         {compact && <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>}
@@ -402,7 +402,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
         </div>
         {!compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
           <div className="contact-actions">
-            {toggleChat ? <button type="button" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
+            {toggleChat ? <button type="button" data-tour="chat" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
               <MessageCircle size={14} /> {chatOpen ? t.closeChat : t.openChat}
             </button> : r.chat && <a className="contact-pill contact-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint}><MessageCircle size={14} /> {t.openChat}</a>}
             {r.contact?.phones.map((p) => (
@@ -470,7 +470,7 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const failed = pipe.stages.find((s) => s.id === r.stageId && s.semantics === 'failure');
   const d = daysSince(r.movedTime);
   return (
-    <div className="track">
+    <div className="track" data-tour="track">
       <div className="track-bar">
         {steps.map((s, i) => (
           <span key={s.id} className={`track-step ${i < here ? 'done' : i === here ? 'now' : ''}`} title={nice(s.name)} />
@@ -611,7 +611,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
   return (
-    <section className="nextstep">
+    <section className="nextstep" data-tour="nextstep">
       {waitingCallout}
       <SignedInApp r={r} />
       <header className="nextstep-head">
@@ -621,7 +621,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
           {next && task(next.id) && <div className="nextstep-to muted small"><ArrowRight size={13} /> {nice(next.name)}</div>}
         </div>
         <Popover open={menu} setOpen={setMenu} align="right" width={300}
-          trigger={<button className="link-btn nextstep-other" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
+          trigger={<button className="link-btn nextstep-other" data-tour="other-stage" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
           <div className="menu">
             <div className="menu-label">{t.moveStages}</div>
             {process.map((s) => <button key={s.id} className="menu-item" onClick={() => { setMenu(false); setTarget(s.id); }}><span className="stage-dot" style={{ background: s.color || undefined }} />{nice(s.name)}</button>)}
@@ -784,7 +784,7 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
   });
   return (
     <div className="record-tabs" ref={box} tabIndex={-1}>
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" data-tour="tabs">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
         <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
         {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}{unread > 0 && tab !== 'app' && <span className="count count-alert" title={a.unreadMsgs(unread)}>{unread}</span>}</button>}
