@@ -81,7 +81,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard)
 	fin := finance.New(d, crmMod, trainingMod)
-	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod)
+	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod, crmMod)
 	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod, chatMod)
 	filesMod := files.New(d)
@@ -277,9 +277,10 @@ func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Che
 	return box.Checklist, err
 }
 
-// OpenLine: the label of a line on the student's current list that staff haven't accepted yet ("" when there is none).
+// OpenLine: the label of a line staff can ask for and haven't accepted yet ("" when there is none), one from an earlier
+// stage too.
 func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement string) (string, error) {
-	box, err := b.m.Box(ctx, studentID)
+	box, err := b.m.StaffBox(ctx, studentID, false)
 	for _, g := range box.Groups {
 		for _, l := range g.Items {
 			if l.ID == requirement && !l.Received {

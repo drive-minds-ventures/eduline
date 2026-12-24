@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -200,8 +201,21 @@ func (m *Module) isTestStudent(ctx context.Context, it item) bool {
 	return false
 }
 
-// writeRecord changes fields and, with stageID, moves the record.
+// writeRecord changes fields and, with stageID, moves the record; a move also ends the deal's signed-contract to-do.
 func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
+	res, err := m.changeRecord(ctx, portal, et, id, input, stageID, o)
+	if err != nil || et != 2 || stageID == "" {
+		return res, err
+	}
+	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		return CloseSignedTodos(ctx, tx, id, stageID, time.Now(), actualFrom(ctx).Email)
+	}); err != nil {
+		logWarn(ctx, "crm: signed-contract to-do not closed", err) // the move is made; Bitrix24's event closes it
+	}
+	return res, nil
+}
+
+func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
 	if !m.d.Bitrix.WriteEnabled() {
 		return nil, errWritesOff
 	}
@@ -287,6 +301,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 
 	defs := portal.Fields[strconv.Itoa(et)]
+	riskReason := "" // why a manager made the contract in spite of a visa risk (contract_stops.go)
 	if stageID != "" {
 		pipe := portal.PipelineOf(et, ref.CategoryID)
 		if pipe == nil || pipe.stage(stageID) == nil {
@@ -315,6 +330,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		if len(missing) > 0 {
 			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
+		}
+		if entersContract(portal, et, it, stageID) {
+			if riskReason, err = m.checkContractStops(ctx, portal, after, persona, o.reason); err != nil {
+				return nil, err
+			}
 		}
 		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
 		// in Korea illegally). A manager can still decide to.
@@ -389,7 +409,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		fields[flag] = value
 	}
 	if first {
-		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		data := LogData{Title: str(it["title"]), Changes: changes, Via: via, Reason: riskReason}
 		if feeChange {
 			data.Reason = strings.TrimSpace(o.reason)
 		}
@@ -507,7 +527,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if err := m.keepLogins(ctx, m.d.DB, et, id, logins); err != nil {
 		return nil, err
 	}
-	reason := ""
+	reason := riskReason
 	if feeChange {
 		reason = strings.TrimSpace(o.reason)
 	}

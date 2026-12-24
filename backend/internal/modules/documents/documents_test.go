@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
@@ -17,7 +18,8 @@ import (
 // fakeBitrix answers the one batch the module sends: the student's smart-process items, by contact 7001.
 // An open 1046:31 visa item (passport ticked), an open 1050:27 school, and a failed 1050:27 school. 1042
 // answers with the error the live portal gave for a deal filter: one bad list must not empty the box.
-func fakeBitrix(t *testing.T) *httptest.Server {
+// Once applying is set there is an open application to a school in Mongolia's pipeline too (1046:25).
+func fakeBitrix(t *testing.T, applying *atomic.Bool) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/rest/1/secret/batch.json" {
@@ -30,18 +32,22 @@ func fakeBitrix(t *testing.T) *httptest.Server {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		for et, cmd := range in.Cmd {
 			q, _ := url.QueryUnescape(cmd)
-			if !strings.Contains(q, "filter[contactId]=7001") || strings.Contains(q, "parentId2") {
+			if !strings.Contains(q, "filter[contactId]=7001") || strings.Contains(q, "filter[parentId2]") {
 				t.Errorf("%s: want the items by the student's contact, got %s", et, q)
 			}
+		}
+		degree := []any{
+			map[string]any{"id": 81, "title": "test documents", "stageId": "DT1046_31:NEW", "categoryId": 31, "UF_CRM_11_1785670256": "Y"},
+		}
+		if applying.Load() {
+			degree = append(degree, map[string]any{"id": 82, "title": "Ханян их сургууль", "stageId": "DT1046_25:NEW", "categoryId": 25})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
 			"result_error": map[string]any{
 				"1042": map[string]any{"error": "INVALID_ARG_VALUE", "error_description": "Invalid filter: field 'PARENT_ID_2' is not allowed in filter"},
 			},
 			"result": map[string]any{
-				"1046": map[string]any{"items": []any{
-					map[string]any{"id": 81, "title": "test documents", "stageId": "DT1046_31:NEW", "categoryId": 31, "UF_CRM_11_1785670256": "Y"},
-				}},
+				"1046": map[string]any{"items": degree},
 				"1050": map[string]any{"items": []any{
 					map[string]any{"id": 90, "title": "Сөүлийн их сургууль", "stageId": "DT1050_27:NEW", "categoryId": 27},
 					map[string]any{"id": 91, "title": "Хаагдсан сургууль", "stageId": "DT1050_27:FAIL", "categoryId": 27},
@@ -59,10 +65,12 @@ type listResp struct {
 	Groups      []struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`
+		Later bool   `json:"later"`
 		Items []struct {
 			ID       string `json:"id"`
 			Label    string `json:"label"`
 			Received bool   `json:"received"`
+			Optional bool   `json:"optional"`
 			Files    []struct {
 				ID string `json:"id"`
 			} `json:"files"`
@@ -71,7 +79,8 @@ type listResp struct {
 }
 
 func TestDocumentBox(t *testing.T) {
-	fb := fakeBitrix(t)
+	var applying atomic.Bool
+	fb := fakeBitrix(t, &applying)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = fb.URL + "/rest/1/secret/" })
 
 	student, _ := e.SeedStudent(t, "test", "documents")
@@ -92,8 +101,9 @@ func TestDocumentBox(t *testing.T) {
 	}
 
 	out := get()
-	if !out.Linked || len(out.Groups) != 2 {
-		t.Fatalf("want 2 open groups (the failed school hidden), got %+v", out)
+	// The open school's papers for after admission are a list of their own, not due yet.
+	if !out.Linked || len(out.Groups) != 3 || out.Groups[2].ID != "1050:90:after" || !out.Groups[2].Later {
+		t.Fatalf("want 2 open groups and one for later (the failed school hidden), got %+v", out)
 	}
 	visa, school := out.Groups[0], out.Groups[1]
 	if visa.Title != "Визийн бичиг баримт" || len(visa.Items) != 10 {
@@ -116,6 +126,11 @@ func TestDocumentBox(t *testing.T) {
 		t.Fatalf("want the passport ticked, got %d ticked", ticked)
 	}
 	total := len(visa.Items) + len(school.Items)
+	for _, l := range school.Items {
+		if l.Optional { // the art portfolio
+			total--
+		}
+	}
 	if out.Outstanding != total-1 {
 		t.Fatalf("outstanding = %d, want %d", out.Outstanding, total-1)
 	}
@@ -139,15 +154,16 @@ func TestDocumentBox(t *testing.T) {
 		}
 	}
 
-	// A finished upload shows under its line and that line stops counting as outstanding.
+	// A finished upload shows under its line and that line stops counting as outstanding. Both records ask for a photo, and
+	// the one upload counts for both.
 	var fileID string
 	if err := e.Pool.QueryRow(t.Context(), `insert into app.student_documents (student_id, requirement, label, object_key, filename, status, size_bytes, uploaded_at)
 		values ($1, $2, 'Цээж зураг', $3, 'photo.jpg', 'uploaded', 1000, now()) returning id`, student, photo, "students/"+student+"/1.jpg").Scan(&fileID); err != nil {
 		t.Fatal(err)
 	}
 	out = get()
-	if out.Outstanding != total-2 {
-		t.Fatalf("after upload outstanding = %d, want %d", out.Outstanding, total-2)
+	if out.Outstanding != total-3 {
+		t.Fatalf("after upload outstanding = %d, want %d", out.Outstanding, total-3)
 	}
 
 	// Another student can't see, open or delete it.
@@ -278,31 +294,47 @@ func TestDocumentBox(t *testing.T) {
 		t.Errorf("school line upload (storage off): %d %s", res.Code, res.Body)
 	}
 
-	// Once Bitrix24 has a checklist it takes over; app lines with files stay under "Өмнө илгээсэн".
+	// Once Bitrix24 has a checklist it takes over. A paper sent before counts on Bitrix24's line for the same paper; one
+	// Bitrix24 doesn't ask for stays under "Өмнө илгээсэн".
 	e.Exec(t, `update app.students set group_id = 'higher' where account_id = $1`, student)
 	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status, uploaded_at)
-		values ($1, 'app:passport', 'Гадаад паспорт', $2, 'p.pdf', 'uploaded', now())`, student, "students/"+student+"/2.pdf")
+		values ($1, 'app:passport', 'Гадаад паспорт', $2, 'p.pdf', 'uploaded', now()),
+		       ($1, 'app:bank', 'Банкны хуулга', $3, 'b.pdf', 'uploaded', now())`, student, "students/"+student+"/2.pdf", "students/"+student+"/3.pdf")
 	out = get()
-	if len(out.Groups) != 3 || out.Groups[2].Title != "Өмнө илгээсэн" || len(out.Groups[2].Items) != 1 {
+	if len(out.Groups) != 4 || out.Groups[3].Title != "Өмнө илгээсэн" || len(out.Groups[3].Items) != 1 || out.Groups[3].Items[0].ID != "app:bank" {
 		t.Fatalf("after Bitrix takes over: %+v", out.Groups)
+	}
+	for g, id := range []string{passport, "1050:90:UF_CRM_13_1786433616"} {
+		for _, l := range out.Groups[g].Items {
+			if l.ID == id && len(l.Files) != 1 {
+				t.Errorf("the passport sent before isn't on %s: %+v", id, l)
+			}
+		}
 	}
 	if res := e.Do(t, "POST", "/v1/documents/uploads", tok, map[string]any{"requirement": "app:diploma", "filename": "d.pdf"}); res.Code != http.StatusUnprocessableEntity {
 		t.Errorf("app line after Bitrix took over: %d", res.Code)
 	}
 
-	// Choosing a school after CRM takes over must still surface the catalogue line
-	// and accept uploads against the same line ID as before the handoff.
+	// Choosing a school after CRM takes over must still surface the catalogue line while the application gathers its
+	// papers, and accept uploads against the same line ID as before the handoff. At the visa stage (the fixture's only
+	// record for Mongolia) the school has its papers, so the line isn't asked for.
 	e.Exec(t, `update app.students set apply_from='mn', degree='ba' where account_id=$1`, student)
 	e.Exec(t, `insert into app.student_school_choices(student_id,rank,school_id) values($1,1,$2)`, student, hanyang)
-	found := false
-	for _, group := range get().Groups {
-		for _, line := range group.Items {
-			if line.ID == parents.ID {
-				found = true
+	asked := func() bool {
+		for _, group := range get().Groups {
+			for _, line := range group.Items {
+				if line.ID == parents.ID {
+					return true
+				}
 			}
 		}
+		return false
 	}
-	if !found {
+	if asked() {
+		t.Error("a school's application paper is asked for at the visa stage")
+	}
+	applying.Store(true)
+	if !asked() {
 		t.Fatal("chosen school's document disappeared behind CRM checklist")
 	}
 	if res := e.Do(t, "POST", "/v1/documents/uploads", tok, map[string]any{"requirement": parents.ID, "filename": "p.pdf"}); res.Code != http.StatusServiceUnavailable {

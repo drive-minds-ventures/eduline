@@ -277,6 +277,7 @@ components:
         stage: { type: string, description: "Staff stage name of the item; '' for the app's and the universities' groups" }
         hint: { type: string, description: "What the group is for or when it is due, e.g. 'D-2 визэнд', 'Тэнцсэний дараа'" }
         later: { type: boolean, description: "Due after a later step (interview, admission); not counted in outstanding" }
+        past: { type: boolean, description: "Its stage is over: only what was sent, ticked or asked for shows. The dashboard also gets the lines never sent, so staff can ask for one" }
         items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
     DocumentLine:
       type: object
@@ -323,10 +324,11 @@ components:
       properties:
         revision: { type: integer }
         submit: { type: boolean }
+        strict: { type: boolean, description: "Check the anket's required questions and formats when it is submitted. App builds from before these checks leave it out, and their answers are taken as they are" }
         answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
     ContractInfo:
       type: object
-      required: [stageId, formKey, fields]
+      required: [stageId, formKey, fields, stops, canOverride]
       properties:
         stageId: { type: string, description: The pipeline's contract stage }
         formKey: { type: string, description: The student's form with the same questions }
@@ -334,13 +336,25 @@ components:
           type: array
           items:
             type: object
-            required: [key, label, options, filled, locked]
+            required: [key, label, options, filled, locked, value, hidden]
             properties:
               key: { type: string }
               label: { type: string }
               options: { type: array, items: { type: string } }
               filled: { type: boolean }
               locked: { type: boolean, description: This person may not type it }
+              value: { type: string, description: 'As the contract prints it, "" when hidden' }
+              hidden: { type: boolean, description: 'Filled in, but not shown: a register or passport number, or a detail this person may not see' }
+        stops:
+          type: array
+          description: What stops the contract although every detail is filled in
+          items:
+            type: object
+            required: [code, about]
+            properties:
+              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk] }
+              about: { type: array, items: { type: string }, description: 'The schools, questions or answers it is about' }
+        canOverride: { type: boolean, description: 'This person may go on in spite of a visa risk, with a reason' }
     AdvisorFormSummary:
       type: object
       required: [key, title, status, filled, total, due]
@@ -1151,7 +1165,7 @@ components:
         dueAt: { type: [string, 'null'], format: date-time }
     StaffTodo:
       type: object
-      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt]
+      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt, alert]
       properties:
         id: { type: string }
         entityTypeId: { type: integer }
@@ -1160,6 +1174,7 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+        alert: { type: boolean, description: "From the app itself (a contract signed, a form sent): the dashboard also pops it up" }
     FormIssued:
       type: object
       required: [ok]
@@ -1407,6 +1422,199 @@ components:
         isMinor: { type: boolean, description: under 18 today }
         lastSeenAt: { type: [string, 'null'], format: date-time, description: last time one of their devices checked in }
         devices: { type: integer, description: devices registered for push }
+    AdminSchoolDetail:
+      description: A school with its app pages and (language centres) the details the app shows
+      allOf:
+        - { $ref: '#/components/schemas/AdminSchool' }
+        - type: object
+          required: [nameKo, details, pages]
+          properties:
+            nameKo: { type: [string, 'null'] }
+            details: { type: object, additionalProperties: true }
+            pages: { type: array, items: { $ref: '#/components/schemas/AdminSchoolPage' } }
+    AdminSchoolPage:
+      type: object
+      description: One of a school's app pages; its content is at /admin/v1/schools/{id}/pages/{pageID}
+      required: [id, level, name]
+      properties:
+        id: { type: string }
+        level: { type: string, enum: [undergrad, grad, college] }
+        name: { type: string }
+    SchoolPage:
+      type: object
+      required: [id, level, updatedAt, content]
+      properties:
+        id: { type: string }
+        level: { type: string, enum: [undergrad, grad, college] }
+        updatedAt: { type: string, description: send it back with a save }
+        content: { $ref: '#/components/schemas/SchoolPageContent' }
+    SchoolPageContent:
+      type: object
+      description: >-
+        What the app shows on a university page, in sections. A read has them all; a save changes only the sections it
+        sends. The tuition range, cheapest dorm, counts, fields and search text of the app's list are worked out from the rows.
+      properties:
+        basics: { $ref: '#/components/schemas/SchoolPageBasics' }
+        language: { $ref: '#/components/schemas/SchoolPageLanguage' }
+        rounds: { type: array, items: { $ref: '#/components/schemas/SchoolPageRound' } }
+        overview:
+          type: object
+          description: 'The page''s other texts by their English label, e.g. "Contact"; a label left out is cleared'
+          additionalProperties: { type: string }
+        tuition: { type: array, items: { $ref: '#/components/schemas/SchoolPageTuition' } }
+        scholarships: { type: array, items: { $ref: '#/components/schemas/SchoolPageScholarship' } }
+        dorms: { type: array, items: { $ref: '#/components/schemas/SchoolPageDorm' } }
+        programs:
+          type: array
+          description: >-
+            In a save, only the programmes to change (by id) or add (empty id). Students' choices point at a programme by
+            its place in the list, so one is removed with removed true and keeps its place.
+          items: { $ref: '#/components/schemas/SchoolPageProgram' }
+    SchoolPageBasics:
+      type: object
+      required: [name, koreanName, region, campus, intake, semesterStart, appFee, appFeeText, agencyFee, scholMax, fullScholarship, womenOnly, interview, english, topikNotRequired, maps]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        koreanName: { type: string }
+        region: { type: string, enum: [Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk] }
+        campus: { type: string }
+        intake: { type: string }
+        semesterStart: { type: string, description: 'text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар' }
+        appFee: { type: [integer, 'null'] }
+        appFeeText: { type: string, description: 'the fee as the page words it; when only appFee changes, this follows it' }
+        agencyFee: { type: [integer, 'null'] }
+        scholMax: { type: integer, minimum: 0, maximum: 100, description: 'highest scholarship, % of tuition' }
+        fullScholarship: { type: boolean }
+        womenOnly: { type: boolean }
+        interview: { type: string, enum: ['yes', some, 'no'] }
+        english: { type: boolean, description: has programmes taught in English }
+        topikNotRequired: { type: boolean }
+        maps: { type: array, items: { type: object, required: [label, url], properties: { label: { type: string }, url: { type: string } } } }
+    SchoolPageLanguage:
+      type: object
+      description: 'Language routes: null = not accepted or not stated, 0 = any level'
+      required: [topik, level, ielts, grad, route, noScore, atStart, ieltsSomePrograms]
+      properties:
+        topik: { type: [integer, 'null'] }
+        level: { type: [integer, 'null'], description: level at the university's language institute }
+        ielts: { type: [number, 'null'] }
+        grad: { type: [integer, 'null'], description: TOPIK needed before graduating }
+        route: { type: [string, 'null'], description: the university's own exam or interview }
+        noScore: { type: boolean }
+        topikNote: { type: string }
+        levelNote: { type: string }
+        ieltsNote: { type: string }
+        gradNote: { type: string }
+        atStart: { type: boolean, description: grad is needed when classes start instead }
+        ieltsSomePrograms: { type: boolean }
+    SchoolPageRound:
+      type: object
+      required: [n, start, end, closed, otherIntake]
+      properties:
+        n: { type: integer }
+        app: { type: string, description: 'online application, as the app shows it' }
+        doc: { type: string }
+        res: { type: string }
+        start: { type: [string, 'null'], description: 'YYYY-MM-DD; open, soon or closed in the app follows these dates' }
+        end: { type: [string, 'null'] }
+        closed: { type: boolean }
+        otherIntake: { type: boolean }
+    SchoolPageTuition:
+      type: object
+      required: [group, perSemester, oneTime]
+      properties:
+        group: { type: string }
+        appliesTo: { type: string }
+        perSemester: { type: [integer, 'null'] }
+        oneTime: { type: [integer, 'null'] }
+        basis: { type: string }
+        notes: { type: string }
+    SchoolPageScholarship:
+      type: object
+      required: [type, benefit, section]
+      properties:
+        type: { type: string }
+        appliesTo: { type: string }
+        track: { type: string }
+        criterion: { type: string }
+        benefit: { type: string }
+        when: { type: string }
+        notes: { type: string }
+        section: { type: string, enum: [new, enrolled, both, other] }
+        period: { type: string }
+    SchoolPageDorm:
+      type: object
+      required: [name, fee]
+      properties:
+        name: { type: string }
+        room: { type: string }
+        fee: { type: [integer, 'null'] }
+        period: { type: string }
+        notes: { type: string }
+    SchoolPageProgram:
+      type: object
+      required: [id, name, langs, degrees, tuition]
+      properties:
+        id: { type: string, description: empty for a new programme }
+        college: { type: string }
+        name: { type: string }
+        nameMn: { type: string }
+        field: { type: string, description: a key of /v1/study-fields }
+        track: { type: string }
+        langs: { type: array, items: { type: string, enum: [ko, en, zh] } }
+        freshman: { type: string, enum: ['', 'Y', 'N'] }
+        transfer: { type: string, enum: ['', 'Y', 'N'] }
+        degrees: { type: array, items: { type: string, enum: [M, D, I] } }
+        selection: { type: string }
+        selectionKind: { type: string, enum: ['', int, port, maybe] }
+        language: { type: string }
+        tuition: { type: [integer, 'null'] }
+        tuitionText: { type: string }
+        notes: { type: string }
+        removed: { type: boolean }
+    SchoolRequirements:
+      type: object
+      required: [degree, updatedAt, documents]
+      properties:
+        degree: { type: string, enum: [ba, ma] }
+        updatedAt: { type: string, description: 'send it back with a save; empty while there is no list' }
+        documents: { type: array, items: { $ref: '#/components/schemas/SchoolRequirement' } }
+    SchoolRequirement:
+      type: object
+      required: [code, section, kind, number, title, conditional, lines, parts]
+      properties:
+        code: { type: string, description: what students' uploads hang on; empty for a new document }
+        section: { type: string, enum: [mn, mn_plus, kr, kr_extra, kr_after_interview, kr_after_admission] }
+        kind: { type: string, enum: [document, note] }
+        number: { type: string }
+        title: { type: string }
+        conditional: { type: boolean, description: only for some students }
+        lines: { type: array, items: { $ref: '#/components/schemas/SchoolRequirementLine' } }
+        parts:
+          type: array
+          items:
+            type: object
+            required: [code, title, lines]
+            properties:
+              code: { type: string }
+              title: { type: string }
+              lines: { type: array, items: { $ref: '#/components/schemas/SchoolRequirementLine' } }
+    SchoolRequirementLine:
+      type: object
+      required: [form, how, where]
+      properties: { form: { type: string }, how: { type: string }, where: { type: string } }
+    SchoolChange:
+      type: object
+      required: [id, at, by, kind, key, undo, before, after]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        kind: { type: string, enum: [page, requirements] }
+        key: { type: string, description: 'the page''s id, or the degree of the list' }
+        undo: { type: boolean, description: this save undid another }
+        before: { description: 'the changed sections (page) or the list (requirements) before the save' }
+        after: { description: 'the same after it' }
     AdminSchool:
       type: object
       description: A school as the dashboard's school list shows it, hidden ones too.
@@ -3537,13 +3745,13 @@ paths:
       - { name: et, in: path, required: true, schema: { type: integer, enum: [2] } }
       - { name: id, in: path, required: true, schema: { type: integer } }
     get:
-      summary: Which of the student's and parents' details the contract needs are filled in (never the values)
+      summary: The student's and parents' details as the contract will print them (never the register or passport number), and what stops the contract
       tags: [admin, crm]
       responses:
         '200': { description: The details, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
         '403': { description: No edit permission }
     put:
-      summary: Fill in contract details on the student's contact and their parents' company
+      summary: Fill in or correct contract details on the student's contact and their parents' company
       tags: [admin, crm]
       requestBody:
         required: true
@@ -4764,7 +4972,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -5159,6 +5367,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
+        '409': { description: "Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:
@@ -5256,7 +5465,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
-      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"
+      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5601,14 +5810,14 @@ paths:
         '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
   /admin/v1/crm/todos:
     get:
-      summary: "The person's open to-dos from robots (as viewed), soonest first"
+      summary: "The person's open to-dos from robots and the app (as viewed), soonest first"
       tags: [admin, crm]
       responses:
         '200': { description: To-dos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffTodo' } } } } }
   /admin/v1/crm/todos/{id}/done:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     post:
-      summary: "Tick off one of the person's own to-dos. Logged"
+      summary: "Tick off one of the person's own to-dos, for everyone who got the same one from the app. Logged"
       tags: [admin, crm]
       responses:
         '204': { description: Done }
@@ -5852,15 +6061,43 @@ paths:
             application/json:
               schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminSchool' } } } }
     post:
-      summary: "Not built yet: add a school (editor)"
-      tags: [admin]
-      x-owner: Cyber
+      summary: Add a school (editor). It starts hidden; a university or college gets an empty app page per level
+      description: >-
+        kind defaults to university. A university gets an undergrad page (degrees empty or with ba) and a grad page
+        (ma or phd); a college one college page; a language centre or academy none (language centres are listed by
+        /v1/language-schools). A page's region is the city, so for those kinds city must be one of the app's regions
+        (Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk).
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, city]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                nameKo: { type: string }
+                city: { type: string }
+                kind: { type: string, enum: [university, college, language_school, academy] }
+                degrees: { type: array, items: { type: string, enum: [ba, ma, phd, d4, college] } }
       responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+        '201': { description: The new school, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '400': { description: 'bad name, kind, city or degrees' }
   /admin/v1/schools/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One school with its app pages (staff)
+      tags: [admin, schools]
+      responses:
+        '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '404': { description: Not found }
     patch:
-      summary: Show or hide a school in the app, or fix its name, city and flags (editor)
+      summary: Show or hide a school in the app, fix its name, Korean name, city and flags, or a language centre's app details (editor)
+      description: >-
+        The app's university pages have their own name, region and fees (often the name with a campus): change those
+        with PUT /admin/v1/schools/{id}/pages/{pageID}. details is only for a language centre; a key set to null is
+        removed.
       tags: [admin, schools]
       requestBody:
         required: true
@@ -5871,12 +6108,17 @@ paths:
               properties:
                 published: { type: boolean }
                 name: { type: string, minLength: 1, maxLength: 200 }
+                nameKo: { type: string, description: empty clears it }
                 city: { type: string }
                 hasScholarship: { type: boolean }
                 hasDorm: { type: boolean }
+                details:
+                  type: object
+                  description: 'A language centre''s app details: shortName, fullName, district, openTerm, dormNote, paymentNote (text), installments, noDorm (boolean), terms ([{term, month}]), fees ({registration, tuition, dorm})'
+                  additionalProperties: true
       responses:
         '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchool' } } } }
-        '400': { description: bad name }
+        '400': { description: 'bad name, or details on a school that is not a language centre' }
         '404': { description: Not found }
     delete:
       summary: "Not built yet: delete a school (editor)"
@@ -5884,6 +6126,117 @@ paths:
       x-owner: Cyber
       responses:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/schools/export:
+    get:
+      summary: Every school with its pages and required papers, as one JSON file (staff)
+      description: School data only, nothing about students or staff.
+      tags: [admin, schools]
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exportedAt, schools]
+                properties:
+                  exportedAt: { type: string, format: date-time }
+                  schools: { type: array, items: { type: object, additionalProperties: true } }
+  /admin/v1/schools/{id}/pages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Add an empty app page for a level a university or college has none for (editor)
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [level], properties: { level: { type: string, enum: [undergrad, grad, college] } } } } }
+      responses:
+        '201': { description: The school with its pages, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
+        '400': { description: 'bad level, or not a university or college' }
+        '404': { description: Not found }
+        '409': { description: 'page_exists: it has a page for this level' }
+  /admin/v1/schools/{id}/pages/{pageID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: pageID, in: path, required: true, schema: { type: string }, description: 'e.g. u-korea-university' }
+    get:
+      summary: Everything the app shows on one university page (staff)
+      tags: [admin, schools]
+      responses:
+        '200': { description: The page, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolPage' } } } }
+        '404': { description: no such page on this school }
+    put:
+      summary: Save sections of a university page (editor)
+      description: The app reads the list again on its next launch, or after 15 minutes.
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [updatedAt, content]
+              properties:
+                updatedAt: { type: string, description: the page's when it was read }
+                content: { $ref: '#/components/schemas/SchoolPageContent' }
+      responses:
+        '200': { description: The page as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolPage' } } } }
+        '400': { description: a bad value }
+        '404': { description: no such page on this school }
+        '409': { description: 'changed_since: someone else saved the page in the meantime' }
+  /admin/v1/schools/{id}/requirements/{degree}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: degree, in: path, required: true, schema: { type: string, enum: [ba, ma] } }
+    get:
+      summary: The papers a university asks for, for bachelor's or master's (staff)
+      tags: [admin, schools]
+      responses:
+        '200': { description: The list (empty when there is none yet), content: { application/json: { schema: { $ref: '#/components/schemas/SchoolRequirements' } } } }
+        '404': { description: Not found }
+    put:
+      summary: Save the whole list of papers, in order (editor)
+      description: >-
+        Keep each document's code: students' uploads hang on it. A new document has an empty code; it takes the code of
+        the same document in another university's list, so a student uploads it once for both.
+      tags: [admin, schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [updatedAt, documents]
+              properties:
+                updatedAt: { type: string }
+                documents: { type: array, items: { $ref: '#/components/schemas/SchoolRequirement' } }
+      responses:
+        '200': { description: The list as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolRequirements' } } } }
+        '400': { description: a bad value }
+        '404': { description: Not found }
+        '409': { description: 'changed_since: someone else saved the list in the meantime' }
+  /admin/v1/schools/{id}/history:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: The last 50 saves of a school's pages and papers, newest first (staff)
+      tags: [admin, schools]
+      responses:
+        '200':
+          description: Saves
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SchoolChange' } } } }
+  /admin/v1/schools/{id}/history/{entry}/undo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: entry, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Put back what a save changed, as it was before it (editor)
+      description: Later edits to the same parts are replaced too. The undo is in the history and can be undone.
+      tags: [admin, schools]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '404': { description: no such save on this school }
   /admin/v1/students/{id}/contract:
     get:
       summary: The student's signed contract with the signature (any staff)

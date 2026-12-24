@@ -18,6 +18,8 @@ export interface AdmissionsField {
   /** Belongs to one university only (portal login, exam number): never copied to other items. */
   perItem?: boolean;
   half?: boolean;
+  /** The student can't send this part of their anket without it. Staff can still save without it. */
+  required?: boolean;
 }
 export interface AdmissionsSection { id: string; title: L; hint?: L; fields: AdmissionsField[] }
 
@@ -29,27 +31,27 @@ export const ADMISSIONS: AdmissionsSection[] = [
   {
     id: 'personal', title: l('Хувийн мэдээлэл', 'Personal details', '개인 정보'),
     fields: [
-      f('lastNameLatin', l('Овог (латинаар)', 'Surname (Latin)', '성 (영문)'), 'text', { half: true }),
-      f('firstNameLatin', l('Нэр (латинаар)', 'Given name (Latin)', '이름 (영문)'), 'text', { half: true }),
+      f('lastNameLatin', l('Овог (латинаар)', 'Surname (Latin)', '성 (영문)'), 'text', { required: true, half: true }),
+      f('firstNameLatin', l('Нэр (латинаар)', 'Given name (Latin)', '이름 (영문)'), 'text', { required: true, half: true }),
       f('nameKorean', l('Нэр (солонгосоор)', 'Name in Korean', '한글 이름'), 'text', { half: true }),
-      f('gender', l('Хүйс', 'Sex', '성별'), 'select', { half: true, options: [l('Эрэгтэй', 'Male', '남'), l('Эмэгтэй', 'Female', '여')] }),
-      f('birthDate', l('Төрсөн огноо', 'Date of birth', '생년월일'), 'date', { half: true }),
-      f('nationality', l('Иргэншил', 'Nationality', '국적'), 'text', { half: true }),
-      f('passportNo', l('Гадаад пасспортын дугаар', 'Passport number', '여권번호'), 'text', { half: true, sensitive: 'identity' }),
-      f('passportExpiry', l('Пасспорт дуусах огноо', 'Passport expiry', '여권 만료일'), 'date', { half: true, sensitive: 'identity' }),
+      f('gender', l('Хүйс', 'Sex', '성별'), 'select', { required: true, half: true, options: [l('Эрэгтэй', 'Male', '남'), l('Эмэгтэй', 'Female', '여')] }),
+      f('birthDate', l('Төрсөн огноо', 'Date of birth', '생년월일'), 'date', { required: true, half: true }),
+      f('nationality', l('Иргэншил', 'Nationality', '국적'), 'text', { required: true, half: true }),
+      f('passportNo', l('Гадаад пасспортын дугаар', 'Passport number', '여권번호'), 'text', { required: true, half: true, sensitive: 'identity' }),
+      f('passportExpiry', l('Пасспорт дуусах огноо', 'Passport expiry', '여권 만료일'), 'date', { required: true, half: true, sensitive: 'identity' }),
       f('registrationNo', l('Регистрийн дугаар', 'National ID number', '주민등록번호'), 'text', { half: true, sensitive: 'identity' }),
       f('arcNo', l('Гадаадын иргэний үнэмлэхний дугаар (Солонгос)', 'Alien registration no. (Korea)', '외국인등록번호'), 'text', { half: true, sensitive: 'identity' }),
       f('phoneKr', l('Солонгос дахь утас', 'Phone in Korea', '한국 연락처'), 'phone', { half: true }),
-      f('email', l('И-мэйл', 'E-mail', '이메일'), 'email', { half: true }),
+      f('email', l('И-мэйл', 'E-mail', '이메일'), 'email', { required: true, half: true }),
       f('addressKr', l('Солонгос дахь хаяг', 'Address in Korea', '한국 주소'), 'textarea'),
-      f('addressMn', l('Монгол дахь хаяг', 'Address in Mongolia', '몽골 주소'), 'textarea'),
+      f('addressMn', l('Монгол дахь хаяг', 'Address in Mongolia', '몽골 주소'), 'textarea', { required: true }),
     ],
   },
   {
     id: 'education', title: l('Боловсрол', 'Education', '학력'),
     fields: [
-      f('highSchool', l('Төгссөн ахлах сургууль', 'High school', '출신 고등학교'), 'text'),
-      f('highSchoolYear', l('Төгссөн он', 'Year graduated', '졸업 연도'), 'text', { half: true }),
+      f('highSchool', l('Төгссөн ахлах сургууль', 'High school', '출신 고등학교'), 'text', { required: true }),
+      f('highSchoolYear', l('Төгссөн он', 'Year graduated', '졸업 연도'), 'text', { required: true, half: true }),
       f('highSchoolGpa', l('Голч дүн (GPA)', 'GPA', '내신 평점'), 'text', { half: true }),
       f('university', l('Их, дээд сургууль (байгаа бол)', 'University (if any)', '대학교 (해당 시)'), 'text'),
       f('universityMajor', l('Мэргэжил', 'Major', '전공'), 'text', { half: true }),
@@ -70,9 +72,9 @@ export const ADMISSIONS: AdmissionsSection[] = [
       f('motherPhone', l('Эхийн утас', "Mother's phone", '모 연락처'), 'phone', { half: true }),
       f('motherJob', l('Эхийн ажил', "Mother's occupation", '모 직업'), 'text', { half: true }),
       f('motherBirth', l('Эхийн төрсөн огноо', "Mother's date of birth", '모 생년월일'), 'date', { half: true }),
-      f('emergencyName', l('Яаралтай үед холбоо барих хүн', 'Emergency contact', '비상 연락처 성명'), 'text', { half: true }),
-      f('emergencyRelation', l('Таны хэн болох', 'Relationship', '관계'), 'text', { half: true }),
-      f('emergencyPhone', l('Яаралтай үеийн утас', 'Emergency phone', '비상 연락처'), 'phone', { half: true }),
+      f('emergencyName', l('Яаралтай үед холбоо барих хүн', 'Emergency contact', '비상 연락처 성명'), 'text', { required: true, half: true }),
+      f('emergencyRelation', l('Таны хэн болох', 'Relationship', '관계'), 'text', { required: true, half: true }),
+      f('emergencyPhone', l('Яаралтай үеийн утас', 'Emergency phone', '비상 연락처'), 'phone', { required: true, half: true }),
     ],
   },
   {
@@ -88,9 +90,9 @@ export const ADMISSIONS: AdmissionsSection[] = [
   {
     id: 'finance', title: l('Санхүү, батлан даагч', 'Finances and sponsor', '재정 및 보증인'),
     fields: [
-      f('sponsorName', l('Батлан даагчийн овог нэр', "Sponsor's name", '재정보증인 성명'), 'text', { half: true }),
-      f('sponsorRelation', l('Таны хэн болох', 'Relationship', '관계'), 'text', { half: true }),
-      f('sponsorJob', l('Батлан даагчийн ажил, албан тушаал', "Sponsor's job", '보증인 직업'), 'text'),
+      f('sponsorName', l('Батлан даагчийн овог нэр', "Sponsor's name", '재정보증인 성명'), 'text', { required: true, half: true }),
+      f('sponsorRelation', l('Таны хэн болох', 'Relationship', '관계'), 'text', { required: true, half: true }),
+      f('sponsorJob', l('Батлан даагчийн ажил, албан тушаал', "Sponsor's job", '보증인 직업'), 'text', { required: true }),
       f('bankBalanceOwner', l('Банкны баталгаа хэний нэр дээр', 'Bank statement holder', '잔고증명 명의'), 'text', { half: true, sensitive: 'financial' }),
       f('bankBalance', l('Банкны баталгааны дүн', 'Bank statement amount', '잔고 금액'), 'text', { half: true, sensitive: 'financial' }),
     ],
@@ -101,8 +103,8 @@ export const ADMISSIONS: AdmissionsSection[] = [
     fields: [
       f('visaType', l('Одоогийн визний ангилал', 'Current visa type', '현재 체류자격'), 'text', { half: true, sensitive: 'immigration' }),
       f('visaExpiry', l('Виз дуусах огноо', 'Visa expiry', '체류 만료일'), 'date', { half: true, sensitive: 'immigration' }),
-      f('visaRefused', l('Солонгосын виз татгалзуулж байсан эсэх', 'Ever refused a Korean visa', '비자 거절 이력'), 'yesno', { half: true, sensitive: 'immigration', options: YES_NO }),
-      f('illegalStay', l('Хууль бусаар оршин сууж байсан эсэх', 'Ever overstayed', '불법체류 이력'), 'yesno', { half: true, sensitive: 'immigration', options: YES_NO }),
+      f('visaRefused', l('Солонгосын виз татгалзуулж байсан эсэх', 'Ever refused a Korean visa', '비자 거절 이력'), 'yesno', { required: true, half: true, sensitive: 'immigration', options: YES_NO }),
+      f('illegalStay', l('Хууль бусаар оршин сууж байсан эсэх', 'Ever overstayed', '불법체류 이력'), 'yesno', { required: true, half: true, sensitive: 'immigration', options: YES_NO }),
     ],
   },
   {

@@ -30,7 +30,7 @@ function formatDate(value: string) {
 }
 
 const examples: Record<string, string> = {
-  phone: '+976 99112233', passport: 'E1234567', arc: '990101-5123456', date: 'YYYY-MM-DD', link: 'https://…',
+  phone: '+976 99112233', passport: 'E1234567', arc: '990101-5123456', register: 'УБ99112233', email: 'name@example.com', date: 'YYYY-MM-DD', link: 'https://…',
 };
 
 export default function AdvisorFormScreen() {
@@ -80,7 +80,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
   const fields = pages.flatMap(p => p.fields);
   const current = pages[page] ?? pages[0];
   const more = page < pages.length - 1;
-  const needsChoice = fields.some(f => f.required && !answers[f.code]?.length);
+  const lacks = (f: AdvisorForm['fields'][number]) => !!f.required && !answers[f.code]?.some(v => v.trim());
   const additions = student ? profileAnswers(form, answers, student, prior) : {};
   const filled = fields.filter(f => answers[f.code]?.some(v => v.trim())).length;
   const change = (code: string, value: string[]) => {
@@ -95,7 +95,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
     setError('');
     try {
       const payload = Object.fromEntries(fields.filter(f => answers[f.code]).map(f => [f.code, answers[f.code]]));
-      const body: AdvisorAnswers = { answers: payload, revision: form.revision, submit };
+      const body: AdvisorAnswers = { answers: payload, revision: form.revision, submit, strict: true };
       const saved = await api<AdvisorForm>(path, { method: 'PUT', body });
       setForm(saved);
       setAnswers(saved.answers);
@@ -118,6 +118,13 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
 
   const advance = async () => {
     if (confirm) return save(true);
+    // Before the last look: open the first required question left blank, instead of a button that does nothing.
+    const blank = more ? undefined : fields.find(lacks);
+    if (blank) {
+      setPage(pages.findIndex(p => p.fields.includes(blank)));
+      setError('Заавал бөглөнө үү · ' + blank.label);
+      return;
+    }
     if (pages.length > 1 && dirty && !(await save(false))) return;
     if (more) setPage(page + 1);
     else setConfirm(true);
@@ -133,7 +140,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
           <View style={{ flexDirection: 'row', gap: space[2] }}>
             <Button flex size="md" label={confirm ? 'Засах' : 'Ноорог хадгалах'} variant="secondary" disabled={busy || (!confirm && !dirty)}
               onPress={() => confirm ? setConfirm(false) : void save(false)} />
-            <Button flex size="md" label={confirm ? 'Илгээх' : more ? 'Дараах' : 'Хянах'} disabled={busy || (!more && (!filled || needsChoice))}
+            <Button flex size="md" label={confirm ? 'Илгээх' : more ? 'Дараах' : 'Хянах'} disabled={busy || (!more && !filled)}
               onPress={() => void advance()} />
           </View>
         </>}
@@ -148,7 +155,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
         {topik && !locked && !confirm && <Text variant="small" color="textMuted">Таны зөвлөх шалгалтын мэдээллийг ашиглан өргөдлийн хугацааг төлөвлөнө. Энэ нь шалгалтын бүртгэл биш.</Text>}
       </Card>
       {form.status === 'correction' && !!form.feedback && <Card><Text variant="bodyBold">Зөвлөхийн тайлбар</Text><Text>{form.feedback}</Text></Card>}
-      {!topik && !locked && <Text variant="small" color="textMuted">Өөрт хамаарах асуултад хариулаарай. Нооргийг зөвхөн та харна. Илгээсэн хариултыг эрх бүхий ажилтан шалгана.</Text>}
+      {!topik && !locked && <Text variant="small" color="textMuted">Өөрт хамаарах асуултад хариулаарай.{fields.some(f => f.required) ? ' * тэмдэгтэй асуултыг заавал бөглөнө.' : ''} Нооргийг зөвхөн та харна. Илгээсэн хариултыг эрх бүхий ажилтан шалгана.</Text>}
       {!locked && !confirm && pages.length > 1 && <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
           {page > 0 && <Button size="md" variant="secondary" label="Өмнөх" disabled={busy} onPress={() => setPage(page - 1)} />}
@@ -178,7 +185,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
         if (!field.options.length) return (
           <Card key={field.code} style={{ gap: space[2] }}>
           <TextField label={label} accessibilityLabel={label}
-            keyboardType={date ? 'number-pad' : 'default'} placeholder={date ? 'ЖЖЖЖ-СС-ӨӨ' : undefined} editable={!busy} maxLength={1000}
+            keyboardType={date ? 'number-pad' : field.format === 'phone' ? 'phone-pad' : field.format === 'email' ? 'email-address' : 'default'} placeholder={date ? 'ЖЖЖЖ-СС-ӨӨ' : undefined} editable={!busy} maxLength={1000}
             hint={date ? 'Он, сар, өдөр · 8 орон' : metaFor<string | undefined>(examples, field.format || field.type, undefined)} value={values[0] ?? ''} autoCapitalize="none" autoCorrect={false}
             onChangeText={value => change(field.code, [date ? formatDate(value) : value])} />
           {topik && field.code === level && <View style={{ flexDirection: 'row', gap: space[2] }}>

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -206,6 +207,17 @@ func (m *Module) fillTestRecord(w http.ResponseWriter, r *http.Request) error {
 		var v any
 		if d != nil {
 			v = m.dummy(ctx, d)
+		}
+		// Not an answer that stops the contract (contract_stops.go).
+		for _, f := range contractFields {
+			if f.Code == code && slices.Contains(f.Risk, jsString(first(v))) {
+				for _, o := range d.Items {
+					if !slices.Contains(f.Risk, o.ID) {
+						v = o.ID
+						break
+					}
+				}
+			}
 		}
 		if v == nil {
 			skipped = append(skipped, code)

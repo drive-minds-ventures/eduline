@@ -2,6 +2,7 @@ package crm
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -73,7 +75,37 @@ func admissionsForms() []advisorForm {
 		} else if d.Type == "date" {
 			kind = "date"
 		}
-		out[i].Fields = append(out[i].Fields, formQuestion{Code: d.Key, Label: d.Label, Type: kind, Options: d.Options})
+		out[i].Fields = append(out[i].Fields, formQuestion{Code: d.Key, Label: d.Label, Type: kind, Options: d.Options,
+			Required: d.Required, Format: anketFormat(d)})
+	}
+	return out
+}
+
+// anketFormat: how an anket answer is checked (field_formats.go).
+func anketFormat(d admissionsField) string {
+	switch d.Key {
+	case "passportNo":
+		return "passport"
+	case "arcNo":
+		return "arc"
+	case "registrationNo":
+		return "register"
+	}
+	if d.Type == "phone" || d.Type == "email" {
+		return d.Type
+	}
+	return ""
+}
+
+// lenient: an anket's questions as app builds from before the checks may answer them. They send no "strict", and
+// what they could send before must still be accepted (AGENTS.md, "Old app versions"): staff see the gaps and ask.
+func lenient(key string, fields []formQuestion) []formQuestion {
+	if !strings.HasPrefix(key, "admission_") {
+		return fields
+	}
+	out := slices.Clone(fields)
+	for i := range out {
+		out[i].Required, out[i].Format = false, ""
 	}
 	return out
 }
@@ -128,6 +160,12 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 	if err != nil {
 		return nil, err
 	}
+	known := map[string][]string{}
+	if !staff {
+		if known, err = m.anketFromContract(ctx, student, sealed); err != nil {
+			return nil, err
+		}
+	}
 	out := []advisorForm{}
 	for rows.Next() {
 		var f advisorForm
@@ -151,11 +189,18 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 			if f.Status == "new" || f.Status == "requested" { // what is on file, for the student to check
 				f.Answers = map[string][]string{}
 				for _, q := range f.Fields {
-					if v := asks[i].filled[q.Code]; v != "" && !staff {
+					v := asks[i].filled[q.Code]
+					if v == "" {
+						v = asks[i].anket[q.Code]
+					}
+					if v != "" && !staff {
 						f.Answers[q.Code] = []string{v}
 					}
 				}
 			}
+		} else if f.Key == "admission_personal" && (f.Status == "new" || f.Status == "requested") && len(known) > 0 {
+			// Asked once: what the student already gave for the contract is there to check.
+			f.Answers = maps.Clone(known)
 		}
 		setFormRules(&f)
 		if staff {
@@ -179,7 +224,7 @@ func setFormRules(f *advisorForm) {
 		q := &f.Fields[i]
 		if q.Type == "yesno" {
 			parent = q.Code
-			q.Required = parent == exam
+			q.Required = q.Required || parent == exam
 			continue
 		}
 		if parent == "" {
@@ -295,8 +340,40 @@ type advisorSummary struct {
 	Feedback string `json:"feedback,omitempty"`
 	Filled   int    `json:"filled"`
 	Total    int    `json:"total"`
-	// Due: the student's next stage waits for it.
+	// Due: the student's stage, or the next one, waits for it.
 	Due bool `json:"due"`
+}
+
+// registrationStages: "Онлайн бүртгэлийн мэдээлэл өгөх", where staff register the student on the school's site with
+// what the forms say.
+var registrationStages = map[int]string{1046: "DT1046_25:PREPARATION", 1050: "DT1050_27:UC_LCDFHV"}
+
+func registrationForm(key string) bool {
+	switch key {
+	case "admission_personal", "admission_education", "admission_family", "admission_language":
+		return true
+	}
+	return strings.HasPrefix(key, "admission_portal")
+}
+
+// registering: one of the student's applications is at its online registration.
+func (m *Module) registering(ctx context.Context, student string) (bool, error) {
+	var contact, deal int64
+	err := m.d.DB.QueryRow(ctx, `select coalesce(bitrix_contact_id, 0), coalesce(bitrix_deal_id, 0) from app.students where account_id = $1`, student).
+		Scan(&contact, &deal)
+	if db.IsNoRows(err) || contact == 0 || !m.d.Bitrix.Configured() {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for et, stage := range registrationStages {
+		items, err := m.contactItems(ctx, m.copy, et, contact, deal, map[string]any{"stageId": stage}, []string{"id", "stageId"}, 1)
+		if err != nil || len(items) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // Count the same conditional questions the student sees on the detail page.
@@ -308,9 +385,13 @@ func (m *Module) studentFormList(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	registering, err := m.registering(ctx, auth.MustFrom(ctx).AccountID)
+	if err != nil {
+		logWarn(ctx, "crm: forms: the student's applications not read", err) // the list still opens
+	}
 	list := make([]advisorSummary, 0, len(forms))
 	for _, f := range forms {
-		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status, Due: f.contract != nil && f.contract.due}
+		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status, Due: f.contract != nil && f.contract.due || registering && registrationForm(f.Key)}
 		if f.Status == "correction" {
 			row.Feedback = f.Feedback
 		}
@@ -349,6 +430,7 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 	var in struct {
 		Revision int
 		Submit   bool
+		Strict   bool
 		Answers  map[string][]string
 	}
 	if err := httpx.Decode(r, &in); err != nil {
@@ -373,12 +455,19 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 		}
 	}
 	before := f.Answers
-	f.Answers, err = cleanAnswers(f.Fields, in.Answers, in.Submit)
+	asked := f.Fields
+	if !in.Strict {
+		asked = lenient(f.Key, f.Fields)
+	}
+	f.Answers, err = cleanAnswers(asked, in.Answers, in.Submit)
 	if err != nil {
 		return err
 	}
 	if in.Submit {
-		for _, q := range f.Fields {
+		for _, q := range asked {
+			if c := q.ShowIf; c != nil && !strings.EqualFold(anketText(f.Answers[c.Code]), c.Value) {
+				continue
+			}
 			if q.Required && len(f.Answers[q.Code]) == 0 {
 				return httpx.NewError(422, "invalid_answer", q.Label)
 			}
@@ -414,6 +503,20 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 				}
 			}
 			return jobs.EnqueueTx(ctx, tx, KindAnketToItems, anketJob{Student: sid, Keys: keys, By: sid, ByName: "Оюутан (апп)"})
+		}
+	}
+	// The consultant hears of it on their home page (form_todos.go).
+	if in.Submit {
+		if todo := m.formTodo(ctx, sid, f); todo != nil {
+			sealIt := seal
+			seal = func(tx pgx.Tx) error {
+				if sealIt != nil {
+					if err := sealIt(tx); err != nil {
+						return err
+					}
+				}
+				return todo(tx)
+			}
 		}
 	}
 	if f.Revision == 0 {
@@ -492,7 +595,12 @@ func (m *Module) staffForms(w http.ResponseWriter, r *http.Request) error {
 		if !f.CanReview {
 			return httpx.ErrForbidden
 		}
-		if f.Status != "submitted" {
+		// An approved form can still go back to the student, a contract's only until the contract is made.
+		if in.Action == "correct" && f.Status == "approved" && f.contract != nil && !f.contract.open {
+			return httpx.NewError(409, "contract_made", "Гэрээ хийгдсэн тул энэ анкетыг буцаах боломжгүй.")
+		}
+		reopen := in.Action == "correct" && f.Status == "approved"
+		if f.Status != "submitted" && !reopen {
 			return staleForm
 		}
 		next := "approved"
@@ -515,7 +623,8 @@ func (m *Module) staffForms(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		err = m.changeForm(ctx, a.AccountID, sid, f.Key, in.Action, `update app.advisor_forms set status=$3,feedback=$4,reviewed_by=$5,revision=revision+1,updated_at=now() where student_id=$1 and form_key=$2 and revision=$6`, sid, f.Key, next, feedback, a.AccountID, f.Revision)
+		done := func(tx pgx.Tx) error { return formTodoDone(ctx, tx, sid, f.Key, a.Email) }
+		err = m.changeFormThen(ctx, done, a.AccountID, sid, f.Key, in.Action, `update app.advisor_forms set status=$3,feedback=$4,reviewed_by=$5,revision=revision+1,updated_at=now() where student_id=$1 and form_key=$2 and revision=$6`, sid, f.Key, next, feedback, a.AccountID, f.Revision)
 		if err != nil {
 			return err
 		}

@@ -50,11 +50,19 @@ type Module struct {
 	training TrainingHook
 	chat     *chat.Module // where "I've paid" reaches the consultant (payment.go)
 	notify   Notifier     // pushes around the guardian's co-signature (notify.go); nil sends none
+	staff    StaffTodos   // tells the deal's consultant (crm/staff_todos.go); nil tells nobody
+}
+
+// StaffTodos tells staff that a deal's contract is signed by everyone who must, and takes it back when it is voided.
+// ContractSigned reads the deal first and returns the step to run in the signature's transaction.
+type StaffTodos interface {
+	ContractSigned(ctx context.Context, dealID int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error
+	ContractVoided(ctx context.Context, tx pgx.Tx, contractID, by string) error
 }
 
 // New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
-func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module) *Module {
-	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod}
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module, staff StaffTodos) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod, staff: staff}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -569,6 +577,10 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if !isTraining {
 		dealID = s.dealID
 	}
+	tellStaff := func(pgx.Tx, string) error { return nil }
+	if dealID != nil && !minor(s.party.BirthDate, m.now()) { // under 18: when the parent has signed too (guardian.go)
+		tellStaff = m.signedTodo(r.Context(), *dealID, in.SignerName, false)
+	}
 	var id string
 	var signedAt time.Time
 	// The signature and its audit row are one record: both are written, or neither.
@@ -598,6 +610,9 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if err := tellStaff(tx, id); err != nil {
+			return err
+		}
 		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
 	})
 	var pgErr *pgconn.PgError
@@ -610,9 +625,8 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if doc != nil {
 		m.keepPDF(r.Context(), p.AccountID, id, doc)
 	}
-	// TODO(Bel): tell the consultant. Planned: a timeline comment on the deal (crm.timeline.comment.add) with a
-	// link to the signed copy in the staff dashboard. Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан):
-	// eduline-forms owns it and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
+	// Staff hear of it from their to-do (signedTodo). Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан): the e-mailed
+	// link owns it (crm/confirm.go) and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
 	guardianRequired := minor(s.party.BirthDate, signedAt)
 	return httpx.OK(w, stateOut{
 		Status:           signedStatus(guardianRequired, false),
@@ -621,6 +635,14 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		Contract:         offer,
 		Signature:        &signatureOut{SignerName: in.SignerName, SignedAt: signedAt},
 	})
+}
+
+// signedTodo is the step that tells the deal's consultant the contract is signed, for the signature's transaction.
+func (m *Module) signedTodo(ctx context.Context, deal int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error {
+	if m.staff == nil {
+		return func(pgx.Tx, string) error { return nil }
+	}
+	return m.staff.ContractSigned(ctx, deal, signer, withParent)
 }
 
 /* ───────────── staff ───────────── */
@@ -731,6 +753,11 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 		}
 		if classID != nil && m.training != nil {
 			if err := m.training.OnContractVoided(r.Context(), tx, studentID, *classID); err != nil {
+				return err
+			}
+		}
+		if m.staff != nil {
+			if err := m.staff.ContractVoided(r.Context(), tx, id, p.AccountID); err != nil {
 				return err
 			}
 		}

@@ -27,6 +27,7 @@ import { useFin } from '../financeText';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
+import { useTodoAlerts } from '../useTodoAlerts';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
@@ -87,6 +88,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const openRecord = useOpenRecord();
+  // Not while an admin looks at the dashboard as someone else: those to-dos are that person's.
+  useTodoAlerts(me.persona.viewAs ? null : me.persona.bitrixUserId, alerts.on, (x) => openRecord({ entityTypeId: x.entityTypeId, id: x.itemId }));
   const loc = useLocation();
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
