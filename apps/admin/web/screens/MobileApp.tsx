@@ -24,7 +24,7 @@ import { MarkdownField, MarkdownPreview } from './postBody';
 import { StudentGuardians } from './appGuardians';
 import { AddSchool } from './appSchools';
 import { SchoolEditor } from './SchoolEditor';
-import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
+import { ImportCard, PublishConfirm, PublishOptions, startChoice, validAt, type PublishChoice } from './postExtras';
 import type {
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
 } from '../../shared/appapi';
@@ -562,6 +562,10 @@ function PostPreview({ d, cover, groupNames, files }: { d: PostInput; cover: str
   );
 }
 
+/** Who a post is for, in one line: students or parents, their groups, and "signed contract only". */
+const audienceText = (a: ReturnType<typeof useAppT>, d: Pick<PostInput, 'showTo' | 'requiresContract'>, groups: string) =>
+  [showLabel(a, d.showTo ?? 'all'), groups, d.requiresContract ? a.x.contractShort : ''].filter(Boolean).join(' · ');
+
 function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => void }) {
   const a = useAppT();
   const toast = useToast();
@@ -574,11 +578,9 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   const [files, setFiles] = useState<Record<string, string>>(post?.files ?? {});
   const { lang } = useT();
   const fmt = (iso: string) => new Date(iso).toLocaleString(lang === 'mn' ? 'mn-MN' : lang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  // Push when it goes live (on by default for a new post), and now or at a set time (a scheduled post keeps its time).
-  const [choice, setChoice] = useState<PublishChoice>({
-    notify: post ? post.notify : true,
-    at: post?.scheduled && post.publishedAt ? toLocalInput(new Date(post.publishedAt)) : null,
-  });
+  // Push when it goes live (off until someone ticks it), and now or at a set time (a scheduled post keeps its time).
+  const [choice, setChoice] = useState<PublishChoice>(() => startChoice(post));
+  const [asking, setAsking] = useState(false);
   const save = useMutation({
     mutationFn: async (publish: boolean) => {
       const body = post?.notifiedAt ? d : { ...d, notify: choice.notify };
@@ -618,7 +620,7 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
         <span className="muted small" style={{ marginRight: 'auto' }}>{a.x.md.saveHint}</span>
         <button className="btn" onClick={close}>{a.cancel}</button>
         <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(false)}>{canPublish ? a.x.saveDraft : a.save}</button>
-        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending || !validAt(choice.at)} onClick={() => save.mutate(true)}>
+        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending || !validAt(choice.at)} onClick={() => setAsking(true)}>
           {choice.at ? <><CalendarClock size={15} /> {a.x.post.schedule}</> : <><Send size={15} /> {a.x.saveAndPublish}</>}</button>}
       </>}>
       <div className="xeditor">
@@ -658,6 +660,8 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
           <PostPreview d={d} cover={coverPreview} groupNames={names} files={files} />
         </aside>
       </div>
+      {asking && <PublishConfirm title={d.title} who={audienceText(a, d, names)} push={choice.notify && !post?.notifiedAt} when={choice.at && fmt(choice.at)} busy={save.isPending}
+        onNo={() => setAsking(false)} onYes={() => { setAsking(false); save.mutate(true); }} />}
     </Modal>
   );
 }
@@ -670,6 +674,7 @@ function Posts() {
   const qc = useQueryClient();
   const groups = useGroups().data || [];
   const [editing, setEditing] = useState<AppPost | 'new' | null>(null);
+  const [publishing, setPublishing] = useState<AppPost | null>(null);
   const list = useQuery({ queryKey: ['app', 'posts', ''], queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
   const act = useMutation({
     mutationFn: ({ p, what }: { p: AppPost; what: 'publish' | 'archive' | 'unschedule' }) =>
@@ -706,7 +711,7 @@ function Posts() {
         </span>
       </button>
       <div className="xrow-act">
-        {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'publish' })}><Send size={14} /> {a.publish}</button>}
+        {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => setPublishing(p)}><Send size={14} /> {a.publish}</button>}
         <button className="btn btn-sm btn-ghost" onClick={() => setEditing(p)}><Pencil size={14} /> {a.edit}</button>
         {p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'unschedule' })}><Undo2 size={14} /> {a.x.post.unschedule}</button>}
         {p.status === 'published' && !p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending}
@@ -731,6 +736,8 @@ function Posts() {
       {planned.length > 0 && <FoldCard title={a.x.post.scheduled} count={planned.length} hint={a.x.post.scheduledHint} tone="neutral"><ul className="xlist">{planned.map(row)}</ul></FoldCard>}
       {live.length > 0 && <FoldCard title={a.x.live} count={live.length} hint={a.x.liveHint} tone="brand"><ul className="xlist">{live.map(row)}</ul></FoldCard>}
       {old.length > 0 && <FoldCard title={a.x.archive} count={old.length} hint={a.x.archiveHint} defaultOpen={false}><ul className="xlist">{old.map(row)}</ul></FoldCard>}
+      {publishing && <PublishConfirm title={publishing.title} who={audienceText(a, publishing, names(publishing.groupIds))} push={publishing.notify && !publishing.notifiedAt} when={null}
+        onNo={() => setPublishing(null)} onYes={() => { act.mutate({ p: publishing, what: 'publish' }); setPublishing(null); }} />}
       {editing && <PostEditor post={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );
