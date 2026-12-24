@@ -397,8 +397,9 @@ type billChange struct {
 	NewAmount *int64     `json:"newAmountKrw"`
 	OldDue    *time.Time `json:"oldDueOn"`
 	NewDue    *time.Time `json:"newDueOn"`
-	// LosesPaidMark: the student marked the old amount paid; a new amount clears the mark and tells them.
-	LosesPaidMark bool `json:"losesPaidMark"`
+	// LosesPaidMark: the student marked less than the new amount paid (or the paid bill goes away). Paid is how much.
+	LosesPaidMark bool   `json:"losesPaidMark"`
+	Paid          *int64 `json:"paidKrw"`
 }
 
 type columnInfo struct {
@@ -495,9 +496,9 @@ func (m *Module) buildReview(ctx context.Context, q querier, x importInfo) (revi
 		}
 		if err == nil {
 			out.Published = &pub
-			if out.Changes, err = m.changesAgainst(ctx, q, pub.ID, rows); err != nil {
-				return out, err
-			}
+		}
+		if out.Changes, err = m.changesAgainst(ctx, q, x.month, pub.ID, rows); err != nil {
+			return out, err
 		}
 		same, err := scanImport(q.QueryRow(ctx, importSelect+`
 			where i.file_sha256 = $1 and i.id <> $2 and i.status in ('published', 'replaced')
@@ -512,19 +513,25 @@ func (m *Module) buildReview(ctx context.Context, q querier, x importInfo) (revi
 	return out, nil
 }
 
-// changesAgainst lists what publishing these rows would change in the bills the published sheet made.
-func (m *Module) changesAgainst(ctx context.Context, q querier, publishedID string, rows []rowOut) ([]billChange, error) {
+// changesAgainst lists what publishing these rows would change in the month's bills: the published sheet's (its id,
+// or "" when there is none) and the ones made by hand. New bills are listed only when a sheet is replaced: for a
+// month's first sheet they are the whole sheet.
+func (m *Module) changesAgainst(ctx context.Context, q querier, month time.Time, publishedID string, rows []rowOut) ([]billChange, error) {
 	type old struct {
 		amount int64
 		due    *time.Time
-		paid   bool
+		state  string
+		marked bool
+		before *int64
+		ours   bool // from the sheet this one replaces
 		name   string
 	}
 	prev := map[string]old{}
 	brows, err := q.Query(ctx, `
-		select b.student_id::text, b.amount_krw, b.due_on, b.state = 'marked_paid', trim(concat_ws(' ', s.last_name, s.first_name))
+		select b.student_id::text, b.amount_krw, b.due_on, b.state, b.marked_paid_at is not null, b.paid_before_krw,
+		       coalesce(b.import_id::text, '') = $2 and $2 <> '', trim(concat_ws(' ', s.last_name, s.first_name))
 		from app.kt_bills b join app.students s on s.account_id = b.student_id
-		where b.import_id = $1 and b.state <> 'withdrawn'`, publishedID)
+		where b.bill_month = $1 and (b.state <> 'withdrawn' or b.marked_paid_at is not null)`, month, publishedID)
 	if err != nil {
 		return nil, err
 	}
@@ -532,7 +539,7 @@ func (m *Module) changesAgainst(ctx context.Context, q querier, publishedID stri
 	for brows.Next() {
 		var id string
 		var o old
-		if err := brows.Scan(&id, &o.amount, &o.due, &o.paid, &o.name); err != nil {
+		if err := brows.Scan(&id, &o.amount, &o.due, &o.state, &o.marked, &o.before, &o.ours, &o.name); err != nil {
 			return nil, err
 		}
 		prev[id] = o
@@ -550,22 +557,32 @@ func (m *Module) changesAgainst(ctx context.Context, q querier, publishedID stri
 		now[sid] = true
 		name := strings.TrimSpace(r.Deal.Last + " " + r.Deal.First)
 		o, had := prev[sid]
+		var paid *int64
+		if p := paidSoFar(o.amount, o.before, o.marked); p > 0 {
+			paid = &p
+		}
+		loses := paid != nil && *r.Amount > *paid
 		switch {
-		case !had:
-			out = append(out, billChange{StudentID: sid, Name: name, Kind: "added", NewAmount: r.Amount, NewDue: r.DueOn})
+		case !had && publishedID == "":
+		case !had || (o.state == "withdrawn" && o.amount == *r.Amount):
+			out = append(out, billChange{StudentID: sid, Name: name, Kind: "added", NewAmount: r.Amount, NewDue: r.DueOn, Paid: paid})
 		case o.amount != *r.Amount:
 			a := o.amount
 			out = append(out, billChange{StudentID: sid, Name: name, Kind: "amount", OldAmount: &a, NewAmount: r.Amount,
-				OldDue: o.due, NewDue: r.DueOn, LosesPaidMark: o.paid})
+				OldDue: o.due, NewDue: r.DueOn, LosesPaidMark: loses, Paid: paid})
 		case !sameDay(o.due, r.DueOn):
 			a := o.amount
 			out = append(out, billChange{StudentID: sid, Name: name, Kind: "due", OldAmount: &a, NewAmount: r.Amount, OldDue: o.due, NewDue: r.DueOn})
 		}
 	}
 	for sid, o := range prev {
-		if !now[sid] {
+		if !now[sid] && o.ours && o.state != "withdrawn" {
 			a := o.amount
-			out = append(out, billChange{StudentID: sid, Name: o.name, Kind: "removed", OldAmount: &a, OldDue: o.due, LosesPaidMark: o.paid})
+			c := billChange{StudentID: sid, Name: o.name, Kind: "removed", OldAmount: &a, OldDue: o.due}
+			if p := paidSoFar(o.amount, o.before, o.marked); p > 0 {
+				c.LosesPaidMark, c.Paid = true, &p
+			}
+			out = append(out, c)
 		}
 	}
 	return out, nil

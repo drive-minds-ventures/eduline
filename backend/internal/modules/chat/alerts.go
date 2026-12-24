@@ -16,6 +16,7 @@ import (
 type alert struct {
 	ID             string    `json:"id"` // unique per alert, for the browser's notification tag
 	ConversationID string    `json:"conversationId"`
+	Program        string    `json:"program"` // "kt": the KT section's chat, which opens there
 	StudentID      string    `json:"studentId"`
 	StudentName    string    `json:"studentName"`
 	BitrixDealID   *int64    `json:"bitrixDealId"`
@@ -29,7 +30,8 @@ const alertsMax = 20
 // so it never calls Bitrix24:
 //   - admins see every student's new messages (their inbox shows every chat), except in chats they have open;
 //   - everyone else sees the messages the chat already decided to notify them about: send() writes an
-//     app.notifications row for the student's assigned consultant when that chat isn't open.
+//     app.notifications row for the student's assigned consultant (KT messages: each KT agent) when that chat
+//     isn't open.
 //
 // Without a cursor (the first call after the page loads) it returns no items, only where "now" is, so opening the
 // dashboard doesn't replay old messages. The cursor is "m:<message id>" for admins and "n:<notification id>"
@@ -65,7 +67,7 @@ func (m *Module) staffAlerts(w http.ResponseWriter, r *http.Request) error {
 	args := []any{after, alertsMax, p.AccountID}
 	if admin {
 		q = `
-		select x.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), ` + alertDealExpr + `,
+		select x.id, c.id, c.program, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), ` + alertDealExpr + `,
 		       case when x.body = '' and jsonb_array_length(x.attachments) > 0 then 'Хавсралт илгээсэн' else x.body end, x.created_at
 		from app.messages x
 		join app.conversations c on c.id = x.conversation_id
@@ -76,7 +78,7 @@ func (m *Module) staffAlerts(w http.ResponseWriter, r *http.Request) error {
 		args = args[:2]
 	} else {
 		q = `
-		select n.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), ` + alertDealExpr + `,
+		select n.id, c.id, c.program, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), ` + alertDealExpr + `,
 		       n.body, n.created_at
 		from app.notifications n
 		join app.conversations c on c.id::text = n.data->>'conversationId'
@@ -94,7 +96,7 @@ func (m *Module) staffAlerts(w http.ResponseWriter, r *http.Request) error {
 	for rows.Next() {
 		var a alert
 		var id int64
-		if err := rows.Scan(&id, &a.ConversationID, &a.StudentID, &a.StudentName, &a.BitrixDealID, &a.Body, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&id, &a.ConversationID, &a.Program, &a.StudentID, &a.StudentName, &a.BitrixDealID, &a.Body, &a.CreatedAt); err != nil {
 			return err
 		}
 		last = id

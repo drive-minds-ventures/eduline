@@ -363,7 +363,7 @@ func TestQueueSteps(t *testing.T) {
 	eid := f.request(t, e, pid)
 	f.act(t, eid, "cancel", map[string]any{"reason": "Because"}, 400)
 	d = f.act(t, eid, "cancel", map[string]any{"reason": "Холбогдох боломжгүй", "note": "3 удаа залгасан"}, 200)
-	if d["status"] != "cancelled" || d["cancelReason"] != "Холбогдох боломжгүй: 3 удаа залгасан" || d["cancelledBy"] != "staff" ||
+	if d["status"] != "cancelled" || d["cancelReason"] != "Холбогдох боломжгүй" || d["note"] != "3 удаа залгасан" || d["cancelledBy"] != "staff" ||
 		f.lastMessage(t, e) != "Таны KT хүсэлт цуцлагдлаа" {
 		t.Fatalf("after cancelling = %v", d)
 	}

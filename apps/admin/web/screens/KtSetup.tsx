@@ -407,6 +407,7 @@ function SettingsForm({ value, canEdit }: { value: KtSettings; canEdit: boolean 
         <fieldset className="stack card-note kt-fieldset" disabled={!canEdit}>
           <div className="form-grid">
             <Field label={k.sDaysBefore}><input type="number" min={0} max={14} value={s.reminders.daysBefore} onChange={(e) => set('reminders', { daysBefore: int(e.target.value, 0, 14) })} /></Field>
+            <Field label={k.sOverdueDays}><input type="number" min={0} max={30} value={s.reminders.overdueDays ?? 3} onChange={(e) => set('reminders', { overdueDays: int(e.target.value, 0, 30) })} /></Field>
             <Field label={k.sHour}><input type="number" min={0} max={21} value={s.reminders.hour} onChange={(e) => set('reminders', { hour: int(e.target.value, 0, 21) })} /></Field>
             <Field label={k.sRenewal}><input type="number" min={0} max={120} value={s.reminders.renewalDays ?? 30} onChange={(e) => set('reminders', { renewalDays: int(e.target.value, 0, 120) })} /></Field>
           </div>

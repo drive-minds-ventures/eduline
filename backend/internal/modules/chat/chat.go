@@ -88,8 +88,9 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/chat/conversations/{id}/attachments/{attachmentID}", httpx.H(m.staffDownload))
 		r.Post("/chat/conversations/{id}/assign", httpx.NotImplemented("Myangaa"))
 		r.Get("/chat/ws", m.staffWS)
-		r.Get("/chat/alerts", httpx.H(m.staffAlerts))
 	})
+	// Editors too: a KT agent may be one, and hears about KT messages here.
+	r.With(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor)).Get("/chat/alerts", httpx.H(m.staffAlerts))
 }
 
 type Message struct {
@@ -135,14 +136,24 @@ func (m *Module) studentConversation(w http.ResponseWriter, r *http.Request) err
 // message arrives there), so the tab's badge clears. Everything up to the newest message counts as read.
 func (m *Module) studentRead(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, _, err := m.studentConv(r, p.AccountID)
+	conv, program, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
-	if err := m.markRead(r.Context(), conv, p.AccountID); err != nil {
+	if err := m.studentSaw(r.Context(), conv, program, p.AccountID); err != nil {
 		return err
 	}
 	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
+// studentSaw marks the student's chat read. KT messages are also in their inbox (notifyKT), so those rows are read too.
+func (m *Module) studentSaw(ctx context.Context, conv, program, account string) error {
+	if err := m.markRead(ctx, conv, account); err != nil || program != KTProgram {
+		return err
+	}
+	_, err := m.d.DB.Exec(ctx, `update app.notifications set read_at = now()
+		where account_id = $1 and read_at is null and data->>'ktChat' = 'true' and data->>'conversationId' = $2`, account, conv)
+	return err
 }
 
 // markRead moves account's read marker in conv to the newest message (never backwards).
@@ -157,7 +168,7 @@ func (m *Module) markRead(ctx context.Context, conv, account string) error {
 
 func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, _, err := m.studentConv(r, p.AccountID)
+	conv, program, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -168,7 +179,7 @@ func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if before == 0 { // the newest page is on screen: the student has seen it
-		if err := m.markRead(r.Context(), conv, p.AccountID); err != nil {
+		if err := m.studentSaw(r.Context(), conv, program, p.AccountID); err != nil {
 			return err
 		}
 	}
@@ -341,6 +352,12 @@ func (m *Module) notifyJob(ctx context.Context, payload json.RawMessage) error {
 	if err != nil {
 		return err
 	}
+	if body == "" && attached {
+		body = "Хавсралт илгээсэн"
+	}
+	if program == KTProgram {
+		return m.notifyKT(ctx, conv, recipient, body, in.MessageID, fromStudent)
+	}
 	data := map[string]any{"route": "/chat", "conversationId": conv, "messageId": in.MessageID}
 	if fromStudent {
 		check, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -359,16 +376,18 @@ func (m *Module) notifyJob(ctx context.Context, payload json.RawMessage) error {
 	if m.hub.Online(conv, recipient) {
 		return nil
 	}
-	if body == "" && attached {
-		body = "Хавсралт илгээсэн"
-	}
+	return m.tellOnce(ctx, recipient, "chat", "Шинэ мессеж", truncate(body, 120), in.MessageID, data)
+}
+
+// tellOnce notifies one person of a message, once however often the job runs.
+func (m *Module) tellOnce(ctx context.Context, recipient, source, title, body string, messageID int64, data map[string]any) error {
 	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		var told bool // the job may run twice
+		var told bool
 		if err := tx.QueryRow(ctx, `select exists (select 1 from app.notifications
-			where account_id = $1 and source = 'chat' and data->>'messageId' = $2)`, recipient, strconv.FormatInt(in.MessageID, 10)).Scan(&told); err != nil || told {
+			where account_id = $1 and source = $3 and data->>'messageId' = $2)`, recipient, strconv.FormatInt(messageID, 10), source).Scan(&told); err != nil || told {
 			return err
 		}
-		return m.notify.NotifyTx(ctx, tx, recipient, "chat", "Шинэ мессеж", truncate(body, 120), data)
+		return m.notify.NotifyTx(ctx, tx, recipient, source, title, body, data)
 	})
 }
 

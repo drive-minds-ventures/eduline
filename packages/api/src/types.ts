@@ -208,6 +208,7 @@ export type KtBillChange = Schemas['KtBillChange'];
 export type KtReview = Schemas['KtReview'];
 export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
+export type KtConversation = Schemas['KtConversation'];
 
 export type BankReceipt = Schemas['BankReceipt'];
 export type QPayList = Schemas['QPayList'];

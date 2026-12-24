@@ -16,6 +16,7 @@ import {
   errorText,
   facebookLink,
   fee,
+  koreanNumber,
   ktKind,
   markPaid,
   monthLabel,
@@ -24,8 +25,10 @@ import {
   planSummary,
   sendReceipt,
   setOffersMuted,
+  toPay,
   trackerSteps,
   undoPaid,
+  visitLabel,
   whenLabel,
   won,
 } from './kt';
@@ -66,6 +69,7 @@ export function PlanCard({ plan, onPress }: { plan: KtPlan; onPress: () => void 
 export function RequestTracker({ deal, onSwap }: { deal: KtStudentDeal; onSwap: Swap }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [asking, setAsking] = useState(false);
   const steps = trackerSteps(deal);
   const name = deal.plan ? planName(deal.plan) : deal.planName;
 
@@ -127,7 +131,7 @@ export function RequestTracker({ deal, onSwap }: { deal: KtStudentDeal; onSwap: 
           <Icon icon={MapPin} size={18} color={palette.navy} />
           <Text variant="caption" color={palette.navy} style={{ flex: 1 }}>
             <Text variant="captionStrong" color={palette.navy}>
-              {whenLabel(deal.visitAt)}
+              {visitLabel(deal.visitAt)}
             </Text>
             {deal.visitPlace ? ` · ${deal.visitPlace}` : ''}
             {'\n'}Паспорт, визээ авчраарай.
@@ -142,7 +146,15 @@ export function RequestTracker({ deal, onSwap }: { deal: KtStudentDeal; onSwap: 
       )}
 
       {deal.canCancel ? (
-        <Button label="Хүсэлтээ цуцлах" variant="danger" size="sm" loading={busy} onPress={cancel} />
+        asking ? (
+          <View style={{ gap: 8 }}>
+            <Text variant="bodyStrong">Хүсэлтээ цуцлах уу?</Text>
+            <Button label="Тийм, цуцлах" variant="danger" size="sm" loading={busy} onPress={cancel} />
+            <Button label="Үгүй" variant="outline" size="sm" disabled={busy} onPress={() => setAsking(false)} />
+          </View>
+        ) : (
+          <Button label="Хүсэлтээ цуцлах" variant="ghost" size="sm" onPress={() => setAsking(true)} />
+        )
       ) : (
         deal.status !== 'signed' && (
           <Text variant="small" color="textMuted">
@@ -169,7 +181,7 @@ export function MyNumber({ deal }: { deal: KtStudentDeal }) {
         Миний KT дугаар
       </Text>
       <Text variant="h2" color={palette.white} selectable>
-        {deal.koreanNumber ?? '-'}
+        {koreanNumber(deal.koreanNumber)}
       </Text>
       <Text variant="caption" color={palette.onNavyMuted}>
         {[name, deal.contractEndsOn ? `Гэрээ ${dayLabel(deal.contractEndsOn, true)} хүртэл` : null].filter(Boolean).join(' · ')}
@@ -219,14 +231,15 @@ function PayToBox({ payTo }: { payTo: KtPayTo }) {
 }
 
 /**
- * This month's bill (or an earlier one still due): amount, due date, where to pay, then "I paid" with an
- * optional receipt. The server stops reminders once it is marked; KT's next sheet is what counts.
+ * A bill, the newest or an earlier one still due: what is left to pay, due date, where to pay, then "I paid" with
+ * an optional receipt. The server stops reminders once it is marked; the KT agent checks that the money came.
  */
-export function BillCard({ bill, payTo, canUndo, onSwap, compact }: { bill: KtBill; payTo: KtPayTo | null; canUndo: boolean; onSwap: Swap; compact?: boolean }) {
+export function BillCard({ bill, payTo, onSwap }: { bill: KtBill; payTo: KtPayTo | null; onSwap: Swap }) {
   const [busy, setBusy] = useState<'' | 'paid' | 'receipt' | 'undo'>('');
   const [error, setError] = useState('');
   const look = billLook(bill);
   const due = bill.state === 'due' && !bill.nothingToPay;
+  const paidBefore = bill.paidBeforeKrw ?? 0;
 
   const run = async (kind: 'paid' | 'receipt' | 'undo') => {
     setBusy(kind);
@@ -260,11 +273,29 @@ export function BillCard({ bill, payTo, canUndo, onSwap, compact }: { bill: KtBi
       ) : (
         <View style={{ gap: 2 }}>
           <Text variant="h3" color="primary">
-            {won(bill.amountKrw)}
+            {won(due ? toPay(bill) : bill.amountKrw)}
           </Text>
-          {bill.dueOn && (
-            <Text variant="caption" color={bill.overdue && due ? 'danger' : 'textMuted'}>
-              {dayLabel(bill.dueOn)}-нд төлнө
+          {due && paidBefore > 0 && (
+            <Text variant="caption" color="text">
+              Нийт дүн {won(bill.amountKrw)} болсон. Та {won(paidBefore)} төлсөн тул зөвхөн зөрүүг төлнө.
+            </Text>
+          )}
+          {!due && paidBefore > bill.amountKrw && (
+            <Text variant="caption" color="text">
+              Та {won(paidBefore)} төлсөн, {won(paidBefore - bill.amountKrw)} илүү байна. KT-ийн агенттай холбогдоорой.
+            </Text>
+          )}
+          {due && bill.notReceived && (
+            <View style={[styles.notice, { backgroundColor: palette.redSoft }]}>
+              <Icon icon={AlertTriangle} size={18} color={palette.redDeep} />
+              <Text variant="caption" color={palette.redDeep} style={{ flex: 1 }}>
+                Таны төлсөн гэж мэдэгдсэн мөнгө KT-д ороогүй байна. Дахин шилжүүлэхээсээ өмнө банкны хуулгаа шалгаад, мөнгө гарсан бол KT-ийн агенттай холбогдоорой.
+              </Text>
+            </View>
+          )}
+          {due && bill.dueOn && (
+            <Text variant="caption" color={bill.overdue ? 'danger' : 'textMuted'}>
+              {dayLabel(bill.dueOn)}-нд {bill.overdue ? 'төлөх ёстой байсан' : 'төлнө'}
             </Text>
           )}
         </View>
@@ -274,16 +305,16 @@ export function BillCard({ bill, payTo, canUndo, onSwap, compact }: { bill: KtBi
         <View style={styles.row}>
           <Icon icon={Check} size={16} color={palette.greenText} />
           <Text variant="caption" color={palette.greenText} style={{ flex: 1 }}>
-            {whenLabel(bill.markedPaidAt)}-д төлсөн гэж тэмдэглэсэн{bill.hasReceipt ? ', баримт илгээсэн' : ''}.
+            {whenLabel(bill.markedPaidAt)}-д төлсөн гэж мэдэгдсэн{bill.hasReceipt && !bill.notReceived ? ', баримт илгээсэн' : ''}. KT-ийн агент шалгана.
           </Text>
         </View>
       )}
 
-      {due && !compact && payTo && <PayToBox payTo={payTo} />}
+      {due && payTo && <PayToBox payTo={payTo} />}
 
       {due && (
         <View style={{ gap: 8 }}>
-          <Button label="Төлсөн" iconLeft={Check} loading={busy === 'paid'} disabled={!!busy} onPress={() => run('paid')} />
+          <Button label="Би төлсөн" iconLeft={Check} loading={busy === 'paid'} disabled={!!busy} onPress={() => run('paid')} />
           <Button
             label="Шилжүүлгийн баримт илгээх"
             iconLeft={Receipt}
@@ -293,13 +324,17 @@ export function BillCard({ bill, payTo, canUndo, onSwap, compact }: { bill: KtBi
             onPress={() => run('receipt')}
           />
           <Text variant="small" color="textMuted">
-            Баримт илгээвэл төлсөн гэж тэмдэглэгдэнэ. Зураг эсвэл PDF, 20MB хүртэл.
+            Эхлээд дансанд шилжүүлээд, дараа нь дарна уу. Баримт илгээвэл мөн төлсөн гэж бүртгэнэ. Зураг эсвэл PDF, 20MB хүртэл.
           </Text>
         </View>
       )}
 
-      {bill.state === 'marked_paid' && canUndo && !compact && (
-        <Button label="Буцаах" iconLeft={Undo2} variant="ghost" size="sm" inline loading={busy === 'undo'} disabled={!!busy} onPress={() => run('undo')} />
+      {bill.state === 'marked_paid' && bill.canUndoPaid && (!bill.hasReceipt || bill.notReceived) && (
+        <Button label="Баримт нэмэх" iconLeft={Receipt} variant="outline" size="sm" loading={busy === 'receipt'} disabled={!!busy} onPress={() => run('receipt')} />
+      )}
+
+      {bill.state === 'marked_paid' && bill.canUndoPaid && (
+        <Button label="Төлөөгүй, буцаах" iconLeft={Undo2} variant="ghost" size="sm" inline loading={busy === 'undo'} disabled={!!busy} onPress={() => run('undo')} />
       )}
 
       {!!error && (
@@ -322,9 +357,14 @@ export function PastBills({ bills }: { bills: KtBill[] }) {
         const look = billLook(b);
         return (
           <View key={b.id} style={[styles.row, styles.pastRow, i < bills.length - 1 && styles.divider]}>
-            <Text variant="body" style={{ flex: 1 }}>
-              {monthLabel(b.billMonth)}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text variant="body">{monthLabel(b.billMonth)}</Text>
+              {b.state === 'withdrawn' && (
+                <Text variant="small" color="textMuted">
+                  Төлсөн бол KT-ийн агенттай холбогдоорой.
+                </Text>
+              )}
+            </View>
             <Text variant="bodyStrong">{b.nothingToPay ? '-' : won(b.amountKrw)}</Text>
             <Tag label={look.label} tone={look.tone} size="sm" />
           </View>
@@ -404,14 +444,19 @@ export function OffersSection({ offers, muted, showSwitch }: { offers: KtStudent
 
 /* ───────────── The agent's contacts ───────────── */
 
-export function HelpCard({ help }: { help: KtHelp }) {
+export function HelpCard({ help, unread }: { help: KtHelp; unread: number }) {
   const fb = help.facebook ? facebookLink(help.facebook) : null;
-  if (!help.agentName && !help.phone && !help.facebook && !help.kakao && !help.note) return null;
   return (
     <Card style={{ gap: 10 }}>
       <Text variant="title" color="primary">
         KT-ийн агент{help.agentName ? ` · ${help.agentName}` : ''}
       </Text>
+      <Button
+        label={unread ? `Чатаар бичих (${unread} шинэ)` : 'Чатаар бичих'}
+        iconLeft={MessageCircle}
+        size="sm"
+        onPress={() => router.push('/partners/kt/chat')}
+      />
       {!!help.phone && <Button label={help.phone} iconLeft={Phone} variant="outline" size="sm" onPress={() => callAgent(help.phone)} />}
       {!!help.facebook &&
         (fb ? (

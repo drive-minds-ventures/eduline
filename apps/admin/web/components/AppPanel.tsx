@@ -54,7 +54,8 @@ const chatDownloadPath = (base: string, id: string) => {
   return goPath(path);
 };
 
-const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const chatLinkPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 
 type ActionCard = (typeof materialCards)[number];
 
@@ -86,9 +87,11 @@ function SentChecklist({ title, list, failed }: { title: string; list?: Checklis
   </section>;
 }
 
-export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName, cards = true }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
   studentName?: string; record?: ChatRecord; studentId?: string;
+  /** The consultant's quick requests (documents, forms); the KT agent's chat has none. */
+  cards?: boolean;
 }) {
   const a = useAppT();
   const { lang } = useT();
@@ -206,17 +209,17 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
                   <FileText size={16} /> <span>{file.name}</span>
                 </a>
               ))}
-              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
+              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
             </div>
           );
         })}
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-          <div className="app-reply-status chat-actions">
+          {cards && <div className="app-reply-status chat-actions">
             {materialCards.map(card => <button type="button" className="btn btn-sm" key={card.url}
               disabled={sending} onClick={() => void send(card)}>{card.title}</button>)}
-          </div>
+          </div>}
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
