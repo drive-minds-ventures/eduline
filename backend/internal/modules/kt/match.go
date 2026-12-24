@@ -314,7 +314,7 @@ func computeRows(rows []rowIn, cm ColumnMap, month, today time.Time, ix numberIn
 var headerWords = map[string][]string{
 	"phone":  {"전화", "휴대폰", "핸드폰", "개통번호", "회선", "phone", "mobile", "number", "утас", "дугаар"},
 	"amount": {"금액", "청구", "요금", "합계", "amount", "total", "дүн", "төлбөр"},
-	"due":    {"기한", "마감", "납기", "납부일", "due", "deadline", "хугацаа", "огноо", "date", "일자"},
+	"due":    {"기한", "마감", "납기", "납부일", "due", "deadline", "хугацаа", "огноо", "өдөр", "date", "일자"},
 	"name":   {"이름", "성명", "고객명", "가입자", "name", "нэр"},
 }
 

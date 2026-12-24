@@ -1,18 +1,20 @@
 // KT → Monthly bills: KT's sheet for a month (upload, review, publish, withdraw) and the bills it made, with paid
 // marks, receipts (admins and the KT agent only), hand-made bills and fixes. Nothing reaches students until Publish.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Link2, Plus, Search, Upload } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Link2, MessageCircle, Plus, Search, Upload } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { Badge, Callout, Card, EmptyState, Modal, Skeleton, Stat, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import { useKtT } from '../ktText';
 import { saveXlsx } from '../finance';
 import {
-  K, isMonth, localNumber, seoulMonth, shiftMonth, whenText, won, useKtBills, useKtDeals, useKtImports,
+  K, dayInWords, isMonth, localNumber, seoulMonth, shiftMonth, whenText, won, useKtBills, useKtDeals, useKtImports,
   type KtBill, type KtColumnMap, type KtImport, type KtMe, type KtReview, type KtRow,
 } from '../kt';
 import { Field, KtError, OneStudent, StatusBadge } from './Kt';
+import { openKtChat } from './KtChat';
 
 const MAX_FILE = 20 * 1024 * 1024;
 
@@ -24,7 +26,7 @@ export function BillsTab({ me }: { me: KtMe }) {
     <div className="stack">
       <div className="row-actions">
         <button className="icon-btn" aria-label={k.prevMonth} title={k.prevMonth} onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={18} /></button>
-        <input type="month" aria-label={k.month} value={month} onChange={(e) => isMonth(e.target.value) && setMonth(e.target.value)} />
+        <input type="month" style={{ width: 'auto' }} aria-label={k.month} value={month} onChange={(e) => isMonth(e.target.value) && setMonth(e.target.value)} />
         <button className="icon-btn" aria-label={k.nextMonth} title={k.nextMonth} onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={18} /></button>
       </div>
       {me.can.deals && <SheetCard me={me} month={month} onReview={setReviewing} />}
@@ -112,6 +114,7 @@ function SheetCard({ me, month, onReview }: { me: KtMe; month: string; onReview:
 type StateFilter = '' | 'due' | 'overdue' | 'marked_paid' | 'withdrawn';
 
 function BillsCard({ me, month }: { me: KtMe; month: string }) {
+  const { lang } = useT();
   const k = useKtT();
   const [state, setState] = useState<StateFilter>('');
   const [text, setText] = useState('');
@@ -120,6 +123,7 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
   const bills = useKtBills(month, state, q);
   const [editing, setEditing] = useState<KtBill | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const items = bills.data?.items || [];
   const t = bills.data?.totals || {};
@@ -133,9 +137,9 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
   };
   const stateOf = (b: KtBill) => (b.overdue ? 'overdue' : b.state);
   const exportXlsx = () => {
-    const rows: (string | number)[][] = [[k.colStudent, k.colPhone, k.colAmount, k.colDue, k.colStatus, k.colPaid]];
+    const rows: (string | number)[][] = [[k.colStudent, k.colPhone, k.colAmount, k.colRest, k.colDue, k.colStatus, k.colPaid]];
     for (const b of items) {
-      rows.push([b.studentName, localNumber(b.phone), b.nothingToPay ? 0 : b.amountKrw, b.dueOn || '', k.billState[stateOf(b)] || b.state, b.markedPaidAt ? b.markedPaidAt.slice(0, 10) : '']);
+      rows.push([b.studentName, localNumber(b.phone), b.nothingToPay ? 0 : b.amountKrw, b.state === 'due' ? Math.max(0, b.amountKrw - (b.paidBeforeKrw ?? 0)) : 0, b.dueOn || '', k.billState[stateOf(b)] || b.state, b.markedPaidAt ? b.markedPaidAt.slice(0, 10) : '']);
     }
     saveXlsx(`kt-bills-${month}`, `${k.title} · ${month}`, '', rows);
   };
@@ -143,6 +147,7 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
     <Card title={k.billsTitle} count={bills.data ? items.length : undefined} actions={
       <>
         {items.length > 0 && <button className="btn btn-sm" onClick={exportXlsx}><Download size={14} />{k.export}</button>}
+        {work && (t.due ?? 0) > 0 && <button className="btn btn-sm" onClick={() => setReminding(true)}><Bell size={14} />{k.remindAll}</button>}
         {work && <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus size={14} />{k.addBill}</button>}
       </>
     }>
@@ -181,9 +186,13 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
                     {b.editReason && <div className="muted small">{k.editedBecause(b.editReason)}</div>}
                   </td>
                   <td className="tnum kt-nowrap">{localNumber(b.phone) || '-'}</td>
-                  <td className="num">{b.nothingToPay ? <span className="muted">{k.nothingToPay}</span> : won(b.amountKrw)}</td>
+                  <td className="num">{b.nothingToPay ? <span className="muted">{k.nothingToPay}</span> : won(b.amountKrw)}
+                    {b.paidBeforeKrw != null && b.state === 'due' && <div className="muted small">{k.owesRest(won(b.amountKrw - b.paidBeforeKrw))}</div>}
+                    {b.paidBeforeKrw != null && b.state === 'marked_paid' && b.paidBeforeKrw > b.amountKrw && <div className="small kt-urgent">{k.paidMore(won(b.paidBeforeKrw - b.amountKrw))}</div>}</td>
                   <td className="kt-nowrap">{b.dueOn || '-'}</td>
-                  <td><BillBadge b={b} />{b.markedPaidAt && <div className="muted small">{b.markedPaidAt.slice(0, 10)}</div>}</td>
+                  <td><BillBadge b={b} />{b.markedPaidAt && <div className="muted small">{dayInWords(b.markedPaidAt, lang)}</div>}
+                    {b.notReceived && b.state !== 'withdrawn' && <div className="small kt-urgent">{k.notReceivedTag}</div>}
+                    {b.state === 'due' && b.remindedAt && <div className="muted small">{k.remindedOn(dayInWords(b.remindedAt, lang))}</div>}</td>
                   {me.can.deals && <td>{b.hasReceipt && <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openReceipt(b); }}>{k.receipt}</button>}</td>}
                 </tr>
               ))}
@@ -192,6 +201,7 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
         )}
       {!!err && <div className="card-note"><KtError error={err} /></div>}
       {editing && <EditBill bill={editing} onClose={() => setEditing(null)} />}
+      {reminding && <RemindAll month={month} onClose={() => setReminding(false)} />}
       {adding && <AddBill month={month} onClose={() => setAdding(false)} />}
     </Card>
   );
@@ -206,6 +216,43 @@ function BillBadge({ b }: { b: KtBill }) {
   return <Badge tone="warning">{k.billState.due}</Badge>;
 }
 
+/** Reminds every student with an unpaid bill this month, after saying what will happen: a push can't be taken back. */
+function RemindAll({ month, onClose }: { month: string; onClose: () => void }) {
+  const k = useKtT();
+  const { busy, err, remind } = useRemind(month, onClose);
+  return (
+    <Modal title={k.remindAll} onClose={onClose} footer={
+      <><span className="grow" /><button className="btn" onClick={onClose}>{k.cancel}</button><button className="btn btn-primary" disabled={busy} onClick={() => { void remind(); }}><Bell size={16} />{k.remindSend}</button></>
+    }>
+      <div className="stack">
+        <p>{k.remindAllConfirm(month)}</p>
+        <p className="muted small">{k.remindHint}</p>
+        {!!err && <KtError error={err} />}
+      </div>
+    </Modal>
+  );
+}
+
+/** Sends reminders now: one bill's, or without a bill every unpaid one of the month. */
+function useRemind(month: string, onDone: () => void) {
+  const k = useKtT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const remind = async (billId?: string) => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await api.post<{ sent: number; skipped: number; notDue: number }>(`${K}/bills/remind`, billId ? { month, billIds: [billId] } : { month });
+      if (r.sent === 0) toast(r.skipped ? (billId ? k.remindNone : k.remindNoneAll) : k.remindNotDue, 'error');
+      else toast(k.remindDone(r.sent, r.skipped));
+      qc.invalidateQueries({ queryKey: ['kt', 'bills'] });
+      onDone();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return { busy, err, remind };
+}
+
 function EditBill({ bill, onClose }: { bill: KtBill; onClose: () => void }) {
   const k = useKtT();
   const qc = useQueryClient();
@@ -213,6 +260,11 @@ function EditBill({ bill, onClose }: { bill: KtBill; onClose: () => void }) {
   const [x, setX] = useState({ amount: String(bill.amountKrw), dueOn: bill.dueOn || '', state: bill.state, reason: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const reminder = useRemind(bill.billMonth, onClose);
+  const nav = useNavigate();
+  const writeTo = async () => {
+    try { nav(`/kt/chat?c=${(await openKtChat(bill.studentId)).id}`); } catch (e) { setErr(e); }
+  };
   const body: Record<string, unknown> = {};
   if (x.amount.trim() !== '' && Number(x.amount) !== bill.amountKrw) body.amountKrw = Math.round(Number(x.amount));
   if (x.dueOn && x.dueOn !== bill.dueOn) body.dueOn = x.dueOn;
@@ -233,6 +285,11 @@ function EditBill({ bill, onClose }: { bill: KtBill; onClose: () => void }) {
         <button className="btn btn-primary" disabled={busy || !changed || !x.reason.trim() || !Number.isFinite(Number(x.amount))} onClick={save}>{k.save}</button></>
     }>
       <div className="stack">
+        <div className="row-actions">
+          {bill.state === 'due' && !bill.nothingToPay && <button className="btn btn-sm" disabled={reminder.busy} onClick={() => { void reminder.remind(bill.id); }}><Bell size={14} />{k.remindOne}</button>}
+          <button className="btn btn-sm" onClick={() => { void writeTo(); }}><MessageCircle size={14} />{k.chatWrite}</button>
+        </div>
+        {!!reminder.err && <KtError error={reminder.err} />}
         <div className="form-grid">
           <Field label={k.billAmount}><input type="number" step={1} value={x.amount} onChange={(e) => setX({ ...x, amount: e.target.value })} /></Field>
           <Field label={k.billDue}><input type="date" value={x.dueOn} onChange={(e) => setX({ ...x, dueOn: e.target.value })} /></Field>
@@ -242,7 +299,13 @@ function EditBill({ bill, onClose }: { bill: KtBill; onClose: () => void }) {
             </select>
           </Field>
         </div>
-        {'amountKrw' in body && bill.state === 'marked_paid' && <Callout tone="warning">{k.billAmountChange}</Callout>}
+        {changed && <p className="muted small">{
+          x.state === 'withdrawn' && bill.state !== 'withdrawn' ? k.tellWithdrawn
+            : x.state === 'due' && bill.state === 'marked_paid' ? k.tellNotReceived
+              : x.state === 'withdrawn' ? k.tellNobody
+              : 'amountKrw' in body ? k.billAmountChange
+                : x.state === 'marked_paid' && bill.state !== 'marked_paid' ? k.tellPaid : k.tellChanged
+        }</p>}
         <Field label={k.billReason}><textarea rows={2} placeholder={k.billReasonHint} value={x.reason} onChange={(e) => setX({ ...x, reason: e.target.value })} /></Field>
         {!!err && <KtError error={err} />}
       </div>
@@ -345,7 +408,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
       </>
     ) : undefined}>
       {review.isLoading ? <Skeleton lines={6} /> : review.error || !r ? <KtError error={review.error} onRetry={() => review.refetch()} /> : (
-        <div className="stack">
+        <div className="stack kt-review">
           <div className="row-actions">
             <b>{r.import.fileName}</b>
             <Badge tone={r.import.status === 'published' ? 'success' : draft ? 'warning' : 'neutral'}>{k.importStatus[r.import.status]}</Badge>
@@ -354,7 +417,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
           {withdrawing && (
             <div className="fin-act stack-sm">
               <Field label={k.withdrawReason}><input value={withdrawWhy} onChange={(e) => setWithdrawWhy(e.target.value)} autoFocus /></Field>
-              <p className="muted small">{k.withdrawHint}</p>
+              <p className="muted small">{draft ? k.withdrawDraftHint : k.withdrawHint}</p>
               <div className="row-actions">
                 <button className="btn" onClick={() => setWithdrawing(false)}>{k.cancel}</button>
                 <button className="btn btn-danger" disabled={busy || !withdrawWhy.trim()}
@@ -375,9 +438,9 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
               <ul className="kt-missing card-note">{r.missing.map((m) => <li key={m.id}>{m.lastName} {m.firstName} <span className="tnum muted">{localNumber(m.number)}</span> <StatusBadge status={m.status} /></li>)}</ul>
             </Card>
           )}
-          {draft && r.published && r.changes.length > 0 && (
+          {draft && r.changes.length > 0 && (
             <Card title={k.changesTitle} count={r.changes.length}>
-              <p className="muted small card-note">{k.changesHint}</p>
+              {r.published && <p className="muted small card-note">{k.changesHint}</p>}
               <table className="table">
                 <tbody>
                   {r.changes.map((c, i) => (
@@ -385,7 +448,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
                       <td>{c.name}</td>
                       <td><Badge tone={c.kind === 'removed' ? 'danger' : c.kind === 'added' ? 'success' : 'warning'}>{k.change[c.kind]}</Badge></td>
                       <td className="num">{c.kind === 'amount' ? `${won(c.oldAmountKrw)} → ${won(c.newAmountKrw)}` : c.kind === 'due' ? `${c.oldDueOn || '-'} → ${c.newDueOn || '-'}` : won(c.newAmountKrw ?? c.oldAmountKrw)}</td>
-                      <td>{c.losesPaidMark && <span className="small kt-urgent">{k.losesPaidMark}</span>}</td>
+                      <td>{c.losesPaidMark && c.paidKrw != null && <span className="small kt-urgent">{c.kind === 'removed' ? k.paidRemoved(won(c.paidKrw)) : k.paidShort(won(c.paidKrw), won((c.newAmountKrw ?? 0) - c.paidKrw))}</span>}</td>
                     </tr>
                   ))}
                 </tbody>

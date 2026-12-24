@@ -84,7 +84,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	fin := finance.New(d, crmMod, trainingMod)
 	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod, crmMod)
 	contentMod := content.New(d, notif)
-	ktMod := kt.New(d, notif, crmMod)
+	ktMod := kt.New(d, notif, crmMod, chatMod)
 	filesMod := files.New(d)
 
 	mods := []module{

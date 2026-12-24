@@ -1,13 +1,13 @@
 import type { KtStudentHome } from '@eduline/api';
 import { router } from 'expo-router';
-import { ArrowLeft, Info } from 'lucide-react-native';
+import { ArrowLeft, Info, MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { goBack } from '@/features/navigation';
 import { useFeed } from '@/features/news/api';
 import { ArticleRow } from '@/features/news/components';
-import { hasNumber, isOpen, requestReason, useKtHome } from '@/features/partners/kt';
+import { hasNumber, isOpen, requestReason, toPay, unpaidBills, useKtHome, won } from '@/features/partners/kt';
 import { BillCard, HelpCard, MyNumber, OffersSection, PastBills, PayToChanged, PlanCard, RequestTracker } from '@/features/partners/KtParts';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { colors, mascots, palette, radius } from '@/theme';
@@ -34,6 +34,12 @@ export default function KtHomeScreen() {
         </Text>
         <Text variant="h4">Утас, дугаар</Text>
       </View>
+      <IconButton
+        icon={MessageCircle}
+        dot={!!home?.chatUnread}
+        accessibilityLabel={home?.chatUnread ? `KT-ийн агенттай чатлах, ${home.chatUnread} шинэ мессеж` : 'KT-ийн агенттай чатлах'}
+        onPress={() => router.push('/partners/kt/chat')}
+      />
     </View>
   );
 
@@ -56,6 +62,10 @@ export default function KtHomeScreen() {
   const open = isOpen(deal);
   const active = hasNumber(deal);
   const showPlans = !open && !active;
+  const unpaid = unpaidBills(home);
+  const newest = home.bill && !unpaid.includes(home.bill) ? home.bill : null;
+  // An earlier month marked paid today keeps its card, so a mistake can be taken back.
+  const justPaid = home.earlier.filter((b) => b.canUndoPaid);
   const reason = home.request.canRequest ? '' : requestReason(home.request);
   // Offers go to students with a signed contract or a number, so only they get the switch.
   const gotOffers = !!deal && (deal.status === 'signed' || deal.status === 'sim_handed');
@@ -68,11 +78,21 @@ export default function KtHomeScreen() {
 
       {active && <MyNumber deal={deal} />}
 
-      {home.bill && <BillCard bill={home.bill} payTo={home.payTo} canUndo={home.canUndoPaid} onSwap={setHome} />}
+      {unpaid.length > 1 && (
+        <Text variant="bodyStrong">
+          {unpaid.length} сарын төлбөр, нийт {won(unpaid.reduce((sum, b) => sum + toPay(b), 0))}
+        </Text>
+      )}
 
-      {home.earlierUnpaid.map((b) => (
-        <BillCard key={b.id} bill={b} payTo={home.payTo} canUndo={false} onSwap={setHome} compact />
+      {unpaid.map((b) => (
+        <BillCard key={b.id} bill={b} payTo={home.payTo} onSwap={setHome} />
       ))}
+
+      {justPaid.map((b) => (
+        <BillCard key={b.id} bill={b} payTo={home.payTo} onSwap={setHome} />
+      ))}
+
+      {newest && <BillCard key={newest.id} bill={newest} payTo={home.payTo} onSwap={setHome} />}
 
       <OffersSection key={String(home.offersMuted)} offers={home.offers} muted={home.offersMuted} showSwitch={gotOffers} />
 
@@ -114,9 +134,9 @@ export default function KtHomeScreen() {
 
       {active && <AfterYouLand />}
 
-      <PastBills bills={home.earlier} />
+      <PastBills bills={home.earlier.filter((b) => !b.canUndoPaid && !unpaid.some((u) => u.id === b.id))} />
 
-      <HelpCard help={home.help} />
+      <HelpCard help={home.help} unread={home.chatUnread} />
 
       <View style={styles.note}>
         <Icon icon={Info} size={18} color="textMuted" />

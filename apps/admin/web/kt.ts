@@ -3,15 +3,16 @@
 // Postgres; Bitrix24 is written to by the server, never from the browser.
 //
 // The paths are the Go API's own (/admin/v1/kt/...), which goPath() passes through unchanged.
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, qs } from './api';
 import { todayIn } from '../shared/dates';
+import type { StaffChatMessage } from '@eduline/api';
 import type {
-  KtBill, KtDeal, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtQueueRow, KtSettings,
+  KtBill, KtConversation, KtDeal, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtQueueRow, KtSettings,
 } from '@eduline/api';
 
 export type {
-  KtBill, KtDeal, KtDealRef, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtPlanInput, KtPlanSnapshot, KtQueueRow,
+  KtBill, KtConversation, KtDeal, KtDealRef, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtPlanInput, KtPlanSnapshot, KtQueueRow,
   KtReview, KtRow, KtSettings, KtColumnMap, KtBillChange, KtBackfillResult,
 } from '@eduline/api';
 
@@ -78,12 +79,23 @@ export const useKtImports = (month: string) => useQuery({
   queryFn: () => api.get<{ items: KtImport[] }>(`${K}/imports?${qs({ month })}`).then((r) => r.items),
 });
 export const useKtBills = (month: string, state: string, q: string) => useQuery({
-  queryKey: ['kt', 'bills', month, state, q],
+  queryKey: ['kt', 'bills', month, state, q], refetchInterval: 60_000,
   queryFn: () => api.get<BillsAnswer>(`${K}/bills?${qs({ month, state, q })}`),
 });
 export const useKtCommission = (from: string, to: string, enabled = true) => useQuery({
   queryKey: ['kt', 'commission', from, to], enabled,
   queryFn: () => api.get<CommissionReport>(`${K}/commission?${qs({ from, to })}`),
+});
+
+export const useKtChats = (q: string, unanswered: boolean) => useInfiniteQuery({
+  queryKey: ['kt', 'chats', q, unanswered], initialPageParam: '', refetchInterval: 30_000,
+  queryFn: ({ pageParam }) => api.get<{ items: KtConversation[]; nextCursor: string | null }>(
+    `${K}/chats?${qs({ q, unanswered: unanswered || undefined, cursor: pageParam, limit: 50 })}`),
+  getNextPageParam: (page) => page.nextCursor || undefined,
+});
+export const useKtChat = (id: string | null, live: boolean) => useQuery({
+  queryKey: ['kt', 'chat', id], enabled: !!id, refetchInterval: live ? false : 15_000,
+  queryFn: () => api.get<{ conversation: KtConversation; items: StaffChatMessage[]; nextCursor: string }>(`${K}/chats/${id}/messages`),
 });
 
 /* ───────────── Days, months, money ───────────── */
@@ -118,11 +130,24 @@ export const localNumber = (n: string | null | undefined) => {
   return m ? `010-${m[1]}-${m[2]}` : n;
 };
 
+const MN_DAYS: Record<string, string> = { Mon: 'Даваа', Tue: 'Мягмар', Wed: 'Лхагва', Thu: 'Пүрэв', Fri: 'Баасан', Sat: 'Бямба', Sun: 'Ням' };
+/** A Mongolian date: "2026 оны 12-р сарын 24, Пүрэв 14:30". Browsers without Mongolian print "2026 M12 24" for mn-MN. */
+export const mnDate = (iso: string, o: { timeZone?: string; year?: boolean; weekday?: boolean; time?: boolean } = {}) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: o.timeZone, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  const day = `${o.year ? `${get('year')} оны ` : ''}${get('month')}-р сарын ${get('day')}`;
+  const rest = [o.weekday && MN_DAYS[get('weekday')], o.time && `${get('hour')}:${get('minute')}`].filter(Boolean).join(' ');
+  return rest ? `${day}, ${rest}` : day;
+};
+
 /** Visits are booked in Ulaanbaatar time (UTC+8 all year, no summer time since 2017), wherever the browser is. */
 const UB = 'Asia/Ulaanbaatar';
 export const visitText = (iso: string | null | undefined, lang: string) => {
   if (!iso) return '';
-  return new Intl.DateTimeFormat(lang === 'mn' ? 'mn-MN' : lang === 'ko' ? 'ko-KR' : 'en-GB', {
+  if (lang === 'mn') return mnDate(iso, { timeZone: UB, weekday: true, time: true });
+  return new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-GB', {
     timeZone: UB, month: 'short', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(iso));
 };
@@ -147,10 +172,14 @@ export const fromUbInput = (v: string) => (v ? `${v}:00+08:00` : '');
 export const dayText = (s: string | null | undefined) => (s ? s.slice(0, 10) : '-');
 export const whenText = (iso: string | null | undefined, lang: string) => {
   if (!iso) return '-';
-  return new Intl.DateTimeFormat(lang === 'mn' ? 'mn-MN' : lang === 'ko' ? 'ko-KR' : 'en-GB', {
+  if (lang === 'mn') return mnDate(iso, { year: true, time: true });
+  return new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-GB', {
     dateStyle: 'medium', timeStyle: 'short',
   }).format(new Date(iso));
 };
+/** The day of an instant, in words. */
+export const dayInWords = (iso: string, lang: string) => (lang === 'mn' ? mnDate(iso, { year: true })
+  : new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-GB', { dateStyle: 'medium' }).format(new Date(iso)));
 /** Whole days from an instant until now. */
 export const daysSinceIso = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
 /** Whole days from today (Seoul) until a day; negative when it has passed. */
