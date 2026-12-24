@@ -30,10 +30,19 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/schools", httpx.H(m.adminList)) // every school, hidden ones too, for the dashboard's Сургууль tab
+	r.Get("/schools/export", httpx.H(m.adminExport))
+	r.Get("/schools/{id}", httpx.H(m.adminGet))
+	r.Get("/schools/{id}/pages/{pageID}", httpx.H(m.adminGetPage))
+	r.Get("/schools/{id}/requirements/{degree}", httpx.H(m.adminGetRequirements))
+	r.Get("/schools/{id}/history", httpx.H(m.adminHistory))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
-		r.Post("/schools", httpx.NotImplemented("Cyber"))
+		r.Post("/schools", httpx.H(m.adminCreate))
 		r.Patch("/schools/{id}", httpx.H(m.adminPatch))
+		r.Post("/schools/{id}/pages", httpx.H(m.adminAddPage))
+		r.Put("/schools/{id}/pages/{pageID}", httpx.H(m.adminPutPage))
+		r.Put("/schools/{id}/requirements/{degree}", httpx.H(m.adminPutRequirements))
+		r.Post("/schools/{id}/history/{entry}/undo", httpx.H(m.adminUndo))
 		r.Delete("/schools/{id}", httpx.NotImplemented("Cyber"))
 		r.Post("/schools/{id}/media", httpx.NotImplemented("Cyber")) // presigned upload → app.school_media
 		r.Delete("/schools/{id}/media/{mediaID}", httpx.NotImplemented("Cyber"))
