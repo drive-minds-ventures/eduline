@@ -240,6 +240,21 @@ func TestRecordsListOnlyWhatThePersonMaySee(t *testing.T) {
 	if !slices.Equal(ids(l), []int64{101}) || !l.Rows[0].CanEdit || l.Rows[0].Contact == nil || l.Rows[0].Contact.Name != "Дорж Бат" || l.Rows[0].Contact.Phone != "+97699112233" {
 		t.Fatalf("consultant list: %+v", l)
 	}
+	// Asking for a colleague's students changes nothing, on any list that takes assignedTo; nor does an answer from
+	// Bitrix24 that ignored the filter.
+	for _, q := range []string{"team=d2mn&assignedTo=11", "assignedTo=11", "team=d2mn&assignedTo=11&mine=1", "entityTypeId=2&categoryId=7&active=0&assignedTo=11"} {
+		if l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?"+q, tok, nil), 200); !slices.Equal(ids(l), []int64{101}) {
+			t.Fatalf("%s: a consultant lists %v", q, ids(l))
+		}
+	}
+	e.fb.deaf.Store(true)
+	if l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn&active=0", tok, nil), 200); !slices.Equal(ids(l), []int64{101}) {
+		t.Fatalf("unfiltered answer: a consultant lists %v", ids(l))
+	}
+	e.fb.deaf.Store(false)
+	if l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn&assignedTo=11", boss, nil), 200); !slices.Equal(ids(l), []int64{102}) {
+		t.Fatalf("a manager picks one consultant: %v", ids(l))
+	}
 	// The manager sees the whole team, newest first.
 	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", boss, nil), 200)
 	if !slices.Equal(ids(l), []int64{102, 101}) {

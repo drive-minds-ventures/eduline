@@ -457,16 +457,17 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		if q.Mine && p.BitrixUserID != nil {
 			filter["assignedById"] = *p.BitrixUserID
 		}
-		// Consultants see only their own students, as in Bitrix24 (role permission "SELF").
+		if q.AssignedTo != 0 {
+			filter["assignedById"] = q.AssignedTo
+		}
+		// Consultants see only their own students, as in Bitrix24 (role permission "SELF"). Last, so nothing the
+		// request asks for replaces it.
 		if s.Own {
 			if p.BitrixUserID != nil {
 				filter["assignedById"] = *p.BitrixUserID
 			} else {
 				filter["assignedById"] = -1
 			}
-		}
-		if q.AssignedTo != 0 {
-			filter["assignedById"] = q.AssignedTo
 		}
 		if q.Text != "" {
 			filter["%title"] = q.Text
@@ -588,8 +589,10 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			}
 			key := fmt.Sprintf("%d:%d", et, id)
 			ref := refOf(et, it)
-			// The filter above already did this; checked again in case Bitrix24 ignored it.
-			if !whereOK(x.scope, ref) || seen[key] {
+			// The filter above already did this; checked again in case it was ignored: a row outside the person's
+			// scope never leaves the server.
+			if !scopeMatches(x.scope, ref) || !ownOK(x.scope, p, ref) || seen[key] ||
+				(x.scope.Stages != nil && !slices.Contains(x.scope.Stages, ref.StageID)) {
 				continue
 			}
 			seen[key] = true

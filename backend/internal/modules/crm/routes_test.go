@@ -22,6 +22,7 @@ import (
 
 // fakeBitrix answers the few methods these routes call. Its webhook path is /rest/1/secret/.
 type fakeBitrix struct {
+	deaf  atomic.Bool // answers lists without looking at who is responsible
 	srv   *httptest.Server
 	calls atomic.Int64
 }
@@ -67,6 +68,9 @@ func newFakeBitrix(t *testing.T) *fakeBitrix {
 }
 
 func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
+	if fb.deaf.Load() {
+		q.Del("filter[assignedById]")
+	}
 	switch method {
 	case "crm.status.list":
 		switch q.Get("filter[ENTITY_ID]") {
@@ -434,7 +438,14 @@ func TestLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows := decode[[]logOut](t, e.do(t, "GET", "/admin/v1/crm/log?entityTypeId=1050&itemId="+strconv.FormatInt(item, 10), aliceTok, nil), 200)
+	// Bitrix24 has no such record: only an admin still gets its history, not even the person who changed it.
+	history := "/admin/v1/crm/log?entityTypeId=1050&itemId=" + strconv.FormatInt(item, 10)
+	for who, tok := range map[string]string{"consultant": aliceTok, "manager": bossTok} {
+		if rec := e.do(t, "GET", history, tok, nil); rec.Code == 200 {
+			t.Fatalf("a %s reads the history of a record nobody can open: %s", who, rec.Body)
+		}
+	}
+	rows := decode[[]logOut](t, e.do(t, "GET", history, adminTok, nil), 200)
 	if len(rows) != 2 || rows[1].Action != "record.update" || *rows[1].EntityTypeID != 1050 || *rows[1].ItemID != item ||
 		*rows[1].Title != "test Claude" || *rows[1].ViewAs != "KT" || len(rows[1].Changes) != 1 || rows[1].OK != 1 ||
 		rows[0].OK != 0 || rows[0].Changes == nil || len(rows[1].At) != 19 {

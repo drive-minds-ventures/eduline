@@ -24,6 +24,9 @@ type Change struct {
 	After  any    `json:"after"`
 }
 
+// hiddenValue stands in the log for a value the reader may not see (also written there for the Never fields).
+const hiddenValue = "•••"
+
 // LogData is what a dashboard action stores in audit_log.data.
 type LogData struct {
 	Title   string   `json:"title,omitempty"`
@@ -93,16 +96,54 @@ func toLogRow(e audit.Entry) logRow {
 	return row
 }
 
-func (m *Module) readLog(ctx context.Context, f audit.Filter) ([]logRow, error) {
+// readLog reads the log as this person may see it: that a field changed, but not the values of a field hidden from them.
+func (m *Module) readLog(ctx context.Context, portal *Portal, p Persona, f audit.Filter) ([]logRow, error) {
 	entries, err := audit.List(ctx, m.d.DB, f)
 	if err != nil {
 		return nil, err
 	}
+	hidden := map[int]map[string]bool{}
+	hiddenIn := func(et int, code string) bool {
+		if hidden[et] == nil {
+			hidden[et] = HiddenFor(portal, p, et)
+		}
+		return hidden[et][code]
+	}
 	out := make([]logRow, len(entries))
 	for i, e := range entries {
 		out[i] = toLogRow(e)
+		if out[i].EntityTypeID != nil {
+			out[i].Changes = hideChanges(out[i].Changes, *out[i].EntityTypeID, hiddenIn)
+		}
 	}
 	return out, nil
+}
+
+// hideChanges blanks the values of the fields hidden from the reader; the student's own are logged as CONTACT.<code>.
+// Changes that can't be read are left out: nobody can tell what they hold.
+func hideChanges(raw json.RawMessage, et int, hidden func(et int, code string) bool) json.RawMessage {
+	var changes []Change
+	if err := json.Unmarshal(raw, &changes); err != nil {
+		return json.RawMessage("[]")
+	}
+	touched := false
+	for i, c := range changes {
+		of, code := et, c.Code
+		if x, ok := strings.CutPrefix(code, "CONTACT."); ok {
+			of, code = contactType, x
+		}
+		if hidden(of, code) {
+			changes[i].Before, changes[i].After, touched = hiddenValue, hiddenValue, true
+		}
+	}
+	if !touched {
+		return raw
+	}
+	out, err := json.Marshal(changes)
+	if err != nil {
+		return json.RawMessage("[]")
+	}
+	return out
 }
 
 // GET /admin/v1/crm/log?entityTypeId=&itemId=  one record's history (anyone who can open the record).
@@ -112,8 +153,17 @@ func (m *Module) log(w http.ResponseWriter, r *http.Request) error {
 	p := personaFrom(r.Context())
 	et, _ := strconv.Atoi(q.Get("entityTypeId"))
 	id, _ := strconv.ParseInt(q.Get("itemId"), 10, 64)
+	portal := m.portalNow(r.Context(), false).Portal
 	if et != 0 && id != 0 {
-		rows, err := m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 100})
+		// The same access as opening the record. One that can't be read (deleted, or no answer) has only an admin's history.
+		if _, ref, err := m.pageItem(r.Context(), et, id); err != nil {
+			if !IsAdmin(p) {
+				return err
+			}
+		} else if !CanRead(p, ref) {
+			return errCantOpen
+		}
+		rows, err := m.readLog(r.Context(), portal, p, audit.Filter{Target: RecordTarget(et, id), Limit: 100})
 		if err != nil {
 			return err
 		}
@@ -132,7 +182,7 @@ func (m *Module) log(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	rows, err := m.readLog(r.Context(), f)
+	rows, err := m.readLog(r.Context(), portal, p, f)
 	if err != nil {
 		return err
 	}

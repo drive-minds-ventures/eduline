@@ -439,7 +439,7 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 	if err := m.addUnsent(r.Context(), portal, personaFrom(r.Context()), rec); err != nil {
 		return err
 	}
-	if rec.Log, err = m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {
+	if rec.Log, err = m.readLog(r.Context(), portal, personaFrom(r.Context()), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {
 		return err
 	}
 	if rec.Activity, err = m.contactActivity(r.Context(), rec.contact); err != nil {
