@@ -5,9 +5,10 @@ import type { StaffTodo } from '@eduline/api';
 import { useAutomationText } from '../automationText';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
-} from 'lucide-react';
+  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine, Building2 } from 'lucide-react';
 import { api, qs } from '../api';
+import { useUniMissing } from '../uni';
+import { useUni } from '../uniText';
 import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
@@ -130,6 +131,8 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const qc = useQueryClient();
   const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
   const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  const uni = useUni();
+  const uniToFill = useUniMissing(me).data;
   const allTodos = todos.data || [];
   const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= todayIso());
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
@@ -198,6 +201,9 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
       <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
         actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
+      {!!uniToFill?.count && (
+        <Link className="uni-home" to={`/universities?intake=${uniToFill.intake}`}><Building2 size={18} aria-hidden /><span>{uni.nav}: {uni.needAnswers(uniToFill.count)}</span><ChevronRight size={18} aria-hidden /></Link>
+      )}
 
       {top.length ? (
         <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>

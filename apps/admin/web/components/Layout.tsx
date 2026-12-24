@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, BookOpen, FolderOpen,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen, Building2,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -31,6 +31,8 @@ import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
 import { useFilesT } from '../filesText';
+import { useUni } from '../uniText';
+import { seesUni } from '../uni';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -65,6 +67,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const unreadChats = useUnreadChats(!!access?.chatInbox);
   const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
   const ux = useUX();
+  const uni = useUni();
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
@@ -205,6 +208,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                   </>
                 )}
                 {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
+                {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}

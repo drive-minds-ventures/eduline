@@ -88,6 +88,7 @@ filters before pagination.
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?}` | ✅ (new schools, photos: Cyber) |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
+| Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 
 ### Shapes
 
@@ -150,6 +151,12 @@ the person who did it.
 - **Contracts** come from Bitrix24: a deal in a WON stage of C3 Сургалт, C5 D4, C7 D2 mn or C9 D2 kr counts as
   signed in the month it moved there, credited to the deal's responsible person (staff can re-credit or exclude). A
   held deal that later moves to a failure stage is cancelled in the first month whose payroll isn't approved yet.
+- **When a D2 contract's bonus counts** (`bonus_basis`, contract sync). D2 Солонгос: the month it was signed; taken back
+  when a university accepted the student and they decided to enroll in none (`bonus_lost_at`). A postponed enrolment or
+  a refused visa does not take it back. D2 Монгол: the month the visa is approved after a university accepted the
+  student (`bonus_at`); contracts already paid at signing keep that rule. An accountant can keep a bonus that would be
+  taken back (`bonusKept`). What the Mongolia team loses a bonus for is still open; a cancelled contract takes it
+  back as for everyone. Cancelled contracts and the income report are as before.
 - **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
   bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
   approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
@@ -163,6 +170,22 @@ the person who did it.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
 
+## Их сургуулийн жагсаалт (University lists, `/universities`)
+
+Replaces management's Google Sheet (a file per intake, a tab per university). `backend/internal/modules/crm/unilists.go`
+builds the rows from the D2 teams' university applications in Bitrix24, one per student, university and intake.
+
+- **What the student's card says is locked here**; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
+  kept in our Postgres (`app.uni_answers`, migration 00088), never sent to Bitrix24.
+- **Students who aren't in Bitrix24** (Vietnam, Myanmar) are kept in `app.uni_students` and `app.uni_applications`.
+  Only the dashboard shows them: no app account, no Bitrix24 card. Their passport number is encrypted
+  (`CRM_TOKEN_KEY`; without it a number can't be saved). Their contracts are added in Санхүү by hand.
+- **Who sees it**: consultants of D2 Монгол and D2 Солонгос their own students, their managers the whole list,
+  directors and accountants read all of it, admins everything. Nobody else.
+- **Excel for a university** has no consultant, reason or note, and each one made is logged (it holds passport numbers).
+- **Pasting from the spreadsheet** (managers, admins) shows what it will do first. It only fills blanks, and adds only
+  students who aren't Mongolian; a Mongolian student who isn't found is skipped, because they belong in Bitrix24.
+- University commissions are left out on purpose (Cyberio, 24 Dec 2026).
 
 ## Сургалт (training)
 

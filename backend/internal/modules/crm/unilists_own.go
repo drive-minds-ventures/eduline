@@ -6,6 +6,7 @@ package crm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -353,7 +354,7 @@ func loadUniStudent(ctx context.Context, q oneRow, id int64) (uniStudentRec, err
 		from app.uni_students where id = $1 and deleted_at is null for update`, id).
 		Scan(&s.ID, &s.Name, &s.NameKo, &s.Gender, &s.BirthDate, &s.Nationality, &s.Phone, &s.AssignedTo, &s.sealed)
 	if err != nil {
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return s, httpx.ErrNotFound
 		}
 		return s, err
@@ -474,7 +475,7 @@ func addUniApplication(ctx context.Context, tx pgx.Tx, student int64, school, in
 	var id int64
 	err := tx.QueryRow(ctx, `insert into app.uni_applications (student_id, school, intake) values ($1, $2, $3)
 		on conflict (student_id, lower(school), intake) where deleted_at is null do nothing returning id`, student, school, intake).Scan(&id)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, httpx.NewError(http.StatusConflict, "already_there", "This student is already on that university’s list.")
 	}
 	return id, err
@@ -696,7 +697,7 @@ func (m *Module) uniDeleteApplication(w http.ResponseWriter, r *http.Request) er
 		var student int64
 		var school string
 		if err := tx.QueryRow(ctx, `select student_id, school from app.uni_applications where id = $1 and deleted_at is null`, id).Scan(&student, &school); err != nil {
-			if err == pgx.ErrNoRows {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return httpx.ErrNotFound
 			}
 			return err

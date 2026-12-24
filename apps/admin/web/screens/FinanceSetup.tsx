@@ -418,8 +418,8 @@ export function ContractsTab({ me }: { me: FinMe }) {
         <span className="grow" />
         {q.data?.lastSync && <span className="muted small">{f.lastSync}: {new Date(q.data.lastSync).toLocaleString()}</span>}
         {books && q.data?.feed && <button className="btn" disabled={s.busy} onClick={() => s.run(async () => {
-          const r = await api.post<{ added: number; cancelled: number; pending: number; paid: number }>(`${F}/contracts/sync`, {});
-          toast(f.synced(r.added, r.cancelled, r.pending, r.paid));
+          const r = await api.post<{ added: number; cancelled: number; pending: number; paid: number; earned: number; lost: number }>(`${F}/contracts/sync`, {});
+          toast(f.synced(r.added, r.cancelled, r.pending, r.paid, r.earned, r.lost));
         })}><RefreshCw size={16} />{f.sync}</button>}
         {books && <button className="btn" onClick={() => setAdding(true)}><Plus size={16} />{f.cAdd}</button>}
       </div>
@@ -431,7 +431,7 @@ export function ContractsTab({ me }: { me: FinMe }) {
             <tbody>
               {q.data!.contracts.map((c) => (
                 <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded || c.feePending ? 'muted' : ''}>
-                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
+                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}{!c.cancelledAt && <BonusBadge c={c} />}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
                   <td>{branchDay(c, c.signedAt)}</td>
@@ -449,11 +449,19 @@ export function ContractsTab({ me }: { me: FinMe }) {
   );
 }
 
+/** When the bonus isn't simply the signing month's: waiting for the visa, earned with it, or taken back. */
+function BonusBadge({ c }: { c: ContractRow }) {
+  const f = useFin();
+  if (c.bonusLostAt) return <Badge tone={c.bonusKept ? 'neutral' : 'danger'} title={f.cBonusLostHint(c.bonusLostReason)}>{c.bonusKept ? f.cBonusKept : f.cBonusLost(branchDay(c, c.bonusLostAt))}</Badge>;
+  if (c.bonusBasis !== 'visa') return null;
+  return <Badge tone={c.bonusAt ? 'success' : 'neutral'} title={f.cBonusVisaHint}>{c.bonusAt ? f.cBonusVisa(branchDay(c, c.bonusAt)) : f.cBonusWaits}</Badge>;
+}
+
 function ContractModal({ c, onClose }: { c: ContractRow; onClose: () => void }) {
   const f = useFin();
   const s = useSave();
   const emps = useEmployees();
-  const was = { employeeId: c.employeeId || '', excluded: c.excluded, note: c.note, cancelledOn: c.cancelledAt ? branchDay(c, c.cancelledAt) : '', cancelReason: c.cancelReason };
+  const was = { employeeId: c.employeeId || '', excluded: c.excluded, bonusKept: c.bonusKept, note: c.note, cancelledOn: c.cancelledAt ? branchDay(c, c.cancelledAt) : '', cancelReason: c.cancelReason };
   const [x, setX] = useState(was);
   // Only what changed: the credit and the bonus are settled once the signing month's payroll is approved.
   const changed = Object.fromEntries(Object.entries(x).filter(([k, v]) => v !== was[k as keyof typeof was]));
@@ -466,6 +474,8 @@ function ContractModal({ c, onClose }: { c: ContractRow; onClose: () => void }) 
             <option value="">{c.employeeId ? f.cNobody : `${c.creditedName || f.cNobody} (Bitrix24)`}</option>
             {(emps.data || []).filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <label className="check"><input type="checkbox" checked={x.excluded} onChange={(e) => setX({ ...x, excluded: e.target.checked })} />{f.cExcluded}</label>
+        {c.bonusLostAt && <div className="stack-sm"><p className="small">{f.cBonusLostHint(c.bonusLostReason)}</p>
+          <label className="check"><input type="checkbox" checked={x.bonusKept} onChange={(e) => setX({ ...x, bonusKept: e.target.checked })} />{f.cBonusKeep}</label></div>}
         <div className="form-grid">
           <label className="form-row"><span className="form-label">{f.cCancelOn}</span><input type="date" value={x.cancelledOn} onChange={(e) => setX({ ...x, cancelledOn: e.target.value })} /></label>
           <label className="form-row"><span className="form-label">{f.cReason}</span><input value={x.cancelReason} onChange={(e) => setX({ ...x, cancelReason: e.target.value })} /></label>

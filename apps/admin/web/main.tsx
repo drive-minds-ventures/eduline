@@ -33,6 +33,8 @@ import { TrainingDealsScreen } from './screens/TrainingDeals';
 import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
 import { FilesScreen } from './screens/Files';
+import { UniversitiesScreen } from './screens/Universities';
+import { seesUni } from './uni';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
 
@@ -95,6 +97,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
+        {seesUni(me) && <Route path="/universities" element={<UniversitiesScreen me={me} />} />}
         <Route path="/help" element={<HelpScreen />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={team.id} me={me} team={team} />} />}

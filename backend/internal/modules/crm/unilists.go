@@ -86,7 +86,7 @@ func uniAccessOf(p Persona) uniAccess {
 /* ───────────── what a Bitrix24 application says ───────────── */
 
 const (
-	uniMNPassed  = "UF_CRM_11_1788692381632" // 1813 yes, 1815 no
+	uniMNPassed  = "UF_CRM_11_1788692381632" //nolint:gosec // a field code. 1813 yes, 1815 no
 	uniMNVisa    = "UF_CRM_11_1792017834774" // 2605 yes, 2607 no
 	uniKRResult  = "UF_CRM_13_1791991306425" // 2333 yes, 2335 no
 	uniKREnroled = "UF_CRM_13_1792000467223" // 2443 yes, 2445 no
@@ -99,7 +99,7 @@ const (
 	uniDealLevel = "UF_CRM_1779951119"
 	uniVisaDate  = "UF_CRM_11_1792214877851"
 	uniGender    = "UF_CRM_1788404690" // 1759 male, 1761 female
-	uniPassport  = "UF_CRM_1779882735" // sealed apart (secrets.go)
+	uniPassport  = "UF_CRM_1779882735" //nolint:gosec // a field code; sealed apart (secrets.go)
 )
 
 // uniSpa: the descriptive fields of each university process.

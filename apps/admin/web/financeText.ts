@@ -117,9 +117,10 @@ const mn = {
   versions: 'Хувилбарууд', from: 'эхлэх', by: 'хэн',
 
   // Contracts
-  sync: 'Bitrix24-өөс шинэчлэх', synced: (a: number, c: number, p: number, d: number) => `${a} шинэ гэрээ, ${c} цуцлалт` + (p ? `, ${p} хураамж хүлээгдэж буй` : '') + (d ? `, ${d} хураамж төлөгдсөн` : ''), lastSync: 'Сүүлд шинэчилсэн',
+  sync: 'Bitrix24-өөс шинэчлэх', synced: (a: number, c: number, p: number, d: number, e: number, l: number) => `${a} шинэ гэрээ, ${c} цуцлалт` + (p ? `, ${p} хураамж хүлээгдэж буй` : '') + (d ? `, ${d} хураамж төлөгдсөн` : '') + (e ? `, ${e} визийн бонус` : '') + (l ? `, ${l} бонус буцаасан` : ''), lastSync: 'Сүүлд шинэчилсэн',
   contractsSub: 'Bitrix24 дээр "БАТАЛГААЖСАН" болсон гэрээ тухайн сардаа, хариуцагч зөвлөхөд тооцогдоно. Дараа нь бүтэлгүй шат руу шилжвэл цуцалсан гэж тооцно.',
-  cSigned: 'Гэрээ', cCancelled: 'Цуцалсан', cCredited: 'Хэнд тооцох', cExcluded: 'Бонусаас хасах', cFeePending: 'Хураамж төлөгдөөгүй', cFeePendingHint: 'Хураамж төлөгдтөл бонус, орлогод тооцохгүй', cCancel: 'Цуцалсан гэж тэмдэглэх', cUncancel: 'Цуцлалтыг болих',
+  cSigned: 'Гэрээ', cCancelled: 'Цуцалсан', cCredited: 'Хэнд тооцох', cExcluded: 'Бонусаас хасах', cFeePending: 'Хураамж төлөгдөөгүй', cFeePendingHint: 'Хураамж төлөгдтөл бонус, орлогод тооцохгүй', cBonusWaits: 'Бонус: виз хүлээж байна', cBonusVisa: (d: string) => `Бонус: виз ${d}`, cBonusVisaHint: 'Монголын D2 багийн бонус сургууль авч, виз гарсан сард тооцогдоно', cBonusLost: (d: string) => `Бонус буцаасан ${d}`, cBonusKept: 'Бонусыг үлдээсэн', cBonusKeep: 'Бонусыг буцаахгүй, үлдээх', cBonusLostHint: (s: string) => `Тэнцсэн (${s}) ч аль ч сургуульд элсэхгүй болсон тул бонусыг буцаана`,
+  cCancel: 'Цуцалсан гэж тэмдэглэх', cUncancel: 'Цуцлалтыг болих',
   cAdd: 'Гэрээ гараар нэмэх', cStudent: 'Сурагч', cSignedOn: 'Гэрээ хийсэн өдөр', cCancelOn: 'Цуцалсан өдөр', cReason: 'Шалтгаан', cNobody: 'Хэнд ч биш',
   cSearch: 'Гэрээний код, сурагч, дугаараар хайх', cSearchAll: 'Бүх сараас хайлаа',
 
@@ -250,9 +251,10 @@ const en: FinText = {
   tierUpTo: 'Up to % of quota', tierAbove: 'Everything above', tierAmount: 'Per student', addTier: 'Add a tier', addPart: 'Add a bonus part', removePart: 'Remove',
   example: (n) => `Example: ${n} students`, quotaFor: 'This month\'s quota', quotaHint: 'Leave empty to use the plan\'s quota.',
   versions: 'Versions', from: 'from', by: 'by',
-  sync: 'Refresh from Bitrix24', synced: (a, c, p, d) => `${a} new contracts, ${c} cancellations` + (p ? `, ${p} waiting for the fee` : '') + (d ? `, ${d} fees now paid` : ''), lastSync: 'Last refreshed',
+  sync: 'Refresh from Bitrix24', synced: (a, c, p, d, e, l) => `${a} new contracts, ${c} cancellations` + (p ? `, ${p} waiting for the fee` : '') + (d ? `, ${d} fees now paid` : '') + (e ? `, ${e} bonuses earned with a visa` : '') + (l ? `, ${l} bonuses taken back` : ''), lastSync: 'Last refreshed',
   contractsSub: 'A deal that reaches "БАТАЛГААЖСАН" in Bitrix24 counts that month for its responsible consultant. If it later moves to a failure stage, it counts as cancelled.',
-  cSigned: 'Signed', cCancelled: 'Cancelled', cCredited: 'Credited to', cExcluded: 'Leave out of bonuses', cFeePending: 'Fee not paid', cFeePendingHint: 'Not counted for bonus or income until the fee is paid', cCancel: 'Mark as cancelled', cUncancel: 'Undo cancellation',
+  cSigned: 'Signed', cCancelled: 'Cancelled', cCredited: 'Credited to', cExcluded: 'Leave out of bonuses', cFeePending: 'Fee not paid', cFeePendingHint: 'Not counted for bonus or income until the fee is paid', cBonusWaits: 'Bonus waits for the visa', cBonusVisa: (d: string) => `Bonus: visa ${d}`, cBonusVisaHint: 'The Mongolia D2 team’s bonus counts in the month the visa is approved, after a university accepted the student', cBonusLost: (d: string) => `Bonus taken back ${d}`, cBonusKept: 'Bonus kept', cBonusKeep: 'Keep the bonus all the same', cBonusLostHint: (s: string) => `Accepted (${s}) but enrolling nowhere, so the bonus is taken back`,
+  cCancel: 'Mark as cancelled', cUncancel: 'Undo cancellation',
   cAdd: 'Add a contract by hand', cStudent: 'Student', cSignedOn: 'Signed on', cCancelOn: 'Cancelled on', cReason: 'Reason', cNobody: 'Nobody',
   cSearch: 'Search by contract code, student or deal number', cSearchAll: 'Searched every month',
   lAdd: 'Add income or expense', lIncome: 'Income', lExpense: 'Expense', lVoid: 'Void', lVoided: 'Voided', lDate: 'Date', lDesc: 'Description',
@@ -294,6 +296,7 @@ const ko: FinText = {
   nav: '재무', title: '재무', sub: '예산 요청, 급여, 보너스, 보고서. 대부분 승인과 반려 버튼입니다.',
   invoiceTitle: '청구서', proofTitle: '확인할 영수증', tabs: { todo: '할 일', budget: '예산 요청', payroll: '급여', reports: '보고서', people: '직원', contracts: '계약', ledger: '수입·지출', settings: '설정' },
   branch: { mn: '몽골', kr: '서울' },
+  cBonusWaits: '보너스: 비자 대기', cBonusVisa: (d) => `보너스: 비자 ${d}`, cBonusVisaHint: '몽골 D2 팀의 보너스는 대학 합격 후 비자가 나온 달에 계산됩니다', cBonusLost: (d) => `보너스 환수 ${d}`, cBonusKept: '보너스 유지', cBonusKeep: '보너스를 환수하지 않고 유지', cBonusLostHint: (s) => `합격(${s})했지만 어느 학교에도 입학하지 않아 보너스를 환수합니다`,
   todoTitle: '내가 처리할 일', todoNone: '지금 기다리는 일이 없습니다.',
   toApprove: (n) => `승인할 요청 ${n}건`, toPay: (n) => `지급할 승인 요청 ${n}건`, payrollToApprove: (n) => `승인할 급여 ${n}건`, myOpen: (n) => `처리 중인 내 요청 ${n}건`,
   open: '열기', askBudget: '예산 요청', runPayroll: '급여 계산', getReport: '보고서 받기',
