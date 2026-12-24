@@ -19048,7 +19048,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description How many were sent and skipped */
+                /** @description How many were sent, were skipped (told today already), and have nothing left to pay */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -19057,6 +19057,7 @@ export interface paths {
                         "application/json": {
                             sent: number;
                             skipped: number;
+                            notDue: number;
                         };
                     };
                 };
@@ -19081,7 +19082,7 @@ export interface paths {
                 query?: {
                     /** @description Student name, number or the last message */
                     q?: string;
-                    unread?: "1";
+                    unanswered?: "1";
                     cursor?: string;
                     limit?: number;
                 };
@@ -23400,6 +23401,8 @@ export interface components {
             lastMessage: string | null;
             /** @description The student's messages since the caller last read and the last staff answer */
             unread: number;
+            /** @description The last message is the student's, whoever has read it */
+            unanswered: boolean;
         };
         KtBill: {
             /** Format: uuid */

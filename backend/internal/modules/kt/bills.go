@@ -105,9 +105,9 @@ func (m *Module) listBills(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("state must be due, marked_paid, withdrawn or overdue")
 	}
 	if s := strings.TrimSpace(q.Get("q")); s != "" {
-		args = append(args, "%"+s+"%")
-		n := len(args)
-		where = append(where, "(s.first_name ilike $"+strconv.Itoa(n)+" or s.last_name ilike $"+strconv.Itoa(n)+" or coalesce(b.phone, '') ilike $"+strconv.Itoa(n)+")")
+		args = append(args, "%"+likeEscape(s)+"%", numberPattern(s))
+		n := strconv.Itoa(len(args) - 1)
+		where = append(where, "(s.first_name ilike $"+n+" or s.last_name ilike $"+n+" or coalesce(b.phone, '') like $"+strconv.Itoa(len(args))+")")
 	}
 	list, err := m.collectBills(m.d.DB.Query(r.Context(), billSelect+` where `+strings.Join(where, " and ")+
 		` order by s.last_name, s.first_name limit 5000`, args...))

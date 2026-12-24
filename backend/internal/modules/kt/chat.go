@@ -49,6 +49,7 @@ type conversation struct {
 	LastMessageAt *time.Time `json:"lastMessageAt"`
 	LastMessage   *string    `json:"lastMessage"`
 	Unread        int        `json:"unread"`
+	Unanswered    bool       `json:"unanswered"`
 }
 
 // chatUnread counts the student's messages nobody has dealt with, for conversation c and reader $1: after the
@@ -58,12 +59,15 @@ const chatUnread = `(select count(*) from app.messages x where x.conversation_id
 		coalesce((select last_read_id from app.conversation_reads r where r.conversation_id = c.id and r.account_id = $1), 0),
 		coalesce((select max(id) from app.messages y where y.conversation_id = c.id and y.sender_id is distinct from c.student_id), 0)))`
 
+// chatUnanswered: the last message is the student's, whoever has read it. Opening a chat doesn't answer it.
+const chatUnanswered = `coalesce((select x.sender_id = c.student_id from app.messages x where x.conversation_id = c.id order by x.id desc limit 1), false)`
+
 const chatSelect = `
 	select c.id::text, c.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)) as student_name,
 	       d.korean_number, d.status, c.last_message_at,
 	       (select case when x.body = '' and jsonb_array_length(x.attachments) > 0 then 'Хавсралт илгээсэн' else x.body end
 	        from app.messages x where x.conversation_id = c.id order by x.id desc limit 1) as last_message,
-	       ` + chatUnread + ` as unread
+	       ` + chatUnread + ` as unread, ` + chatUnanswered + ` as unanswered
 	from app.conversations c
 	join app.students s on s.account_id = c.student_id
 	join app.accounts a on a.id = c.student_id and a.deleted_at is null
@@ -74,10 +78,10 @@ const chatSelect = `
 
 func scanChat(row pgx.CollectableRow) (conversation, error) {
 	var c conversation
-	return c, row.Scan(&c.ID, &c.StudentID, &c.StudentName, &c.KoreanNumber, &c.DealStatus, &c.LastMessageAt, &c.LastMessage, &c.Unread)
+	return c, row.Scan(&c.ID, &c.StudentID, &c.StudentName, &c.KoreanNumber, &c.DealStatus, &c.LastMessageAt, &c.LastMessage, &c.Unread, &c.Unanswered)
 }
 
-// GET /admin/v1/kt/chats?q=&unread=1&cursor= → {items, nextCursor}: the chats with a message, newest first.
+// GET /admin/v1/kt/chats?q=&unanswered=1&cursor= → {items, nextCursor}: the chats with a message, newest first.
 func (m *Module) listChats(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.canSeeDeals() {
@@ -89,14 +93,15 @@ func (m *Module) listChats(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("invalid cursor")
 	}
 	limit := httpx.PageFrom(r).Limit
+	text := strings.TrimSpace(q.Get("q"))
 	rows, err := m.d.DB.Query(r.Context(), `with chats as (`+chatSelect+` and c.last_message_at is not null
 		  and (nullif($2, '')::uuid is null or (c.last_message_at, c.id) <
 		       (select k.last_message_at, k.id from app.conversations k where k.id = nullif($2, '')::uuid)))
 		select * from chats
-		where (not $3 or unread > 0) and ($4 = '' or strpos(lower(student_name), lower($4)) > 0
-		       or strpos(coalesce(korean_number, ''), $4) > 0 or strpos(lower(coalesce(last_message, '')), lower($4)) > 0)
+		where (not $3 or unanswered) and ($4 = '' or strpos(lower(student_name), lower($4)) > 0
+		       or coalesce(korean_number, '') like $6 or strpos(lower(coalesce(last_message, '')), lower($4)) > 0)
 		order by last_message_at desc, id::uuid desc limit $5`,
-		a.AccountID, cursor, q.Get("unread") == "1", strings.TrimSpace(q.Get("q")), limit+1)
+		a.AccountID, cursor, q.Get("unanswered") == "1", text, limit+1, numberPattern(text))
 	if err != nil {
 		return err
 	}

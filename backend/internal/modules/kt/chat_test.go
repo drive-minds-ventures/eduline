@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
@@ -28,7 +30,8 @@ func items(m map[string]any) []any { l, _ := m["items"].([]any); return l }
 
 func TestKTChat(t *testing.T) {
 	f := setup(t)
-	s := f.student(t, "Чимэг", "Чатов")
+	last := "Chatov" + uuid.NewString()[:8] // the test database is kept
+	s := f.student(t, "Чимэг", last)
 	other := f.student(t, "Болор", "Өөр")
 	second := f.staff(t, auth.RoleEditor, "staff", "kt")
 
@@ -51,7 +54,7 @@ func TestKTChat(t *testing.T) {
 			t.Fatalf("alerts = %v", al)
 		}
 	}
-	list := items(f.call(t, f.agent, "GET", "/admin/v1/kt/chats?q="+"%D0%A7%D0%B0%D1%82%D0%BE%D0%B2", nil, 200))
+	list := items(f.call(t, f.agent, "GET", "/admin/v1/kt/chats?q="+last, nil, 200))
 	if len(list) != 1 {
 		t.Fatalf("inbox = %v", list)
 	}
@@ -80,10 +83,17 @@ func TestKTChat(t *testing.T) {
 	f.call(t, f.agent, "GET", "/admin/v1/kt/chats/"+main+"/messages", nil, 404)
 	f.call(t, f.agent, "POST", "/admin/v1/kt/chats/"+main+"/messages", map[string]any{"body": "x"}, 404)
 
+	// Reading isn't answering: it stops being new for the reader but stays in the unanswered list.
+	f.call(t, f.agent, "GET", path+"/messages", nil, 200)
+	l := items(f.call(t, f.agent, "GET", "/admin/v1/kt/chats?unanswered=1&q="+last, nil, 200))
+	if len(l) != 1 || l[0].(map[string]any)["unread"] != float64(0) || l[0].(map[string]any)["unanswered"] != true {
+		t.Fatalf("read but unanswered = %v", l)
+	}
+
 	// One agent answers: it stops being new for the other, who never opened it.
 	f.call(t, f.agent, "POST", path+"/messages", map[string]any{"body": "Утсаа унтрааж асаагаарай"}, 201)
 	f.tell(t)
-	if l := items(f.call(t, second, "GET", "/admin/v1/kt/chats?unread=1&q=%D0%A7%D0%B0%D1%82%D0%BE%D0%B2", nil, 200)); len(l) != 0 {
+	if l := items(f.call(t, second, "GET", "/admin/v1/kt/chats?unanswered=1&q="+last, nil, 200)); len(l) != 0 {
 		t.Fatalf("answered chat still new: %v", l)
 	}
 	// The student: one inbox message that opens the KT screen, an unread count there, none on the consultant's tab.
@@ -159,11 +169,14 @@ func TestRemindBills(t *testing.T) {
 	}
 	f.setClock(f.now.AddDate(0, 0, 1))
 	before := f.ktMessages(t, a)
-	if r := remind(f.agent, map[string]any{"month": month, "billIds": []string{idA, idPaid}}, 200); r["sent"] != float64(1) || r["skipped"] != float64(1) {
+	if r := remind(f.agent, map[string]any{"month": month, "billIds": []string{idA, idPaid}}, 200); r["sent"] != float64(1) || r["skipped"] != float64(0) || r["notDue"] != float64(1) {
 		t.Fatalf("one bill = %v", r)
 	}
 	if n := f.ktMessages(t, a); n != before+1 {
 		t.Fatalf("student got %d messages, want 1", n-before)
+	}
+	if l := items(f.call(t, f.agent, "GET", "/admin/v1/kt/bills?month="+month+"&q=010-7171-0001", nil, 200)); len(l) != 1 {
+		t.Fatalf("bills by the number as shown = %v", l)
 	}
 	// Everyone unpaid: only the one not reminded today.
 	if r := remind(f.agent, map[string]any{"month": month}, 200); r["sent"] != float64(1) || r["skipped"] != float64(1) {

@@ -32,11 +32,12 @@ func remindText(b bill, today time.Time) (title, body string) {
 	return dueSoonText(*b.due)
 }
 
-// POST /admin/v1/kt/bills/remind {month, billIds?} → {sent, skipped}
+// POST /admin/v1/kt/bills/remind {month, billIds?} → {sent, skipped, notDue}
 //
 // The agent reminds students now, on top of the automatic reminders: the listed bills of the month, or without a
 // list every unpaid one. Only bills still due with something to pay are reminded, and none twice on one Seoul day
 // (the "bill is ready" message and the automatic reminder count too): those are skipped.
+// notDue counts the listed bills with nothing left to pay (paid in the meantime, withdrawn).
 func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.canWork() {
@@ -63,7 +64,7 @@ func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	today := m.today()
-	sent, skipped := 0, 0
+	sent, skipped, notDue := 0, 0, 0
 	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		// Locked, so two presses at once send one reminder.
 		list, err := m.collectBills(tx.Query(ctx, billSelect+`
@@ -101,7 +102,7 @@ func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 		}
 		sent, skipped = len(reminded), len(list)-len(reminded)
 		if in.BillIDs != nil {
-			skipped = len(in.BillIDs) - sent
+			notDue = len(in.BillIDs) - len(list)
 		}
 		if sent == 0 {
 			return nil
@@ -114,5 +115,5 @@ func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]int{"sent": sent, "skipped": skipped})
+	return httpx.OK(w, map[string]int{"sent": sent, "skipped": skipped, "notDue": notDue})
 }

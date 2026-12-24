@@ -87,10 +87,10 @@ export const useKtCommission = (from: string, to: string, enabled = true) => use
   queryFn: () => api.get<CommissionReport>(`${K}/commission?${qs({ from, to })}`),
 });
 
-export const useKtChats = (q: string, unread: boolean) => useInfiniteQuery({
-  queryKey: ['kt', 'chats', q, unread], initialPageParam: '', refetchInterval: 30_000,
+export const useKtChats = (q: string, unanswered: boolean) => useInfiniteQuery({
+  queryKey: ['kt', 'chats', q, unanswered], initialPageParam: '', refetchInterval: 30_000,
   queryFn: ({ pageParam }) => api.get<{ items: KtConversation[]; nextCursor: string | null }>(
-    `${K}/chats?${qs({ q, unread: unread || undefined, cursor: pageParam, limit: 50 })}`),
+    `${K}/chats?${qs({ q, unanswered: unanswered || undefined, cursor: pageParam, limit: 50 })}`),
   getNextPageParam: (page) => page.nextCursor || undefined,
 });
 export const useKtChat = (id: string | null, live: boolean) => useQuery({

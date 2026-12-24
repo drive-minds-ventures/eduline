@@ -63,6 +63,7 @@ const mn = {
   remindHint: 'Өнөөдөр мэдэгдэл авсан оюутанд дахин очихгүй. Сануулгад дүн, данс бичигдэхгүй. Төлөх өдрийн өмнөх автомат сануулга хэвээр ажиллана.',
   remindDone: (sent: number, skipped: number) => `${sent} оюутанд сануулга илгээлээ${skipped ? `, ${skipped} нь өнөөдөр мэдэгдэл авсан` : ''}`,
   remindNone: 'Илгээгээгүй: оюутан өнөөдөр мэдэгдэл авсан байна',
+  remindNotDue: 'Илгээгээгүй: төлөх төлбөр алга',
   remindedOn: (day: string) => `Сануулсан ${day}`,
 
   // Deal drawer
@@ -341,6 +342,7 @@ const en: KtText = {
   remindHint: "Students who already heard from KT about it today don't get another. Reminders never show the amount or the account. The automatic reminders before the due day keep running.",
   remindDone: (sent: number, skipped: number) => `Reminded ${sent}${skipped ? `, ${skipped} already heard today` : ''}`,
   remindNone: 'Not sent: they already got a message today',
+  remindNotDue: 'Not sent: nothing left to pay',
   remindedOn: (day: string) => `Reminded ${day}`,
 
   dealTitle: 'KT number',
@@ -606,6 +608,7 @@ const ko: KtText = {
   remindHint: '오늘 이미 알림을 받은 학생에게는 다시 보내지 않습니다. 알림에는 금액과 계좌가 표시되지 않습니다. 납부일 전 자동 알림은 그대로 발송됩니다.',
   remindDone: (sent: number, skipped: number) => `${sent}명에게 알림을 보냈습니다${skipped ? `, ${skipped}명은 오늘 이미 받음` : ''}`,
   remindNone: '보내지 않음: 오늘 이미 알림을 받았습니다',
+  remindNotDue: '보내지 않음: 낼 요금이 없습니다',
   remindedOn: (day: string) => `알림 ${day}`,
   dealTitle: 'KT 번호',
   openStudent: '학생 카드 열기',

@@ -239,8 +239,8 @@ function useRemind(month: string, onDone: () => void) {
   const remind = async (billId?: string) => {
     setBusy(true); setErr(null);
     try {
-      const r = await api.post<{ sent: number; skipped: number }>(`${K}/bills/remind`, billId ? { month, billIds: [billId] } : { month });
-      toast(r.sent === 0 ? k.remindNone : k.remindDone(r.sent, r.skipped));
+      const r = await api.post<{ sent: number; skipped: number; notDue: number }>(`${K}/bills/remind`, billId ? { month, billIds: [billId] } : { month });
+      toast(r.sent === 0 ? (r.skipped ? k.remindNone : k.remindNotDue) : k.remindDone(r.sent, r.skipped));
       qc.invalidateQueries({ queryKey: ['kt', 'bills'] });
       onDone();
     } catch (e) { setErr(e); } finally { setBusy(false); }

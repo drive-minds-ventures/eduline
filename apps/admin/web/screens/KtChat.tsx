@@ -29,9 +29,9 @@ export function ChatTab({ me }: { me: KtMe }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
-  const [unread, setUnread] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [starting, setStarting] = useState(false);
-  const chats = useKtChats(q, unread);
+  const chats = useKtChats(q, waiting);
   const items = [...new Map((chats.data?.pages.flatMap((p) => p.items) ?? []).map((c) => [c.id, c])).values()];
   // Nothing opens by itself: opening a chat marks it read.
   const live = useChatSocket(picked, undefined, undefined, true);
@@ -60,14 +60,14 @@ export function ChatTab({ me }: { me: KtMe }) {
         <div className="app-convs-tools">
           <label className="app-search app-search-sm"><Search size={15} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={k.search} aria-label={k.search} /></label>
           <div className="row-actions">
-            <button type="button" className={`chip ${unread ? 'chip-on' : ''}`} aria-pressed={unread} onClick={() => setUnread(!unread)}>{k.chatUnread}</button>
+            <button type="button" className={`chip ${waiting ? 'chip-on' : ''}`} aria-pressed={waiting} onClick={() => setWaiting(!waiting)}>{k.chatUnread}</button>
             <span className="grow" />
             {work && <button type="button" className="btn btn-sm" onClick={() => setStarting(true)}><PenLine size={14} />{k.chatNew}</button>}
           </div>
         </div>
         <ul className="app-convs">
           {chats.isLoading && <li><Skeleton lines={3} /></li>}
-          {!chats.isLoading && items.length === 0 && <li className="muted small app-convs-none">{q || unread ? k.chatNoneFound : k.chatNone}</li>}
+          {!chats.isLoading && items.length === 0 && <li className="muted small app-convs-none">{q || waiting ? k.chatNoneFound : k.chatNone}</li>}
           {items.map((c) => (
             <li key={c.id}>
               <button className={`app-conv ${c.id === picked ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => pick(c.id)}>
@@ -76,6 +76,7 @@ export function ChatTab({ me }: { me: KtMe }) {
                 <span className="app-conv-side">
                   <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
                   {c.unread > 0 && <span className="app-unread" aria-label={k.chatUnreadN(c.unread)}>{c.unread}</span>}
+                  {!c.unread && c.unanswered && <small className="muted">{k.chatUnread}</small>}
                 </span>
               </button>
             </li>

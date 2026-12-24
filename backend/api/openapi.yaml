@@ -2684,7 +2684,7 @@ components:
     KtConversation:
       type: object
       description: A student's chat with the KT agents, who share one inbox.
-      required: [id, studentId, studentName, koreanNumber, dealStatus, lastMessageAt, lastMessage, unread]
+      required: [id, studentId, studentName, koreanNumber, dealStatus, lastMessageAt, lastMessage, unread, unanswered]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -2694,6 +2694,7 @@ components:
         lastMessageAt: { type: [string, 'null'], format: date-time }
         lastMessage: { type: [string, 'null'] }
         unread: { type: integer, description: The student's messages since the caller last read and the last staff answer }
+        unanswered: { type: boolean, description: 'The last message is the student''s, whoever has read it' }
     KtBill:
       type: object
       required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt]
@@ -7688,14 +7689,14 @@ paths:
       tags: [admin, kt]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [month], properties: { month: { type: string, description: YYYY-MM }, billIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid }, description: 'Only these; without it every unpaid bill of the month' } } } } } }
       responses:
-        '200': { description: How many were sent and skipped, content: { application/json: { schema: { type: object, required: [sent, skipped], properties: { sent: { type: integer }, skipped: { type: integer } } } } } }
+        '200': { description: 'How many were sent, were skipped (told today already), and have nothing left to pay', content: { application/json: { schema: { type: object, required: [sent, skipped, notDue], properties: { sent: { type: integer }, skipped: { type: integer }, notDue: { type: integer } } } } } }
   /admin/v1/kt/chats:
     get:
       summary: The KT agents' inbox, newest first (admin or the KT agent)
       tags: [admin, kt]
       parameters:
         - { name: q, in: query, description: 'Student name, number or the last message', schema: { type: string } }
-        - { name: unread, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: unanswered, in: query, schema: { type: string, enum: ['1'] } }
         - { name: cursor, in: query, schema: { type: string, format: uuid } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
