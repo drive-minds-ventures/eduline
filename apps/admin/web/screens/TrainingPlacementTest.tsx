@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowUp, Copy, Eye, ImagePlus, Plus, Trash2, Upload, Volume2, X,
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Eye, ImagePlus, Plus, Trash2, Upload, Volume2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
@@ -10,7 +10,7 @@ import { useTrainingError, useTrainingT } from '../trainingText';
 import { Badge, Callout, Card, EmptyState, Modal, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
-import { autoFillPlacementBands, validatePlacementBands } from './trainingHelpers';
+import { autoFillPlacementBands, validatePlacementBands, validatePlacementDraft } from './trainingHelpers';
 import type {
   AdminPlacementTest,
   PlacementTestBand,
@@ -50,7 +50,7 @@ function makeEmptyQuestion(defaultCourseId?: string): PlacementTestQuestion {
     audioKey: null,
     audioUrl: null,
     maxAudioPlays: null,
-    options: [makeEmptyOption(true), makeEmptyOption(false)],
+    options: [makeEmptyOption(false), makeEmptyOption(false)],
   };
 }
 
@@ -179,10 +179,15 @@ export function PlacementTestTab({
   });
 
   const [draft, setDraft] = useState<PlacementTestDraft | null>(null);
+  const [beginnerCourseId, setBeginnerCourseId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState(false);
+  const [confirmDeleteQ, setConfirmDeleteQ] = useState<{ id: string; index: number } | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [publishErrMsg, setPublishErrMsg] = useState<string | null>(null);
+  const questionRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const blobUrlsRef = useRef<Set<string>>(new Set());
   const isMountedRef = useRef(true);
 
@@ -242,6 +247,7 @@ export function PlacementTestTab({
   useEffect(() => {
     if (serverData && !dirty) {
       setDraft(serverData.draft);
+      setBeginnerCourseId(serverData.beginnerCourseId ?? null);
     }
   }, [serverData, dirty]);
 
@@ -256,11 +262,13 @@ export function PlacementTestTab({
   });
 
   const saveDraftMut = useMutation({
-    mutationFn: (d: PlacementTestDraft) =>
-      api.put<AdminPlacementTest>('/api/app/training/placement-test/draft', stripUrls(d)),
+    mutationFn: ({ d, beginner }: { d: PlacementTestDraft; beginner: string | null }) =>
+      api.put<AdminPlacementTest>('/api/app/training/placement-test/draft', { ...stripUrls(d), beginnerCourseId: beginner }),
     onSuccess: (res) => {
       setDraft(res.draft);
+      setBeginnerCourseId(res.beginnerCourseId ?? null);
       setDirty(false);
+      setPublishErrMsg(null);
       qc.setQueryData(['training', 'placement-test'], res);
       toast(pt.draftSaved);
     },
@@ -268,11 +276,13 @@ export function PlacementTestTab({
   });
 
   const publishMut = useMutation({
-    mutationFn: (d: PlacementTestDraft) =>
-      api.post<AdminPlacementTest>('/api/app/training/placement-test/publish', { draft: stripUrls(d) }),
+    mutationFn: ({ d, beginner }: { d: PlacementTestDraft; beginner: string | null }) =>
+      api.post<AdminPlacementTest>('/api/app/training/placement-test/publish', { draft: stripUrls(d), beginnerCourseId: beginner }),
     onSuccess: (res) => {
       setDraft(res.draft);
+      setBeginnerCourseId(res.beginnerCourseId ?? null);
       setDirty(false);
+      setPublishErrMsg(null);
       qc.setQueryData(['training', 'placement-test'], res);
       toast(pt.publishedOk(res.publishedVersion || 1));
     },
@@ -285,13 +295,33 @@ export function PlacementTestTab({
 
   const maxScore = draft.questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
   const bandCheck = validatePlacementBands(draft.bands, maxScore, activeCourseIds);
-  const canPublish = Boolean(draft.title.trim()) && draft.questions.length > 0 && bandCheck.ok;
   const tooManyBandsForAutoFill = maxScore > 0 && draft.bands.length > maxScore + 1;
   const busy = saveDraftMut.isPending || publishMut.isPending || patchConfigMut.isPending || !!uploadingKey;
+
+  const focusQuestion = (questionId: string) => {
+    setExpandedIds((cur) => {
+      const next = new Set(cur);
+      next.add(questionId);
+      return next;
+    });
+    window.setTimeout(() => {
+      questionRefs.current.get(questionId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const toggleExpanded = (questionId: string) => {
+    setExpandedIds((cur) => {
+      const next = new Set(cur);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+  };
 
   const updateDraft = (updater: (cur: PlacementTestDraft) => PlacementTestDraft) => {
     setDraft((cur) => (cur ? updater(cur) : cur));
     setDirty(true);
+    setPublishErrMsg(null);
   };
 
   const updateQuestionById = (questionId: string, updater: (q: PlacementTestQuestion) => PlacementTestQuestion) =>
@@ -312,24 +342,44 @@ export function PlacementTestTab({
       return { ...cur, questions: next };
     });
 
-  const duplicateQuestion = (idx: number) =>
+  const duplicateQuestion = (idx: number) => {
+    const src = draft.questions[idx];
+    const copy: PlacementTestQuestion = {
+      ...src,
+      id: newUUID(),
+      options: src.options.map((o) => ({ ...o, id: newUUID() })),
+    };
     updateDraft((cur) => {
-      const src = cur.questions[idx];
-      const copy: PlacementTestQuestion = {
-        ...src,
-        id: newUUID(),
-        options: src.options.map((o) => ({ ...o, id: newUUID() })),
-      };
       const next = [...cur.questions];
       next.splice(idx + 1, 0, copy);
       return { ...cur, questions: next };
     });
+    focusQuestion(copy.id);
+  };
+
+  const addQuestion = () => {
+    const created = makeEmptyQuestion();
+    updateDraft((cur) => ({ ...cur, questions: [...cur.questions, created] }));
+    focusQuestion(created.id);
+  };
 
   const removeQuestion = (questionId: string) =>
     updateDraft((cur) => ({
       ...cur,
       questions: cur.questions.filter((q) => q.id !== questionId),
     }));
+
+  const requestDeleteQuestion = (q: PlacementTestQuestion, idx: number) => {
+    const hasContent = Boolean(
+      q.prompt.trim() || q.passage?.trim() || q.imageKey || q.audioKey
+      || q.options.some((o) => o.text.trim() || o.imageKey),
+    );
+    if (!hasContent) {
+      removeQuestion(q.id);
+      return;
+    }
+    setConfirmDeleteQ({ id: q.id, index: idx });
+  };
 
   const handleUpload = async (
     slot: string,
@@ -377,8 +427,27 @@ export function PlacementTestTab({
     }));
 
   const triggerPublish = () => {
+    const issue = validatePlacementDraft(draft, activeCourseIds);
+    if (issue) {
+      const n = (issue.questionIndex ?? 0) + 1;
+      let msg = pt.draftInvalid.band_invalid;
+      if (issue.code === 'band_invalid') {
+        msg = pt.bandErrors[issue.bandReason || 'empty'] || pt.bandsHint;
+      } else if (issue.code === 'missing_title' || issue.code === 'no_questions') {
+        msg = pt.draftInvalid[issue.code];
+      } else {
+        msg = pt.draftInvalid[issue.code](n);
+      }
+      setPublishErrMsg(msg);
+      toast(msg, 'error');
+      if (issue.questionIndex != null && draft.questions[issue.questionIndex]) {
+        focusQuestion(draft.questions[issue.questionIndex].id);
+      }
+      return;
+    }
+    setPublishErrMsg(null);
     if (serverData?.publishedVersion) setConfirmPublish(true);
-    else publishMut.mutate(draft);
+    else publishMut.mutate({ d: draft, beginner: beginnerCourseId });
   };
 
   return (
@@ -424,14 +493,14 @@ export function PlacementTestTab({
                 type="button"
                 className="btn btn-sm"
                 disabled={busy}
-                onClick={() => saveDraftMut.mutate(draft)}
+                onClick={() => saveDraftMut.mutate({ d: draft, beginner: beginnerCourseId })}
               >
                 {pt.saveDraftBtn}
               </button>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={busy || !canPublish}
+                disabled={busy}
                 onClick={triggerPublish}
               >
                 <Upload size={14} aria-hidden="true" /> {pt.publishBtn}
@@ -442,6 +511,7 @@ export function PlacementTestTab({
       </div>
 
       {!canManage && <Callout tone="info">{pt.readOnlyNote}</Callout>}
+      {publishErrMsg && <Callout tone="danger">{publishErrMsg}</Callout>}
 
       {/* Settings card */}
       <Card title={pt.settingsTitle}>
@@ -461,12 +531,15 @@ export function PlacementTestTab({
               <span className="form-label">{pt.beginnerCourseLabel}</span>
               <select
                 className="input"
-                disabled={!canManage || patchConfigMut.isPending}
-                value={serverData?.beginnerCourseId || ''}
-                onChange={(e) => patchConfigMut.mutate({ beginnerCourseId: e.target.value || null })}
+                disabled={!canManage}
+                value={beginnerCourseId || ''}
+                onChange={(e) => {
+                  setBeginnerCourseId(e.target.value || null);
+                  setDirty(true);
+                }}
               >
                 <option value="">{pt.beginnerCourseAuto}</option>
-                {renderInactiveFallbackOption(serverData?.beginnerCourseId, activeCourses, allCourses, pt.inactiveCourseTag)}
+                {renderInactiveFallbackOption(beginnerCourseId, activeCourses, allCourses, pt.inactiveCourseTag)}
                 {activeCourses.map((c) => (
                   <option key={c.id} value={c.id}>{courseLabel(c)}</option>
                 ))}
@@ -641,7 +714,7 @@ export function PlacementTestTab({
             type="button"
             className="btn btn-primary btn-sm"
             disabled={draft.questions.length >= 100}
-            onClick={() => updateDraft((cur) => ({ ...cur, questions: [...cur.questions, makeEmptyQuestion()] }))}
+            onClick={addQuestion}
           >
             <Plus size={14} aria-hidden="true" /> {pt.addQuestion}
           </button>
@@ -652,54 +725,40 @@ export function PlacementTestTab({
         <EmptyState title={pt.noQuestions} />
       ) : (
         <div className="stack">
-          {draft.questions.map((q, qi) => (
-            <Card key={q.id}>
+          {draft.questions.map((q, qi) => {
+            const isOpen = expandedIds.has(q.id);
+            const courseCode = q.targetCourseId ? (allCourses.find((c) => c.id === q.targetCourseId)?.levelCode || '') : '';
+            const summaryText = q.prompt.trim() || (q.passage || '').trim() || pt.emptyQuestionSummary;
+            return (
+            <div
+              key={q.id}
+              ref={(el) => {
+                if (el) questionRefs.current.set(q.id, el);
+                else questionRefs.current.delete(q.id);
+              }}
+            >
+            <Card>
               <div className="stack">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleExpanded(q.id)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0,
+                      background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit',
+                    }}
+                  >
+                    {isOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
                     <Badge tone="brand">#{qi + 1}</Badge>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                      <span className="muted">{pt.points}:</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={1}
-                        max={100}
-                        step={1}
-                        disabled={!canManage}
-                        style={{ width: 68 }}
-                        value={q.points === 0 ? '' : q.points}
-                        onChange={(e) => {
-                          const raw = e.target.value.trim();
-                          if (!raw) {
-                            updateQuestion(q.id, { points: 0 });
-                            return;
-                          }
-                          const n = parseInt(raw, 10);
-                          if (!Number.isNaN(n)) {
-                            updateQuestion(q.id, { points: Math.max(1, Math.min(100, n)) });
-                          }
-                        }}
-                        onBlur={() => {
-                          if (!q.points || q.points < 1) updateQuestion(q.id, { points: 1 });
-                        }}
-                      />
-                    </label>
-                    <select
-                      className="input"
-                      style={{ width: 'auto', minWidth: 130 }}
-                      disabled={!canManage}
-                      aria-label={pt.levelTagNone}
-                      value={q.targetCourseId || ''}
-                      onChange={(e) => updateQuestion(q.id, { targetCourseId: e.target.value || null })}
-                    >
-                      <option value="">{pt.levelTagNone}</option>
-                      {renderInactiveFallbackOption(q.targetCourseId, activeCourses, allCourses, pt.inactiveCourseTag)}
-                      {activeCourses.map((c) => (
-                        <option key={c.id} value={c.id}>{c.levelCode || c.title}</option>
-                      ))}
-                    </select>
-                  </div>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600, fontSize: 13 }}>
+                      {summaryText}
+                    </span>
+                    {courseCode && <Badge tone="neutral">{courseCode}</Badge>}
+                    <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{q.points} {pt.points.toLowerCase()}</span>
+                    {q.imageUrl && <Badge tone="info">{pt.imageTag}</Badge>}
+                    {q.audioUrl && <Badge tone="info">{pt.audioTag}</Badge>}
+                  </button>
                   {canManage && (
                     <span className="row-actions">
                       <button type="button" className="btn btn-ghost btn-sm" disabled={qi === 0} onClick={() => moveQuestion(qi, -1)} aria-label={tr.moveUp}>
@@ -711,11 +770,57 @@ export function PlacementTestTab({
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => duplicateQuestion(qi)} aria-label={pt.duplicate}>
                         <Copy size={13} aria-hidden="true" />
                       </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeQuestion(q.id)} aria-label={tr.removeStep}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => requestDeleteQuestion(q, qi)} aria-label={tr.removeStep}>
                         <Trash2 size={13} aria-hidden="true" />
                       </button>
                     </span>
                   )}
+                </div>
+
+                {isOpen && (
+                <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                    <span className="muted">{pt.points}:</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={1}
+                      max={100}
+                      step={1}
+                      disabled={!canManage}
+                      style={{ width: 68 }}
+                      value={q.points === 0 ? '' : q.points}
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) {
+                          updateQuestion(q.id, { points: 0 });
+                          return;
+                        }
+                        const n = parseInt(raw, 10);
+                        if (!Number.isNaN(n)) {
+                          updateQuestion(q.id, { points: Math.max(1, Math.min(100, n)) });
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!q.points || q.points < 1) updateQuestion(q.id, { points: 1 });
+                      }}
+                    />
+                  </label>
+                  <select
+                    className="input"
+                    style={{ width: 'auto', minWidth: 130 }}
+                    disabled={!canManage}
+                    aria-label={pt.levelTagNone}
+                    value={q.targetCourseId || ''}
+                    onChange={(e) => updateQuestion(q.id, { targetCourseId: e.target.value || null })}
+                  >
+                    <option value="">{pt.levelTagNone}</option>
+                    {renderInactiveFallbackOption(q.targetCourseId, activeCourses, allCourses, pt.inactiveCourseTag)}
+                    {activeCourses.map((c) => (
+                      <option key={c.id} value={c.id}>{c.levelCode || c.title}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <label className="form-row">
@@ -935,9 +1040,26 @@ export function PlacementTestTab({
                     </div>
                   ))}
                 </div>
+                </>
+                )}
               </div>
             </Card>
-          ))}
+            </div>
+            );
+          })}
+        </div>
+      )}
+
+      {canManage && (
+        <div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={draft.questions.length >= 100}
+            onClick={addQuestion}
+          >
+            <Plus size={14} aria-hidden="true" /> {pt.addQuestion}
+          </button>
         </div>
       )}
 
@@ -956,7 +1078,18 @@ export function PlacementTestTab({
         onClose={() => setConfirmPublish(false)}
         onConfirm={() => {
           setConfirmPublish(false);
-          publishMut.mutate(draft);
+          publishMut.mutate({ d: draft, beginner: beginnerCourseId });
+        }}
+      />
+
+      <TrainingConfirmModal
+        open={!!confirmDeleteQ}
+        message={confirmDeleteQ ? pt.deleteQuestionConfirm(confirmDeleteQ.index + 1) : ''}
+        danger
+        onClose={() => setConfirmDeleteQ(null)}
+        onConfirm={() => {
+          if (confirmDeleteQ) removeQuestion(confirmDeleteQ.id);
+          setConfirmDeleteQ(null);
         }}
       />
     </div>

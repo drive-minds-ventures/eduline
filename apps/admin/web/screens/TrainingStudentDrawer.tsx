@@ -96,6 +96,9 @@ export function TrainingStudentDrawer({
   const [showDoneFlow, setShowDoneFlow] = useState(false);
   const [openStep, setOpenStep] = useState<TrainingFlowStepKey | 'none' | null>(null);
   const [reviewAttemptId, setReviewAttemptId] = useState<string | null>(null);
+  const [showScheduleLegacy, setShowScheduleLegacy] = useState(false);
+  const [legacyScheduledAt, setLegacyScheduledAt] = useState('');
+  const [legacyTestUrl, setLegacyTestUrl] = useState('');
   const [attFilter, setAttFilter] = useState<'' | AttendanceMark>('');
   const [extraAtt, setExtraAtt] = useState<{ items: AttendanceRecord[]; nextCursor: string | null }>({ items: [], nextCursor: null });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -109,6 +112,9 @@ export function TrainingStudentDrawer({
     setShowDoneFlow(false);
     setOpenStep(null);
     setReviewAttemptId(null);
+    setShowScheduleLegacy(false);
+    setLegacyScheduledAt('');
+    setLegacyTestUrl('');
     setConfirmState(null);
     setExtraAtt({ items: [], nextCursor: null });
   }, [studentId, classId]);
@@ -209,6 +215,17 @@ export function TrainingStudentDrawer({
     onError: (e) => toast(errText(e), 'error'),
   });
 
+  const patchLegacyAssessment = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/api/app/training/assessments/${id}`, body),
+    onSuccess: () => {
+      setShowScheduleLegacy(false);
+      invalidateAll(activeClassId || undefined);
+      toast(a.saved);
+    },
+    onError: (e) => toast(errText(e), 'error'),
+  });
+
   const copy = (val: string) => {
     navigator.clipboard?.writeText(val).then(() => toast(`${tr.copyDone}: ${val}`));
   };
@@ -242,7 +259,7 @@ export function TrainingStudentDrawer({
   const actions: EnrollmentActionId[] = focused
     ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canManageClass, focusedReadyForGrading)
     : [];
-  const busy = patchEnroll.isPending || setEligibility.isPending;
+  const busy = patchEnroll.isPending || setEligibility.isPending || patchLegacyAssessment.isPending;
 
   const runAction = (id: EnrollmentActionId) => {
     if (!focused || !detail) return;
@@ -449,15 +466,21 @@ export function TrainingStudentDrawer({
               </span>
             );
           })}
-          {canClearLevel && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={busy}
-              onClick={() => setConfirmState({ message: tr.clearLevelConfirm(name), danger: true, run: () => setEligibility.mutate(null) })}>
-              <X size={13} /> {tr.clearLevel}
-            </button>
-          )}
+          {canClearLevel && (() => {
+            const hasOpenEnrollment = enrollments.some((e) => e.enrollmentStatus === 'pending' || e.enrollmentStatus === 'active' || e.enrollmentStatus === 'paused');
+            const isTestPlaced = !hasOpenEnrollment && (latestAssess?.method === 'auto_test' || latestAssess?.method === 'self_beginner');
+            const label = isTestPlaced ? tr.placementTest.retakeBtn : tr.clearLevel;
+            const msg = isTestPlaced ? tr.placementTest.retakeConfirm(name) : tr.clearLevelConfirm(name);
+            return (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setConfirmState({ message: msg, danger: true, run: () => setEligibility.mutate(null) })}>
+                <X size={13} /> {label}
+              </button>
+            );
+          })()}
         </div>
       )}
       {canManageClass ? (
@@ -468,33 +491,134 @@ export function TrainingStudentDrawer({
       {showLevelMismatch && focused && (
         <Callout tone="info">{tr.levelMismatchHint(focused.levelCode || focused.courseTitle)}</Callout>
       )}
-      {latestAssess && (
-        <div className="tr-assess-inline">
-          <div className="tr-progress-head">
-            <span className="tr-badge-row" style={{ marginTop: 0 }}>
-              <b className="small">{tr.latestAssessmentTitle}</b>
-              <Badge tone="info">
-                {tr.placementTest.methodLabels[latestAssess.method || 'manual'] || tr.placementTest.methodLabels.manual}
-              </Badge>
-              {latestAssess.score != null && latestAssess.maxScore != null && (
-                <Badge tone="success">{latestAssess.score} / {latestAssess.maxScore}</Badge>
-              )}
-              {latestAssess.placedLevelCode && <Badge tone="success">{latestAssess.placedLevelCode}</Badge>}
-            </span>
-            {latestAssess.attemptId && (
-              <button type="button" className="btn btn-sm" onClick={() => setReviewAttemptId(latestAssess.attemptId!)}>
-                <FileText size={13} /> {tr.placementTest.reviewAnswersBtn}
+      {!detail.eligibility.eligibleCourseId && detail.hasExpiredPlacementAttempt && (
+        <Callout tone="warning">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span>{tr.placementTest.expiredAttemptCallout}</span>
+            {canManageClass && !readOnly && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={() => setConfirmState({
+                  message: tr.placementTest.retakeConfirm(name),
+                  run: () => setEligibility.mutate(null),
+                })}
+              >
+                {tr.placementTest.retakeBtn}
               </button>
             )}
           </div>
-          <small className="muted">
-            {[
-              shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
-              latestAssess.note,
-            ].filter(Boolean).join(' · ')}
-          </small>
-        </div>
+        </Callout>
       )}
+      {latestAssess && (() => {
+        const isEarlier = !detail.eligibility.eligibleCourseId && latestAssess.status === 'completed';
+        const isLegacyOpen = (!latestAssess.method || latestAssess.method === 'manual')
+          && (latestAssess.status === 'requested' || latestAssess.status === 'scheduled');
+        return (
+          <div className="tr-assess-inline" style={isEarlier ? { opacity: 0.72 } : undefined}>
+            <div className="tr-progress-head">
+              <span className="tr-badge-row" style={{ marginTop: 0 }}>
+                <b className="small">{tr.latestAssessmentTitle}</b>
+                {isEarlier && <Badge tone="neutral">{tr.placementTest.earlierAttempt}</Badge>}
+                {isLegacyOpen && <Badge tone="warning">{tr.placementTest.legacyRequestBadge}</Badge>}
+                <Badge tone={isEarlier ? 'neutral' : 'info'}>
+                  {tr.placementTest.methodLabels[latestAssess.method || 'manual'] || tr.placementTest.methodLabels.manual}
+                </Badge>
+                {latestAssess.score != null && latestAssess.maxScore != null && (
+                  <Badge tone={isEarlier ? 'neutral' : 'success'}>{latestAssess.score} / {latestAssess.maxScore}</Badge>
+                )}
+                {latestAssess.placedLevelCode && (
+                  <Badge tone={isEarlier ? 'neutral' : 'success'}>{latestAssess.placedLevelCode}</Badge>
+                )}
+              </span>
+              <span className="row-actions">
+                {latestAssess.attemptId && (
+                  <button type="button" className="btn btn-sm" onClick={() => setReviewAttemptId(latestAssess.attemptId!)}>
+                    <FileText size={13} /> {tr.placementTest.reviewAnswersBtn}
+                  </button>
+                )}
+                {isLegacyOpen && canManageClass && !readOnly && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setShowScheduleLegacy((v) => !v);
+                        setLegacyScheduledAt(latestAssess.scheduledAt ? latestAssess.scheduledAt.slice(0, 16) : '');
+                        setLegacyTestUrl(latestAssess.testUrl || '');
+                      }}
+                    >
+                      {tr.placementTest.legacyScheduleBtn}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy}
+                      onClick={() => setConfirmState({
+                        message: tr.placementTest.legacyCancelConfirm(name),
+                        danger: true,
+                        run: () => patchLegacyAssessment.mutate({ id: latestAssess.id, body: { status: 'cancelled' } }),
+                      })}
+                    >
+                      {tr.placementTest.legacyCancelBtn}
+                    </button>
+                  </>
+                )}
+              </span>
+            </div>
+            {isLegacyOpen && showScheduleLegacy && canManageClass && !readOnly && (
+              <div className="stack-sm" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <div className="tr-grid-2">
+                  <label className="form-row">
+                    <span className="form-label">{tr.placementTest.legacyScheduledAtLabel}</span>
+                    <input
+                      className="input"
+                      type="datetime-local"
+                      value={legacyScheduledAt}
+                      onChange={(e) => setLegacyScheduledAt(e.target.value)}
+                    />
+                  </label>
+                  <label className="form-row">
+                    <span className="form-label">{tr.placementTest.legacyTestUrlLabel}</span>
+                    <input
+                      className="input"
+                      type="url"
+                      value={legacyTestUrl}
+                      placeholder="https://..."
+                      onChange={(e) => setLegacyTestUrl(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !legacyScheduledAt}
+                    onClick={() => {
+                      const iso = new Date(legacyScheduledAt).toISOString();
+                      patchLegacyAssessment.mutate({
+                        id: latestAssess.id,
+                        body: { status: 'scheduled', scheduledAt: iso, testUrl: legacyTestUrl.trim() },
+                      });
+                    }}
+                  >
+                    {tr.placementTest.legacySaveSchedule}
+                  </button>
+                </div>
+              </div>
+            )}
+            <small className="muted">
+              {[
+                latestAssess.scheduledAt ? new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
+                latestAssess.testUrl,
+                latestAssess.note,
+              ].filter(Boolean).join(' · ')}
+            </small>
+          </div>
+        );
+      })()}
     </div>
   );
 

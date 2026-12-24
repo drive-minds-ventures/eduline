@@ -83,6 +83,8 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const [sortMode, setSortMode] = useState<'wait' | 'name' | 'level'>('wait');
   const [lateOnly, setLateOnly] = useState(false);
   const [reportedOnly, setReportedOnly] = useState(false);
+  const [legacyReqOnly, setLegacyReqOnly] = useState(false);
+  const [expiredOnly, setExpiredOnly] = useState(false);
   const [crmOnlyFilter, setCrmOnlyFilter] = useState(false);
   const [placedLevelFilter, setPlacedLevelFilter] = useState('');
   const [newClassCourseId, setNewClassCourseId] = useState<string | null>(null);
@@ -203,6 +205,14 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   }, [originFiltered]);
 
   const totalReported = stageStats.get('payment')?.reported || 0;
+  const totalLegacyReq = useMemo(
+    () => originFiltered.filter((r) => r.stage === 'account' && (r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled')).length,
+    [originFiltered],
+  );
+  const totalExpiredAttempt = useMemo(
+    () => originFiltered.filter((r) => r.stage === 'account' && r.s.hasExpiredPlacementAttempt).length,
+    [originFiltered],
+  );
   const capacityMap = useMemo(
     () => computeLevelCapacity(activeCourses, allClasses, allStudents),
     [activeCourses, allClasses, allStudents],
@@ -226,6 +236,8 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
       if (selectedStage === 'placed' && placedLevelFilter && r.s.eligibleCourseId !== placedLevelFilter) return false;
       if (lateOnly && (r.waitDays == null || r.waitDays < 7)) return false;
       if (reportedOnly && !(!r.s.paidAt && r.s.paymentReportedAt)) return false;
+      if (legacyReqOnly && !(r.stage === 'account' && (r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled'))) return false;
+      if (expiredOnly && !(r.stage === 'account' && r.s.hasExpiredPlacementAttempt)) return false;
       if (needle) {
         const hay = `${r.s.fullName} ${r.s.phone || ''} ${r.s.activeClassName || ''} ${r.s.eligibleLevelCode || ''}`.toLowerCase();
         if (!hay.includes(needle)) return false;
@@ -235,7 +247,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
     const sorted = sortTrainingDealStudents(filtered.map((x) => x.s), sortMode);
     const byId = new Map(filtered.map((x) => [x.s.accountId, x]));
     return sorted.map((s) => byId.get(s.accountId)!);
-  }, [originFiltered, selectedStage, placedLevelFilter, lateOnly, reportedOnly, search, sortMode]);
+  }, [originFiltered, selectedStage, placedLevelFilter, lateOnly, reportedOnly, legacyReqOnly, expiredOnly, search, sortMode]);
 
   const crmOnly = useMemo(
     () => (studentsQ.data && crmQ.data ? crmOnlyStudents(crmQ.data.rows, studentsQ.data.items, true) : []),
@@ -399,6 +411,16 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
               {d.reportedChip} ({totalReported})
             </button>
           )}
+          {(totalLegacyReq > 0 || legacyReqOnly) && (
+            <button type="button" className={`chip ${legacyReqOnly ? 'chip-on' : ''}`} aria-pressed={legacyReqOnly} onClick={() => setLegacyReqOnly((v) => !v)}>
+              {tr.placementTest.legacyRequestChip} ({totalLegacyReq})
+            </button>
+          )}
+          {(totalExpiredAttempt > 0 || expiredOnly) && (
+            <button type="button" className={`chip ${expiredOnly ? 'chip-on' : ''}`} aria-pressed={expiredOnly} onClick={() => setExpiredOnly((v) => !v)}>
+              {tr.placementTest.expiredAttemptChip} ({totalExpiredAttempt})
+            </button>
+          )}
           {(crmOnly.length > 0 || crmOnlyFilter) && (
             <button
               type="button"
@@ -477,6 +499,12 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
                         )}
                         {isEarlyActive && <Badge tone="success">{d.earlyActiveBadge}</Badge>}
                         {blocked && <Badge tone="danger">{d.blockedBadge}</Badge>}
+                        {stage === 'account' && (s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') && (
+                          <Badge tone="warning">{tr.placementTest.legacyRequestBadge}</Badge>
+                        )}
+                        {stage === 'account' && s.hasExpiredPlacementAttempt && (
+                          <Badge tone="warning">{tr.placementTest.expiredAttemptBadge}</Badge>
+                        )}
                         {isReported && (
                           <Badge tone="warning">
                             ● {d.reportedChip}

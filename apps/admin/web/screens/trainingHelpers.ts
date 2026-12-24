@@ -236,6 +236,59 @@ export function validatePlacementBands(
   return { ok: true, expectedMax: maxScore };
 }
 
+export interface PlacementDraftIssue {
+  questionIndex?: number; // 0-based index when tied to a specific question
+  code:
+    | 'missing_title'
+    | 'no_questions'
+    | 'question_empty'
+    | 'options_min'
+    | 'option_empty'
+    | 'correct_count'
+    | 'band_invalid';
+  bandReason?: BandValidationResult['reason'];
+}
+
+/** Validate a placement test draft client-side before publish confirmation so errors show in Mongolian with 1-based numbering. */
+export function validatePlacementDraft(
+  draft: {
+    title: string;
+    questions: {
+      prompt: string;
+      imageKey?: string | null;
+      audioKey?: string | null;
+      options: { text: string; imageKey?: string | null; isCorrect: boolean }[];
+    }[];
+    bands: { minScore: number; maxScore: number; courseId: string }[];
+  },
+  activeCourseIds?: Set<string>,
+): PlacementDraftIssue | null {
+  if (!draft.title.trim()) return { code: 'missing_title' };
+  if (draft.questions.length === 0) return { code: 'no_questions' };
+  for (let i = 0; i < draft.questions.length; i += 1) {
+    const q = draft.questions[i];
+    if (!q.prompt.trim() && !q.imageKey && !q.audioKey) {
+      return { questionIndex: i, code: 'question_empty' };
+    }
+    if (q.options.length < 2) {
+      return { questionIndex: i, code: 'options_min' };
+    }
+    if (q.options.some((o) => !o.text.trim() && !o.imageKey)) {
+      return { questionIndex: i, code: 'option_empty' };
+    }
+    const correctCount = q.options.filter((o) => o.isCorrect).length;
+    if (correctCount !== 1) {
+      return { questionIndex: i, code: 'correct_count' };
+    }
+  }
+  const maxScore = draft.questions.reduce((sum, q) => sum + ((q as { points?: number }).points || 0), 0);
+  const bandCheck = validatePlacementBands(draft.bands, maxScore, activeCourseIds);
+  if (!bandCheck.ok) {
+    return { code: 'band_invalid', bandReason: bandCheck.reason };
+  }
+  return null;
+}
+
 /** Distribute 0..maxScore evenly across existing band rows (in order) to fix gaps quickly. */
 export function autoFillPlacementBands<T extends { minScore: number; maxScore: number }>(
   bands: T[],

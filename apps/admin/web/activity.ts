@@ -7,7 +7,10 @@ import { shortDate, toLocalInput } from './lib';
 export type BellTab = 'all' | 'schools' | 'papers' | 'meetings' | 'chat';
 export const BELL_TABS: BellTab[] = ['all', 'schools', 'papers', 'meetings', 'chat'];
 const TAB_OF: Record<string, BellTab> = {
-  choices: 'schools', papers: 'papers', form: 'papers', signed: 'papers', meeting_booked: 'meetings', meeting_cancelled: 'meetings', chat: 'chat',
+  choices: 'schools', papers: 'papers', form: 'papers', signed: 'papers',
+  meeting_booked: 'meetings', meeting_cancelled: 'meetings',
+  placement_test: 'schools', placement_beginner: 'schools',
+  chat: 'chat',
 };
 export const inTab = (x: Pick<StudentActivity, 'kind'>, tab: BellTab) => tab === 'all' || TAB_OF[x.kind] === tab;
 
@@ -17,6 +20,8 @@ interface Words {
   chose: string; removed: string; order: string; was: string;
   papers: (n: number) => string; paperRemoved: string;
   booked: string; cancelled: string; form: string; signed: string; signedBoth: string;
+  placementTest: (level?: string, score?: number, maxScore?: number) => string;
+  placementBeginner: (level?: string) => string;
   chat: (n: number) => string; file: string;
 }
 
@@ -27,6 +32,9 @@ const WORDS: Record<Lang, Words> = {
     chose: 'Сургууль сонголоо', removed: 'Сургууль хаслаа', order: 'Сургуулийнхаа дарааллыг өөрчиллөө', was: 'өмнө нь',
     papers: (n) => (n > 1 ? `${n} баримт илгээлээ` : 'Баримт илгээлээ'), paperRemoved: 'Илгээсэн баримтаа устгалаа',
     booked: 'Уулзалт захиаллаа', cancelled: 'Уулзалтаа цуцаллаа', form: 'Анкет илгээлээ', signed: 'Гэрээгээ аппаар зурлаа', signedBoth: 'Сурагч, эцэг эх хоёулаа гэрээгээ зурлаа',
+    placementTest: (level, score, maxScore) =>
+      `Түвшин тогтоох тест өглөө${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
+    placementBeginner: (level) => `Анхан шат${level ? ` (${level})` : ''} сонголоо`,
     chat: (n) => (n > 1 ? `${n} шинэ зурвас` : 'Шинэ зурвас'), file: 'Хавсралт',
   },
   en: {
@@ -35,6 +43,9 @@ const WORDS: Record<Lang, Words> = {
     chose: 'Chose', removed: 'Removed', order: 'Changed the order of their universities', was: 'was',
     papers: (n) => (n > 1 ? `Sent ${n} papers` : 'Sent a paper'), paperRemoved: 'Took back a paper',
     booked: 'Booked a meeting', cancelled: 'Cancelled the meeting', form: 'Sent a form', signed: 'Signed the contract in the app', signedBoth: 'Student and parent signed the contract',
+    placementTest: (level, score, maxScore) =>
+      `Completed placement test${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
+    placementBeginner: (level) => `Chose beginner level${level ? ` (${level})` : ''}`,
     chat: (n) => (n > 1 ? `${n} new messages` : 'New message'), file: 'Attachment',
   },
   ko: {
@@ -43,6 +54,9 @@ const WORDS: Record<Lang, Words> = {
     chose: '대학 선택', removed: '대학 삭제', order: '대학 순서를 바꿨습니다', was: '이전',
     papers: (n) => (n > 1 ? `서류 ${n}개 제출` : '서류 제출'), paperRemoved: '제출한 서류 삭제',
     booked: '상담 예약', cancelled: '상담 취소', form: '신청서 제출', signed: '앱에서 계약서 서명', signedBoth: '학생과 학부모가 계약서에 서명',
+    placementTest: (level, score, maxScore) =>
+      `레벨 테스트 완료${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
+    placementBeginner: (level) => `입문 과정${level ? ` (${level})` : ''} 선택`,
     chat: (n) => (n > 1 ? `새 메시지 ${n}개` : '새 메시지'), file: '첨부파일',
   },
 };
@@ -69,6 +83,8 @@ export function activityText(x: Pick<StudentActivity, 'kind' | 'data'>, lang: La
     case 'meeting_cancelled': return `${w.cancelled}: ${day(d.startsAt, lang)}`;
     case 'form': return `${w.form}: ${d.title || ''}`;
     case 'signed': return d.withParent ? w.signedBoth : w.signed;
+    case 'placement_test': return w.placementTest(d.level, d.score, d.maxScore);
+    case 'placement_beginner': return w.placementBeginner(d.level);
     case 'chat': return `${w.chat(d.count || 1)}: ${d.body || w.file}`;
     default: return x.kind;
   }

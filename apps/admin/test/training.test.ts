@@ -31,6 +31,7 @@ import {
   trainingStudentFlowSteps,
   validateGenerateSessions,
   validatePlacementBands,
+  validatePlacementDraft,
 } from '../web/screens/trainingHelpers';
 import { toLocalInput, type Row } from '../web/lib';
 import { attendanceTone, isReadyForAbroadLevel, levelColor, UNPLACED_COLOR } from '../web/screens/trainingColors';
@@ -686,5 +687,33 @@ describe('placement test score bands', () => {
     ];
     expect(autoFillPlacementBands(many, 2)).toEqual(many);
     expect(validatePlacementBands(many, 3, new Set(['c1', 'c2', 'c3'])).reason).toBe('inactive_course');
+  });
+
+  it('validatePlacementDraft returns 0-based question index for blank prompts, options, or correct count', () => {
+    const qOk = {
+      prompt: 'Q1',
+      points: 1,
+      options: [
+        { text: 'A', isCorrect: true },
+        { text: 'B', isCorrect: false },
+      ],
+    };
+    expect(validatePlacementDraft({ title: '', questions: [qOk], bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }] })).toEqual({ code: 'missing_title' });
+    expect(validatePlacementDraft({ title: 'T', questions: [], bands: [] })).toEqual({ code: 'no_questions' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [qOk, { prompt: '   ', points: 1, options: [{ text: 'A', isCorrect: true }, { text: 'B', isCorrect: false }] }],
+      bands: [{ minScore: 0, maxScore: 2, courseId: 'c1' }],
+    })).toEqual({ questionIndex: 1, code: 'question_empty' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [{ prompt: 'Q1', points: 1, options: [{ text: 'A', isCorrect: false }, { text: 'B', isCorrect: false }] }],
+      bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }],
+    })).toEqual({ questionIndex: 0, code: 'correct_count' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [qOk],
+      bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }],
+    }, new Set(['c1']))).toBeNull();
   });
 });

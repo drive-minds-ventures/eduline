@@ -94,6 +94,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
     if (x.dealId) openRecord({ entityTypeId: 2, id: x.dealId });
     else if (x.kind === 'chat' && access?.chatInbox) nav(`/app/chat?c=${encodeURIComponent(x.id.slice(1))}`);
     else if (x.kind.startsWith('meeting')) nav('/calendar');
+    else if (x.kind.startsWith('placement_')) nav('/flow/deal');
   };
   const activity = useActivity(me.persona.bitrixUserId, !me.persona.viewAs, alerts.on, openActivity);
   const loc = useLocation();
@@ -238,7 +239,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
-            {!!me.persona.bitrixUserId && <Bell list={activity} open={openActivity} />}
+            {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>
           {alerts.ask && (
             <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>
@@ -335,6 +336,19 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 }
 
 /** Search from anywhere: results appear as you type; Enter opens the first one. Ctrl/⌘ K focuses it. */
+/** Bell wrapper mounted inside TrainingFocusProvider so placement events open the training drawer directly. */
+function ActivityBellHost({ list, fallback }: { list: StudentActivity[]; fallback: (x: StudentActivity) => void }) {
+  const { openStudent } = useOpenTraining();
+  const handleOpen = (x: StudentActivity) => {
+    if ((x.kind === 'placement_test' || x.kind === 'placement_beginner') && x.studentId) {
+      openStudent(x.studentId);
+      return;
+    }
+    fallback(x);
+  };
+  return <Bell list={list} open={handleOpen} />;
+}
+
 function CommandSearch({ me, team, trainingMenu }: { me: Me; team?: Team; trainingMenu: boolean }) {
   const { t } = useT();
   const tr = useTrainingT();
