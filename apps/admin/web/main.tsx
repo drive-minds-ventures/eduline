@@ -10,6 +10,7 @@ import { Layout } from './components/Layout';
 import { NoTeam } from './components/NoTeam';
 import { useMe, useTeam, homeFor } from './lib';
 import { ApiError } from './api';
+import logo from './logo.svg';
 import { BASE } from './backend';
 import { SignIn } from './screens/SignIn';
 import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
@@ -57,7 +58,7 @@ function Gate() {
     return (
       <div className="center">
         <div className="signin-box">
-          <span className="brand-mark brand-mark-lg">E</span>
+          <img className="brand-mark brand-mark-lg" src={logo} alt="" />
           <h1>{t.appName}</h1>
           <p>{e.message}</p>
           {e.data?.email && <p className="muted small">{e.data.email}</p>}

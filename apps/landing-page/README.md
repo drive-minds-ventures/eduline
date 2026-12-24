@@ -9,7 +9,7 @@ index.html   the page, written in Mongolian
 main.js      the English text, the MN/EN switch, small scroll effects
 privacy.html, terms.html, support.html   the store's privacy, terms and support pages; both languages in the page (legal.js)
 styles.css
-img/         logo mark, mascots (copies from apps/student/assets/images), screens/ (cropped app screenshots)
+img/         logo (logo.svg, a copy of apps/student/assets/brand/logo-lime.svg) and icons, mascots (copies from apps/student/assets/images), screens/ (cropped app screenshots)
 ```
 
 **Language.** Mongolian by default. The EN/MN button switches, and `?lang=en` opens the English version (for links

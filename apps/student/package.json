@@ -54,8 +54,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "update:sentry": "sh scripts/update-sentry.sh",
-    "brand-icons": "node scripts/brand-icons.mjs"
+    "update:sentry": "sh scripts/update-sentry.sh"
   },
   "private": true
 }

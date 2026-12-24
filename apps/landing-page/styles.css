@@ -41,9 +41,9 @@ p { margin: 0; }
 .nav.scrolled { border-color: var(--line); }
 .nav-row { display: flex; align-items: center; gap: 24px; height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 22px var(--head); color: var(--navy); }
-.brand img { width: 36px; height: 36px; }
+.brand img { width: auto; height: 36px; }
 .brand-small { font-size: 18px; }
-.brand-small img { width: 28px; height: 28px; }
+.brand-small img { height: 32px; }
 .nav-links { display: flex; gap: 28px; margin-left: auto; }
 .nav-links a { text-decoration: none; font-weight: 600; font-size: 15px; color: var(--slate); }
 .nav-links a:hover { color: var(--navy); }
@@ -196,7 +196,6 @@ p { margin: 0; }
 }
 
 /* The navy mark needs a light tile on dark backgrounds, as in the app's <Logo inverse /> */
-.footer .brand img { background: var(--white); border-radius: 8px; padding: 3px; }
 .cta-row > div:first-child { padding-bottom: 72px; }
 @media (max-width: 680px) { .cta-row > div:first-child { padding-bottom: 8px; text-align: center; } }
 
