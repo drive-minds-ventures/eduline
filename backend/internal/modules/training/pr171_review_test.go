@@ -30,10 +30,11 @@ func TestPR171ReviewFixes(t *testing.T) {
 		"name": "PR171 Cohort", "teacherId": teacherAID, "seats": 10, "status": "in_progress",
 	}).Body.Bytes())
 
-	// Seed 3 academy students enrolled in cls.
-	s1, _ := e.seedStudent(t, "Alpha", "One")
-	s2, _ := e.seedStudent(t, "Beta", "Two")
-	s3, _ := e.seedStudent(t, "Gamma", "Three")
+	// Seed 3 academy students enrolled in cls with a unique tag for scoped pagination.
+	stuTag := "PR171-" + uuid.NewString()[:6]
+	s1, _ := e.seedStudent(t, "Alpha", "One "+stuTag)
+	s2, _ := e.seedStudent(t, "Beta", "Two "+stuTag)
+	s3, _ := e.seedStudent(t, "Gamma", "Three "+stuTag)
 	for _, sid := range []string{s1, s2, s3} {
 		e.placeStudent(t, sid, course.ID)
 		if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokMgr, map[string]any{
@@ -118,7 +119,7 @@ func TestPR171ReviewFixes(t *testing.T) {
 	cursor := ""
 	pages := 0
 	for {
-		path := "/admin/v1/training/students?limit=2"
+		path := "/admin/v1/training/students?q=" + stuTag + "&limit=2"
 		if cursor != "" {
 			path += "&cursor=" + cursor
 		}
