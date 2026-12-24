@@ -35,6 +35,7 @@ import { TrainingDealsScreen } from './screens/TrainingDeals';
 import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
 import { FilesScreen } from './screens/Files';
+import { TeamChatScreen } from './screens/TeamChat';
 import { UniversitiesScreen } from './screens/Universities';
 import { seesUni } from './uni';
 import { initErrorReporting } from './errorReporting';
@@ -113,6 +114,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
+        {!me.persona.viewAs && <Route path="/team-chat" element={<TeamChatScreen />} />}
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>

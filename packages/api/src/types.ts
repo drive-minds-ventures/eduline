@@ -233,6 +233,12 @@ export type KtReview = Schemas['KtReview'];
 export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
 export type KtConversation = Schemas['KtConversation'];
+export type TeamChat = Schemas['TeamChat'];
+export type TeamChatPerson = Schemas['TeamChatPerson'];
+export type TeamChatMessage = Schemas['TeamChatMessage'];
+export type TeamChatFile = Schemas['TeamChatFile'];
+export type TeamChatEvent = Schemas['TeamChatEvent'];
+export type TeamChatPreview = Schemas['TeamChatPreview'];
 
 export type BankReceipt = Schemas['BankReceipt'];
 export type QPayList = Schemas['QPayList'];
