@@ -15,6 +15,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 // ResolveContractClass resolves which training class's contract a student/guardian/admin call targets.
@@ -332,6 +333,10 @@ func (m *Module) OnContractCompleted(ctx context.Context, tx pgx.Tx, studentID, 
 		return err
 	}
 
+	// The CRM invoice may already be finalized when the last signature arrives.
+	if status == "pending" && paidAt == nil && m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" {
+		return jobs.EnqueueTx(ctx, tx, jobs.KindDemoFeeSync, studentID)
+	}
 	if status != "pending" || paidAt == nil {
 		return nil
 	}

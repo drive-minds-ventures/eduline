@@ -28,6 +28,7 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { useFT } from '../flowText';
 import { AdvisorForms } from './AdvisorForms';
+import { ContractInfo, useContractInfo } from './ContractInfo';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
@@ -516,6 +517,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
   useEffect(() => { setDraft({}); setTarget(null); setStep(0); }, [r.stageId, r.id]);
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contract = useContractInfo(r.entityTypeId, r.id, next?.id);
   const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
   const filledNow = req.filter((c) => !isEmpty(r.values[c], typeOf(c)));
   const stillMissing = req.filter((c) => isEmpty(valueOf(c), typeOf(c)));
@@ -584,12 +586,13 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
           </div>
         ) : (
           <div className="guided-q">
+            <ContractInfo id={r.id} state={contract} />
             {questions.length > 0 && <p className="guided-done"><CircleCheck size={18} /> {t.allAnswered}</p>}
             <div className="guided-nav">
               {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
-                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
             </div>
           </div>
         )}
@@ -660,6 +663,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               </div>
             </div>
           )}
+          <ContractInfo id={r.id} state={contract} />
           {rule?.byForms && rule.need.length === 0 && <p className="muted small">{t.movesByForms}</p>}
           {broken.length > 0 && (
             <Callout tone="warning">{t.guardBroken(broken.map((g) => {
@@ -678,13 +682,13 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             </dl>
           )}
           <div className="nextstep-actions">
-            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}
-              title={stillMissing.length ? t.fillBeforeMove(stillMissing.length) : undefined}>
+            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}
+              title={stillMissing.length + (contract.left ?? 0) ? t.fillBeforeMove(stillMissing.length + (contract.left ?? 0)) : undefined}>
               {Object.keys(draft).length ? t.saveAndMove : t.moveTo(nice(next.name))} <ArrowRight size={16} />
             </button>
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
-            {stillMissing.length > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length)}</span>}
+            {stillMissing.length + (contract.left ?? 0) > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length + (contract.left ?? 0))}</span>}
           </div>
         </>
       )}

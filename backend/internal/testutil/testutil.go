@@ -158,11 +158,12 @@ func (e *Env) SeedAccount(t *testing.T, kind string) (id, email string) {
 	return id, email
 }
 
-// SeedStudent inserts a student account with a profile in the academy group.
+// SeedStudent inserts a student account with a profile in the academy group, born 2000-01-01 (an adult: a test of
+// the under-18 rule sets its own birth date).
 func (e *Env) SeedStudent(t *testing.T, first, last string) (id, email string) {
 	t.Helper()
 	id, email = e.SeedAccount(t, "student")
-	e.Exec(t, `insert into app.students (account_id, first_name, last_name, group_id) values ($1, $2, $3, 'academy')`, id, first, last)
+	e.Exec(t, `insert into app.students (account_id, first_name, last_name, birth_date, group_id) values ($1, $2, $3, '2000-01-01', 'academy')`, id, first, last)
 	e.Exec(t, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')`, id)
 	return id, email
 }

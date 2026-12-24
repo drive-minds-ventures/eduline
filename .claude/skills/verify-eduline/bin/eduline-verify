@@ -72,6 +72,15 @@ run_py() { [[ -n "$PY" ]] || die "Python 3.8+ not found (Windows: winget install
 
 db_container() {
   local id; id="$(docker compose -f "$REPO/compose.yaml" ps -q db 2>/dev/null || true)"
+  if [[ -n "$id" ]] && [[ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null || true)" == true ]]; then
+    docker inspect -f '{{.Name}}' "$id" | sed 's#^/##'
+    return
+  fi
+  local running; running="$(docker ps --filter publish=5432 --filter status=running --format '{{.Names}}' 2>/dev/null | head -1 || true)"
+  if [[ -n "$running" ]]; then
+    echo "$running"
+    return
+  fi
   [[ -n "$id" ]] && docker inspect -f '{{.Name}}' "$id" | sed 's#^/##'
 }
 psql_admin() { docker exec -i "$(db_container)" psql -U eduline -d eduline -v ON_ERROR_STOP=1 -qAt "$@"; }

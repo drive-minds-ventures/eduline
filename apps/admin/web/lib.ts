@@ -18,11 +18,19 @@ export interface Me {
 
 export interface Row {
   reviewCount?: number;
+  /** The student's app account, in lists asked for with accounts=1; missing when they have none */
+  accountId?: string;
   key: string; entityTypeId: number; id: number; title: string; stageId: string; categoryId: number;
   assignedById: number | null; updatedTime: string; createdTime?: string; movedTime?: string;
   contactId: number | null; parentId2?: number | null; opportunity?: number | null; currencyId?: string;
   contact?: { id: number; name: string; phone: string; email: string; values?: Record<string, unknown> };
   parent?: { id: number; title: string; stageId: string; values: Record<string, unknown> };
+  /** Deals: the number on the newest contract our app made */
+  contractCode?: string;
+  /** Bitrix24's running number of that contract, when Bitrix24 made it */
+  contractDocNo?: string;
+  /** The student's deal and the teams' own columns kept on it (shared/ownFields.ts); in lists that ask for them */
+  dealId?: number; own?: Record<string, string>;
   values?: Record<string, unknown>; canEdit: boolean;
   next?: { id: string; name: string } | null; missing?: string[]; stale?: boolean;
 }

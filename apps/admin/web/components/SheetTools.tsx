@@ -7,14 +7,13 @@ import { api, ApiError } from '../api';
 import { useT } from '../i18n';
 import { stageInfo, type Row } from '../lib';
 import { Modal, Progress, StageBadge, useToast, Callout } from './ui';
-import { FieldInput, editable } from './Field';
-import { text, toneOf, toTable, toTsv, toCsv, cellsAt, type Col, type Ctx, type Tone } from '../sheet';
+import { FieldInput } from './Field';
+import { text, toneOf, toTable, toTsv, toCsv, cellsAt, ownCode, writableCol, type Col, type Ctx, type Tone } from '../sheet';
 import { buildXlsx, download } from '../xlsx';
 import { pipelineOf, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import type { SheetWriter } from './SheetGrid';
-
-const writable = (c: Col) => !c.parent && (c.key.startsWith('UF_') || c.contact || c.key === 'COMMENTS') && editable(c.def);
+import { isOwn } from '../../shared/ownFields';
 
 export function BulkBar({ rows, cols, ctx, writer, canExport, onClear, onExport, onCopy }: {
   rows: Row[]; cols: Col[]; ctx: Ctx; writer: SheetWriter; canExport: boolean; onClear: () => void; onExport: () => void; onCopy: () => void;
@@ -30,7 +29,7 @@ export function BulkBar({ rows, cols, ctx, writer, canExport, onClear, onExport,
       {canExport && <button className="btn btn-sm" onClick={onExport}><FileSpreadsheet size={14} /> {t.downloadSelected}</button>}
       <span className="toolbar-spacer" />
       <button className="btn btn-ghost btn-sm" onClick={onClear}><X size={14} /> {t.clearSelection}</button>
-      {dialog === 'field' && <BulkField rows={rows} cols={cols.filter(writable)} ctx={ctx} writer={writer} onClose={() => setDialog(null)} />}
+      {dialog === 'field' && <BulkField rows={rows} cols={cols.filter((c) => writableCol(c, ctx))} ctx={ctx} writer={writer} onClose={() => setDialog(null)} />}
       {dialog === 'stage' && <BulkStage rows={rows} portal={ctx.portal} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -43,7 +42,7 @@ function BulkField({ rows, cols, writer, onClose }: { rows: Row[]; cols: Col[]; 
   const [value, setValue] = useState<unknown>('');
   const [done, setDone] = useState<number | null>(null);
   const col = cols.find((c) => c.key === key);
-  const targets = rows.filter((r) => r.canEdit && (!col?.contact || r.contact));
+  const targets = rows.filter((r) => r.canEdit && (!col?.contact || r.contact) && (!col || !isOwn(col.key) || (!!r.dealId && !!ownCode(r, col.key))));
   const apply = async () => {
     if (!col) return;
     setDone(0);

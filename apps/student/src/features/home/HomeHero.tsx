@@ -1,12 +1,12 @@
 import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
-import { Bell, ClipboardList, GraduationCap, Package } from 'lucide-react-native';
+import { Bell, ClipboardList, GraduationCap } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { getHomeCopy, greeting } from '@/features/group';
-import type { ApplicationTrack } from '@/features/applications/applications';
+import { trackEnded, type ApplicationTrack } from '@/features/applications/applications';
 import { currentStep, openStep } from '@/features/journey';
 import { useNotifications } from '@/features/notifications/notifications';
 import { deriveTrainingJourney } from '@/features/training/journey';
@@ -19,20 +19,18 @@ export function HomeHeader({ user }: { user: User }) {
   const isAcademy = user.group === 'academy';
   useDocumentBoxOnFocus(isAcademy ? null : user);
   const outstanding = useDocumentBox((s) => (isAcademy ? 0 : (s.data?.outstanding ?? 0)));
+  const requested = useDocumentBox((s) => !isAcademy && !!s.data?.groups.some((g) => g.items.some((l) => l.requested)));
   const unread = useNotifications((s) => s.unread);
   return (
     <View style={styles.header}>
       <Logo size={width < 360 ? 'sm' : 'md'} />
       <View style={{ flexDirection: 'row', gap: width < 360 ? 0 : 8 }}>
-        <IconButton icon={ClipboardList} accessibilityLabel="Миний анкетууд" onPress={() => router.push('/advisor-forms')} />
-        {!isAcademy && (
-          <IconButton
-            icon={Package}
-            accessibilityLabel={outstanding ? `Бичиг баримт, ${outstanding} дутуу` : 'Бичиг баримт'}
-            dot={outstanding > 0}
-            onPress={() => router.push('/documents')}
-          />
-        )}
+        <IconButton
+          icon={ClipboardList}
+          accessibilityLabel={outstanding ? `Материал ба анкет, ${outstanding} бичиг баримт дутуу` : 'Материал ба анкет'}
+          dot={outstanding > 0 || requested}
+          onPress={() => router.push('/documents')}
+        />
         <IconButton
           icon={Bell}
           accessibilityLabel={unread ? `Мэдэгдэл, ${unread} уншаагүй` : 'Мэдэгдэл'}
@@ -64,7 +62,7 @@ export function HomeHero({
   const academyNext = user.group === 'academy' && trainingMe ? deriveTrainingJourney(trainingMe, user).nextStep : null;
   // After the contract (language / higher): the current milestone of the first track (Journey shows them all).
   const after = user.group === 'academy' ? undefined : tracks[0];
-  const milestone = after && !after.finished ? after.milestones[Math.max(after.current, 0)] : null;
+  const milestone = after && !after.finished && !trackEnded(after) ? after.milestones[Math.max(after.current, 0)] : null;
   return (
     <View style={styles.hero}>
       <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -74,7 +72,7 @@ export function HomeHero({
           {greeting(user)}
         </Text>
         <Text variant="body" color="onPrimaryMuted">
-          {copy.heroSubtitle}
+          {after ? 'Өргөдлийн явц, дараагийн алхмаа эндээс хараарай.' : copy.heroSubtitle}
         </Text>
       </View>
       {user.group === 'academy' ? (

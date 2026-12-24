@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# Google service account keys: secret, they go to Expo only. google-services.json is public and stays in git.
+*firebase-adminsdk*.json
+*service-account*.json

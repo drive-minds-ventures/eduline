@@ -69,6 +69,7 @@ type Bitrix interface {
 type DocumentBoxes interface {
 	Checklist(ctx context.Context, studentID string) (Checklist, error)
 	Box(ctx context.Context, studentID string, cumulative bool) (any, error)
+	OpenLine(ctx context.Context, studentID, requirement string) (label string, err error)
 }
 
 // New builds the module. chat (the app chat, so consultants answer from the student card), notify (alerts to
@@ -113,13 +114,17 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/pull", httpx.H(m.pullRecord))
 		r.With(write).Patch("/record/{et}/{id}", httpx.H(m.patchRecord))
 		r.With(write).Patch("/record/{et}/{id}/contact", httpx.H(m.patchContact))
+		r.With(write).Patch("/own/{id}", httpx.H(m.patchOwn))
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
 		r.With(write).Post("/record/{et}/{id}/file/{field}", httpx.H(m.uploadFile))
 		r.Get("/record/{et}/{id}/file/{field}/{fileID}", httpx.H(m.downloadFile))
 		r.With(write).Get("/record/{et}/{id}/checklists", httpx.H(m.recordChecklists))
+		r.With(write).Post("/record/{et}/{id}/documents/request", httpx.H(m.requestDocument))
 		r.With(write).Post("/record/{et}/{id}/documents/{docID}/verify", httpx.H(m.recordChecklists))
+		r.With(write).Get("/record/{et}/{id}/contract-info", httpx.H(m.contractInfo))
+		r.With(write).Put("/record/{et}/{id}/contract-info", httpx.H(m.contractInfo))
 		r.With(write).Get("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.With(write).Post("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.Get("/record/{et}/{id}/form", httpx.H(m.studentForm))

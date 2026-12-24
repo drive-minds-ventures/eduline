@@ -383,11 +383,24 @@ function KtLineView({ kt }: { kt: KtLine }) {
 
 const kb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-function useStudentDocs(et: number, id: number) {
+export function useStudentDocs(et: number, id: number, enabled = true) {
   return useQuery({
-    queryKey: ['app', 'docs', et, id], retry: false, refetchInterval: 15000,
+    queryKey: ['app', 'docs', et, id], retry: false, refetchInterval: 15000, enabled,
     queryFn: () => api.get<{ inApp: boolean; items: StaffDocument[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
   });
+}
+
+/** Opens a student's uploaded file in a new tab: a fresh 5-minute link from the API. The tab is opened first (a pop-up
+ *  blocker allows it only straight from the click), then pointed at the file. */
+export async function openStudentDoc(et: number, id: number, docId: string, onError: (message: string) => void) {
+  const w = window.open('', '_blank');
+  try {
+    const { url } = await api.get<{ url: string }>(`/api/record/${et}/${id}/documents/${docId}/file`);
+    if (w) { w.opener = null; w.location.href = url; } else window.location.assign(url);
+  } catch (e) {
+    w?.close();
+    onError((e as Error).message);
+  }
 }
 
 /** The student's document box as they see it in the app (groups, what each line is for, its status), with the
@@ -405,17 +418,12 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
     onSuccess: () => Promise.all([['app', 'docs'], ['checklists'], ['records']].map(queryKey => qc.invalidateQueries({ queryKey }))),
     onError: (e: Error) => toast(e.message, 'error'),
   });
-  const open = async (docId: string) => {
-    // Open the tab first (a pop-up blocker allows it only straight from the click), then point it at the file.
-    const w = window.open('', '_blank');
-    try {
-      const { url } = await api.get<{ url: string }>(`/api/record/${et}/${id}/documents/${docId}/file`);
-      if (w) { w.opener = null; w.location.href = url; } else window.location.assign(url);
-    } catch (e) {
-      w?.close();
-      toast((e as Error).message, 'error');
-    }
-  };
+  const ask = useMutation({
+    mutationFn: (requirement: string) => api.post(`/api/record/${et}/${id}/documents/request`, { requirement }),
+    onSuccess: () => { toast(a.box.asked, 'ok'); void qc.invalidateQueries({ queryKey: ['app'] }); },
+    onError: (e: Error) => toast(e.message, 'error'),
+  });
+  const open = (docId: string) => openStudentDoc(et, id, docId, (m) => toast(m, 'error'));
   const byId = new Map(q.data?.items.map(file => [file.id, file]));
   const fileRow = (f: { verified?: boolean; id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
     <li key={f.id}>
@@ -466,7 +474,9 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
                     <b>{l.label}</b>
                     {l.neededFor.length > 0 && <small className="muted">{l.neededFor.join(' · ')}</small>}
                   </span>
-                  <Badge tone={tone}>{a.box[status]}</Badge>
+                  {l.requested ? <Badge tone="warning">{a.box.requested}</Badge> : <Badge tone={tone}>{a.box[status]}</Badge>}
+                  {!l.received && link.data?.canWrite && <button className="btn btn-sm" disabled={ask.isPending}
+                    aria-label={`${l.label}: ${l.requested ? a.box.askAgain : a.box.ask}`} onClick={() => ask.mutate(l.id)}>{l.requested ? a.box.askAgain : a.box.ask}</button>}
                   {l.files.length > 0 && <ul className="doc-list box-files">{l.files.map((f) => fileRow(f))}</ul>}
                 </li>
               );

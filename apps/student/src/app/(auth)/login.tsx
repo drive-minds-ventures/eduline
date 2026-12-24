@@ -4,13 +4,16 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DEMO_PASSWORD, demoGuardian, stageEmail, stageProfiles, stageStepLabel, stageSteps } from '@/data/mock/users';
+import { saveSkipWelcome, useSkipWelcome } from '@/features/welcomePreference';
 import { IS_PRODUCTION } from '@/lib/auth';
 import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
-import { Avatar, Button, IconTile, Logo, Mascot, Screen, SegmentedControl, Text, TextField } from '@/ui';
+import { Avatar, Button, Checkbox, IconTile, Logo, Mascot, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 /** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a test-profile picker (not in the mockup): a group at any journey step 2–5 (`eduline seed-demo`). */
 export default function LoginScreen() {
+  const saved = useSkipWelcome();
+  const [choice, setChoice] = useState<boolean>();
   const signIn = useSession((s) => s.signIn);
   const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const [email, setEmail] = useState('');
@@ -107,6 +110,20 @@ export default function LoginScreen() {
           </Text>
         </Pressable>
       </View>
+
+      {saved !== undefined && (
+        <Checkbox
+          label="Энэ төхөөрөмж дээр танилцуулгыг дахин харуулахгүй"
+          checked={choice ?? saved}
+          onChange={next => {
+            setChoice(next);
+            void saveSkipWelcome(next).catch(() => {
+              setChoice(!next);
+              setError('Тохиргоог хадгалж чадсангүй.');
+            });
+          }}
+        />
+      )}
 
       {!IS_PRODUCTION && (
       <View style={styles.demo}>

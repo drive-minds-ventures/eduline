@@ -33,11 +33,11 @@ export function useAdvisorForms(et: number, id: number, studentId: string, enabl
   });
 }
 
-export function AdvisorForms({ et, id, studentId, expanded, admissions, checklist }: { checklist?: Checklist; admissions?: boolean; expanded?: boolean; et: number; id: number; studentId: string }) {
+export function AdvisorForms({ et, id, studentId, expanded, admissions, checklist, first }: { first?: string; checklist?: Checklist; admissions?: boolean; expanded?: boolean; et: number; id: number; studentId: string }) {
   const { lang } = useT();
   const t = words[lang];
   const [open, setOpen] = useState(!!expanded);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(first ?? '');
   const [feedback, setFeedback] = useState('');
   const qc = useQueryClient();
   const toast = useToast();
@@ -55,7 +55,7 @@ export function AdvisorForms({ et, id, studentId, expanded, admissions, checklis
       setFeedback('');
       void qc.invalidateQueries({ queryKey: ['advisor-forms'] });
       toast(t.sent, 'ok');
-      for (const queryKey of [['checklists'], ['app', 'cardmsgs', et, id], ['app', 'link', et, id], ['app', 'msgs'], ['app', 'convs']]) {
+      for (const queryKey of [['checklists'], ['contract-info', id], ['record'], ['app', 'cardmsgs', et, id], ['app', 'link', et, id], ['app', 'msgs'], ['app', 'convs']]) {
         void qc.invalidateQueries({ queryKey });
       }
     },

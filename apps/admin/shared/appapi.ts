@@ -9,16 +9,14 @@
 // switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
 // Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
 import type {
-  AdminPost, AdminTrainingClass, AdminTrainingClassDetail, Announcement, AnnouncementInput, AttendanceDayItem,
-  BulkProgressResult, ClassSessionItem, CourseStepsResult, PlacementAssessment, SessionAttendance,
-  KtLine, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail,
-  TrainingEnrollmentItem, TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
+  AdminPost, Announcement, AnnouncementInput, AttendanceDayItem,
+  KtLine, StaffChatConversation, StaffChatMessage, TrainingCourse, TrainingCourseDetail, TrainingEnrollmentItem,
 } from '@eduline/api';
 
 export type {
-  AdminTrainingClass, AdminTrainingClassDetail,
-  BulkProgressResult, ClassSessionItem, CourseStepsResult, KtLine, PlacementAssessment, SessionAttendance,
-  StaffMe, TrainingClass, TrainingCourse,
+  AdminStudentEnrollment, AdminTrainingClass, AdminTrainingClassDetail, AdminTrainingSession, AdminTrainingStudentDetail,
+  AttendanceMatrixSession, AttendanceMatrixStudent, AttendanceRecord, BulkProgressResult, ClassAttendanceMatrix, ClassSessionItem, CourseStepsResult, KtLine, PlacementAssessment,
+  SessionAttendance, StaffMe, TrainingAttendanceHistory, TrainingClass, TrainingCourse,
   TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';
 

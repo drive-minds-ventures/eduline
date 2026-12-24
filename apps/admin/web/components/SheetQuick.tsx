@@ -35,6 +35,7 @@ export function quickSummary(f: Cond, t: T, names: QuickNames): string {
   if (f.op === 'is') return list((x) => names.value(f.field, x));
   if (f.field === 'DAYS_IN_STAGE') return f.op === 'lte' ? t.movedRecently : t.stalledN(Number(v));
   if (f.op === 'inMonth') return Number(v) === 0 ? t.thisMonth : t.lastMonth;
+  if (f.op === 'month') return String(v).replace('-', '.');
   if (f.op === 'withinDays') return t.lastNDays(Number(v));
   if (f.op === 'olderThan') return t.overdue;
   if (f.op === 'next') return t.nextNDays(Number(v));

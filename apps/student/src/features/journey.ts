@@ -8,7 +8,7 @@ import type { User } from '@/data/types';
 import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
 
-import { partSections, splitsVisa } from './step3/definitions';
+import { splitsVisa } from './step3/definitions';
 import { programName } from './universities/logic';
 
 /** The five steps per group (M24). Titles are long-form; short labels live in groupThemes[g].steps. */
@@ -74,24 +74,13 @@ function stateFor(n: number, current: number): StepState {
 /** Where the "continue" button of each step goes. Anything else (no screen of its own) opens the journey tab. */
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
-  if (n === 3) return router.push('/step3/form');
-  if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
+  if (n === 3 || (n === 4 && splitsVisa(user))) return router.push('/documents');
   if (n === 4) return router.navigate('/chat'); // the step is the advisor's: visa, guarantor, the meeting
   if (n === 5) return router.push('/contract');
   router.navigate('/journey');
 }
 
-/** Progress of a form step ("1/2 хэсэг"): step 3 = the info part, step 4 = higher-ed's visa part. */
-function formProgress(user: User, n: number, done: number[]) {
-  const part = n === 3 ? 'info' : n === 4 && splitsVisa(user) ? 'visa' : null;
-  if (!part) return undefined;
-  const shown = partSections(user, part);
-  const k = shown.filter((i) => done.includes(i)).length;
-  return { value: k / shown.length, label: `${k}/${shown.length} хэсэг` };
-}
-
-/** `formDone` = indexes of the form sections finished (see useStep3Progress). */
-export function timelineSteps(user: User, formDone: number[] = []): TimelineStep[] {
+export function timelineSteps(user: User): TimelineStep[] {
   const current = user.journeyStep;
   return stepDefs(user).map((def, i) => {
     const n = i + 1;
@@ -105,7 +94,6 @@ export function timelineSteps(user: User, formDone: number[] = []): TimelineStep
       description,
       state,
       meta,
-      progress: state === 'now' ? formProgress(user, n, formDone) : undefined,
       action: state === 'now' ? { label: n === 2 ? 'Сонгох' : 'Үргэлжлүүлэх', onPress: () => openStep(user, n) } : undefined,
     };
   });

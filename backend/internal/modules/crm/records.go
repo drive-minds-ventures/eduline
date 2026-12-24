@@ -252,6 +252,7 @@ type ListQuery struct {
 	CategoryIDs     []int    `json:"categoryIds,omitempty"`
 	ParentColumns   []string `json:"parentColumns,omitempty"`
 	ContactColumns  []string `json:"contactColumns,omitempty"`
+	Own             bool     `json:"own,omitempty"`        // the teams' own columns (own_values.go)
 	MovedSince      string   `json:"movedSince,omitempty"` // RFC 3339: only records that reached their stage since then
 }
 
@@ -283,7 +284,7 @@ func listQueryFrom(q url.Values) ListQuery {
 	lq := ListQuery{
 		Team: q.Get("team"), Mine: q.Get("mine") == "1", EntityTypeID: optInt(q.Get("entityTypeId")), CategoryID: optInt(q.Get("categoryId")),
 		Stage: q.Get("stage"), Active: q.Get("active") != "0", Text: q.Get("text"), Columns: splitList(q.Get("columns"), 80),
-		IncludeReadOnly: q.Get("readonly") == "1", ParentColumns: splitList(q.Get("parentColumns"), 20), ContactColumns: splitList(q.Get("contactColumns"), 20),
+		IncludeReadOnly: q.Get("readonly") == "1", Own: q.Get("own") == "1", ParentColumns: splitList(q.Get("parentColumns"), 20), ContactColumns: splitList(q.Get("contactColumns"), 20),
 	}
 	if a := optInt(q.Get("assignedTo")); a != nil {
 		lq.AssignedTo = int64(*a)
@@ -362,25 +363,30 @@ func scopesForQuery(p Persona, q ListQuery) []Scope {
 
 // Row is one record in a list.
 type Row struct {
-	ReviewCount  int            `json:"reviewCount,omitempty"`
-	Key          string         `json:"key"`
-	EntityTypeID int            `json:"entityTypeId"`
-	ID           int64          `json:"id"`
-	Title        any            `json:"title"`
-	StageID      string         `json:"stageId"`
-	CategoryID   int            `json:"categoryId"`
-	AssignedByID *int64         `json:"assignedById"`
-	UpdatedTime  any            `json:"updatedTime"`
-	CreatedTime  any            `json:"createdTime,omitempty"`
-	MovedTime    any            `json:"movedTime,omitempty"`
-	ContactID    *int64         `json:"contactId"`
-	ParentID2    *int64         `json:"parentId2,omitempty"`
-	Opportunity  any            `json:"opportunity,omitempty"`
-	CurrencyID   string         `json:"currencyId,omitempty"`
-	Values       map[string]any `json:"values,omitempty"`
-	CanEdit      bool           `json:"canEdit"`
-	Contact      *RowContact    `json:"contact,omitempty"`
-	Parent       *RowParent     `json:"parent,omitempty"`
+	ReviewCount   int               `json:"reviewCount,omitempty"`
+	AccountID     string            `json:"accountId,omitempty"` // the student's app account; with accounts=1
+	Key           string            `json:"key"`
+	EntityTypeID  int               `json:"entityTypeId"`
+	ID            int64             `json:"id"`
+	Title         any               `json:"title"`
+	StageID       string            `json:"stageId"`
+	CategoryID    int               `json:"categoryId"`
+	AssignedByID  *int64            `json:"assignedById"`
+	UpdatedTime   any               `json:"updatedTime"`
+	CreatedTime   any               `json:"createdTime,omitempty"`
+	MovedTime     any               `json:"movedTime,omitempty"`
+	ContactID     *int64            `json:"contactId"`
+	ParentID2     *int64            `json:"parentId2,omitempty"`
+	Opportunity   any               `json:"opportunity,omitempty"`
+	CurrencyID    string            `json:"currencyId,omitempty"`
+	ContractCode  string            `json:"contractCode,omitempty"`  // deals: the number on the newest contract (contract_numbers.go)
+	ContractDocNo string            `json:"contractDocNo,omitempty"` // that contract's running number in Bitrix24, when it made it
+	Values        map[string]any    `json:"values,omitempty"`
+	DealID        int64             `json:"dealId,omitempty"` // the deal the teams' own columns are kept on; with own=1
+	Own           map[string]string `json:"own,omitempty"`    // own_values.go; with own=1
+	CanEdit       bool              `json:"canEdit"`
+	Contact       *RowContact       `json:"contact,omitempty"`
+	Parent        *RowParent        `json:"parent,omitempty"`
 }
 
 type RowContact struct {
@@ -615,10 +621,23 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	if err := m.attachContacts(ctx, res.Rows, contactCols); err != nil {
 		return ListResult{}, err
 	}
+	if q.Own || len(q.ParentColumns) > 0 {
+		if err := m.attachDeals(ctx, res.Rows); err != nil {
+			return ListResult{}, err
+		}
+	}
+	if q.Own {
+		if err := m.attachOwn(ctx, p, res.Rows); err != nil {
+			return ListResult{}, err
+		}
+	}
 	if len(q.ParentColumns) > 0 {
 		if err := m.attachParents(ctx, portal, p, res.Rows, q.ParentColumns); err != nil {
 			return ListResult{}, err
 		}
+	}
+	if err := m.attachContractCodes(ctx, res.Rows); err != nil {
+		return ListResult{}, err
 	}
 	sort.SliceStable(res.Rows, func(a, b int) bool { return str(res.Rows[a].UpdatedTime) > str(res.Rows[b].UpdatedTime) })
 	if keep {
@@ -627,7 +646,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	return res, nil
 }
 
-// attachParents brings the parent deal's title, stage and chosen fields onto smart-process rows.
+// attachParents brings the parent deal's title, stage and chosen fields onto smart-process rows (after attachDeals).
 func (m *Module) attachParents(ctx context.Context, portal *Portal, p Persona, rows []*Row, cols []string) error {
 	hidden := HiddenFor(portal, p, 2)
 	defs := portal.Fields["2"]
@@ -639,34 +658,19 @@ func (m *Module) attachParents(ctx context.Context, portal *Portal, p Persona, r
 	}
 	var ids []int64
 	for _, r := range rows {
-		if r.EntityTypeID != 2 && r.ParentID2 != nil && !slices.Contains(ids, *r.ParentID2) {
-			ids = append(ids, *r.ParentID2)
+		if r.EntityTypeID != 2 && r.DealID != 0 && !slices.Contains(ids, r.DealID) {
+			ids = append(ids, r.DealID)
 		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	sel := append([]string{"id", "title", "stageId", "categoryId", "assignedById"}, fields...)
-	cmds := map[string]bitrix.Cmd{}
-	for i := 0; i < len(ids); i += 50 {
-		cmds[fmt.Sprintf("p%d", i)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-			"entityTypeId": 2, "filter": map[string]any{"@id": ids[i:min(i+50, len(ids))]}, "select": sel, "useOriginalUfNames": "Y"}}
-	}
-	res, err := m.copy.Batch(ctx, cmds)
+	byID, err := m.dealsByID(ctx, ids, fields)
 	if err != nil {
 		return err
 	}
-	byID := map[int64]item{}
-	for _, raw := range res.Results {
-		for _, d := range decodeItems(raw, "items") {
-			byID[num(d["id"])] = d
-		}
-	}
 	for _, r := range rows {
-		if r.ParentID2 == nil {
+		if r.EntityTypeID == 2 {
 			continue
 		}
-		d := byID[*r.ParentID2]
+		d := byID[r.DealID]
 		if d == nil || !CanRead(p, refOf(2, d)) {
 			continue
 		}
@@ -677,6 +681,30 @@ func (m *Module) attachParents(ctx context.Context, portal *Portal, p Persona, r
 		r.Parent = &RowParent{ID: num(d["id"]), Title: d["title"], StageID: str(d["stageId"]), Values: vals}
 	}
 	return nil
+}
+
+// dealsByID reads deals with these fields besides the ones CanRead needs.
+func (m *Module) dealsByID(ctx context.Context, ids []int64, fields []string) (map[int64]item, error) {
+	byID := map[int64]item{}
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	sel := append([]string{"id", "title", "stageId", "categoryId", "assignedById"}, fields...)
+	cmds := map[string]bitrix.Cmd{}
+	for i := 0; i < len(ids); i += 50 {
+		cmds[fmt.Sprintf("p%d", i)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
+			"entityTypeId": 2, "filter": map[string]any{"@id": ids[i:min(i+50, len(ids))]}, "select": sel, "useOriginalUfNames": "Y"}}
+	}
+	res, err := m.copy.Batch(ctx, cmds)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range res.Results {
+		for _, d := range decodeItems(raw, "items") {
+			byID[num(d["id"])] = d
+		}
+	}
+	return byID, nil
 }
 
 // firstValue is the first VALUE of a multi-field (PHONE, EMAIL).

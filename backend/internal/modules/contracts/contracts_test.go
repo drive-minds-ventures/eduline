@@ -18,6 +18,7 @@ import (
 )
 
 type state struct {
+	Needs            string  `json:"needs"`
 	Status           string  `json:"status"`
 	ClassID          *string `json:"classId"`
 	GuardianRequired bool    `json:"guardianRequired"`
@@ -90,8 +91,34 @@ func TestSignContract(t *testing.T) {
 	if got.Status != "ready" || got.Contract == nil || !got.GuardianRequired || got.Contract.Version != contracts.TemplateVersion {
 		t.Fatalf("want a ready contract for a minor, got %+v", got)
 	}
-	if !strings.Contains(got.Contract.Sections[0].Paragraphs[2], "Бат Болд") {
-		t.Fatalf("the student's name should be in the parties section: %q", got.Contract.Sections[0].Paragraphs[2])
+	if parties := strings.Join(got.Contract.Sections[0].Paragraphs, "\n"); got.Contract.Draft || !strings.Contains(parties, "Овог: Бат") || !strings.Contains(parties, "Нэр: Болд") {
+		t.Fatalf("want the company's contract with the student's name in the parties section, draft %v: %q", got.Contract.Draft, parties)
+	}
+
+	// The under-18 rule (MU-1): without a birth date, then under 18 with nobody invited, the contract says what is
+	// missing and signing is refused; inviting a parent (accepted or not) is enough to sign.
+	signNow := func() *httptest.ResponseRecorder {
+		return e.Do(t, "POST", "/v1/contract/sign", tok, signBody(contracts.TemplateVersion, got.Contract.Hash))
+	}
+	e.Exec(t, `update app.students set birth_date = null where account_id = $1`, student)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "birth_date" {
+		t.Fatalf("no birth date: needs %q", s.Needs)
+	}
+	if res := signNow(); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "birth_date_required") {
+		t.Fatalf("sign without a birth date: %d %s", res.Code, res.Body)
+	}
+	e.Exec(t, `update app.students set birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-17, 0, 0))
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "guardian" {
+		t.Fatalf("minor, nobody invited: needs %q", s.Needs)
+	}
+	if res := signNow(); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "guardian_required") {
+		t.Fatalf("minor signing alone: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/v1/me/guardians", tok, map[string]any{"relation": "mother", "fullName": "Ээж", "phone": "99117701"}); res.Code != http.StatusCreated {
+		t.Fatalf("invite a parent: %d %s", res.Code, res.Body)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "" {
+		t.Fatalf("parent invited: needs %q", s.Needs)
 	}
 
 	// A hash of some other text is refused: the student must sign what they read.
@@ -208,18 +235,14 @@ func TestContractFollowsDealStage(t *testing.T) {
 		t.Fatalf("no deal: %+v", s)
 	}
 
-	// A seed-demo test account at step 5 has no deal but gets the app's own draft.
-	e.Exec(t, `update app.students set demo_journey_step = 5, apply_from = 'kr' where account_id = $1`, unlinked)
+	// A seed-demo test account at step 5 has no deal but gets the company's contract, the Seoul one when applying from Korea.
+	e.Exec(t, `update app.students set demo_journey_step = 5, group_id = 'higher', apply_from = 'kr' where account_id = $1`, unlinked)
 	s := decode(t, e.Do(t, "GET", "/v1/contract", e.Token(t, unlinked), nil))
 	if s.Status != "ready" || s.Contract.Version != contracts.TemplateVersion {
-		t.Fatalf("demo step 5: want the draft, got %+v", s)
+		t.Fatalf("demo step 5: want the contract, got %+v", s)
 	}
-	for _, sec := range s.Contract.Sections {
-		for _, p := range sec.Paragraphs {
-			if strings.Contains(p, "D-2") {
-				t.Fatalf("applying from Korea: no visa wording, got %q", p)
-			}
-		}
+	if first := s.Contract.Sections[0].Paragraphs[0]; !strings.Contains(first, "Сөүл хот") {
+		t.Fatalf("applying from Korea: want the Seoul contract, got %q", first)
 	}
 
 	student, _ := e.SeedStudent(t, "test", "contract")

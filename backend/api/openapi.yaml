@@ -47,6 +47,7 @@ components:
         uploadedAt: { type: string, format: date-time }
         pending: { type: boolean, description: Kept here; Bitrix24 doesn't have it yet }
         kept: { type: boolean, description: "Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it" }
+        material: { type: string, description: The Materials pop-up line (a yes/no field) a consultant added the file for }
     Meeting:
       type: object
       required: [id, startsAt, endsAt, location, note, consultant]
@@ -278,7 +279,7 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
     DocumentLine:
       type: object
-      required: [id, label, section, received, files, detail, neededFor, optional]
+      required: [id, label, section, received, files, detail, neededFor, optional, requested]
       properties:
         id: { type: string, description: "'<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>'" }
         label: { type: string }
@@ -288,6 +289,7 @@ components:
         detail: { type: string, description: "The line's explanation and parts, one per line; '' when none" }
         neededFor: { type: array, items: { type: string }, description: 'The chosen universities that ask for it (school lines); empty otherwise' }
         optional: { type: boolean, description: Only in some cases; not counted in outstanding }
+        requested: { type: boolean, description: A consultant asked for it and no file has come since }
     DocumentFile:
       type: object
       required: [id, filename, sizeBytes, uploadedAt, verified]
@@ -321,9 +323,26 @@ components:
         revision: { type: integer }
         submit: { type: boolean }
         answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
+    ContractInfo:
+      type: object
+      required: [stageId, formKey, fields]
+      properties:
+        stageId: { type: string, description: The pipeline's contract stage }
+        formKey: { type: string, description: The student's form with the same questions }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [key, label, options, filled, locked]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              options: { type: array, items: { type: string } }
+              filled: { type: boolean }
+              locked: { type: boolean, description: This person may not type it }
     AdvisorFormSummary:
       type: object
-      required: [key, title, status, filled, total]
+      required: [key, title, status, filled, total, due]
       properties:
         key: { type: string }
         title: { type: string }
@@ -331,6 +350,7 @@ components:
         feedback: { type: string }
         filled: { type: integer, minimum: 0 }
         total: { type: integer, minimum: 0 }
+        due: { type: boolean, description: The student's next stage waits for this form }
     AdvisorForm:
       type: object
       required: [key, title, status, revision, feedback, fields, answers, canReview]
@@ -402,7 +422,7 @@ components:
       type: object
       required: [version, draft, hash, title, sections]
       properties:
-        version: { type: string, description: 'The app''s own template version (e.g. draft-2026-12), or bitrix-<document id> for the contract Bitrix24 generated' }
+        version: { type: string, description: 'The app''s own template version (e.g. contract-2026-12-20), or bitrix-<document id> for the contract Bitrix24 generated' }
         draft: { type: boolean, description: 'Not the approved text yet: the app shows a "Төсөл" tag' }
         hash: { type: string, description: 'SHA-256 of the text, or of the PDF for a Bitrix24 contract; send it back when signing' }
         title: { type: string }
@@ -416,6 +436,7 @@ components:
         classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: 'Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student' }
         guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
+        needs: { type: string, enum: [birth_date, guardian], description: 'What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing' }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
         signature:
           type: [object, 'null']
@@ -424,6 +445,7 @@ components:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
+        invoiceRef: { type: string, description: Linked mock checkout reference }
         payment: { $ref: '#/components/schemas/ContractPayment' }
     ContractPayment:
       type: object
@@ -708,6 +730,7 @@ components:
                     total: { type: integer }
                 stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                 updatedAt: { type: string }
+                paymentStep: { type: string, enum: [registration, training] }
                 contractOpen:
                   type: boolean
                   description: The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5).
@@ -1061,6 +1084,7 @@ components:
       required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
       properties:
         reviewCount: { type: integer, description: Open document reviews for editable student records }
+        accountId: { type: string, format: uuid, description: "With accounts=1: the student's app account; missing when they have none" }
         key: { type: string, description: "<entityTypeId>:<id>" }
         entityTypeId: { type: integer }
         id: { type: integer }
@@ -1075,7 +1099,11 @@ components:
         parentId2: { type: integer }
         opportunity: {}
         currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
+        contractCode: { type: string, description: "Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none" }
+        contractDocNo: { type: string, description: "Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made" }
         values: { type: object, additionalProperties: true }
+        dealId: { type: integer, description: "With own=1: the student's deal, where the teams' own columns are kept" }
+        own: { type: object, additionalProperties: { type: string }, description: "With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only" }
         canEdit: { type: boolean }
         contact:
           type: object
@@ -1356,6 +1384,8 @@ components:
         degree: { type: string, enum: [ba, ma, phd] }
         isMinor: { type: boolean, description: under 18 today (the guardian co-signs the contract) }
         demoJourneyStep: { type: [integer, 'null'], description: 'seed-demo test accounts only, as on Profile' }
+        formStartedAt: { type: [string, 'null'], format: date-time, description: "The child opened the step 3 form (as Profile.formStartedAt): the child's journey is at step 3" }
+        formSubmittedAt: { type: [string, 'null'], format: date-time, description: "The child sent the step 3 form (as Profile.formSubmittedAt): step 4" }
         createdAt: { type: string, format: date-time }
         relation: { type: string, enum: [mother, father, other] }
         acceptedAt: { type: [string, 'null'], format: date-time }
@@ -1533,23 +1563,26 @@ components:
       allOf:
         - $ref: '#/components/schemas/TrainingClass'
         - type: object
-          required: [courseTitle, levelCode, sessionCount, upcomingSessionCount]
+          required: [courseTitle, levelCode, sessionCount, upcomingSessionCount, pendingCount, unmarkedSessionCount, isMine, canOperate]
           properties:
             courseTitle: { type: string }
             levelCode: { type: [string, 'null'] }
             sessionCount: { type: integer }
             upcomingSessionCount: { type: integer }
+            pendingCount: { type: integer }
+            unmarkedSessionCount: { type: integer }
+            isMine: { type: boolean }
+            canOperate: { type: boolean, description: "Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher)." }
     AdminTrainingClassDetail:
       allOf:
         - $ref: '#/components/schemas/AdminTrainingClass'
         - type: object
-          required: [steps, canOperate]
+          required: [steps]
           properties:
             steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
-            canOperate: { type: boolean, description: "Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher)." }
     ClassSessionItem:
       type: object
-      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount]
+      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount, canOperate]
       properties:
         id: { type: string, format: uuid }
         classId: { type: string, format: uuid }
@@ -1561,6 +1594,21 @@ components:
         locationOrLink: { type: string }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
         attendanceCount: { type: integer }
+        canOperate: { type: boolean }
+    AdminTrainingSession:
+      allOf:
+        - $ref: '#/components/schemas/ClassSessionItem'
+        - type: object
+          required: [className, courseId, courseTitle, levelCode, classStatus, isMine, activeStudentsCount, presentCount]
+          properties:
+            className: { type: string }
+            courseId: { type: string, format: uuid }
+            courseTitle: { type: string }
+            levelCode: { type: [string, 'null'] }
+            classStatus: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+            isMine: { type: boolean }
+            activeStudentsCount: { type: integer }
+            presentCount: { type: integer }
     SessionAttendance:
       type: object
       required: [sessionId, classId, date, items]
@@ -1569,18 +1617,65 @@ components:
         classId: { type: string, format: uuid }
         date: { type: string, format: date }
         items: { type: array, items: { $ref: '#/components/schemas/AttendanceDayItem' } }
+    AttendanceMatrixSession:
+      type: object
+      required: [id, title, startsAt, status, canOperate]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+        canOperate: { type: boolean }
+    AttendanceMatrixStudent:
+      type: object
+      required: [accountId, fullName, status, rate, consecutiveAbsences, marks]
+      properties:
+        accountId: { type: string, format: uuid }
+        fullName: { type: string }
+        status: { type: string, enum: [active, paused, completed, failed] }
+        rate: { type: [number, 'null'] }
+        consecutiveAbsences: { type: integer }
+        marks:
+          type: object
+          additionalProperties: { type: string, enum: [present, absent, late, excused] }
+    ClassAttendanceMatrix:
+      type: object
+      required: [classId, sessions, students]
+      properties:
+        classId: { type: string, format: uuid }
+        sessions: { type: array, items: { $ref: '#/components/schemas/AttendanceMatrixSession' } }
+        students: { type: array, items: { $ref: '#/components/schemas/AttendanceMatrixStudent' } }
     TrainingStudentOption:
       type: object
-      required: [accountId, fullName, phone, trainingStatus, eligibleCourseId, eligibleLevelCode, activeClassId, activeClassName, eligibleForCourse]
+      required: [accountId, fullName, phone, trainingStatus, graduated, eligibleCourseId, eligibleLevelCode, eligibilitySource, activeClassId, activeClassName, activeClassCourseId, activeClassLevelCode, enrollmentStatus, paidAt, paymentReportedAt, contractStatus, enrolledAt, stageSince, completedCycles, academyBitrixDealId, attendanceRate, teacherName, completedSteps, totalSteps, openAssessmentId, openAssessmentStatus, isMyStudent, eligibleForCourse]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
         phone: { type: [string, 'null'] }
         trainingStatus: { type: string, enum: [active, paused, completed, withdrawn] }
+        graduated: { type: boolean }
         eligibleCourseId: { type: [string, 'null'], format: uuid }
         eligibleLevelCode: { type: [string, 'null'] }
+        eligibilitySource: { type: [string, 'null'], enum: [assessment, exam_passed, repeat_required, staff_override, null] }
         activeClassId: { type: [string, 'null'], format: uuid }
         activeClassName: { type: [string, 'null'] }
+        activeClassCourseId: { type: [string, 'null'], format: uuid }
+        activeClassLevelCode: { type: [string, 'null'] }
+        enrollmentStatus: { type: [string, 'null'], enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled, null] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        paymentReportedAt: { type: [string, 'null'], format: date-time }
+        contractStatus: { type: [string, 'null'], enum: [signed, pending_guardian, unsigned, null] }
+        enrolledAt: { type: [string, 'null'], format: date-time }
+        stageSince: { type: [string, 'null'], format: date-time }
+        completedCycles: { type: integer }
+        academyBitrixDealId: { type: [integer, 'null'], format: int64 }
+        attendanceRate: { type: [number, 'null'] }
+        teacherName: { type: [string, 'null'] }
+        completedSteps: { type: integer }
+        totalSteps: { type: integer }
+        openAssessmentId: { type: [string, 'null'], format: uuid }
+        openAssessmentStatus: { type: [string, 'null'], enum: [requested, scheduled, null] }
+        isMyStudent: { type: boolean }
         eligibleForCourse: { type: boolean }
     CourseStepsResult:
       type: object
@@ -1726,9 +1821,38 @@ components:
         upcomingSessions: { type: array, items: { $ref: '#/components/schemas/UpcomingSession' } }
         progress: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
+    AdminStudentEnrollment:
+      allOf:
+        - $ref: '#/components/schemas/EnrolledClass'
+        - type: object
+          required: [curriculumVersion, lastCompletedStepId, canOperate, paymentReportedAt, attendanceRate]
+          properties:
+            curriculumVersion: { type: integer }
+            lastCompletedStepId: { type: [string, 'null'], format: uuid }
+            canOperate: { type: boolean }
+            paymentReportedAt: { type: [string, 'null'], format: date-time }
+            attendanceRate: { type: [number, 'null'] }
+    AdminTrainingStudentDetail:
+      type: object
+      required: [profile, phone, email, bitrixContactId, academyBitrixDealId, graduated, eligibility, latestAssessment, enrollments, progress, attendanceSummary]
+      properties:
+        profile: { $ref: '#/components/schemas/TrainingProfile' }
+        phone: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        academyBitrixDealId: { type: [integer, 'null'], format: int64 }
+        graduated: { type: boolean }
+        eligibility: { $ref: '#/components/schemas/TrainingEligibility' }
+        latestAssessment:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementAssessment'
+            - type: 'null'
+        enrollments: { type: array, items: { $ref: '#/components/schemas/AdminStudentEnrollment' } }
+        progress: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
+        attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
     TrainingEnrollmentItem:
       type: object
-      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, paymentReportedAt, enrolledAt]
+      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, paymentReportedAt, attendanceRate, enrolledAt]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
@@ -1740,6 +1864,7 @@ components:
         contractSignedAt: { type: [string, 'null'], format: date-time }
         contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
         paymentReportedAt: { type: [string, 'null'], format: date-time, description: 'The student says they transferred the fee: look for it, then mark it paid' }
+        attendanceRate: { type: [number, 'null'] }
         enrolledAt: { type: string, format: date-time }
     AttendanceDayItem:
       type: object
@@ -1794,6 +1919,7 @@ components:
       type: object
       required: [access, branches, canRequestBudget, approversSet, budgetCategories, incomeCategories, expenseCategories]
       properties:
+        invoicesEnabled: { type: boolean }
         access: { $ref: '#/components/schemas/FinAccess' }
         branches: { type: array, items: { $ref: '#/components/schemas/FinBranch' }, description: branches whose money the person sees }
         canRequestBudget: { type: boolean }
@@ -1805,6 +1931,8 @@ components:
       type: object
       required: [toApprove, toPay, payrollToApprove, myOpen]
       properties:
+        unpaidInvoices: { type: integer }
+        pendingProofs: { type: integer }
         toApprove: { type: integer }
         toPay: { type: integer }
         payrollToApprove: { type: integer }
@@ -2129,6 +2257,79 @@ components:
         createdBy: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         voidedAt: { type: [string, 'null'], format: date-time }
+    BankReceipt:
+      type: object
+      required: [transaction, amount, paidOn]
+      properties:
+        transaction: { type: string, pattern: '^[a-zA-Z0-9_-]{1,48}$' }
+        amount: { type: integer, minimum: 1 }
+        paidOn: { type: string, format: date }
+    QPayInvoice:
+      type: object
+      required: [id, reference, description, amount, createdAt, paidAt, paymentId, currency]
+      properties:
+        currency: { type: string, enum: [MNT, KRW] }
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        description: { type: string }
+        amount: { type: integer, minimum: 1, maximum: 999999999999 }
+        email: { type: string, description: Accounting only }
+        ledgerId: { type: integer, description: Accounting only }
+        dealId: { type: integer, description: Accounting only }
+        bookedOn: { type: string, format: date }
+        voided: { type: boolean }
+        dueOn: { type: string, format: date, description: Mock only }
+        overdue: { type: boolean }
+        progressPending: { type: boolean, description: Payment booked and CRM transition pending }
+        contractPending: { type: boolean, description: Confirm the Seoul contract before payment in mock mode }
+        mockReceipt: { type: string, description: Simulated receipt only }
+        createdAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        paymentId: { type: [string, 'null'] }
+        transfer:
+          type: object
+          required: [bank, beneficiary, account]
+          properties:
+            bank: { type: string }
+            beneficiary: { type: string }
+            account: { type: string }
+        qr: { type: string, description: Base64 PNG for pending student invoices }
+        links:
+          type: array
+          items:
+            type: object
+            required: [name, link]
+            properties:
+              name: { type: string }
+              link: { type: string }
+    QPayList:
+      type: object
+      required: [mode, invoices]
+      properties:
+        mode: { type: string, enum: ['off', mock, sandbox, live, bank] }
+        proofs:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [id, purpose, amount, status, createdAt]
+            properties:
+              id: { type: string }
+              email: { type: string }
+              purpose: { type: string, enum: [tuition, dorm] }
+              amount: { type: integer }
+              status: { type: string, enum: [pending, approved, rejected] }
+              createdAt: { type: string, format: date-time }
+        transferEnabled: { type: boolean }
+        invoices: { type: array, items: { $ref: '#/components/schemas/QPayInvoice' } }
+    QPayCreate:
+      type: object
+      required: [email, reference, description, amount]
+      properties:
+        method: { type: string, enum: [qpay, bank] }
+        email: { type: string, format: email }
+        reference: { type: string, pattern: '^[a-zA-Z0-9_-]{1,48}$' }
+        description: { type: string, maxLength: 150 }
+        amount: { type: integer, minimum: 1, maximum: 999999999999 }
     FinPayment:
       type: object
       description: Money that actually moved, on the day it moved (the cash report)
@@ -2145,6 +2346,7 @@ components:
         reference: { type: string }
         description: { type: string }
         bitrixDealId: { type: [integer, 'null'], format: int64 }
+        invoiceRef: { type: string }
         budgetRequestId: { type: [integer, 'null'], format: int64 }
         payrollRunId: { type: [integer, 'null'], format: int64 }
         note: { type: string }
@@ -2344,6 +2546,7 @@ components:
         record: { anyOf: [{ $ref: '#/components/schemas/FsIndexedRecord' }, { type: 'null' }] }
         schools: { type: array, items: { $ref: '#/components/schemas/FsSchoolRef' } }
         stageId: { type: [string, 'null'] }
+        requirement: { type: [string, 'null'], description: "Staff files: the checklist line it was added for (<entityTypeId>:<recordId>:<field>)" }
         ownerName: { type: string }
         updatedAt: { type: string, format: date-time }
     FsIndexListing:
@@ -2914,6 +3117,54 @@ paths:
         '409': { description: email_exists }
         '429': { description: rate_limited }
         '503': { description: email_unavailable }
+  /v1/auth/signup/confirm:
+    post:
+      summary: Exchange a student email code for a one-time signup token valid for 30 minutes
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Verified student email
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signupToken]
+                properties:
+                  signupToken: { type: string }
+        '400': { description: invalid_email / invalid_code }
+        '429': { description: rate_limited }
+  /v1/auth/signup/complete:
+    post:
+      summary: Create a student account with a verified email
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  required: [signupToken]
+                  properties:
+                    signupToken: { type: string }
+      responses:
+        '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '400': { description: invalid_email / weak_password / verification_expired }
+        '409': { description: email_exists }
+        '429': { description: rate_limited }
   /v1/auth/signup/verify:
     post:
       summary: Verify a signup code and create an account
@@ -3297,6 +3548,53 @@ paths:
       responses:
         '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
         '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/contract-info:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer, enum: [2] } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Which of the student's and parents' details the contract needs are filled in (never the values)
+      tags: [admin, crm]
+      responses:
+        '200': { description: The details, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
+        '403': { description: No edit permission }
+    put:
+      summary: Fill in contract details on the student's contact and their parents' company
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: The details after the change, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
+        '403': { description: No edit permission }
+        '422': { description: 'An answer is not valid; the message is its label' }
+  /admin/v1/crm/record/{et}/{id}/documents/request:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Ask the linked student for one line of their document box (top of the app's list, and a chat message)
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirement]
+              properties:
+                requirement: { type: string, description: The line's id }
+      responses:
+        '204': { description: Asked }
+        '403': { description: No edit permission }
+        '404': { description: 'Not on the student''s current list, or already received' }
+        '409': { description: The student does not use the app }
   /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify:
     parameters:
       - { name: et, in: path, required: true, schema: { type: integer } }
@@ -4000,7 +4298,7 @@ paths:
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '400': { description: "Missing name, agreement or signature" }
-        '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
+        '409': { description: 'already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited)' }
         '422': { description: 'not_ready: the deal is not at the contract stage' }
   /v1/contract/payment-reported:
     post:
@@ -4440,6 +4738,7 @@ paths:
       tags: [admin, crm]
       parameters:
         - { name: reviews, in: query, schema: { type: string, enum: ['1'] }, description: Include review counts for editable records }
+        - { name: accounts, in: query, schema: { type: string, enum: ['1'] }, description: "Include accountId, the student's app account" }
         - { name: team, in: query, schema: { type: string } }
         - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
         - { name: entityTypeId, in: query, schema: { type: integer } }
@@ -4453,6 +4752,7 @@ paths:
         - { name: assignedTo, in: query, schema: { type: integer } }
         - { name: parentColumns, in: query, description: the parent deal's UF_ codes, schema: { type: string } }
         - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
+        - { name: own, in: query, schema: { type: string, enum: ['1'] }, description: "Include the teams' own columns (round, exam fees, payments, parent's phone)" }
         - { name: movedSince, in: query, description: only records that reached their stage since then, schema: { type: string, format: date-time } }
       responses:
         '200':
@@ -4773,6 +5073,7 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary, description: At most 25 MB }
+                material: { type: string, description: "The Materials pop-up line (a yes/no field of the record) a consultant adds the file for, in place of what the student sent. The student's own upload is not changed" }
       responses:
         '200':
           description: The file
@@ -5021,6 +5322,17 @@ paths:
                         mine: { type: boolean }
                         dest: { type: string, enum: [KR, MN] }
                   helped: { type: object, required: [count, scope], properties: { count: { type: integer }, scope: { type: string, enum: [me, team, all] } } }
+  /admin/v1/crm/own/{id}:
+    patch:
+      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off"
+      tags: [admin, crm]
+      parameters:
+        - { name: id, in: path, required: true, description: The deal, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Every value the deal has now, content: { application/json: { schema: { type: object, required: [ok, own], properties: { ok: { type: boolean }, own: { type: object, additionalProperties: { type: string } } } } } } }
+        '400': { description: bad_field or bad_value }
+        '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
       summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"
@@ -6037,6 +6349,137 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: Voided }
+  /admin/v1/finance/qpay/{id}/retry:
+    post:
+      tags: [finance]
+      summary: Retry a pending CRM transition without booking another deposit
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Retry requested }
+        '403': { description: Responsible branch accounting only }
+        '404': { description: No pending transition }
+  /admin/v1/finance/qpay/{id}/bank:
+    post:
+      tags: [finance]
+      summary: Confirm a matched bank deposit for any unpaid invoice in the responsible branch
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BankReceipt' } } } }
+      responses:
+        '200': { description: Deposit recorded }
+        '400': { description: Invalid statement details }
+        '403': { description: Responsible branch accounting only }
+        '404': { description: Invoice unavailable }
+        '409': { description: Deposit already allocated or conflicting payment activity }
+        '502': { description: QPay verification unavailable }
+  /admin/v1/finance/qpay:
+    get:
+      tags: [finance]
+      summary: Branch accounting invoice register
+      responses:
+        '200': { description: Invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Requires Mongolia accounting }
+    post:
+      tags: [finance]
+      summary: Issue a QPay or bank invoice to a student in MNT
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QPayCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '400': { description: Invalid invoice or student }
+        '403': { description: Requires Mongolia accounting }
+        '409': { description: Duplicate invoice reference }
+        '502': { description: QPay unavailable }
+  /v1/payments:
+    get:
+      tags: [finance]
+      summary: Own payment invoices and receipts
+      parameters:
+        - { name: summary, in: query, description: Skip checkout images and links, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Students only }
+  /v1/payments/{id}/method:
+    post:
+      tags: [finance]
+      summary: Choose mock checkout for a pending MNT journey invoice
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [method], properties: { method: { type: string, enum: [bank, qpay] } } }
+      responses:
+        '200': { description: Checkout updated }
+        '404': { description: Not available }
+  /v1/payments/proofs:
+    post:
+      tags: [finance]
+      summary: Submit a mock KRW school transfer receipt
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [purpose, amount, file]
+              properties:
+                purpose: { type: string, enum: [tuition, dorm] }
+                amount: { type: integer, minimum: 1 }
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Receipt submitted }
+        '400': { description: Invalid upload }
+  /admin/v1/finance/qpay/proofs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [finance]
+      summary: Get short-lived receipt link for Seoul accounting
+      responses:
+        '200': { description: Signed link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '403': { description: Seoul accounting only }
+    post:
+      tags: [finance]
+      summary: Review a mock school transfer receipt without booking income
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [approved, rejected] } } }
+      responses:
+        '200': { description: Review saved }
+        '409': { description: Already reviewed }
+  /v1/payments/refresh:
+    post:
+      tags: [finance]
+      summary: Refresh own invoices and reconcile eligible demo journey fees
+      parameters:
+        - { name: summary, in: query, description: Skip checkout images and links, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Own invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Students only }
+  /v1/payments/{id}/simulate:
+    post:
+      tags: [finance]
+      summary: Settle an own invoice in mock mode only
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Mock receipt recorded, content: { application/json: { schema: { type: object, properties: { paid: { type: boolean } } } } } }
+        '404': { description: Unavailable }
+  /webhooks/qpay/{key}:
+    post:
+      security: []
+      tags: [finance]
+      summary: Merchant V2 callback triggering server verification
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Verified }
+        '404': { description: Unknown callback }
+        '502': { description: Verification failed }
   /admin/v1/finance/payments:
     get:
       summary: "The cash report: money received and paid, by the day it moved, with totals per currency (voided lines only with voided=1, never in the totals)"
@@ -6210,10 +6653,55 @@ paths:
       parameters:
         - { name: q, in: query, schema: { type: string } }
         - { name: courseId, in: query, schema: { type: string, format: uuid } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
           description: Students
-          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } } } } } }
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } }, nextCursor: { type: [string, 'null'] } } } } }
+  /admin/v1/training/students/{studentId}:
+    get:
+      summary: Training student overview with all class enrollments, academy Bitrix deal ID, eligibility, progress and attendance summary
+      tags: [admin, training]
+      parameters: [{ name: studentId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Training student detail, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTrainingStudentDetail' } } } }
+        '404': { description: Training student not found }
+  /admin/v1/training/students/{studentId}/attendance:
+    get:
+      summary: Paginated attendance history for a training student, optionally scoped to one class
+      tags: [admin, training]
+      parameters:
+        - { name: studentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [present, absent, late, excused] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
+        '400': { description: 'Invalid classId, status, or cursor' }
+        '404': { description: Training student not found }
+  /admin/v1/training/students/{studentId}/eligibility:
+    patch:
+      summary: Set or clear a training student's eligible course level (admins/managers move freely; teachers set initial level when unplaced)
+      tags: [admin, training]
+      parameters: [{ name: studentId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [courseId]
+              properties:
+                courseId: { type: [string, 'null'], format: uuid }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Updated eligibility, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingEligibility' } } } }
+        '400': { description: Invalid courseId or inactive course }
+        '403': { description: Forbidden }
+        '404': { description: Training student not found }
   /admin/v1/training/schedule-types:
     get:
       summary: All non-deleted dynamic schedule types (including inactive and coming-soon)
@@ -6394,6 +6882,33 @@ paths:
                   skipped: { type: integer }
         '400': { description: invalid schedule inputs }
         '404': { description: Class not found }
+  /admin/v1/training/classes/{id}/attendance-matrix:
+    get:
+      summary: 'Multi-session student x session attendance matrix (last 12 sessions) with consecutive absence counts'
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Attendance matrix, content: { application/json: { schema: { $ref: '#/components/schemas/ClassAttendanceMatrix' } } } }
+        '404': { description: Class not found }
+  /admin/v1/training/sessions:
+    get:
+      summary: 'List class sessions across classes for attendance, today home, and calendar'
+      tags: [admin, training]
+      parameters:
+        - { name: from, in: query, schema: { type: string }, description: 'RFC3339 timestamp or YYYY-MM-DD (ULAT start of day)' }
+        - { name: to, in: query, schema: { type: string }, description: 'RFC3339 timestamp or YYYY-MM-DD (ULAT end of day)' }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: unmarked, in: query, schema: { type: boolean } }
+        - { name: courseId, in: query, schema: { type: string, format: uuid } }
+        - { name: teacherId, in: query, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 300 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Sessions
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingSession' } }, nextCursor: { type: [string, 'null'] } } } } }
+        '400': { description: invalid filter parameter }
   /admin/v1/training/sessions/{id}:
     patch:
       summary: Update a class session (title, time, room/link, teacher, or status)
@@ -6452,8 +6967,8 @@ paths:
                     required: [accountId, mark]
                     properties:
                       accountId: { type: string, format: uuid }
-                      mark: { type: string, enum: [present, absent, late, excused] }
-                      reason: { type: [string, 'null'] }
+                      mark: { type: [string, 'null'], enum: [present, absent, late, excused, null], description: 'Null deletes the attendance record for this student and session' }
+                      reason: { type: [string, 'null'], description: 'Omit to keep any existing note on update; send null or empty string to clear' }
       responses:
         '200': { description: Updated session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
         '400': { description: invalid or duplicate marks }
@@ -6484,6 +6999,7 @@ paths:
                 studentId: { type: string, format: uuid }
                 status: { type: string, enum: [active, pending] }
                 note: { type: string, maxLength: 500 }
+                overrideEligibility: { type: boolean, description: 'When true, places an unplaced student (or, for admins/managers, moves a student from another level) into this class course level in the same transaction' }
       responses:
         '201': { description: Enrolled, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingEnrollmentItem' } } } }
         '403': { description: assessment_required / level_not_eligible }
@@ -7309,6 +7825,7 @@ paths:
                 bitrixContactId: { type: integer, format: int64 }
                 schoolName: { type: string }
                 stageId: { type: string }
+                requirement: { type: string, description: "The checklist line a consultant adds the file for (<entityTypeId>:<recordId>:<field>), from the student card's Materials pop-up. Needs bitrixContactId; the uploader's teams can view it; a taken name gets ' (2)'" }
                 file: { type: string, format: binary }
       responses:
         '201': { description: Uploaded file, content: { application/json: { schema: { $ref: '#/components/schemas/FsNode' } } } }
@@ -7385,6 +7902,8 @@ paths:
         - { name: studentId, in: query, schema: { type: string, format: uuid } }
         - { name: docType, in: query, schema: { type: string } }
         - { name: source, in: query, schema: { type: string, enum: [student_doc, staff_file, contract] } }
+        - { name: contactId, in: query, description: Staff files tagged with this student contact (staff files only), schema: { type: integer, format: int64 } }
+        - { name: requirement, in: query, description: "Staff files added for checklist lines starting with this (1050:12: = every line of record 12; staff files only)", schema: { type: string } }
         - { name: assignedBy, in: query, schema: { type: integer, format: int64 } }
         - { name: q, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }

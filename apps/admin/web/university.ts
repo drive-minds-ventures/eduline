@@ -51,6 +51,17 @@ export function useUniversityOf(portal?: Portal) {
   return { universityOf, ready };
 }
 
+/** An item type's school fields, slot 1 first. */
+export const schoolFields = (et: number): string[] => (UNIVERSITY_TYPES.includes(et) ? Object.keys(OTHER_SCHOOL_NAME[String(et)] || {}) : []);
+/** The major beside each slot's school (won_items.go copies it there with the school). */
+export const MAJOR_FIELDS: Record<number, string[]> = {
+  1046: ['UF_CRM_11_1789723086', 'UF_CRM_11_1789723093', 'UF_CRM_11_1789723102', 'UF_CRM_11_1789723116', 'UF_CRM_11_1789723124'],
+  1050: ['UF_CRM_13_1789723148', 'UF_CRM_13_1789723156', 'UF_CRM_13_1789723165', 'UF_CRM_13_1789723175', 'UF_CRM_13_1789723186'],
+};
+/** Which of the deal's five school choices this item is for (1 to 5), or 0 while no school is set. */
+export const itemSlot = (r: Pick<Row, 'entityTypeId' | 'values'>): number =>
+  schoolFields(r.entityTypeId).findIndex((c) => !blank(first(r.values?.[c]))) + 1;
+
 export interface SchoolField { et: number; code: string; other: string; iblockId?: number }
 
 /** One row's university from its school fields, given each list's options (list id → option id → name). */

@@ -169,14 +169,28 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 	}
 	// The register and passport numbers typed here are also the student's own (the contact's Never fields): they go
 	// sealed into app.crm_secrets for the contracts, and on to Bitrix24 (secret_writes.go), in the same transaction.
-	var never map[string]string
+	var never, anket map[string]string
+	var student *appStudent
 	if key == "admissions" {
-		never = neverFromAdmissions(before["admissions"], cleanAdmissions(obj, SensitiveGroupsFor(persona)))
+		typed := cleanAdmissions(obj, SensitiveGroupsFor(persona))
+		never = neverFromAdmissions(before["admissions"], typed)
+		// The shared fields are the student's anket in the app too (anket_sync.go).
+		if anket = anketChangedByStaff(before["admissions"], typed); len(anket) > 0 {
+			if student, err = m.studentByContact(ctx, num(it["contactId"])); err != nil {
+				return err
+			}
+		}
 	}
 	if err := m.saveWithNever(ctx, num(it["contactId"]), never, func(tx pgx.Tx) error {
 		if key == "admissions" {
 			adm, _ := value.(map[string]any)
-			return m.putAdmissions(ctx, tx, et, id, adm)
+			if err := m.putAdmissions(ctx, tx, et, id, adm); err != nil {
+				return err
+			}
+			if student != nil {
+				return m.anketToForms(ctx, tx, student.ID, id, anket)
+			}
+			return nil
 		}
 		return putExtraQ(ctx, tx, et, id, key, value)
 	}); err != nil {

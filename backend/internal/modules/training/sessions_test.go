@@ -133,10 +133,10 @@ func TestCurriculumVersionIsolationAcrossClasses(t *testing.T) {
 	// 6. Enroll stuA into Class A (v1) and stuB into Class B (v2).
 	e.placeStudent(t, stuAID, course.ID)
 	e.placeStudent(t, stuBID, course.ID)
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classA.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuAID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classA.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuAID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll stuA: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classB.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuBID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classB.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuBID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll stuB: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
@@ -290,7 +290,7 @@ func TestClassSessionsCRUDAndRecurringGenerator(t *testing.T) {
 	// Record attendance directly on first generated session via session-scoped endpoint;
 	// viewer gets 403, teacher succeeds, and delete then returns 409 session_has_attendance.
 	e.placeStudent(t, stuID, courseID)
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll student: want 201, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+first.ID+"/attendance", tokViewer, map[string]any{
@@ -366,8 +366,11 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 
 	detail1 := mustDecodeJSON[training.AdminTrainingClassDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/classes/"+cls1.ID, tokTeacher, nil).Body.Bytes())
 
-	// 1. Direct enroll blocks unplaced student (403).
+	// 1. Direct enroll blocks teacher (403) and blocks unplaced student for manager (403).
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuUnplacedID}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher direct enroll: want 403, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuUnplacedID}); rec.Code != http.StatusForbidden {
 		t.Fatalf("direct enroll unplaced: want 403, got %d", rec.Code)
 	}
 
@@ -396,14 +399,14 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 		t.Fatalf("expected eligible students in picker, got %+v", picker.Items)
 	}
 
-	// Direct enroll stu1 & stu2 into cls1; pause stu2.
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stu1ID}); rec.Code != http.StatusCreated {
+	// Direct enroll stu1 & stu2 into cls1; pause stu2 (manager only).
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokMgr, map[string]any{"studentId": stu1ID}); rec.Code != http.StatusCreated {
 		t.Fatalf("direct enroll stu1: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stu2ID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokMgr, map[string]any{"studentId": stu2ID}); rec.Code != http.StatusCreated {
 		t.Fatalf("direct enroll stu2: want 201, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID, tokMgr, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause stu2: want 200, got %d", rec.Code)
 	}
 
@@ -424,8 +427,13 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 		t.Fatalf("expected updatedCount=1 (only active stu1), got %+v", bulkRes)
 	}
 
-	// 3. Transfer guards: cross-course blocked (400), same class blocked (400).
+	// 3. Transfer guards: teacher gets 403; cross-course blocked (400).
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokTeacher, map[string]any{
+		"targetClassId": cls2.ID,
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher transfer: want 403, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokMgr, map[string]any{
 		"targetClassId": clsOther.ID,
 	}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("cross-course transfer: want 400, got %d", rec.Code)
@@ -433,7 +441,7 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 
 	// Transfer stu1 (at v1 step 3 of 3) from cls1 (v1) -> cls2 (v2, 2 steps, seats=1):
 	// must clamp mappedStepId to v2 step 2 (v2.Steps[1].ID)!
-	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokTeacher, map[string]any{
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokMgr, map[string]any{
 		"targetClassId": cls2.ID,
 		"note":          "Switched to evening cohort",
 	})
@@ -446,10 +454,10 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 	}
 
 	// cls2 now has seatsTaken == seats (1/1): resuming & transferring stu2 to cls2 must return 409 class_full.
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID, tokMgr, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("resume stu2: want 200, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID+"/transfer", tokTeacher, map[string]any{
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu2ID+"/transfer", tokMgr, map[string]any{
 		"targetClassId": cls2.ID,
 	}); rec.Code != http.StatusConflict {
 		t.Fatalf("transfer into full class: want 409, got %d (%s)", rec.Code, rec.Body.String())
@@ -528,25 +536,25 @@ func TestPR3EdgeCasesRBACAndAudit(t *testing.T) {
 
 	// 3. Direct enroll rejects withdrawn student (409).
 	e.placeStudent(t, stuWithdrawnID, c1.ID)
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuWithdrawnID}); rec.Code != http.StatusConflict {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuWithdrawnID}); rec.Code != http.StatusConflict {
 		t.Fatalf("enroll withdrawn student: want 409, got %d", rec.Code)
 	}
 
 	// 4. Paused enrollment blocks opening another class, allows paused transfer clsA -> clsB, and after withdrawing unlocks clsC.
 	e.placeStudent(t, stuID, c1.ID)
 	detailA := mustDecodeJSON[training.AdminTrainingClassDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/classes/"+clsA.ID, tokTeacher, nil).Body.Bytes())
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll stu in clsA: want 201, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause stu in clsA: want 200, got %d", rec.Code)
 	}
 	// Enrolling in clsC while paused in clsA is rejected (409 active_enrollment_exists).
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusConflict {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuID}); rec.Code != http.StatusConflict {
 		t.Fatalf("enroll stu in clsC while paused: want 409, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	// Transfer PAUSED clsA -> clsB (0 steps): clsB gets status=paused and mappedStepId=nil.
-	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID+"/transfer", tokTeacher, map[string]any{
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID+"/transfer", tokMgr, map[string]any{
 		"targetClassId": clsB.ID,
 	})
 	if rec.Code != http.StatusOK {
@@ -557,10 +565,10 @@ func TestPR3EdgeCasesRBACAndAudit(t *testing.T) {
 		t.Fatalf("expected paused with nil step in 0-step clsB, got %+v", moved)
 	}
 	// Withdraw paused clsB -> enroll active in clsC and advance to Step 2.
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsB.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "withdrawn"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsB.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "withdrawn"}); rec.Code != http.StatusOK {
 		t.Fatalf("withdraw paused clsB: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokMgr, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll stu in clsC: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsC.ID+"/students/"+stuID+"/progress", tokTeacher, map[string]any{

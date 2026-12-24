@@ -75,6 +75,8 @@ func (m *Module) PublicRoutes(r chi.Router) {
 		r.Post("/signup", httpx.H(m.signup)) // Keep the original contract for installed builds.
 		r.Post("/signup/invite", httpx.H(m.checkSignupInvite))
 		r.Post("/signup/code", httpx.H(m.sendSignupCode))
+		r.Post("/signup/confirm", httpx.H(m.confirmStudentEmail))
+		r.Post("/signup/complete", httpx.H(m.completeStudentSignup))
 		r.Post("/signup/verify", httpx.H(m.verifySignup))
 		r.Post("/login", httpx.H(m.login))
 		r.Post("/refresh", httpx.H(m.refresh))

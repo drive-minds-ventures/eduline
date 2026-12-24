@@ -125,6 +125,7 @@ export function Popover({ trigger, children, align = 'left', width, open, setOpe
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({});
+  const place = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!open) return;
@@ -166,8 +167,9 @@ export function Popover({ trigger, children, align = 'left', width, open, setOpe
         next.bottom = window.innerHeight - rect.top + 6;
         next.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, spaceAbove));
       }
-      setPos(next);
+      setPos((p) => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
     };
+    place.current = update;
     update();
     const onScroll = (e: Event) => {
       if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) return;
@@ -180,13 +182,15 @@ export function Popover({ trigger, children, align = 'left', width, open, setOpe
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, portal, align, width, setOpen]);
+  // Its button may have moved with what changed around it (a filter picked inside adds a row above the table)
+  useLayoutEffect(() => { if (open && portal) place.current(); });
 
   useEffect(() => {
     if (!open || !portal) return;
     const prev = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
-      const first = panel.querySelector<HTMLElement>(FOCUSABLE);
+      const first = panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel.querySelector<HTMLElement>(FOCUSABLE);
       first?.focus();
     }
     return () => {

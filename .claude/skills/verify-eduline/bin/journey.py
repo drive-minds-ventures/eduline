@@ -62,8 +62,19 @@ def sign_in_staff():
     call("POST", "/v1/auth/staff/login", {"email": "dashboard@example.com", "password": PASSWORD}, opener=staff)
 
 
+def sent(et, item, wait=30):
+    """Waits until the portal has our change. With the CRM copy on, a move is saved here first and sent a moment later;
+    Bitrix24 sends its event only once it has the move. An earlier event finds the old stage and makes no push."""
+    end = time.monotonic() + wait
+    while changes := record(et, item).get("unsent"):
+        if any(c["status"] == "refused" for c in changes) or time.monotonic() > end:
+            sys.exit(f"journey.py: the demo portal didn't take the change to {et}:{item}: {changes}")
+        time.sleep(0.2)
+
+
 def event(et, item):
     """What Bitrix24 sends after a change. The demo portal sends nothing itself. The token is this copy's own."""
+    sent(et, item)
     call("POST", "/webhooks/bitrix", {"event": "ONCRMDEALUPDATE" if et == 2 else "ONCRMDYNAMICITEMUPDATE", "ts": int(time.time()),
          "data[FIELDS][ID]": item, "data[FIELDS][ENTITY_TYPE_ID]": et, "auth[application_token]": "verify-local"}, form=True)
 
@@ -155,23 +166,37 @@ def items_of(deal, et):
     return [r for r in record(2, deal).get("children") or [] if r["entityTypeId"] == et]
 
 
+def items_in(deal, et, cat, wait=30):
+    """The deal's items in a pipeline. The robots just made them in the portal, and the demo portal, unlike Bitrix24,
+    sends no event for a new record, so our CRM copy (CRM_MIRROR=1) would only find it at its 15-minute check. Ask for
+    it as the card's "Refresh from Bitrix24" does. The API skips a record it read in the last 10 s, so keep asking."""
+    end = time.monotonic() + wait
+    while True:
+        mine = sorted(r["id"] for r in items_of(deal, et) if r["categoryId"] == cat)
+        if mine or time.monotonic() > end:
+            return mine
+        call("POST", f"/admin/v1/crm/record/2/{deal}/pull", opener=staff)
+        time.sleep(1)
+
+
 def walk(programme):
+    """Returns the stages it drove and the pipelines it couldn't, because no record ever appeared there."""
     et, cats, won, first = PROGRAMMES[programme]
     email = f"test.{programme}.5@example.com"
     s = Student(email)
     table = stage_table()
     hits = call("GET", "/admin/v1/crm/search?q=" + urllib.parse.quote(email), opener=staff)
     deal = next(h["id"] for h in hits["rows"] if h["entityTypeId"] == 2)
-    lines, gaps = [], []
+    lines, gaps, missing = [], [], []
     print(f"\n### {programme}: {email}, deal {deal}\n")
     print("| Bitrix24 stage (staff) | Student sees | Whose turn | Papers on this record | Push | Staff must fill |\n|---|---|---|---|---|---|")
     asked = move_filled(2, deal, won, first) if record(2, deal)["stageId"] != won else []
     print(f"| contract confirmed `{won}` | {', '.join(a['step'] for t in s.get('/v1/applications')['tracks'] for a in t['applications']) or 'nothing'} | | | {s.new_push(10)} | {', '.join(asked)} |")
     for cat in cats:
-        mine = sorted(r["id"] for r in items_of(deal, et) if r["categoryId"] == cat)
+        mine = items_in(deal, et, cat)
         if not mine:
             print(f"| **pipeline {cat}** | no record here: the robots made none | | | | |")
-            gaps.append(f"no record in pipeline {cat}")
+            missing.append(f"{programme} pipeline {cat}")
             continue
         item = mine[0]
         # Success last: its robot hands the student to the next pipeline.
@@ -197,7 +222,7 @@ def walk(programme):
         print("\nLook at:")
         for g in gaps:
             print(f"- {g}")
-    return lines
+    return lines, missing
 
 
 if __name__ == "__main__":
@@ -208,9 +233,13 @@ if __name__ == "__main__":
         print("moved")
     elif cmd == "walk" and len(args) == 1 and (args[0] == "all" or args[0] in PROGRAMMES):
         sign_in_staff()
+        missing = []
         for p in PROGRAMMES if args[0] == "all" else [args[0]]:
-            result = walk(p)
+            result, skipped = walk(p)
+            missing += skipped
             if d := os.environ.get("EDULINE_EVIDENCE"):
                 Path(d, f"walk-{p}.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
+        if missing:
+            sys.exit("\nwalk: NOT COMPLETE. No record appeared, so these stages were not checked: " + ", ".join(missing))
     else:
         sys.exit(__doc__)

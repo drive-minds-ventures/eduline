@@ -31,7 +31,7 @@ export function stageOf(p: WebPreset): string | null {
 
 /** Views that only choose columns, and views that open the summary or a list, are picked whole, not added up. */
 export const isColumnSet = (p: WebPreset) => p.kind === 'hand' && !p.view && ownFilters(p).length === 0;
-export const isToggle = (p: WebPreset) => p.kind !== 'list' && !p.view && (stageOf(p) !== null || ownFilters(p).length > 0);
+export const isToggle = (p: WebPreset) => p.kind !== 'list' && p.kind !== 'tab' && !p.view && (stageOf(p) !== null || ownFilters(p).length > 0);
 
 /** A view as a starting point, with its filters marked as the panel's so they can be taken off again. */
 export function withTags(p: SheetConfig & { id?: string }): SheetConfig {
@@ -163,7 +163,7 @@ export type Active = { kind: 'preset' | 'view' | 'all'; id: string };
 export interface Opened { active: Active; cfg: SheetConfig }
 
 const norm = (c: SheetConfig) => ({ dataset: c.dataset, filters: c.filters.map(strip),
-  columns: c.columns, wide: c.wide || null, widths: c.widths || null, sort: c.sort || null, groupBy: c.groupBy || null, closed: !!c.closed, pivot: c.pivot || null });
+  columns: c.columns, wide: c.wide || null, widths: c.widths || null, sort: c.sort || null, groupBy: c.groupBy || null, groupMonth: !!c.groupBy && !!c.groupMonth, closed: !!c.closed, pivot: c.pivot || null });
 /** The same table, filters, columns and layout; which panel item brought a filter doesn't matter. */
 export const sameConfig = (a: SheetConfig, b: SheetConfig) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 
@@ -187,7 +187,7 @@ export function settleView(next: SheetConfig, active: Active, presets: WebPreset
   const on = presets.filter((p) => isToggle(p) && isOn(next, p));
   if (on.length === 1) {
     const p = on[0];
-    return { active: { kind: 'preset', id: p.id }, cfg: { ...next, columns: p.columns, sort: p.sort, groupBy: p.groupBy, wide: p.wide, widths: p.widths } };
+    return { active: { kind: 'preset', id: p.id }, cfg: { ...next, columns: p.columns, sort: p.sort, groupBy: p.groupBy, groupMonth: p.groupMonth, wide: p.wide, widths: p.widths } };
   }
   if (on.length === 0) {
     const h = startOf(next.dataset, presets, datasets, hasMine(next));

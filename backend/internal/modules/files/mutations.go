@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -263,6 +264,17 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// requirement: the checklist line a consultant adds the file for (the student card's Materials pop-up).
+	var requirement *string
+	if v := strings.TrimSpace(r.FormValue("requirement")); v != "" {
+		if !requirementRe.MatchString(v) {
+			return httpx.BadRequest("requirement must be <entityTypeId>:<recordId>:<field>")
+		}
+		if contactID == nil {
+			return httpx.BadRequest("a file for a checklist line needs the student (bitrixContactId)")
+		}
+		requirement = &v
+	}
 
 	ownerID := caller.AccountID
 	var parentID *string
@@ -322,14 +334,32 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 				return httpx.ErrForbidden
 			}
 		}
+		if requirement != nil {
+			// The same file name sent for several lines or students: "passport (2).pdf".
+			free, err := freeName(ctx, tx, ownerID, parentID, name)
+			if err != nil {
+				return err
+			}
+			name = free
+		}
 		if _, err := tx.Exec(ctx, `
-			insert into app.fs_nodes (id, parent_id, kind, owner_id, created_by, name, object_key, content_type, size_bytes, student_id, bitrix_contact_id, school_key, school_name, stage_id)
-			values ($1, $2, 'file', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-			nodeID, parentID, ownerID, caller.AccountID, name, key, storedMIME, header.Size, studentID, contactID, schoolKey, schoolName, stageID); err != nil {
+			insert into app.fs_nodes (id, parent_id, kind, owner_id, created_by, name, object_key, content_type, size_bytes, student_id, bitrix_contact_id, school_key, school_name, stage_id, requirement)
+			values ($1, $2, 'file', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			nodeID, parentID, ownerID, caller.AccountID, name, key, storedMIME, header.Size, studentID, contactID, schoolKey, schoolName, stageID, requirement); err != nil {
 			return err
 		}
+		// A file for a checklist line is the team's, not one person's: the uploader's teams can open it (from the card,
+		// and in Files → Student files), as they could the student's own upload on that line.
+		if requirement != nil {
+			for _, team := range caller.Teams {
+				if _, err := tx.Exec(ctx, `insert into app.fs_shares (node_id, target_kind, target_id, access, granted_by)
+					values ($1, 'team', $2, 'view', $3) on conflict do nothing`, nodeID, team, caller.AccountID); err != nil {
+					return err
+				}
+			}
+		}
 		if err := audit.Log(ctx, tx, caller.AccountID, "fs.file.upload", "fs:"+nodeID, map[string]any{
-			"name": name, "parentId": parentID, "contentType": storedMIME, "sizeBytes": header.Size,
+			"name": name, "parentId": parentID, "contentType": storedMIME, "sizeBytes": header.Size, "requirement": requirement,
 		}); err != nil {
 			return err
 		}
@@ -614,4 +644,28 @@ func folderHeight(ctx context.Context, tx pgx.Tx, folderID string) (int, error) 
 		) cycle id set is_cycle using path
 		select coalesce(max(depth), 1) from sub where not is_cycle`, folderID).Scan(&height)
 	return height, err
+}
+
+// requirementRe: a checklist line, "<entityTypeId>:<recordId>:<field>" (documents/checklist.go).
+var requirementRe = regexp.MustCompile(`^[0-9]{1,6}:[0-9]{1,12}:[A-Za-z0-9_]{1,64}$`)
+
+// freeName: name, or "name (2).ext", "name (3).ext"… when the folder (or the owner's top level) has it already.
+func freeName(ctx context.Context, tx pgx.Tx, ownerID string, parentID *string, name string) (string, error) {
+	ext := path.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	for i := 1; i <= 100; i++ {
+		try := name
+		if i > 1 {
+			try = base + " (" + strconv.Itoa(i) + ")" + ext
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx, `select exists(select 1 from app.fs_nodes where deleted_at is null and lower(name) = lower($1)
+			and (($2::uuid is null and parent_id is null and owner_id = $3::uuid) or parent_id = $2::uuid))`, try, parentID, ownerID).Scan(&taken); err != nil {
+			return "", err
+		}
+		if !taken {
+			return try, nil
+		}
+	}
+	return name, nil
 }

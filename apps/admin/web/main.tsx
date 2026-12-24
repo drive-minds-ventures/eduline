@@ -25,7 +25,13 @@ import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
 import { FinanceScreen } from './screens/Finance';
 import { KtScreen } from './screens/Kt';
-import { TrainingScreen } from './screens/Training';
+import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
+import { TrainingHome } from './screens/TrainingHome';
+import { TrainingClassesPage } from './screens/TrainingClasses';
+import { TrainingStudentsHub } from './screens/TrainingStudentsHub';
+import { TrainingDealsScreen } from './screens/TrainingDeals';
+import { TrainingSheetScreen } from './screens/TrainingSheet';
+import { trainingPerms } from './screens/trainingHelpers';
 import { FilesScreen } from './screens/Files';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
@@ -69,8 +75,10 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const isAdmin = me.actual.role === 'admin';
   // The general director (an admin who belongs to no team) starts on the all-teams overview
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
+  const isTrainingWs = team?.id === 'surgalt';
   const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} />
     : !team ? <NoTeam me={me} />
+    : isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} />
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
@@ -79,13 +87,18 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
     <Layout me={me} team={team} setTeam={setTeam}>
       <Routes>
         <Route path="/" element={homeEl} />
-        {team && <Route path="/mine" element={<ConsultantHome me={me} team={team} />} />}
-        {team && <Route path="/students" element={<StudentsScreen key={team.id} me={me} team={team} />} />}
-        {team && home === 'manager' && <Route path="/team" element={<ManagerHome key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/mine" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ConsultantHome me={me} team={team} />} />}
+        {team && <Route path="/students" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingStudentsRedirect /> : <TrainingStudentsHub key={team.id} me={me} team={team} />) : <StudentsScreen key={team.id} me={me} team={team} />} />}
+        {team && home === 'manager' && <Route path="/team" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ManagerHome key={team.id} me={me} team={team} />} />}
+        {isTrainingWs && <Route path="/attendance" element={<Navigate to="/classes" replace />} />}
+        {isTrainingWs && <Route path="/classes" element={<TrainingClassesPage me={me} />} />}
+        {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
-        {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={director ? undefined : team} />} />}
+        {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
         <Route path="/help" element={<HelpScreen />} />
-        {team && <Route path="/sheet" element={<SheetScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}
         <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
         <Route path="/search" element={<SearchScreen />} />
@@ -124,4 +137,14 @@ createRoot(document.getElementById('root')!).render(
 function OldSettings() {
   const rest = useParams()['*'];
   return <Navigate replace to={`/settings${rest ? `/${rest}` : ''}${useLocation().search}`} />;
+}
+
+// Managers/admins navigate training students via /flow/deal and /flow/spa; preserve old /students bookmarks.
+function TrainingStudentsRedirect() {
+  const loc = useLocation();
+  const params = new URLSearchParams(loc.search);
+  if (params.get('view') === 'appointments') return <Navigate replace to="/flow/deal?stage=assessment" />;
+  if (params.get('filter') === 'unplaced') return <Navigate replace to="/flow/deal?stage=account" />;
+  if (params.get('filter') === 'noClass') return <Navigate replace to="/flow/deal?stage=placed" />;
+  return <Navigate replace to={`/flow/spa${loc.search}`} />;
 }

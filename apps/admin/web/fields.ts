@@ -1,6 +1,6 @@
 // Groups of fields for the field browser (filters, columns, grouping): by the stage that first needs them,
 // or by topic. Every group has a colour so people learn where things are.
-import { BASIC, CONTACT_BASIC, colInfo, visibleFields, visibleContactFields, type Col, type Dataset } from './sheet';
+import { BASIC, CONTACT_BASIC, colInfo, teamColumns, visibleFields, visibleContactFields, type Col, type Dataset } from './sheet';
 import { stageColor, type Me } from './lib';
 import { requiredAt, pipelineOf, type Portal } from '../shared/portal';
 import { TOPICS, OTHER_TOPIC, topicOf, choiceSlot, subgroupOf, subOrder, type Topic } from '../shared/fieldmeta';
@@ -80,6 +80,7 @@ function subsFor(topic: Topic, cols: Col[], portal: Portal | undefined, d: Datas
 
 const BASIC_COLOR = '#334155';
 const STUDENT_COLOR = '#0f766e';
+const TEAM_COLOR = '#b45309';
 
 /** Sort fields the way people think of them: 1st choice before 2nd, then by name. */
 function sortCols(cols: Col[]) {
@@ -118,7 +119,7 @@ export function firstRequired(portal: Portal | undefined, d: Dataset) {
 
 export function fieldGroups(o: {
   portal?: Portal; me: Me; dataset: Dataset; mode: 'stage' | 'topic'; lang: 'mn' | 'en' | 'ko';
-  t: { cols: Record<string, string>; groupBasic: string; groupParent: string; requiredFrom: (s: string) => string; optionalFields: string; general: string; studentFields: string };
+  t: { cols: Record<string, string>; groupBasic: string; groupTeam: string; groupParent: string; requiredFrom: (s: string) => string; optionalFields: string; general: string; studentFields: string };
 }): FieldGroup[] {
   const { portal, me, dataset, mode, lang, t } = o;
   const et = dataset.entityTypeId;
@@ -128,6 +129,8 @@ export function fieldGroups(o: {
     { id: 'basic', section: 'basic', label: t.groupBasic, color: BASIC_COLOR, cols: basic, subs: [{ id: 'all', label: '', cols: basic }] },
     { id: 'student', section: 'basic', label: t.studentFields, color: STUDENT_COLOR, cols: student, subs: [{ id: 'all', label: '', cols: student }] },
   ];
+  const team = teamColumns(dataset).map((k) => colInfo(portal, et, k, t.cols));
+  if (team.length) groups.push({ id: 'team', section: 'basic', label: t.groupTeam, color: TEAM_COLOR, cols: team, subs: [{ id: 'all', label: '', cols: team }] });
   const fields = visibleFields(portal, me, et).map(([code]) => colInfo(portal, et, code, t.cols));
 
   const byTopic = (cols: Col[], section: FieldGroup['section'], prefix = '') => {

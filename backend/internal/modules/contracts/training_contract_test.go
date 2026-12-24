@@ -149,7 +149,8 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 		t.Fatalf("enroll 1A: %d %s", res.Code, res.Body)
 	}
 	c1 := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
-	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingTemplateVersion {
+	// A real student (Bitrix24 is set, and it isn't the demo portal): no made-up values, so still the dev team's draft.
+	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingDraftVersion || !c1.Contract.Draft {
 		t.Fatalf("pending enrollment contract: want ready training draft, got %+v", c1)
 	}
 	joined := ""
@@ -652,5 +653,74 @@ func TestTrainingContractReviewRegressions(t *testing.T) {
 	}
 	if leakedDealID != nil {
 		t.Fatalf("training contract must have null bitrix_deal_id, got %d", *leakedDealID)
+	}
+}
+
+func TestAdminVoidTrainingContractRBAC(t *testing.T) {
+	e := testutil.Open(t)
+	f := setupTrainingFixture(t, e)
+
+	seedStaffRole := func(role auth.StaffRole, dashRole string, teams []string) string {
+		t.Helper()
+		id, _ := e.SeedStaff(t, role)
+		e.Exec(t, `update app.staff_members set dashboard_role = $2, teams = $3, active = true where account_id = $1`, id, dashRole, teams)
+		return e.Token(t, id)
+	}
+	tokSurgaltMgr := seedStaffRole(auth.RoleConsultant, "manager", []string{"surgalt"})
+	tokDashAdmin := seedStaffRole(auth.RoleConsultant, "admin", []string{"d2mn"})
+	tokSurgaltTeacher := seedStaffRole(auth.RoleConsultant, "staff", []string{"surgalt"})
+	tokOtherMgr := seedStaffRole(auth.RoleConsultant, "manager", []string{"d2mn"})
+	tokViewer := seedStaffRole(auth.RoleViewer, "manager", []string{"surgalt"})
+
+	// Seed a signed training contract.
+	stu, _ := e.SeedStudent(t, "Войд", "Тест")
+	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, stu) })
+	e.Exec(t, `update app.students set group_id = 'academy', birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
+		stu, time.Now().AddDate(-20, 0, 0), f.course1ID)
+	stok := e.Token(t, stu)
+	if res := e.Do(t, "POST", "/v1/training/classes/"+f.class1AID+"/enroll", stok, map[string]any{}); res.Code != http.StatusCreated {
+		t.Fatalf("enroll: %d %s", res.Code, res.Body)
+	}
+	tr := decode(t, e.Do(t, "GET", "/v1/contract?classId="+f.class1AID, stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign?classId="+f.class1AID, stok, signBody(tr.Contract.Version, tr.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign training: %d %s", res.Code, res.Body)
+	}
+
+	// Teacher, non-surgalt manager, and viewer (even with dashboard_role=manager) -> 403.
+	for name, tok := range map[string]string{
+		"surgalt teacher": tokSurgaltTeacher,
+		"other manager":   tokOtherMgr,
+		"viewer":          tokViewer,
+	} {
+		if res := e.Do(t, "POST", "/admin/v1/students/"+stu+"/contract/void?classId="+f.class1AID+"&scope=training", tok, nil); res.Code != http.StatusForbidden {
+			t.Fatalf("%s void training contract: want 403, got %d (%s)", name, res.Code, res.Body)
+		}
+	}
+
+	// Surgalt manager and dashboard_role=admin consultant CANNOT void a study-abroad deal contract -> 403.
+	dealStu, _ := e.SeedStudent(t, "Дил", "Войд")
+	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2 where account_id = $1`, dealStu, time.Now().AddDate(-20, 0, 0))
+	e.AddStudentProgram(t, dealStu, "higher")
+	for name, tok := range map[string]string{
+		"surgalt manager":      tokSurgaltMgr,
+		"dashboard admin role": tokDashAdmin,
+	} {
+		if res := e.Do(t, "POST", "/admin/v1/students/"+dealStu+"/contract/void?scope=deal", tok, nil); res.Code != http.StatusForbidden {
+			t.Fatalf("%s void deal contract: want 403, got %d (%s)", name, res.Code, res.Body)
+		}
+	}
+
+	// Surgalt manager CAN void a training contract -> 204.
+	if res := e.Do(t, "POST", "/admin/v1/students/"+stu+"/contract/void?classId="+f.class1AID+"&scope=training", tokSurgaltMgr, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("surgalt manager void training contract: want 204, got %d (%s)", res.Code, res.Body)
+	}
+
+	// Re-sign and confirm consultant with dashboard_role=admin CAN also void a training contract -> 204.
+	tr2 := decode(t, e.Do(t, "GET", "/v1/contract?classId="+f.class1AID, stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign?classId="+f.class1AID, stok, signBody(tr2.Contract.Version, tr2.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("re-sign training: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/admin/v1/students/"+stu+"/contract/void?classId="+f.class1AID+"&scope=training", tokDashAdmin, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("dashboard_role=admin void training contract: want 204, got %d (%s)", res.Code, res.Body)
 	}
 }
