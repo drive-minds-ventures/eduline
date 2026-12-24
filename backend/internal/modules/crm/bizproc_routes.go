@@ -235,27 +235,26 @@ type staffTodo struct {
 	Text         string     `json:"text"`
 	DueAt        *time.Time `json:"dueAt"`
 	CreatedAt    time.Time  `json:"createdAt"`
-	// Alert: from the app itself (a contract signed, a form sent), so the dashboard also pops it up.
-	Alert bool `json:"alert"`
 }
 
-// todos: what robots and the app asked of the person (as viewed: an admin viewing as someone sees theirs), open ones, newest first.
+// todos: what robots and the app asked of the person (as viewed: an admin viewing as someone sees theirs), open ones, soonest first.
+// A meeting's to-do goes away once the meeting is over.
 func (m *Module) todos(w http.ResponseWriter, r *http.Request) error {
 	p := personaFrom(r.Context())
 	out := []staffTodo{}
 	if p.BitrixUserID == nil {
 		return httpx.OK(w, out)
 	}
-	rows, err := m.d.DB.Query(r.Context(), `select id::text, entity_type_id, item_id, title, text, due_at, created_at, source from app.staff_todos
-		where bitrix_user_id = $1 and done_at is null order by coalesce(due_at, created_at), created_at limit 200`, *p.BitrixUserID)
+	rows, err := m.d.DB.Query(r.Context(), `select id::text, entity_type_id, item_id, title, text, due_at, created_at from app.staff_todos t
+		where bitrix_user_id = $1 and done_at is null
+		and not (source like 'meeting:%' and exists (select 1 from app.calendar_events e where e.id::text = split_part(t.source, ':', 2) and e.ends_at < now()))
+		order by coalesce(due_at, created_at), created_at limit 200`, *p.BitrixUserID)
 	if err != nil {
 		return err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (staffTodo, error) {
 		var x staffTodo
-		var source string
-		err := row.Scan(&x.ID, &x.EntityTypeID, &x.ItemID, &x.Title, &x.Text, &x.DueAt, &x.CreatedAt, &source)
-		x.Alert = ownSource(source)
+		err := row.Scan(&x.ID, &x.EntityTypeID, &x.ItemID, &x.Title, &x.Text, &x.DueAt, &x.CreatedAt)
 		return x, err
 	})
 	if err != nil {

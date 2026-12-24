@@ -200,6 +200,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Put("/automation/{pipeline}", httpx.H(m.switchAutomation))
 		// The person's to-dos from robots (home page).
 		r.Get("/todos", httpx.H(m.todos))
+		r.Get("/activity", httpx.H(m.activity))
+		r.With(write).Post("/activity/seen", httpx.H(m.activitySeen))
 		r.With(write).Post("/todos/{id}/done", httpx.H(m.todoDone))
 
 		// Admin → Test students (the person's own role, as above).

@@ -2,6 +2,7 @@ package crm
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 )
 
 // To-dos the app itself gives staff (app.staff_todos, the list on the dashboard's home page, with a pop-up while it is
-// open): a form arrived (form_todos.go), a contract was signed (below). source names what it is about; everyone who
+// open): a form arrived (form_todos.go), a contract was signed (below), universities chosen, papers sent, a meeting booked
+// (activity.go). source names what it is about; everyone who
 // got the same one is done when one of them is.
 
 const signedTodo = "signed:"
@@ -58,6 +60,15 @@ func addTodo(ctx context.Context, tx pgx.Tx, who []int64, deal int64, title, tex
 	return err
 }
 
+// putTodo gives the deal's people the to-do, or puts the new text on the one that is open.
+func putTodo(ctx context.Context, tx pgx.Tx, deal studentDeal, text, source string) error {
+	tag, err := tx.Exec(ctx, `update app.staff_todos set text = $2 where source = $1 and done_at is null`, source, text)
+	if err != nil || tag.RowsAffected() > 0 || deal.id == 0 || len(deal.who) == 0 {
+		return err
+	}
+	return addTodo(ctx, tx, deal.who, deal.id, deal.title, text, source)
+}
+
 // ContractSigned: the step that tells staff a contract is signed by everyone who must, run in the signature's
 // transaction. The to-do waits until the deal leaves the contract stage (closeSignedTodos). When the deal can't be
 // read it goes to whoever hears about a deal nobody is on: a signature is never lost, and never fails for this.
@@ -72,9 +83,6 @@ func (m *Module) ContractSigned(ctx context.Context, dealID int64, signer string
 	if err != nil {
 		logWarn(ctx, "crm: a signed contract's consultant not found", err)
 	}
-	if len(who) == 0 {
-		return func(pgx.Tx, string) error { return nil }
-	}
 	text := "Гэрээгээ аппаар зурлаа"
 	if withParent {
 		text = "Сурагч, эцэг эх хоёулаа гэрээгээ аппаар зурлаа"
@@ -85,7 +93,15 @@ func (m *Module) ContractSigned(ctx context.Context, dealID int64, signer string
 		text += ". Шалгаад дараагийн шат руу шилжүүлнэ үү."
 	}
 	return func(tx pgx.Tx, contractID string) error {
-		return addTodo(ctx, tx, who, dealID, title, text, signedTodo+contractID)
+		var student string
+		if err := tx.QueryRow(ctx, `select student_id::text from app.student_contracts where id = $1`, contractID).Scan(&student); err != nil {
+			return err
+		}
+		deal := studentDeal{id: dealID, title: title, who: who}
+		if err := addActivity(ctx, tx, student, actSigned, deal, activityData{WithParent: withParent}); err != nil {
+			return err
+		}
+		return putTodo(ctx, tx, deal, text, signedTodo+contractID)
 	}
 }
 
@@ -135,5 +151,5 @@ func (m *Module) appContract(ctx context.Context, deal int64) (map[string]any, e
 
 // ownSource: a to-do of the app's own, given to everyone it concerns, against one of a robot's.
 func ownSource(source string) bool {
-	return strings.HasPrefix(source, signedTodo) || strings.HasPrefix(source, "form:")
+	return slices.ContainsFunc([]string{signedTodo, "form:", choicesTodo, papersTodo, meetingTodo}, func(p string) bool { return strings.HasPrefix(source, p) })
 }

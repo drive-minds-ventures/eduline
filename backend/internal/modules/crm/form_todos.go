@@ -2,53 +2,27 @@ package crm
 
 import (
 	"context"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// A form a student sends is a to-do of their deal's consultant (staff_todos.go) until someone approves it or sends it back.
+// A form a student sends is a to-do of their deal's consultant (staff_todos.go) until someone approves it or sends it
+// back, and a line in the bell and the card's history (activity.go).
 
 func formTodoSource(student, key string) string { return "form:" + student + ":" + key }
 
-// formTodo: the step that adds the to-do, run in the form's transaction. nil when the student has no deal or nobody
-// could see it, or it can't be read: that never stops the student from sending the form.
+// formTodo: the step that tells staff, run in the form's transaction.
 func (m *Module) formTodo(ctx context.Context, student string, f advisorForm) func(pgx.Tx) error {
-	var contact, main int64
-	if err := m.d.DB.QueryRow(ctx, `select coalesce(bitrix_contact_id, 0), coalesce(bitrix_deal_id, 0) from app.students
-		where account_id = $1`, student).Scan(&contact, &main); err != nil || contact == 0 {
-		return nil
-	}
+	wanted := int64(0)
 	if f.contract != nil {
-		main = f.contract.deal
+		wanted = f.contract.deal
 	}
-	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contact, 0, nil, []string{"id", "title", "assignedById", "categoryId"}, 50)
-	if err != nil {
-		logWarn(ctx, "crm: a sent form's consultant not read", err)
-		return nil
-	}
-	if len(deals) == 0 {
-		return nil
-	}
-	i := slices.IndexFunc(deals, func(d item) bool { return num(d["id"]) == main })
-	if i < 0 { // no deal is linked: the newest
-		i = 0
-		for n := range deals {
-			if num(deals[n]["id"]) > num(deals[i]["id"]) {
-				i = n
-			}
-		}
-	}
-	deal := deals[i]
-	who, err := m.todoFor(ctx, num(deal["assignedById"]), int(num(deal["categoryId"])))
-	if err != nil {
-		logWarn(ctx, "crm: a sent form's consultant not found", err)
-	}
-	if len(who) == 0 {
-		return nil
-	}
+	deal := m.dealOf(ctx, student, wanted)
 	return func(tx pgx.Tx) error {
-		return addTodo(ctx, tx, who, num(deal["id"]), str(deal["title"]), "Анкет ирлээ, шалгана уу: "+f.Title, formTodoSource(student, f.Key))
+		if err := addActivity(ctx, tx, student, actForm, deal, activityData{Title: f.Title}); err != nil {
+			return err
+		}
+		return putTodo(ctx, tx, deal, "Анкет ирлээ, шалгана уу: "+f.Title, formTodoSource(student, f.Key))
 	}
 }
 

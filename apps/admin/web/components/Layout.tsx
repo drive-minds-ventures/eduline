@@ -21,6 +21,7 @@ import { RecordDrawer, useOpenRecord } from './RecordView';
 import { TrainingDrawerHost, TrainingFocusProvider, useOpenTraining } from './TrainingDrawerHost';
 import type { AdminTrainingClass, Page, TrainingStudentOption } from '../../shared/appapi';
 import { UnsentBar } from './Unsent';
+import type { StudentActivity } from '@eduline/api';
 import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
@@ -28,7 +29,8 @@ import { useFin } from '../financeText';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
-import { useTodoAlerts } from '../useTodoAlerts';
+import { useActivity } from '../useActivity';
+import { Bell } from './Bell';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
@@ -89,8 +91,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const openRecord = useOpenRecord();
-  // Not while an admin looks at the dashboard as someone else: those to-dos are that person's.
-  useTodoAlerts(me.persona.viewAs ? null : me.persona.bitrixUserId, alerts.on, (x) => openRecord({ entityTypeId: x.entityTypeId, id: x.itemId }));
+  const openActivity = (x: StudentActivity) => {
+    if (x.dealId) openRecord({ entityTypeId: 2, id: x.dealId });
+    else if (x.kind === 'chat' && access?.chatInbox) nav(`/app/chat?c=${encodeURIComponent(x.id.slice(1))}`);
+    else if (x.kind.startsWith('meeting')) nav('/calendar');
+  };
+  const activity = useActivity(me.persona.bitrixUserId, !me.persona.viewAs, alerts.on, openActivity);
   const loc = useLocation();
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
@@ -231,6 +237,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            {!!me.persona.bitrixUserId && <Bell list={activity} open={openActivity} />}
           </header>
           {alerts.ask && (
             <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>

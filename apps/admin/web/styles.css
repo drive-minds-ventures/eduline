@@ -523,6 +523,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .feed-item::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--border); }
 .feed-item:last-child::before { display: none; }
 .feed-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-3); color: var(--text-2); }
+.feed-student .feed-icon { background: var(--success-50); color: var(--success); }
 .feed-note .feed-icon { background: var(--brand-50); color: var(--brand); }
 .feed-meta { font-size: 12.5px; color: var(--text-3); margin: 4px 0 6px; }
 .feed-meta b { color: var(--text); font-weight: 600; }
@@ -2833,3 +2834,21 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .school-change { display: grid; gap: 8px; padding: 14px 18px; }
 .school-change ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .school-line, .school-line-3 { grid-template-columns: 1fr auto; } .school-line-3 > textarea { grid-column: 1; } }
+
+/* ---------- the bell (components/Bell.tsx) */
+.bell { position: relative; }
+.bell-count { position: absolute; top: 0; right: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
+.topbar .pop-wrap .popover { max-width: calc(100vw - 24px); }
+.bell-none { padding: 4px 8px 14px; }
+.bell-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 2px; padding: 0 8px; margin-bottom: 6px; overflow-x: auto; scrollbar-width: none; background: var(--surface); border-bottom: 1px solid var(--border); }
+.bell-tabs button { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 7px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 560; cursor: pointer; }
+.bell-tabs button:hover { color: var(--text); }
+.bell-tabs button.on { color: var(--brand); border-bottom-color: var(--brand); }
+.bell-tab-n { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
+.bell-list { list-style: none; margin: 0; padding: 0 6px 6px; display: grid; gap: 2px; }
+.bell-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: start; width: 100%; padding: 9px 8px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bell-row:hover { background: var(--surface-3); }
+.bell-new { background: var(--brand-50); }
+.bell-text { display: grid; gap: 1px; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.bell-text > span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.bell-when { font-size: 12px; color: var(--text-3); text-align: right; white-space: nowrap; }

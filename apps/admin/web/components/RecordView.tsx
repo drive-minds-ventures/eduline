@@ -9,7 +9,9 @@ import {
 import { api, ApiError } from '../api';
 import { goPath } from '../backend';
 import { useT } from '../i18n';
-import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, toLocalInput, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { activityText, activityWords } from '../activity';
+import type { StudentActivity } from '@eduline/api';
 import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
 import { SP, teamById } from '../../shared/teams';
@@ -52,6 +54,7 @@ export interface Rec {
   bitrixId?: number | null;
   unsent?: UnsentChange[];
   comments: { id: number; at: string; authorId: number | null; text: string }[];
+  activity: StudentActivity[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
 }
 
@@ -292,7 +295,7 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
     box.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     box.current.focus({ preventScroll: true });
   }, [tick]);
-  const notes = r.comments.length + r.log.length;
+  const notes = r.comments.length + r.log.length + r.activity.length;
   const simple = useMode().mode === 'simple';
   const [shown, setShown] = useState(false);
   useEffect(() => { if (tick) setShown(true); }, [tick]);
@@ -786,7 +789,7 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
     <div className="record-tabs" ref={box} tabIndex={-1}>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
-        <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
+        <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length + r.activity.length}</span></button>
         {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}{unread > 0 && tab !== 'app' && <span className="count count-alert" title={a.unreadMsgs(unread)}>{unread}</span>}</button>}
       </div>
       {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel hideChat et={r.entityTypeId} id={r.id} />}
@@ -1524,7 +1527,8 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
         </ul>
       ),
     })),
-  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    ...r.activity.map((x) => ({ key: x.id, at: x.at, kind: 'student' as const, who: x.studentName || activityWords(lang).student, body: <p className="note-text">{activityText(x, lang)}</p> })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <div className="notes">
       <div className="composer">
@@ -1539,9 +1543,9 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
         <ol className="feed">
           {feed.map((f) => (
             <li key={f.key} className={`feed-item feed-${f.kind}`}>
-              <span className="feed-icon">{f.kind === 'note' ? <MessageSquare size={14} /> : <History size={14} />}</span>
+              <span className="feed-icon">{f.kind === 'note' ? <MessageSquare size={14} /> : f.kind === 'student' ? <Smartphone size={14} /> : <History size={14} />}</span>
               <div>
-                <div className="feed-meta"><b>{f.who || me.config.portalUrl.replace(/^https:\/\//, '')}</b> · {shortDate(f.at, lang)} {String(f.at).slice(11, 16)}</div>
+                <div className="feed-meta"><b>{f.who || me.config.portalUrl.replace(/^https:\/\//, '')}</b> · {shortDate(f.at, lang)} {toLocalInput(f.at).slice(11)}</div>
                 {f.body}
               </div>
             </li>

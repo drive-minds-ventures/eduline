@@ -76,7 +76,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif, mirror)
-	docs := documents.New(d, mirror)
+	activity := crm.NewActivity(d, mirror)
+	docs := documents.New(d, mirror, activity)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard)
@@ -101,7 +102,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
 		staff.New(d),
-		calendar.New(d, notif),
+		calendar.New(d, notif, activity),
 		crmMod,   // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,      // the staff dashboard's accounting, under /admin/v1/finance
 		ktMod,    // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent

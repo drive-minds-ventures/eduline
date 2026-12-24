@@ -170,6 +170,7 @@ export type NewStudentMatch = Schemas['NewStudentMatch'];
 export type FormLinks = Schemas['FormLinks'];
 export type FormConsultant = Schemas['FormConsultant'];
 export type StaffTodo = Schemas['StaffTodo'];
+export type StudentActivity = Schemas['StudentActivity'];
 export type AdvisorFormSummary = Schemas['AdvisorFormSummary'];
 export type AdvisorForm = Schemas['AdvisorForm'];
 export type AdvisorReview = Schemas['AdvisorReview'];
