@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, Building2,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, MessagesSquare, Building2,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -31,12 +31,15 @@ import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
+import { HandoverHost } from './Handover';
 import { useStaff, needsTeam } from '../staff';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
 import { meetingsWaiting, trainingPerms } from '../screens/trainingHelpers';
 import { useFilesT } from '../filesText';
 import { useTaskAlerts } from '../tasks';
 import { useTaskT } from '../tasksText';
+import { useTeamChatLive, useTeamChatUnread } from '../teamChat';
+import { useTeamChatT } from '../teamChatText';
 import { useUni } from '../uniText';
 import { seesUni } from '../uni';
 import { TourHost, tourCtx } from './Tour';
@@ -75,6 +78,11 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const taskNews = useTaskAlerts(me.persona.viewAs?.label || me.actual.email, !me.persona.viewAs);
   const unreadChats = useUnreadChats(!!access?.chatInbox);
   const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
+  // The staff's own chat is the signed-in person's, so it is off while an admin views the dashboard as someone else
+  const tc = useTeamChatT();
+  const ownView = !me.persona.viewAs;
+  useTeamChatLive(ownView, alerts.on);
+  const teamChatUnread = useTeamChatUnread(ownView);
   const ux = useUX();
   const uni = useUni();
   const cal = useCal();
@@ -233,6 +241,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
               </>
             )}
             <NavLink to="/tasks" title={tt.nav} data-tour="tasks"><ListChecks size={18} />{tt.nav}{taskNews > 0 && <span className="nav-count" aria-label={`${tt.unread}: ${taskNews}`}>{taskNews}</span>}</NavLink>
+            {ownView && <NavLink to="/team-chat" title={tc.navHint} data-tour="teamchat"><MessagesSquare size={18} />{tc.nav}{teamChatUnread > 0 && <span className="nav-count" aria-label={tc.unreadChats(teamChatUnread)}>{countLabel(teamChatUnread)}</span>}</NavLink>}
             <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
@@ -251,6 +260,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            <HandoverHost me={me} desktop={alerts.on} />
             {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>
           {alerts.ask && (

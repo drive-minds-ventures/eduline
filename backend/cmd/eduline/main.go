@@ -273,6 +273,7 @@ func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App
 		}()
 	}
 	go app.Chat.RunFanout(ctx)
+	go app.TeamChat.RunLive(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           app.Router,

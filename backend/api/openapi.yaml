@@ -1315,6 +1315,68 @@ components:
         error: { type: string }
         message: { type: string }
         errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    HandoverPerson:
+      type: object
+      required: [id, name]
+      properties: { id: { type: integer, description: Bitrix24 user }, name: { type: string } }
+    Handover:
+      type: object
+      required: [id, kind, status, dealId, categoryId, student, phone, from, to, note, reply, signed, createdAt, decidedAt, decidedBy, canOpen, canAnswer]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [offer, request, direct], description: "offer: from asks to. request: to asks from. direct: a manager changed it" }
+        status: { type: string, enum: [pending, accepted, declined, cancelled, outdated] }
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string, description: "Only the first letter while the reader may not know whose it is" }
+        phone: { type: string, description: "For the one who answers an offer, else empty" }
+        from: { $ref: '#/components/schemas/HandoverPerson' }
+        to: { $ref: '#/components/schemas/HandoverPerson' }
+        note: { type: string }
+        reply: { type: string }
+        signed: { type: boolean, description: "The contract was signed before the handover: its bonus stays with from" }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedBy: { type: string }
+        canOpen: { type: boolean }
+        canAnswer: { type: boolean }
+    HandoverList:
+      type: object
+      required: [incoming, outgoing, answers, history]
+      properties:
+        incoming: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        outgoing: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        answers: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        history: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+    HandoverOptions:
+      type: object
+      required: [colleagues, direct, signed, pending]
+      properties:
+        colleagues: { type: array, items: { $ref: '#/components/schemas/HandoverPerson' } }
+        direct: { type: boolean, description: The person may change the consultant at once }
+        signed: { type: boolean }
+        pending: { oneOf: [{ $ref: '#/components/schemas/Handover' }, { type: 'null' }] }
+    HandoverMatch:
+      type: object
+      required: [dealId, categoryId, student, consultant, signed, pending, canOpen, canRequest]
+      properties:
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string }
+        consultant: { $ref: '#/components/schemas/HandoverPerson' }
+        signed: { type: boolean }
+        pending: { type: boolean, description: A handover already waits for an answer }
+        canOpen: { type: boolean }
+        canRequest: { type: boolean }
+    HandoverInput:
+      type: object
+      required: [kind, dealId]
+      properties:
+        kind: { type: string, enum: [offer, request, direct] }
+        dealId: { type: integer }
+        toUser: { type: integer, description: "offer and direct: the new consultant (Bitrix24 user)" }
+        contact: { type: string, description: "request: the phone or e-mail the student was found by" }
+        note: { type: string }
     NewStudentOptions:
       type: object
       required: [programmes]
@@ -3312,6 +3374,76 @@ components:
         pendingPayToChange: { type: [string, 'null'], format: uuid, description: A pay-to change waiting to go live (show a banner) }
         newRequests: { type: integer, description: Requests not yet booked (the queue badge) }
         unreadChats: { type: integer, description: KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) }
+    TeamChatEvent:
+      type: object
+      description: A line the chat wrote itself.
+      required: [type]
+      properties:
+        type: { type: string, enum: [created, renamed, added, removed, left] }
+        title: { type: string, description: 'The group''s name (created, renamed)' }
+        ids: { type: array, items: { type: string } }
+        names: { type: array, items: { type: string }, description: Who was added or taken out }
+    TeamChatPreview:
+      type: object
+      description: 'A message in short: a chat''s last one, or the one a reply answers.'
+      required: [id, senderId, senderName, body, fileName, deleted, event]
+      properties:
+        id: { type: integer, format: int64 }
+        senderId: { type: string }
+        senderName: { type: string }
+        body: { type: string, description: At most 120 characters }
+        fileName: { type: string }
+        deleted: { type: boolean }
+        event: { oneOf: [{ $ref: '#/components/schemas/TeamChatEvent' }, { type: 'null' }] }
+    TeamChat:
+      type: object
+      description: A staff chat as one of its people sees it.
+      required: [id, kind, title, team, people, ownerId, canManage, muted, pinned, unread, lastMessageAt, lastMessage]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [group, team, direct] }
+        title: { type: string, description: 'A group''s name, or the other person''s in a direct chat; empty for a team chat' }
+        team: { type: string, description: A team chat's team id }
+        people: { type: integer, description: 'How many are in it now, the caller included' }
+        ownerId: { type: [string, 'null'] }
+        canManage: { type: boolean, description: May take people out and close the group }
+        muted: { type: boolean }
+        pinned: { type: boolean }
+        unread: { type: integer }
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        lastMessage: { oneOf: [{ $ref: '#/components/schemas/TeamChatPreview' }, { type: 'null' }] }
+    TeamChatPerson:
+      type: object
+      required: [id, name, teams, lastReadId]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        lastReadId: { type: integer, format: int64, description: The newest message they have seen; 0 in the people picker }
+    TeamChatFile:
+      type: object
+      required: [id, name, mime, size, preview]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mime: { type: string }
+        size: { type: integer, format: int64 }
+        preview: { type: string, enum: [none, pdf, image, text, csv, markdown, video, audio], description: How the browser can show it }
+    TeamChatMessage:
+      type: object
+      required: [id, chatId, senderId, senderName, body, file, event, replyTo, createdAt, editedAt, deleted]
+      properties:
+        id: { type: integer, format: int64 }
+        chatId: { type: string, format: uuid }
+        senderId: { type: string }
+        senderName: { type: string }
+        body: { type: string }
+        file: { oneOf: [{ $ref: '#/components/schemas/TeamChatFile' }, { type: 'null' }] }
+        event: { oneOf: [{ $ref: '#/components/schemas/TeamChatEvent' }, { type: 'null' }] }
+        replyTo: { oneOf: [{ $ref: '#/components/schemas/TeamChatPreview' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: [string, 'null'], format: date-time }
+        deleted: { type: boolean }
     KtConversation:
       type: object
       description: A student's chat with the KT agents, who share one inbox.
@@ -5968,6 +6100,74 @@ paths:
         '403': { description: programme_forbidden }
         '409': { description: "already_open, already_adding or match_changed" }
         '503': { description: copy_not_ready }
+  /admin/v1/crm/handovers:
+    get:
+      summary: "Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handovers, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverList' } } } }
+    post:
+      summary: "Offer a student to a colleague, request one from them, or (managers) change the consultant at once"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverInput' } } } }
+      responses:
+        '201': { description: Asked (or changed), content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
+        '400': { description: "bad_consultant or bad_contact" }
+        '403': { description: "forbidden, or no_bitrix_user" }
+        '404': { description: "not_found: no such deal, or not the student with that phone or e-mail" }
+        '409': { description: "already_pending, no_owner or outdated" }
+  /admin/v1/crm/handovers/find:
+    post:
+      summary: "Which colleague has the student with this whole phone number or e-mail. Only the first letter of the name, unless the person may open the card"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [contact], properties: { contact: { type: string } } } } } }
+      responses:
+        '200': { description: Students, content: { application/json: { schema: { type: object, required: [matches], properties: { matches: { type: array, items: { $ref: '#/components/schemas/HandoverMatch' } } } } } } }
+        '400': { description: bad_contact }
+  /admin/v1/crm/handovers/deal/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: "For the student's card: who the student can go to, and the handover that waits"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverOptions' } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+  /admin/v1/crm/handovers/{id}/accept:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Accept: the deal, its items and the app chat go to the new consultant. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handed over, content: { application/json: { schema: { type: object, required: [ok, dealId], properties: { ok: { type: boolean }, dealId: { type: integer } } } } } }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/decline:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Decline, with a reason if they like. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reply: { type: string } } } } } }
+      responses:
+        '204': { description: Declined }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Take it back. The one who asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Taken back }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/seen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "The one who asked has read the answer. Ignored while viewing as someone else"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Saved }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
@@ -9016,6 +9216,136 @@ paths:
       responses:
         '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
         '404': { description: no receipt }
+  /admin/v1/team-chat/chats:
+    get:
+      summary: The caller's staff chats, pinned first, then newest. Their teams' chats are made on first use.
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: Chats, content: { application/json: { schema: { type: object, required: [me, canWrite, items], properties: { me: { type: string, format: uuid, description: The caller's account id }, canWrite: { type: boolean, description: False for viewers }, items: { type: array, items: { $ref: '#/components/schemas/TeamChat' } } } } } } }
+    post:
+      summary: Make a group, or open the direct chat with one colleague (the same one every time)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, people], properties: { kind: { type: string, enum: [group, direct] }, title: { type: string, maxLength: 80, description: Groups only }, people: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '201': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+  /admin/v1/team-chat/people:
+    get:
+      summary: Active staff who can be added to a chat
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TeamChatPerson' } } } } } } }
+  /admin/v1/team-chat/chats/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Rename a group (anyone in it)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+        '409': { description: A team or direct chat }
+    delete:
+      summary: Close a group for everyone (its owner, or a manager or admin in it). Its messages are kept.
+      tags: [admin, team-chat]
+      responses:
+        '204': { description: Closed }
+        '403': { description: Not theirs to close }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/prefs:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: The caller's own settings for the chat
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { muted: { type: boolean }, pinned: { type: boolean } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/people:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Add colleagues to a group (anyone in it)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+        '409': { description: A team or direct chat }
+  /admin/v1/team-chat/chats/{id}/people/{accountID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: accountID, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Leave a group (the caller's own id), or take someone out (its owner, or a manager or admin in it)
+      tags: [admin, team-chat]
+      responses:
+        '204': { description: Done }
+        '403': { description: Not theirs to change }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A chat with its people and messages, oldest first (the newest 60, or the 60 before cursor)
+      tags: [admin, team-chat]
+      parameters:
+        - { name: cursor, in: query, schema: { type: integer, format: int64 } }
+        - { name: seen, in: query, description: 'Marks the newest page read', schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [chat, people, items, nextCursor], properties: { chat: { $ref: '#/components/schemas/TeamChat' }, people: { type: array, items: { $ref: '#/components/schemas/TeamChatPerson' } }, items: { type: array, items: { $ref: '#/components/schemas/TeamChatMessage' } }, nextCursor: { type: string, description: Empty when there is nothing older } } } } } }
+        '404': { description: The caller is not in this chat }
+    post:
+      summary: Write in a chat
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, minLength: 1, maxLength: 4000 }, replyTo: { type: integer, format: int64 }, clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/messages/{messageID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: messageID, in: path, required: true, schema: { type: integer, format: int64 } }
+    patch:
+      summary: Change the text of the caller's own message
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } } } } }
+      responses:
+        '200': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '403': { description: Someone else's message }
+        '404': { description: The caller is not in this chat }
+    delete:
+      summary: Delete the caller's own message, its file too
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: "What is left of it (deleted: true)", content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '403': { description: Someone else's message }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/files:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Send a file of any kind (up to 50 MB)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, body: { type: string, maxLength: 4000 }, replyTo: { type: integer, format: int64 }, clientMessageId: { type: string, maxLength: 100 } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '404': { description: The caller is not in this chat }
+        '413': { description: File exceeds 50 MB }
+        '503': { description: Private storage unavailable }
+  /admin/v1/team-chat/chats/{id}/files/{fileID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: fileID, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Open a file from a chat
+      tags: [admin, team-chat]
+      parameters: [{ name: download, in: query, schema: { type: string, enum: ['1'] } }]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/ws:
+    get:
+      summary: 'WebSocket: what changes in the caller''s staff chats'
+      tags: [admin, team-chat]
+      responses:
+        '101': { description: 'Upgrade. Each event has type (message, changed, read), chatId and, for a message to show, alert.' }
   /admin/v1/files:
     get:
       summary: "List folders and files in the admin file system"
