@@ -21260,7 +21260,7 @@ export interface components {
             paragraphs: string[];
         };
         Contract: {
-            /** @description The app's own template version (e.g. contract-2026-12-20), or bitrix-<document id> for the contract Bitrix24 generated */
+            /** @description The app's own template version (e.g. contract-2026-12-24), or bitrix-<document id> for the contract Bitrix24 generated */
             version: string;
             /** @description Not the approved text yet: the app shows a "Төсөл" tag */
             draft: boolean;

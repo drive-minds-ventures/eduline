@@ -66,6 +66,8 @@ deploy/prod/deploy.sh HEAD backend # only the API and the staff dashboard it ser
 
 It backs up the database, checks out the ref, then rebuilds and restarts what changed and waits until all is healthy.
 Use the backend-only form when the release does not change other services. The API runs new migrations on start.
+The backend-only form also updates `topdf`, the small service that turns the Word contracts into PDFs. **The release that
+adds `topdf` needs the full form once** (without `backend`): the API can't make a contract while it isn't running.
 A failed build leaves the old containers running. `.git/eduline-deploys`
 lists what was deployed when.
 

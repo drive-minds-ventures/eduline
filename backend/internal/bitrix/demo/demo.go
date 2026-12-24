@@ -10,6 +10,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -91,6 +92,8 @@ type Portal struct {
 	// copyRobotsOff: the "Copy SPA"/"Move SPA" robots are switched off, as Bitrix24's are on a pipeline whose
 	// robots our app runs (tests turn it on with the demo-only method demo.copyRobots.off).
 	copyRobotsOff bool
+	// toPDF sets the contracts as Bitrix24 does, in the Word file's own layout; nil = our simple layout.
+	toPDF contractdoc.Convert
 }
 
 type seed struct {
@@ -354,7 +357,7 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 			Body: io.NopCloser(bytes.NewReader(f.data)), ContentLength: int64(len(f.data)), Request: req}, nil
 	}
 	if method == contractPDF {
-		pdf, err := p.contractPDF(req.URL.Query().Get("id"))
+		pdf, err := p.contractPDF(req.Context(), req.URL.Query().Get("id"))
 		if err != nil {
 			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(err.Error())), Request: req}, nil
 		}
@@ -1104,8 +1107,13 @@ func toFloat(v any) float64 {
 }
 
 // NewClient is a Bitrix24 client on a fresh demo portal. Writes are on: they only change the demo.
-func NewClient(cacheTTL time.Duration) *bitrix.Client {
-	return bitrix.New(bitrix.Options{WebhookURL: WebhookURL, RatePerSec: 1000, CacheTTL: cacheTTL, WriteEnabled: true, Transport: New()})
+func NewClient(cacheTTL time.Duration) *bitrix.Client { return NewClientWith(cacheTTL, nil) }
+
+// NewClientWith is NewClient with a converter for the contracts' Word files (deps.ToPDF).
+func NewClientWith(cacheTTL time.Duration, toPDF contractdoc.Convert) *bitrix.Client {
+	p := New()
+	p.toPDF = toPDF
+	return bitrix.New(bitrix.Options{WebhookURL: WebhookURL, RatePerSec: 1000, CacheTTL: cacheTTL, WriteEnabled: true, Transport: p})
 }
 
 // The contract Bitrix24's robot generates at stage 4.1: one document per deal at the contract stage or past it, as
@@ -1128,30 +1136,34 @@ func (p *Portal) contract(dealID int64) map[string]any {
 	id := strconv.FormatInt(contractIDs+dealID, 10)
 	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": "Гэрээ " + jsStr(d["title"]),
 		"entityId": strconv.FormatInt(dealID, 10), "number": fmt.Sprintf("2026/%d", dealID%1000+200), "createTime": "2026-01-01T00:00:00+08:00",
-		// Newer than the one-line PDFs this portal served before, so a database that kept one reads the contract again.
-		"updateTime": "2026-12-23T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
+		// Newer than the simpler PDFs this portal served before, so a database that kept one reads the contract again.
+		"updateTime": "2026-12-24T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
 }
 
 // contractPDF is the document's PDF: the company's own contract (contractdoc/templates), filled in from the deal and
 // its contact as Bitrix24's generator does, with made-up values for what the demo records don't have.
-func (p *Portal) contractPDF(id string) ([]byte, error) {
+func (p *Portal) contractPDF(ctx context.Context, id string) ([]byte, error) {
+	template, title, at, values, ok := p.contractParts(id)
+	if !ok {
+		return nil, fmt.Errorf("Document not found")
+	}
+	// Outside the lock: the conversion takes a second or more.
+	return contractdoc.PDFOrText(ctx, p.toPDF, template, title, contractdoc.Sample(template, at, values), at)
+}
+
+func (p *Portal) contractParts(id string) (template, title string, at time.Time, values map[string]string, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	dealID := toInt(id) - contractIDs
 	d, deal := p.contract(dealID), p.table(2)[dealID]
 	if d == nil {
-		return nil, fmt.Errorf("Document not found")
+		return "", "", at, nil, false
 	}
-	template := jsStr(d["templateId"])
-	paras, found, err := contractdoc.Template(template)
-	if err != nil || !found {
-		return nil, fmt.Errorf("contract template %s: %v %w", template, found, err)
-	}
-	at := p.now()
+	at = p.now()
 	if t, err := time.Parse(time.RFC3339, jsStrOrEmpty(deal["movedTime"])); err == nil {
 		at = t
 	}
-	return contractdoc.Render(jsStr(d["title"]), contractdoc.Fill(paras, contractdoc.Sample(template, at, p.contractValues(deal))), at)
+	return jsStr(d["templateId"]), jsStr(d["title"]), at, p.contractValues(deal), true
 }
 
 // contractValues: what the demo deal and its contact hold, by placeholder.

@@ -122,6 +122,14 @@ Bitrix24 refuses it in a filter, so the dashboard finds them by `contactId` (`cr
 only to see whether staff generated a newer one: at most every 10 minutes while the contract is viewed, and always
 before the student signs. If it can't be reached, the stored copy is served, and can be signed.
 
+**A contract our app makes is the company's Word file.** `contractdoc.FillDocx` writes the values into the template
+(`contractdoc/templates/*.docx`) and leaves the rest of the file alone; the `topdf` service (`cmd/topdf`, LibreOffice in
+its own container, `TOPDF_URL`) turns it into a PDF, so columns, tables, numbering and pictures stay. To change a
+contract's wording or layout, replace the file. While `topdf` is down no contract is made: the move to the contract
+stage answers 503 and staff try again. Without `TOPDF_URL` (a developer's machine, tests) the wording is set in a simple
+layout. In the app, a demo or test student without a Bitrix24 contract reads the same wording as text, and their signed
+copy is the Word file. To see every template filled in: `CONTRACT_SAMPLES=<folder> go test -run TestWriteSamples ./internal/contractdoc`.
+
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
 

@@ -90,7 +90,8 @@ type contractOut struct {
 	Sections []Section `json:"sections"`
 	// DocumentURL: the contract is the document Bitrix24 generated (a PDF behind this public page) and Sections
 	// is empty. The app opens it; Hash is the PDF's.
-	DocumentURL string `json:"documentUrl,omitempty"`
+	DocumentURL string    `json:"documentUrl,omitempty"`
+	fill        *wordFill // ownContract's
 }
 
 type signatureOut struct {
@@ -316,11 +317,11 @@ func (m *Module) testStudent(s student) bool {
 
 // ownContract is the company's contract set by the app itself (template.go).
 func ownContract(version string, p Party, now time.Time) (*contractOut, *bitrixDoc, error) {
-	doc, err := Render(p, now.In(ulaanbaatar))
+	doc, fill, err := render(p, now.In(ulaanbaatar))
 	if err != nil {
 		return nil, nil, err
 	}
-	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, fill: fill}, nil, nil
 }
 
 type signed struct {
@@ -613,7 +614,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		if err := tellStaff(tx, id); err != nil {
 			return err
 		}
-		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
+		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id, Fill: offer.fill})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

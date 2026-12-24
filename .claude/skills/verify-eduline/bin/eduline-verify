@@ -186,6 +186,7 @@ cmd_up() {
     DATABASE_URL="postgres://eduline:eduline@localhost:5432/$db?sslmode=disable"
     AUTH_JWT_SECRET="$(openssl rand -hex 32)" AUTH_JWT_ISSUER=eduline AUTH_JWT_AUDIENCE=eduline-app
     MIGRATE_ON_START=true SEED_DEMO=true BITRIX_DEMO=1 CRM_MIRROR=1 BITRIX_WEBHOOK_URL= BITRIX_APP_TOKEN=verify-local BITRIX_WRITE_ENABLED=false
+    TOPDF_URL="${TOPDF_URL:-}" # contracts in the Word files' layout: http://127.0.0.1:8070 with the topdf container up
     STAFF_PASSWORD_LOGIN=true DEV_TOOLS_ENABLED=true MAIL_DRIVER=log PUSH_DRIVER=log WORKER_INLINE=true
     CORS_ORIGINS="http://localhost:$WEB_PORT,http://localhost:$ADMIN_PORT" ADMIN_PATH=/admin ADMIN_WEB_DIR=
     ${s3[@]+"${s3[@]}"})

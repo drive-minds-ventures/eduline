@@ -14,12 +14,12 @@ import (
 )
 
 // TemplateVersion names the contract text the app sets itself, from the company's own contracts (contractdoc/templates,
-// the 20 Dec 2026 texts), for demo and test students and where there is no Bitrix24. Bump it when a template changes: a
+// the 20 Dec 2026 texts, laid out again on the 24th), for demo and test students and where there is no Bitrix24. Bump it when a template changes: a
 // signature records the version and the exact text, and the app must send back the hash of what it showed.
-const TemplateVersion = "contract-2026-12-20"
+const TemplateVersion = "contract-2026-12-24"
 
 // TrainingTemplateVersion is TemplateVersion for a class's contract (template 63).
-const TrainingTemplateVersion = "contract-2026-12-20-training"
+const TrainingTemplateVersion = "contract-2026-12-24-training"
 
 // TrainingDraftVersion names the text below that a real student's class contract still has.
 //
@@ -97,10 +97,21 @@ func contractTemplateFor(p Party) string {
 // Render sets the company's own contract as sections, filled in for a demo or test student: made-up values where we
 // know none (contractdoc.Sample). `today` is the date printed on it.
 func Render(p Party, today time.Time) (Document, error) {
+	doc, _, err := render(p, today)
+	return doc, err
+}
+
+// wordFill is what a contract the app set itself was filled in with, so its signed copy can be the Word file.
+type wordFill struct {
+	Template string            `json:"template"`
+	Values   map[string]string `json:"values"`
+}
+
+func render(p Party, today time.Time) (Document, *wordFill, error) {
 	id := contractTemplateFor(p)
 	paras, ok, err := contractdoc.Template(id)
 	if err != nil || !ok {
-		return Document{}, fmt.Errorf("contract template %s: found %v: %w", id, ok, err)
+		return Document{}, nil, fmt.Errorf("contract template %s: found %v: %w", id, ok, err)
 	}
 	known := maps.Clone(p.Known)
 	if known == nil {
@@ -117,7 +128,8 @@ func Render(p Party, today time.Time) (Document, error) {
 			known["UfCrm1782108610"] = tr.StartsOn.Format("2006.01.02")
 		}
 	}
-	return document(contractdoc.Fill(paras, contractdoc.Sample(id, today, known))), nil
+	values := contractdoc.Sample(id, today, known)
+	return document(contractdoc.Fill(paras, values)), &wordFill{Template: id, Values: values}, nil
 }
 
 // joined puts the parts that say something together: "7 хоногт 3 удаа · Да, Лх, Ба · 10:00".
