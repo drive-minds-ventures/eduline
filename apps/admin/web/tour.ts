@@ -61,6 +61,7 @@ export const TOURS: TourDef[] = [
       { id: 'sheet', target: nav('sheet') },
       { id: 'search', target: nav('search') },
       { id: 'mode', target: nav('mode') },
+      { id: 'teamchat', target: nav('teamchat') },
       { id: 'files', target: nav('files') },
       { id: 'finance', target: nav('finance') },
       { id: 'kt', target: nav('kt') },
@@ -158,6 +159,11 @@ export const PAGE_TOURS: TourDef[] = [
     id: 'page.sheet', route: '/sheet',
     page: at('/sheet'),
     steps: [HEAD, { id: 'views', target: '.main .views-rail, .main .sheet-tabs' }, { id: 'find', target: '.main .tb-find, .main .toolbar-search' }, { id: 'filters', target: '.main .tb-filters' }, { id: 'download', target: '.main .tb-download' }, { id: 'grid', target: '.main .grid' }],
+  },
+  {
+    id: 'page.teamchat', route: '/team-chat',
+    page: at('/team-chat'),
+    steps: [HEAD, { id: 'new', target: '.main .tc-new' }, { id: 'list', target: '.main .app-convs' }],
   },
   {
     id: 'page.files', route: '/files',

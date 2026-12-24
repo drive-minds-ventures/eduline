@@ -22558,6 +22558,733 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/team-chat/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's staff chats, pinned first, then newest. Their teams' chats are made on first use. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /**
+                             * Format: uuid
+                             * @description The caller's account id
+                             */
+                            me: string;
+                            /** @description False for viewers */
+                            canWrite: boolean;
+                            items: components["schemas"]["TeamChat"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Make a group, or open the direct chat with one colleague (the same one every time) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "group" | "direct";
+                        /** @description Groups only */
+                        title?: string;
+                        people: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active staff who can be added to a chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TeamChatPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Close a group for everyone (its owner, or a manager or admin in it). Its messages are kept. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Closed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not theirs to close */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename a group (anyone in it) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A team or direct chat */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** The caller's own settings for the chat */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        muted?: boolean;
+                        pinned?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add colleagues to a group (anyone in it) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        people: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A team or direct chat */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/people/{accountID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                accountID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Leave a group (the caller's own id), or take someone out (its owner, or a manager or admin in it) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    accountID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not theirs to change */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A chat with its people and messages, oldest first (the newest 60, or the 60 before cursor) */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: number;
+                    /** @description Marks the newest page read */
+                    seen?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            chat: components["schemas"]["TeamChat"];
+                            people: components["schemas"]["TeamChatPerson"][];
+                            items: components["schemas"]["TeamChatMessage"][];
+                            /** @description Empty when there is nothing older */
+                            nextCursor: string;
+                        };
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Write in a chat */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        /** Format: int64 */
+                        replyTo?: number;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/messages/{messageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                messageID: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the caller's own message, its file too */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is left of it (deleted: true) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description Someone else's message */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change the text of the caller's own message */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageID: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description Someone else's message */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a file of any kind (up to 50 MB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        /** Format: int64 */
+                        replyTo?: number;
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description File exceeds 50 MB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/files/{fileID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a file from a chat */
+        get: {
+            parameters: {
+                query?: {
+                    download?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    fileID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** WebSocket: what changes in the caller's staff chats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Upgrade. Each event has type (message, changed, read), chatId and, for a message to show, alert. */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/files": {
         parameters: {
             query?: never;
@@ -27226,6 +27953,91 @@ export interface components {
             newRequests?: number;
             /** @description KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) */
             unreadChats?: number;
+        };
+        /** @description A line the chat wrote itself. */
+        TeamChatEvent: {
+            /** @enum {string} */
+            type: "created" | "renamed" | "added" | "removed" | "left";
+            /** @description The group's name (created, renamed) */
+            title?: string;
+            ids?: string[];
+            /** @description Who was added or taken out */
+            names?: string[];
+        };
+        /** @description A message in short: a chat's last one, or the one a reply answers. */
+        TeamChatPreview: {
+            /** Format: int64 */
+            id: number;
+            senderId: string;
+            senderName: string;
+            /** @description At most 120 characters */
+            body: string;
+            fileName: string;
+            deleted: boolean;
+            event: components["schemas"]["TeamChatEvent"] | null;
+        };
+        /** @description A staff chat as one of its people sees it. */
+        TeamChat: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "group" | "team" | "direct";
+            /** @description A group's name, or the other person's in a direct chat; empty for a team chat */
+            title: string;
+            /** @description A team chat's team id */
+            team: string;
+            /** @description How many are in it now, the caller included */
+            people: number;
+            ownerId: string | null;
+            /** @description May take people out and close the group */
+            canManage: boolean;
+            muted: boolean;
+            pinned: boolean;
+            unread: number;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessage: components["schemas"]["TeamChatPreview"] | null;
+        };
+        TeamChatPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teams: string[];
+            /**
+             * Format: int64
+             * @description The newest message they have seen; 0 in the people picker
+             */
+            lastReadId: number;
+        };
+        TeamChatFile: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mime: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * @description How the browser can show it
+             * @enum {string}
+             */
+            preview: "none" | "pdf" | "image" | "text" | "csv" | "markdown" | "video" | "audio";
+        };
+        TeamChatMessage: {
+            /** Format: int64 */
+            id: number;
+            /** Format: uuid */
+            chatId: string;
+            senderId: string;
+            senderName: string;
+            body: string;
+            file: components["schemas"]["TeamChatFile"] | null;
+            event: components["schemas"]["TeamChatEvent"] | null;
+            replyTo: components["schemas"]["TeamChatPreview"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            editedAt: string | null;
+            deleted: boolean;
         };
         /** @description A student's chat with the KT agents, who share one inbox. */
         KtConversation: {
