@@ -18,7 +18,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
 | 5 Гэрээ | Reads and signs; under 18, a parent signs too | Move to **4.1**: this opens the contract in the app | 4.1 |
-| After | Transfers the fee to the company account the app shows, with their e-mail as the description (D2 Солонгос: the KRW account), then presses «Төлбөр төлсөн»: the consultant gets a chat message, no stage moves | 4.2 fee, check the transfer, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
+| After | Transfers the fee to the company account the app shows, with their e-mail as the description (D2 Солонгос: the KRW account), then presses «Төлбөр төлсөн»: the consultant gets a chat message, no stage moves | 4.2 fee: accounting or a manager (never for their own student) checks the transfer, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
 
 Сургалт differs: placement test → class → contract and payment → lessons, run in the dashboard's `Сургалт` section.
 
