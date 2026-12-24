@@ -29,7 +29,6 @@ const (
 	stopCorrection = "form_correction" // the student was asked to correct the contract form
 	stopTwoNumbers = "two_numbers"     // the anket has another register or passport number than the contract
 	stopVisaRisk   = "visa_risk"       // a stay or visa answer Bitrix24's own trigger stops at; a manager can go on
-	stopNoPrice    = "no_price"        // the fee type, class or school has no price: the contract would say 0
 )
 
 var contractStopText = map[string]string{
@@ -38,7 +37,6 @@ var contractStopText = map[string]string{
 	stopCorrection: "Сурагчаас засвар хүссэн. Хариуг хүлээх эсвэл мэдээллийг өөрөө засаж хадгална уу",
 	stopTwoNumbers: "Анкет болон гэрээний дугаар зөрж байна. Зөв дугаарыг гэрээний мэдээлэлд бичиж хадгална уу",
 	stopVisaRisk:   "Визний эрсдэлтэй хариулт байна. Менежер шалтгаан бичиж зөвшөөрнө",
-	stopNoPrice:    "Үнэ тохируулаагүй тул гэрээ 0 дүнтэй гарах байсан. Тохиргоо → Үнэ хэсэгт үнийг оруулна уу",
 }
 
 func (s contractStop) err() error {
@@ -70,7 +68,7 @@ func contractRisks(p *Portal, deal item) []string {
 	return out
 }
 
-// contractStops: every stop but the price (priceStop), which only a contract we make has.
+// contractStops: every stop that applies to the deal.
 func (m *Module) contractStops(ctx context.Context, p *Portal, deal item) ([]contractStop, error) {
 	out := []contractStop{}
 	cat := int(num(deal["categoryId"]))
@@ -164,34 +162,6 @@ func (m *Module) checkContractStops(ctx context.Context, p *Portal, deal item, p
 		return "", s.err()
 	}
 	return why, nil
-}
-
-// priceStop: the contract we would make for the deal has something without a price. nil when we don't make it.
-func (m *Module) priceStop(ctx context.Context, p *Portal, deal item) (*contractStop, error) {
-	stage := contractStages[int(num(deal["categoryId"]))]
-	if !m.makesContract(ctx, 2, deal, stage) {
-		return nil, nil
-	}
-	rules, err := m.priceRules(ctx, int(num(deal["categoryId"])))
-	if err != nil {
-		return nil, err
-	}
-	return m.unpriced(ctx, p, deal, feeFor(int(num(deal["categoryId"])), deal, rules)), nil
-}
-
-func (m *Module) unpriced(ctx context.Context, p *Portal, deal item, fee contractFee) *contractStop {
-	if len(fee.Unpriced) == 0 {
-		return nil
-	}
-	stop := contractStop{Code: stopNoPrice, About: []string{}}
-	for _, code := range fee.Unpriced {
-		name := m.printable(ctx, p, code, deal[code])
-		if name == "" {
-			name = jsString(first(deal[code]))
-		}
-		stop.About = append(stop.About, name)
-	}
-	return &stop
 }
 
 /* ───────────── one answer, two forms ───────────── */

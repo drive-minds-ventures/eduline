@@ -88,9 +88,6 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 		if err := linkStageAccounts(ctx, d); err != nil {
 			return err
 		}
-		if err := demoPrices(ctx, d); err != nil {
-			return err
-		}
 	}
 	if err := seedKT(ctx, d); err != nil {
 		return err
@@ -864,16 +861,4 @@ func GrantStaff(ctx context.Context, d *deps.Deps, email, role string) error {
 	}
 	fmt.Printf("%s is now %s\n", email, role)
 	return nil
-}
-
-// demoPrices: the demo portal's own classes and schools (its list entries are numbered <list id><place>) have a price,
-// or no contract could be made for them (crm/contract_stops.go, no_price).
-func demoPrices(ctx context.Context, d *deps.Deps) error {
-	_, err := d.DB.Exec(ctx, `insert into app.contract_prices (category_id, program, school_ids, fee_type, product_id, price, updated_by)
-		select x.* from (
-		  select 3, '*', '{}'::int[], t, 29, 330000, 'demo' from unnest(array[6901, 6902]) t
-		  union all
-		  select 9, '*', array(select list * 100 + n from unnest(array[37, 39, 41, 43, 45]) list), null, 981, 300000, 'demo' from generate_series(1, 20) n
-		) x where not exists (select 1 from app.contract_prices where updated_by = 'demo')`)
-	return err
 }

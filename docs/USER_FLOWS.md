@@ -60,7 +60,6 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
   | The student's contract form isn't checked, or was sent back and hasn't returned | Consultant, or the student |
   | The contract form and the admission form have different register or passport numbers | Consultant |
   | A visa answer is a risk: a refused visa, or illegal stay or a G1 request in the family (D2 Mongolia, D4) | A manager, with a written reason (kept in the change log) |
-  | No price is set, so the contract would be for 0₮ | Admin, in the price settings |
 
 - The lists: `backend/internal/modules/crm/contract_stops.go` (what stops it), `contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
   `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
