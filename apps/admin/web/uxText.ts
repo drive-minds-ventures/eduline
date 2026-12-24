@@ -63,7 +63,7 @@ const mn = {
     { title: 'Сурагч дээр дарж дараагийн алхмаа хий', body: 'Сурагчийн карт нэг алхмыг л харуулна. Имэйл явуулах алхам бол эхлээд юу болохыг асууна.' },
     { title: 'Илүү ихийг «Дэлгэрэнгүй» горимоос', body: 'Дээд талын «Дэлгэрэнгүй» товч шатны дугаар, олон шүүлтүүр, жагсаалтаас шууд шилжүүлэхийг нээнэ.' },
   ],
-  helpReplay: 'Танилцуулгыг дахин үзэх', helpScreens: 'Хуудас бүр юунд зориулагдсан бэ',
+  helpScreens: 'Хуудас бүр юунд зориулагдсан бэ',
   helpScreenList: [
     { title: 'Өнөөдөр', body: 'Таны өнөөдөр хийх ажил, хамгийн яаралтай нь дээрээ.' },
     { title: 'Сурагчид', body: 'Таны бүх сурагч. Дээд талын товчоор шатаар нь шүүнэ.' },
@@ -71,7 +71,6 @@ const mn = {
     { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор засах. «Татах» товчоор Excel, CSV, Google Sheets руу гаргана.' },
     { title: 'Хайх', body: 'Дээд талын хайлтад нэр, утас, имэйл бичнэ (Ctrl K).' },
   ],
-  tourNext: 'Дараагийнх', tourDone: 'Ойлголоо', tourSkip: 'Алгасах', tourStep: (i: number, n: number) => `${i}/${n}`,
   // ? tips per screen
   tips: {
     today: 'Энд таны өнөөдөр хийх ажил байна. Дээрээсээ доош нь хий, эсвэл «Эхлэх» дарж нэг нэгээр нь нээ.',
@@ -159,7 +158,7 @@ const en: UX = {
     { title: 'Click a student and do the next step', body: 'The card shows one step. If a step sends an e-mail, it tells you what will happen first.' },
     { title: 'More in “Advanced”', body: 'The “Advanced” switch at the top adds stage numbers, more filters and moving students straight from lists.' },
   ],
-  helpReplay: 'Show the tour again', helpScreens: 'What each page is for',
+  helpScreens: 'What each page is for',
   helpScreenList: [
     { title: 'Today', body: 'What to do today, most urgent first.' },
     { title: 'Calendar', body: 'Interviews, payments, document deadlines and flights coming up. Overdue ones in red.' },
@@ -167,7 +166,6 @@ const en: UX = {
     { title: 'Spreadsheet', body: 'A sheet with filters, columns and bulk edits. “Download” saves it as Excel or CSV, or copies it for Google Sheets.' },
     { title: 'Search', body: 'Type a name, phone or e-mail in the search at the top (Ctrl K).' },
   ],
-  tourNext: 'Next', tourDone: 'Got it', tourSkip: 'Skip', tourStep: (i, n) => `${i}/${n}`,
   tips: {
     today: 'Your work for today. Go top to bottom, or press “Start” to open them one by one.',
     manager: 'Your team: the numbers on top, students who need your decision, then each consultant.',
@@ -200,7 +198,7 @@ const ko: UX = {
   start: '시작', restFold: (n) => `나머지 ${n}개`, waitingFold: (n) => `다른 사람을 기다리는 중 · ${n}`,
   quietFold: (n) => `아직 할 일 없음 · ${n}`, winsFold: (n) => `이번 주 성과 · ${n}`,
   sceneOpen: '오늘의 그림', sceneClose: '그림 접기',
-  sheetYes: '네, 이동', sheetAfter: '다음에 일어나는 일:', helpTitle: '도움말', tourNext: '다음', tourDone: '알겠어요', tourSkip: '건너뛰기',
+  sheetYes: '네, 이동', sheetAfter: '다음에 일어나는 일:', helpTitle: '도움말',
   studentsSub: '모든 학생을 단계별로, 단계마다 인원수와 함께 보여줘요. 위 버튼으로 걸러 보세요.',
   byStageView: '단계별 묶기', studentCount: (n) => `${n}명`,
   scoreTest: '시험', scoreValue: '점수', scoreOther: '기타', scoreOtherHint: '시험과 점수를 입력', scoreAdd: '점수 추가', scoreRemove: '삭제',
