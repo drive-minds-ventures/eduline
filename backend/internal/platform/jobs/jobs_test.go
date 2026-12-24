@@ -118,6 +118,42 @@ func TestGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 }
 
+// A kind with its own Retry is tried as often as it says, waits no longer than MaxWait, and tells someone before it is
+// marked failed: again if that didn't work.
+func TestOwnRetryAndGiveUp(t *testing.T) {
+	env, q, kind := setup(t)
+	var told []string
+	tellErr := errors.New("database is down")
+	q.HandleWithRetry(kind, func(context.Context, json.RawMessage) error { return errors.New("mail is down") },
+		jobs.Retry{Attempts: 12, MaxWait: time.Minute, GiveUp: func(_ context.Context, p json.RawMessage, cause error) error {
+			told = append(told, string(p)+" "+cause.Error())
+			return tellErr
+		}})
+	if err := q.Enqueue(context.Background(), kind, 7); err != nil {
+		t.Fatal(err)
+	}
+	again := func() state {
+		env.Exec(t, `update app.jobs set run_at = now() where kind = $1`, kind)
+		runOnce(t, q)
+		return read(t, env, kind)
+	}
+	for i := 1; i < 12; i++ {
+		if s := again(); s.Failed || s.RunIn > time.Minute || (i > 6 && s.RunIn < 50*time.Second) {
+			t.Fatalf("try %d: state = %+v, want another try within a minute", i, s)
+		}
+	}
+	if len(told) != 0 {
+		t.Fatalf("told too early: %v", told)
+	}
+	if s := again(); s.Failed || len(told) != 1 || told[0] != "7 mail is down" || s.RunIn > time.Minute {
+		t.Fatalf("state = %+v, told %v: want it kept until someone is told", s, told)
+	}
+	tellErr = nil
+	if s := again(); !s.Failed || len(told) != 2 {
+		t.Fatalf("state = %+v, told %v, want failed", s, told)
+	}
+}
+
 func TestPanicIsAFailedAttempt(t *testing.T) {
 	env, q, kind := setup(t)
 	q.Handle(kind, func(context.Context, json.RawMessage) error { panic("boom") })

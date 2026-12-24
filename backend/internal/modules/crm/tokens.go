@@ -133,7 +133,7 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 // RegisterJobs: the student e-mails (emails.go), register and passport numbers for Bitrix24 (secret_writes.go), the robot
 // rules (stage_rules.go) and the daily token keep-alive. The first run is scheduled when none is pending.
 func (m *Module) RegisterJobs(q *jobs.Queue) {
-	q.Handle(KindCRMEmail, m.sendDealEmail)
+	q.HandleWithRetry(KindCRMEmail, m.sendDealEmail, jobs.Retry{Attempts: emailAttempts, MaxWait: emailMaxWait, GiveUp: m.emailGivenUp})
 	q.Handle(KindCRMSecret, m.sendSecret)
 	q.Handle(KindSealBacklog, m.sealBacklog)
 	q.Handle(KindAnketToItems, m.anketToItems)

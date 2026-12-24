@@ -44,15 +44,27 @@ const PushBatches = `insert into app.jobs (kind, payload)
 
 type Handler func(ctx context.Context, payload json.RawMessage) error
 
+// Retry is how long a kind of job is tried, for one that must outlast more than the usual few minutes.
+type Retry struct {
+	Attempts int           // tries in all
+	MaxWait  time.Duration // the wait between tries doubles from 2 seconds up to this
+	// GiveUp runs once the last try has failed, before the job is marked failed: the place to tell a person. Like a
+	// handler it may run twice. While it returns an error the job isn't failed: GiveUp runs again after MaxWait.
+	GiveUp func(ctx context.Context, payload json.RawMessage, cause error) error
+}
+
 type Queue struct {
 	ocrOnly        bool
 	pool           *pgxpool.Pool
 	mu             sync.RWMutex
 	handlers       map[string]Handler
+	retries        map[string]Retry // kinds with their own; every other kind: maxAttempts, no longest wait
 	observeAttempt func(kind, outcome string)
 }
 
-func New(pool *pgxpool.Pool) *Queue { return &Queue{pool: pool, handlers: map[string]Handler{}} }
+func New(pool *pgxpool.Pool) *Queue {
+	return &Queue{pool: pool, handlers: map[string]Handler{}, retries: map[string]Retry{}}
+}
 
 // NewOCR shares the durable job table but claims only document scans.
 // General workers skip those rows before leasing or incrementing attempts.
@@ -102,6 +114,14 @@ func (q *Queue) Handle(kind string, h Handler) {
 	q.handlers[kind] = h
 }
 
+// HandleWithRetry is Handle for a kind that is retried in its own way.
+func (q *Queue) HandleWithRetry(kind string, h Handler, r Retry) {
+	q.Handle(kind, h)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.retries[kind] = r
+}
+
 const (
 	maxAttempts = 8
 	// jobTimeout bounds one run of a handler.
@@ -110,8 +130,10 @@ const (
 	// when the lease ends. Longer than jobTimeout, so a live run always finishes (and records itself) first.
 	lease = jobTimeout + time.Minute
 	// A job whose worker keeps dying (a crash in the handler that recover can't catch, an OOM kill) would come back
-	// forever; past this many claims it is failed without running.
-	maxClaims = maxAttempts + 3
+	// forever; claimed this many times more than its tries allow, it is failed without running.
+	extraClaims = 3
+	// giveUpTimeout bounds Retry.GiveUp. With jobTimeout and the writing of the outcome it still fits in the lease.
+	giveUpTimeout = 30 * time.Second
 )
 
 // Run polls until ctx is cancelled.
@@ -195,15 +217,19 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
+	q.mu.RLock()
+	h, retry := q.handlers[kind], q.retries[kind]
+	q.mu.RUnlock()
+	if retry.Attempts == 0 {
+		retry.Attempts = maxAttempts
+	}
+
 	var runErr error
 	observedKind := "unknown"
 	switch {
-	case attempts > maxClaims:
+	case attempts > retry.Attempts+extraClaims:
 		runErr = fmt.Errorf("claimed %d times without finishing: the worker keeps dying on it", attempts)
 	default:
-		q.mu.RLock()
-		h := q.handlers[kind]
-		q.mu.RUnlock()
 		if h == nil {
 			runErr = fmt.Errorf("no handler for job kind %q", kind)
 		} else {
@@ -214,6 +240,17 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 		}
 	}
 
+	giveUp := runErr != nil && attempts >= retry.Attempts
+	if giveUp && retry.GiveUp != nil {
+		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), giveUpTimeout)
+		cause := runErr
+		if err := safeRun(gctx, func(ctx context.Context, p json.RawMessage) error { return retry.GiveUp(ctx, p, cause) }, payload); err != nil {
+			giveUp = false // nobody has been told yet
+			runErr = fmt.Errorf("%w (giving up: %w)", runErr, err)
+		}
+		cancel()
+	}
+
 	// Record the outcome even when ctx was cancelled (shutdown) mid-run: otherwise the job waits out its lease.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
@@ -221,16 +258,19 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 	switch {
 	case runErr == nil:
 		_, err = q.pool.Exec(rctx, `update app.jobs set done_at = now() where id = $1`, id)
-	case attempts >= maxAttempts:
+	case giveUp:
 		outcome = "failed"
 		slog.Error("jobs: giving up", "id", id, "kind", kind, "err", runErr)
 		_, err = q.pool.Exec(rctx, `update app.jobs set failed_at = now(), last_error = $2 where id = $1`, id, runErr.Error())
 	default:
 		outcome = "retry_scheduled"
-		backoff := time.Duration(math.Pow(2, float64(attempts))) * time.Second
+		backoff := math.Pow(2, float64(attempts)) // seconds
+		if retry.MaxWait > 0 {
+			backoff = min(backoff, retry.MaxWait.Seconds())
+		}
 		slog.Warn("jobs: retry", "id", id, "kind", kind, "attempt", attempts, "err", runErr)
 		_, err = q.pool.Exec(rctx, `update app.jobs set last_error = $2, run_at = now() + make_interval(secs => $3) where id = $1`,
-			id, runErr.Error(), backoff.Seconds())
+			id, runErr.Error(), backoff)
 	}
 	if err != nil {
 		return true, err
