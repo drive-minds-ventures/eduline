@@ -22,7 +22,8 @@ import { useChat } from './useChat';
 const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const urlPattern = /(https?:\/\/[^\s<>]+)/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл WebP файл сонгоно уу.';
+const tooLarge = 'Файл 10 МБ-аас их байна. Жижиг файл сонгоно уу.';
+const wrongType = 'Энэ төрлийн файл илгээх боломжгүй. PDF эсвэл зураг (JPG, PNG, GIF, WebP) сонгоно уу.';
 
 /** Who the chat is with, in the screen's words. */
 const WORDS = {
@@ -151,7 +152,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
 
   const selectAttachment = (selected: DocumentPickerAsset | File) => {
     if ((selected.size ?? 0) > 10 * 1024 * 1024) {
-      setFileError(attachmentHint);
+      setFileError(tooLarge);
       return;
     }
     setFile(selected);
@@ -207,7 +208,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
     } catch (error) {
       reportFailure(error);
       if (file && error instanceof ApiError && [413, 415].includes(error.status)) {
-        setFileError(attachmentHint);
+        setFileError(error.status === 413 ? tooLarge : wrongType);
       } else if (file && error instanceof ApiError && error.code === 'storage_unavailable') {
         setFileError('Файл хадгалах үйлчилгээ түр ажиллахгүй байна. Дараа дахин оролдоно уу.');
       } else {
@@ -308,7 +309,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
         {file && (
           <View style={styles.composerRow}>
             <Text variant="caption" style={styles.title} numberOfLines={1}>{file.name}</Text>
-            <IconButton icon={X} variant="ghost" accessibilityLabel="Хавсралт хасах" onPress={sending ? undefined : () => setFile(undefined)} />
+            <IconButton icon={X} variant="ghost" accessibilityLabel="Хавсралт хасах" onPress={sending ? undefined : () => { setFile(undefined); setFileError(''); }} />
           </View>
         )}
         <View style={styles.composerRow}>

@@ -23975,6 +23975,11 @@ export interface components {
             /** @description Seoul time */
             hour: number;
             /**
+             * @description One more reminder this many days after the due day. 0 = none.
+             * @default 3
+             */
+            overdueDays: number;
+            /**
              * @description Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).
              * @default 30
              */
@@ -23982,7 +23987,7 @@ export interface components {
         };
         KtBillRules: {
             /**
-             * @description show: an earlier month still due stays on the student's KT screen. hide (default): KT's sheet already carries what is owed.
+             * @description show: an earlier month still due stays on the student's KT screen. hide: KT's sheet already carries what is owed, so only the newest month can be paid and reminded.
              * @enum {string}
              */
             earlierUnpaid: "hide" | "show";
@@ -24142,6 +24147,11 @@ export interface components {
              * @description The last reminder sent about this bill
              */
             remindedAt: string | null;
+            /**
+             * Format: int64
+             * @description What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid it is more than the amount.
+             */
+            paidBeforeKrw: number | null;
         };
         /** @description The student's KT screen. The pay-to account comes only with a bill. */
         KtStudentHome: {
@@ -24154,7 +24164,7 @@ export interface components {
             bill: components["schemas"]["KtBill"] | null;
             /** @description Earlier months, newest first (up to 12) */
             earlier: components["schemas"]["KtBill"][];
-            /** @description Earlier months still due (empty unless settings say show) */
+            /** @description Earlier months still due, payable as well (empty when settings say hide) */
             earlierUnpaid: components["schemas"]["KtBill"][];
             payTo: components["schemas"]["KtPayTo"] | null;
             /**
@@ -24502,8 +24512,13 @@ export interface components {
             oldDueOn: string | null;
             /** Format: date */
             newDueOn: string | null;
-            /** @description The student marked the old bill paid and the amount changed */
+            /** @description The student marked less than the new amount paid, or a paid bill goes away */
             losesPaidMark: boolean;
+            /**
+             * Format: int64
+             * @description What the student has marked paid so far
+             */
+            paidKrw: number | null;
         };
         KtReview: {
             import: components["schemas"]["KtImport"];

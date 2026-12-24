@@ -37,7 +37,8 @@ func remindText(b bill, today time.Time) (title, body string) {
 // The agent reminds students now, on top of the automatic reminders: the listed bills of the month, or without a
 // list every unpaid one. Only bills still due with something to pay are reminded, and none twice on one Seoul day
 // (the "bill is ready" message and the automatic reminder count too): those are skipped.
-// notDue counts the listed bills with nothing left to pay (paid in the meantime, withdrawn).
+// notDue counts the listed bills with nothing left to pay there (paid in the meantime, withdrawn, or an earlier
+// month KT's newer sheet already carries: bills.earlierUnpaid).
 func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.canWork() {
@@ -63,14 +64,18 @@ func (m *Module) remindBills(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	ctx := r.Context()
+	set, err := m.settings(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
 	today := m.today()
 	sent, skipped, notDue := 0, 0, 0
-	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		// Locked, so two presses at once send one reminder.
 		list, err := m.collectBills(tx.Query(ctx, billSelect+`
 			where b.bill_month = $1 and ($2::uuid[] is null or b.id = any($2::uuid[]))
-			  and b.state = 'due' and b.amount_krw > 0
-			order by b.id for update of b`, month, in.BillIDs))
+			  and b.state = 'due' and b.amount_krw > 0 and `+fmt.Sprintf(payable, 3)+`
+			order by b.id for update of b`, month, in.BillIDs, set.Bills.EarlierUnpaid == "show"))
 		if err != nil {
 			return err
 		}

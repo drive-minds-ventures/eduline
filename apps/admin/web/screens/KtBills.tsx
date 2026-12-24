@@ -185,7 +185,8 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
                     {b.editReason && <div className="muted small">{k.editedBecause(b.editReason)}</div>}
                   </td>
                   <td className="tnum kt-nowrap">{localNumber(b.phone) || '-'}</td>
-                  <td className="num">{b.nothingToPay ? <span className="muted">{k.nothingToPay}</span> : won(b.amountKrw)}</td>
+                  <td className="num">{b.nothingToPay ? <span className="muted">{k.nothingToPay}</span> : won(b.amountKrw)}
+                    {b.paidBeforeKrw != null && <div className="muted small">{b.state === 'due' ? k.owesRest(won(b.amountKrw - b.paidBeforeKrw)) : k.paidMore(won(b.paidBeforeKrw - b.amountKrw))}</div>}</td>
                   <td className="kt-nowrap">{b.dueOn || '-'}</td>
                   <td><BillBadge b={b} />{b.markedPaidAt && <div className="muted small">{b.markedPaidAt.slice(0, 10)}</div>}
                     {b.state === 'due' && b.remindedAt && <div className="muted small">{k.remindedOn(b.remindedAt.slice(0, 10))}</div>}</td>
@@ -294,7 +295,12 @@ function EditBill({ bill, onClose }: { bill: KtBill; onClose: () => void }) {
             </select>
           </Field>
         </div>
-        {'amountKrw' in body && bill.state === 'marked_paid' && <Callout tone="warning">{k.billAmountChange}</Callout>}
+        {changed && <p className="muted small">{
+          x.state === 'withdrawn' && bill.state !== 'withdrawn' ? k.tellWithdrawn
+            : x.state === 'due' && bill.state === 'marked_paid' && !('amountKrw' in body) ? k.tellNotReceived
+              : 'amountKrw' in body ? k.billAmountChange
+                : x.state === 'marked_paid' && bill.state !== 'marked_paid' ? k.tellPaid : k.tellChanged
+        }</p>}
         <Field label={k.billReason}><textarea rows={2} placeholder={k.billReasonHint} value={x.reason} onChange={(e) => setX({ ...x, reason: e.target.value })} /></Field>
         {!!err && <KtError error={err} />}
       </div>
@@ -397,7 +403,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
       </>
     ) : undefined}>
       {review.isLoading ? <Skeleton lines={6} /> : review.error || !r ? <KtError error={review.error} onRetry={() => review.refetch()} /> : (
-        <div className="stack">
+        <div className="stack kt-review">
           <div className="row-actions">
             <b>{r.import.fileName}</b>
             <Badge tone={r.import.status === 'published' ? 'success' : draft ? 'warning' : 'neutral'}>{k.importStatus[r.import.status]}</Badge>
@@ -427,9 +433,9 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
               <ul className="kt-missing card-note">{r.missing.map((m) => <li key={m.id}>{m.lastName} {m.firstName} <span className="tnum muted">{localNumber(m.number)}</span> <StatusBadge status={m.status} /></li>)}</ul>
             </Card>
           )}
-          {draft && r.published && r.changes.length > 0 && (
+          {draft && r.changes.length > 0 && (
             <Card title={k.changesTitle} count={r.changes.length}>
-              <p className="muted small card-note">{k.changesHint}</p>
+              {r.published && <p className="muted small card-note">{k.changesHint}</p>}
               <table className="table">
                 <tbody>
                   {r.changes.map((c, i) => (
@@ -437,7 +443,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
                       <td>{c.name}</td>
                       <td><Badge tone={c.kind === 'removed' ? 'danger' : c.kind === 'added' ? 'success' : 'warning'}>{k.change[c.kind]}</Badge></td>
                       <td className="num">{c.kind === 'amount' ? `${won(c.oldAmountKrw)} → ${won(c.newAmountKrw)}` : c.kind === 'due' ? `${c.oldDueOn || '-'} → ${c.newDueOn || '-'}` : won(c.newAmountKrw ?? c.oldAmountKrw)}</td>
-                      <td>{c.losesPaidMark && <span className="small kt-urgent">{k.losesPaidMark}</span>}</td>
+                      <td>{c.losesPaidMark && c.paidKrw != null && <span className="small kt-urgent">{c.kind === 'removed' ? k.paidRemoved(won(c.paidKrw)) : k.paidShort(won(c.paidKrw), won((c.newAmountKrw ?? 0) - c.paidKrw))}</span>}</td>
                     </tr>
                   ))}
                 </tbody>

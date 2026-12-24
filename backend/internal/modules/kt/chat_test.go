@@ -194,3 +194,91 @@ func TestRemindBills(t *testing.T) {
 		t.Fatalf("overdue message = %d", n)
 	}
 }
+
+// A payment never disappears: after a new amount the student owes the difference, an earlier unpaid month stays
+// payable, and the student is told when the money didn't arrive.
+func TestPaymentsKept(t *testing.T) {
+	f := setup(t)
+	s := f.student(t, "Нэг", "Төлөгч")
+	f.deal(t, s, "010-6161-0001")
+	add := func(month string, amount int, due string) string {
+		return f.call(t, f.agent, "POST", "/admin/v1/kt/bills", map[string]any{"studentId": s.id, "month": month,
+			"amountKrw": amount, "dueOn": due, "reason": "test"}, 201)["id"].(string)
+	}
+	last := func() string {
+		return items(f.call(t, s, "GET", "/v1/notifications", nil, 200))[0].(map[string]any)["title"].(string)
+	}
+	nov, dec := add("2026-11", 33000, "2026-11-25"), add("2026-12", 41000, "2026-12-25")
+
+	home := f.call(t, s, "GET", "/v1/kt", nil, 200)
+	early := home["earlierUnpaid"].([]any)
+	if len(early) != 1 || early[0].(map[string]any)["id"] != nov || early[0].(map[string]any)["editReason"] != "" {
+		t.Fatalf("November can't be paid, or shows staff words: %v", early)
+	}
+	f.call(t, s, "POST", "/v1/kt/bills/"+dec+"/paid", nil, 200)
+
+	// KT's first sheet for December says 44,000: the review warns, then only the difference is owed.
+	rev := f.upload(t, f.agent, "/admin/v1/kt/imports", map[string]string{"month": "2026-12"}, "dec.xlsx",
+		sheet(t, []any{"NEG", "010-6161-0001", 44000, "2026-12-25"}), 201)
+	ch := rev["changes"].([]any)
+	if len(ch) != 1 || ch[0].(map[string]any)["losesPaidMark"] != true || ch[0].(map[string]any)["paidKrw"] != float64(41000) {
+		t.Fatalf("the review doesn't warn about a hand-made paid bill: %v", ch)
+	}
+	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+rev["import"].(map[string]any)["id"].(string)+"/publish", nil, 200)
+	b := billOf(t, f.call(t, s, "GET", "/v1/kt", nil, 200))
+	if b["state"] != "due" || b["amountKrw"] != float64(44000) || b["paidBeforeKrw"] != float64(41000) {
+		t.Fatalf("after a higher amount = %v", b)
+	}
+	if tot := f.call(t, f.agent, "GET", "/admin/v1/kt/bills?month=2026-12", nil, 200)["totals"].(map[string]any); tot["due"] != float64(3000) {
+		t.Fatalf("still to pay = %v", tot)
+	}
+
+	// Lower than what they paid: nothing more to pay, and the agent sees what was paid.
+	patch := func(id string, body map[string]any) map[string]any {
+		body["reason"] = "test"
+		return f.call(t, f.agent, "PATCH", "/admin/v1/kt/bills/"+id, body, 200)
+	}
+	if b = patch(dec, map[string]any{"amountKrw": 40000}); b["state"] != "marked_paid" || b["paidBeforeKrw"] != float64(41000) {
+		t.Fatalf("after a lower amount = %v", b)
+	}
+
+	// The money didn't arrive: the whole amount is owed, and the student hears it.
+	if b = patch(dec, map[string]any{"state": "due"}); b["state"] != "due" || b["paidBeforeKrw"] != nil {
+		t.Fatalf("not received = %v", b)
+	}
+	if last() != "KT-ийн төлбөр орж ирээгүй байна" {
+		t.Fatalf("told %q", last())
+	}
+	patch(dec, map[string]any{"dueOn": "2026-12-28"})
+	if last() != "KT-ийн төлбөр төлөх өдөр өөрчлөгдлөө" {
+		t.Fatalf("told %q", last())
+	}
+	patch(dec, map[string]any{"state": "withdrawn"})
+	if last() != "KT-ийн төлбөр хүчингүй боллоо" {
+		t.Fatalf("told %q", last())
+	}
+	patch(dec, map[string]any{"state": "due"})
+
+	// One reminder three days after the due day; none for a month KT's newer sheet already carries.
+	runHourly := func() {
+		f.env.Exec(t, `insert into app.jobs (kind) values ('kt.hourly')`)
+		for range 50 {
+			if worked, err := f.env.Deps.Jobs.RunOnce(context.Background()); err != nil {
+				t.Fatal(err)
+			} else if !worked {
+				return
+			}
+		}
+	}
+	f.setClock(f.now.AddDate(0, 0, 21)) // 31 December
+	before := f.ktMessages(t, s)
+	runHourly()
+	runHourly()
+	if n := f.ktMessages(t, s) - before; n != 1 {
+		t.Fatalf("overdue reminders = %d, want 1", n)
+	}
+	f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"bills": map[string]any{"earlierUnpaid": "hide", "markPaidUndoHours": 0}}, 200)
+	if r := f.call(t, f.agent, "POST", "/admin/v1/kt/bills/remind", map[string]any{"month": "2026-11", "billIds": []string{nov}}, 200); r["notDue"] != float64(1) {
+		t.Fatalf("reminded of a bill the student can't pay: %v", r)
+	}
+}

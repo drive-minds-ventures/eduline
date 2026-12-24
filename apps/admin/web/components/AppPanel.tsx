@@ -54,7 +54,8 @@ const chatDownloadPath = (base: string, id: string) => {
   return goPath(path);
 };
 
-const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const chatLinkPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 
 type ActionCard = (typeof materialCards)[number];
 
@@ -208,7 +209,7 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
                   <FileText size={16} /> <span>{file.name}</span>
                 </a>
               ))}
-              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
+              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
             </div>
           );
         })}

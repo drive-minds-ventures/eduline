@@ -7,14 +7,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarClock, Check, ExternalLink, MessageCircle, Plus, RefreshCw, Search, Smartphone, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ExternalLink, IdCard, MessageCircle, Plus, RefreshCw, Search, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { Avatar, Badge, Callout, Card, Drawer, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { useT } from '../i18n';
 import { useKtT, type KtText } from '../ktText';
 import {
-  K, QUEUE_TABS, dayText, daysSinceIso, daysUntil, feeText, fromUbInput, localNumber, money, seoulToday, toUbInput, ubDay, visitText, won,
+  K, QUEUE_TABS, dayInWords, dayText, daysSinceIso, daysUntil, feeText, fromUbInput, localNumber, money, seoulToday, toUbInput, ubDay, visitText, won,
   useKtDeal, useKtMe, useKtQueue, useKtSettings,
   type KtBackfillResult, type KtDeal, type KtMe, type KtPlanSnapshot, type KtQueueRow, type QueueTab,
 } from '../kt';
@@ -116,20 +116,32 @@ export const planLine = (k: KtText, p: KtPlanSnapshot | null | undefined) => {
   return parts.join(' · ');
 };
 
-/** Opens a student's Bitrix24 card from their app account (the deal it is linked to). */
-export function useOpenStudent() {
-  const openRec = useOpenRecord();
-  const toast = useToast();
+/** Who a student is and how to reach them. KT agents have no right to the full student card, so only admins get
+ *  the button to it. */
+export function StudentInfo({ studentId, admin, onClose }: { studentId: string; admin: boolean; onClose: () => void }) {
   const k = useKtT();
-  return async (studentId: string) => {
-    try {
-      const s = await api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId)}`);
-      if (s.bitrixDealId) openRec({ entityTypeId: 2, id: s.bitrixDealId });
-      else toast(k.notLinked, 'error');
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  };
+  const openRec = useOpenRecord();
+  const student = useQuery({
+    queryKey: ['app', 'student', studentId],
+    queryFn: () => api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId)}`),
+  });
+  const s = student.data;
+  const dealId = s?.bitrixDealId;
+  return (
+    <Modal size="sm" title={s ? studentName(s) : k.openStudent} onClose={onClose} footer={
+      <>
+        {admin && dealId && <button className="btn" onClick={() => { onClose(); openRec({ entityTypeId: 2, id: dealId }); }}><ExternalLink size={14} />{k.openCard}</button>}
+        <span className="grow" /><button className="btn btn-primary" onClick={onClose}>{k.close}</button>
+      </>
+    }>
+      {student.isLoading ? <Skeleton lines={3} /> : student.error || !s ? <KtError error={student.error} onRetry={() => student.refetch()} /> : (
+        <dl className="fin-dl">
+          <dt>{k.fPhone}</dt><dd>{s.phone ? <a href={`tel:${s.phone}`}>{localNumber(s.phone)}</a> : '-'}</dd>
+          <dt>{k.fEmail}</dt><dd>{s.email ? <a href={`mailto:${s.email}`}>{s.email}</a> : '-'}</dd>
+        </dl>
+      )}
+    </Modal>
+  );
 }
 
 const studentName = (s: Pick<AppStudent, 'firstName' | 'lastName' | 'email' | 'phone'>) =>
@@ -349,7 +361,7 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
   const k = useKtT();
   const { lang } = useT();
   const deal = useKtDeal(id);
-  const openStudent = useOpenStudent();
+  const [about, setAbout] = useState(false);
   const nav = useNavigate();
   const toast = useToast();
   const writeTo = async (studentId: string) => {
@@ -380,8 +392,8 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
             ) : (
               work && d.status !== 'cancelled' && d.status !== 'ended' && (
                 <div className="kt-actions">
-                  {open && <button className="btn" onClick={() => setAct('visit')}><CalendarClock size={16} />{d.status === 'visit_booked' ? k.aMoveVisit : k.aVisit}</button>}
-                  {open && <button className="btn btn-primary" onClick={() => setAct('sign')}><Check size={16} />{k.aSign}</button>}
+                  {open && <button className={`btn ${d.status === 'requested' ? 'btn-primary' : ''}`} onClick={() => setAct('visit')}><CalendarClock size={16} />{d.status === 'visit_booked' ? k.aMoveVisit : k.aVisit}</button>}
+                  {open && <button className={`btn ${d.status === 'visit_booked' ? 'btn-primary' : ''}`} onClick={() => setAct('sign')}><Check size={16} />{k.aSign}</button>}
                   {d.status === 'signed' && <button className="btn btn-primary" onClick={() => setAct('hand')}><Smartphone size={16} />{k.aHand}</button>}
                   {me.can.commissionEnter && (d.status === 'signed' || d.status === 'sim_handed') && <button className="btn" onClick={() => setAct('commission')}>{k.aCommission}</button>}
                   <button className="btn btn-ghost" onClick={() => setAct('edit')}>{k.aEdit}</button>
@@ -408,8 +420,8 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
               {d.status === 'cancelled' && <><dt>{k.fCancel}</dt><dd>{d.cancelReason || '-'}{d.cancelledBy && <div className="muted small">{k.cancelledBy[d.cancelledBy]}</div>}</dd></>}
               {d.requestNote && <><dt>{k.fRequestNote}</dt><dd className="kt-pre">{d.requestNote}</dd></>}
               {d.note && <><dt>{k.fNote}</dt><dd className="kt-pre">{d.note}</dd></>}
-              <dt>{k.fSource}</dt><dd>{k.source[d.source] || d.source} · {whenShort(d.createdAt, lang)}</dd>
-              {d.consentAt && <><dt>{k.fConsent}</dt><dd>{whenShort(d.consentAt, lang)}</dd></>}
+              <dt>{k.fSource}</dt><dd>{k.source[d.source] || d.source} · {dayInWords(d.createdAt, lang)}</dd>
+              {d.consentAt && <><dt>{k.fConsent}</dt><dd>{dayInWords(d.consentAt, lang)}</dd></>}
               {!!d.pastNumbers?.length && <><dt>{k.fPast}</dt><dd>{d.pastNumbers.map((p) => <div key={p.number} className="tnum">{localNumber(p.number)} <span className="muted small">{[p.fromOn, p.toOn].filter(Boolean).join(' – ')}</span></div>)}</dd></>}
               {(d.bitrixSync !== 'none' || advanced) && (
                 <><dt>{k.fBitrix}</dt><dd>
@@ -420,19 +432,18 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
               )}
             </dl>
             <div className="row-actions">
-              <button className="btn btn-sm" onClick={() => openStudent(d.studentId)}><ExternalLink size={14} />{k.openStudent}</button>
+              <button className="btn btn-sm" onClick={() => setAbout(true)}><IdCard size={14} />{k.openStudent}</button>
               {work && <button className="btn btn-sm" onClick={() => { void writeTo(d.studentId); }}><MessageCircle size={14} />{k.chatWrite}</button>}
               {work && d.bitrixSync === 'failed' && <RetryBitrix deal={d} onStale={() => deal.refetch()} />}
               {work && advanced && !act && <button className="btn btn-sm btn-ghost" onClick={() => setAct('bitrix')}>{k.bitrixLink}</button>}
             </div>
+            {about && <StudentInfo studentId={d.studentId} admin={me.canEditSettings} onClose={() => setAbout(false)} />}
           </>
         )}
       </div>
     </Drawer>
   );
 }
-
-const whenShort = (iso: string, lang: string) => new Intl.DateTimeFormat(lang === 'mn' ? 'mn-MN' : lang === 'ko' ? 'ko-KR' : 'en-GB', { dateStyle: 'medium' }).format(new Date(iso));
 
 /** Sends one step of a deal; a "stale" answer reloads the deal so nobody saves over someone else's change. */
 function useDealStep(deal: KtDeal, onDone: () => void, onStale: () => void) {
@@ -483,7 +494,7 @@ function DealAction({ act, deal, me, onDone, onStale }: { act: Act; deal: KtDeal
     signedOn: seoulToday(),
     months: deal.contractMonths ? String(deal.contractMonths) : plan?.contractMonths ? String(plan.contractMonths) : '',
     simType: (deal.simType || (plan?.kind === 'esim' ? 'esim' : 'sim')) as 'sim' | 'esim',
-    handOver: true,
+    handOver: false,
     handedOn: seoulToday(),
   });
   const [hand, setHand] = useState({ simType: (deal.simType || 'sim') as 'sim' | 'esim', handedOn: seoulToday() });

@@ -12,7 +12,7 @@ import { shortDate } from '../lib';
 import { useKtT } from '../ktText';
 import { useChatSocket } from '../useChatSocket';
 import { K, localNumber, useKtChat, useKtChats, type KtConversation, type KtMe } from '../kt';
-import { KtError, OneStudent, StatusBadge, useOpenStudent } from './Kt';
+import { KtError, OneStudent, StatusBadge, StudentInfo } from './Kt';
 
 /** Opens (or starts) a student's KT chat and answers its id. */
 export const openKtChat = (studentId: string) => api.post<KtConversation>(`${K}/chats`, { studentId });
@@ -22,7 +22,7 @@ export function ChatTab({ me }: { me: KtMe }) {
   const { lang } = useT();
   const qc = useQueryClient();
   const toast = useToast();
-  const openStudent = useOpenStudent();
+  const [about, setAbout] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const picked = params.get('c');
   const pick = (id: string) => setParams({ c: id }, { replace: true });
@@ -97,7 +97,7 @@ export function ChatTab({ me }: { me: KtMe }) {
                     {cur.koreanNumber && <small className="muted tnum">{localNumber(cur.koreanNumber)}</small>}
                   </span>
                 </div>
-                <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {k.openStudent}</button>
+                <button className="btn btn-sm" onClick={() => setAbout(cur.studentId)}><IdCard size={15} /> {k.openStudent}</button>
               </div>
               <ChatThread key={picked} cards={false} messages={chat.data?.items || []} studentName={cur.studentName} canWrite={work}
                 basePath={`${K}/chats/${picked}`} nextCursor={chat.data?.nextCursor} sending={send.isPending} emptyText={k.chatEmpty}
@@ -105,6 +105,7 @@ export function ChatTab({ me }: { me: KtMe }) {
             </>
           )}
       </div>
+      {about && <StudentInfo studentId={about} admin={me.canEditSettings} onClose={() => setAbout(null)} />}
       {starting && <StartChat onClose={() => setStarting(false)} onOpen={(id) => { setStarting(false); pick(id); }} />}
     </div>
   );

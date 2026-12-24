@@ -754,6 +754,8 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
    ========================================================================== */
 .modal-xl { max-width: min(1240px, calc(100vw - 48px)); height: min(860px, calc(100vh - 48px)); }
 .modal-xl .modal-body { display: flex; padding: 0; overflow: hidden; flex: 1; }
+/* The KT sheet's review: a long page of tables, which scrolls inside the window */
+.modal-xl .modal-body > .kt-review { flex: 1; min-width: 0; overflow: auto; padding: 4px 20px 18px; }
 .fb { display: grid; grid-template-rows: auto 1fr; flex: 1; min-height: 0; }
 .fb-top { display: flex; align-items: center; gap: 14px; padding: 4px 20px 14px; border-bottom: 1px solid var(--border); }
 .fb-search { position: relative; display: flex; align-items: center; flex: 1; max-width: 520px; }

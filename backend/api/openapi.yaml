@@ -2808,12 +2808,13 @@ components:
         daysBefore: { type: integer, minimum: 0, maximum: 14, description: '0 = no reminder before the due day' }
         onDueDay: { type: boolean }
         hour: { type: integer, minimum: 0, maximum: 21, description: Seoul time }
+        overdueDays: { type: integer, minimum: 0, maximum: 30, default: 3, description: 'One more reminder this many days after the due day. 0 = none.' }
         renewalDays: { type: integer, minimum: 0, maximum: 120, default: 30, description: 'Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).' }
     KtBillRules:
       type: object
       required: [earlierUnpaid, markPaidUndoHours]
       properties:
-        earlierUnpaid: { type: string, enum: [hide, show], description: 'show: an earlier month still due stays on the student''s KT screen. hide (default): KT''s sheet already carries what is owed.' }
+        earlierUnpaid: { type: string, enum: [hide, show], description: 'show: an earlier month still due stays on the student''s KT screen. hide: KT''s sheet already carries what is owed, so only the newest month can be paid and reminded.' }
         markPaidUndoHours: { type: integer, minimum: 0, maximum: 72, description: '0 = until midnight Seoul time on the day it was marked' }
     KtColumnMap:
       type: object
@@ -2905,7 +2906,7 @@ components:
         unanswered: { type: boolean, description: 'The last message is the student''s, whoever has read it' }
     KtBill:
       type: object
-      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt]
+      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt, paidBeforeKrw]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -2926,6 +2927,7 @@ components:
         editReason: { type: string }
         updatedAt: { type: string, format: date-time }
         remindedAt: { type: [string, 'null'], format: date-time, description: The last reminder sent about this bill }
+        paidBeforeKrw: { type: [integer, 'null'], format: int64, description: 'What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid it is more than the amount.' }
     KtStudentHome:
       type: object
       description: The student's KT screen. The pay-to account comes only with a bill.
@@ -2936,7 +2938,7 @@ components:
         request: { $ref: '#/components/schemas/KtRequestInfo' }
         bill: { oneOf: [{ $ref: '#/components/schemas/KtBill' }, { type: 'null' }], description: This month's bill (the newest) }
         earlier: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months, newest first (up to 12)' }
-        earlierUnpaid: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months still due (empty unless settings say show)' }
+        earlierUnpaid: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months still due, payable as well (empty when settings say hide)' }
         payTo: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
         payToChangedOn: { type: [string, 'null'], format: date, description: Set for 30 days after the account changed }
         help: { $ref: '#/components/schemas/KtHelp' }
@@ -3186,7 +3188,7 @@ components:
         ignored: { type: boolean }
     KtBillChange:
       type: object
-      required: [studentId, name, kind, oldAmountKrw, newAmountKrw, oldDueOn, newDueOn, losesPaidMark]
+      required: [studentId, name, kind, oldAmountKrw, newAmountKrw, oldDueOn, newDueOn, losesPaidMark, paidKrw]
       properties:
         studentId: { type: string, format: uuid }
         name: { type: string }
@@ -3195,7 +3197,8 @@ components:
         newAmountKrw: { type: [integer, 'null'], format: int64 }
         oldDueOn: { type: [string, 'null'], format: date }
         newDueOn: { type: [string, 'null'], format: date }
-        losesPaidMark: { type: boolean, description: The student marked the old bill paid and the amount changed }
+        losesPaidMark: { type: boolean, description: 'The student marked less than the new amount paid, or a paid bill goes away' }
+        paidKrw: { type: [integer, 'null'], format: int64, description: What the student has marked paid so far }
     KtReview:
       type: object
       required: [import, rows, counts, needsDecision, missing, published, changes, sameFileAs, columns]

@@ -41,8 +41,8 @@ const billRoute = "/partners/kt"
 // POST /admin/v1/kt/imports/{id}/publish {confirmSameFile}
 //
 // One transaction: the month's bills are made from the matched rows, the sheet published before for the month (if
-// any) is marked replaced, and each student is told. A bill whose amount didn't change keeps its "I paid" mark; a
-// changed amount clears the mark and the student is told the amount changed. Bills the old sheet made for
+// any) is marked replaced, and each student is told. A bill whose amount didn't change keeps its "I paid" mark;
+// after a changed amount the student owes only what they haven't marked paid (afterNewAmount). Bills the old sheet made for
 // students no longer on the sheet are withdrawn. A number the KT agent linked to a student who had another number
 // becomes the student's number, and the old one moves to their past numbers.
 func (m *Module) publishImport(w http.ResponseWriter, r *http.Request) error {
@@ -134,18 +134,28 @@ func (m *Module) publishImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		if prevID != nil {
 			rows, err := tx.Query(ctx, `
-				update app.kt_bills set state = 'withdrawn', edited_by = $2, edit_reason = 'not on the new sheet'
+				update app.kt_bills set state = 'withdrawn', edited_by = $2, edit_reason = 'Шинэ хүснэгтэд байхгүй'
 				where import_id = $1 and state <> 'withdrawn' and not (student_id = any($3))
-				returning id`, *prevID, a.AccountID, keys(students))
+				returning id::text, student_id::text, amount_krw`, *prevID, a.AccountID, keys(students))
 			if err != nil {
 				return err
 			}
-			for rows.Next() {
-				withdrawn++
+			type gone struct {
+				ID, Student string
+				Amount      int64
 			}
-			rows.Close()
-			if err := rows.Err(); err != nil {
+			list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gone])
+			if err != nil {
 				return err
+			}
+			withdrawn = len(list)
+			for _, b := range list {
+				if b.Amount <= 0 {
+					continue
+				}
+				if err := m.tellBill(ctx, tx, b.ID, b.Student, x.month, "withdrawn"); err != nil {
+					return err
+				}
 			}
 			if _, err := tx.Exec(ctx, `update app.kt_imports set status = 'replaced' where id = $1`, *prevID); err != nil {
 				return err
@@ -200,10 +210,12 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 		amount    int64
 		notified  bool
 		paid      bool // marked paid, also before it was withdrawn
+		before    *int64
+		oldDue    *time.Time
 	)
 	err := tx.QueryRow(ctx, `
-		select id::text, state, amount_krw, ready_notified_at is not null, marked_paid_at is not null from app.kt_bills
-		where student_id = $1 and bill_month = $2 for update`, row.Deal.StudentID, x.month).Scan(&id, &state, &amount, &notified, &paid)
+		select id::text, state, amount_krw, ready_notified_at is not null, marked_paid_at is not null, paid_before_krw, due_on from app.kt_bills
+		where student_id = $1 and bill_month = $2 for update`, row.Deal.StudentID, x.month).Scan(&id, &state, &amount, &notified, &paid, &before, &oldDue)
 	phone := nullable(row.Phone)
 	switch {
 	case db.IsNoRows(err):
@@ -214,7 +226,7 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 			return "", err
 		}
 		if *row.Amount > 0 {
-			if err := m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, false); err != nil {
+			if err := m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, "ready"); err != nil {
 				return "", err
 			}
 		}
@@ -224,16 +236,30 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 	}
 	if amount == *row.Amount && (state != "withdrawn" || paid) {
 		// Same amount: the "I paid" mark stays, or comes back when the sheet before this one was withdrawn.
-		_, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			update app.kt_bills set deal_id = $2, due_on = $3, phone = $4, import_id = $5, import_row_no = $6, edited_by = $7, edit_reason = '',
 			       state = case when state = 'withdrawn' then 'marked_paid' else state end
-			where id = $1`, id, row.Deal.ID, row.DueOn, phone, x.ID, row.RowNo, by)
-		return "kept", err
+			where id = $1`, id, row.Deal.ID, row.DueOn, phone, x.ID, row.RowNo, by); err != nil {
+			return "", err
+		}
+		if state != "due" || sameDay(oldDue, row.DueOn) || amount <= 0 {
+			return "kept", nil
+		}
+		// Still to pay, on another day: reminders start over and the student is told the new day.
+		if _, err := tx.Exec(ctx, `delete from app.kt_sent where key like $1`, "bill:"+id+":%"); err != nil {
+			return "", err
+		}
+		return "kept", m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, "due_day")
+	}
+	newState, before, message := afterNewAmount(*row.Amount, paidSoFar(amount, before, paid))
+	if message == "changed" && (!notified || state == "withdrawn") {
+		message = "ready"
 	}
 	if _, err := tx.Exec(ctx, `
 		update app.kt_bills set deal_id = $2, amount_krw = $3, due_on = $4, phone = $5, import_id = $6, import_row_no = $7,
-		       state = 'due', marked_paid_at = null, edited_by = $8, edit_reason = ''
-		where id = $1`, id, row.Deal.ID, *row.Amount, row.DueOn, phone, x.ID, row.RowNo, by); err != nil {
+		       state = $9, marked_paid_at = case when $9 = 'marked_paid' then coalesce(marked_paid_at, $11) end,
+		       paid_before_krw = $10, edited_by = $8, edit_reason = ''
+		where id = $1`, id, row.Deal.ID, *row.Amount, row.DueOn, phone, x.ID, row.RowNo, by, newState, before, m.now()); err != nil {
 		return "", err
 	}
 	// Messages already sent about the old amount (reminders) may go out again for the new one.
@@ -241,19 +267,47 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 		return "", err
 	}
 	if *row.Amount > 0 {
-		if err := m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, notified && state != "withdrawn"); err != nil {
+		if err := m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, message); err != nil {
 			return "", err
 		}
 	}
 	return "changed", nil
 }
 
-// tellBill: "your bill is ready" (or "your bill changed") in the student's inbox and as a push.
-func (m *Module) tellBill(ctx context.Context, tx pgx.Tx, billID, studentID string, month time.Time, changed bool) error {
-	title, body := billReadyText(month)
-	if changed {
-		title, body = billChangedText(month)
+// billMessage is what the student is told about a bill. No amount and no account, as in every KT push.
+func billMessage(kind string, month time.Time, due *time.Time) (title, body string) {
+	n := int(month.Month())
+	switch kind {
+	case "changed":
+		return billChangedText(month)
+	case "short":
+		return "KT-ийн төлбөр өөрчлөгдлөө", fmt.Sprintf("%d-р сарын KT-ийн төлбөрийн дүн нэмэгдсэн. "+
+			"Та өмнө төлсөн гэж тэмдэглэсэн тул зөвхөн зөрүүг төлнө. Аппаас харна уу.", n)
+	case "covered":
+		return "KT-ийн төлбөр өөрчлөгдлөө", fmt.Sprintf("%d-р сарын KT-ийн төлбөрийн дүн өөрчлөгдсөн. "+
+			"Таны төлсөн дүн хүрэлцэж байгаа тул нэмж төлөхгүй. Илүү төлсөн бол KT-ийн агенттай холбогдоорой.", n)
+	case "due_day":
+		if due != nil {
+			return "KT-ийн төлбөр төлөх өдөр өөрчлөгдлөө",
+				fmt.Sprintf("%d-р сарын KT-ийн төлбөрийг %d-р сарын %d-нд төлнө.", n, int(due.Month()), due.Day())
+		}
+	case "withdrawn":
+		return "KT-ийн төлбөр хүчингүй боллоо", fmt.Sprintf("%d-р сарын KT-ийн төлбөрийг төлөх шаардлагагүй. "+
+			"Аль хэдийн төлсөн бол KT-ийн агенттай холбогдоорой.", n)
+	case "not_received":
+		return "KT-ийн төлбөр орж ирээгүй байна", fmt.Sprintf("%d-р сарын KT-ийн төлбөр орж ирээгүй байна. "+
+			"Шилжүүлгээ шалгаад KT-ийн агенттай холбогдоорой.", n)
 	}
+	return billReadyText(month)
+}
+
+// tellBill puts one of billMessage's messages in the student's inbox, with a push.
+func (m *Module) tellBill(ctx context.Context, tx pgx.Tx, billID, studentID string, month time.Time, kind string) error {
+	var due *time.Time
+	if err := tx.QueryRow(ctx, `select due_on from app.kt_bills where id = $1`, billID).Scan(&due); err != nil {
+		return err
+	}
+	title, body := billMessage(kind, month, due)
 	if err := m.notif.NotifyTx(ctx, tx, studentID, "app", title, body, map[string]any{"route": billRoute, "ktBillId": billID}); err != nil {
 		return err
 	}
@@ -301,7 +355,7 @@ func (m *Module) withdrawImport(w http.ResponseWriter, r *http.Request) error {
 		if x.Status == "published" {
 			tag, err := tx.Exec(ctx, `
 				update app.kt_bills set state = 'withdrawn', edited_by = $2, edit_reason = $3
-				where import_id = $1 and state <> 'withdrawn'`, id, a.AccountID, "sheet withdrawn: "+in.Reason)
+				where import_id = $1 and state <> 'withdrawn'`, id, a.AccountID, "Хүснэгтийг хүчингүй болгосон: "+in.Reason)
 			if err != nil {
 				return err
 			}

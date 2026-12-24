@@ -250,7 +250,7 @@ func TestKTAccess(t *testing.T) {
 	f.call(t, f.agent, "PUT", "/admin/v1/kt/settings", map[string]any{"help": map[string]any{"agentName": "x"}}, 403)
 	set := f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"help": map[string]any{"agentName": "Сараа", "phone": "010-1111-2222"},
 		"reminders": map[string]any{"daysBefore": 3, "onDueDay": true, "hour": 9}}, 200)
-	if set["help"].(map[string]any)["agentName"] != "Сараа" || set["bills"].(map[string]any)["earlierUnpaid"] != "hide" {
+	if set["help"].(map[string]any)["agentName"] != "Сараа" || set["bills"].(map[string]any)["earlierUnpaid"] != "show" {
 		t.Fatalf("settings = %v", set)
 	}
 	f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"reminders": map[string]any{"daysBefore": 3, "onDueDay": true, "hour": 23}}, 400)
