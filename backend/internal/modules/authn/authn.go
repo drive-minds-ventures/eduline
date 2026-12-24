@@ -57,6 +57,8 @@ type Module struct {
 	verifier      *auth.Verifier
 	mail          mailer.Sender
 	limiter       *ipLimiter
+	sessions      *ipLimiter // refresh and logout: every open app calls them, and their tokens can't be guessed
+	logins        *ipLimiter // one address trying one e-mail's password
 	signupCodes   signupCodes
 	resetRequests signupCodes // Separate per-email cooldown and hourly budget for password recovery.
 	// dummyHash keeps login timing the same whether or not the e-mail exists.
@@ -65,13 +67,21 @@ type Module struct {
 
 func New(d *deps.Deps, v *auth.Verifier, m mailer.Sender) *Module {
 	h, _ := bcrypt.GenerateFromPassword([]byte("not-a-real-password-1"), bcryptCost)
-	return &Module{d: d, verifier: v, mail: m, limiter: newIPLimiter(rate.Every(3*time.Second), 20), dummyHash: h}
+	return &Module{
+		d: d, verifier: v, mail: m, dummyHash: h,
+		// A school's or office's Wi-Fi is one address for everyone on it: a class signing up together must fit.
+		limiter:  newIPLimiter(rate.Every(time.Second), 100),
+		sessions: newIPLimiter(rate.Every(100*time.Millisecond), 300),
+		logins:   newIPLimiter(rate.Every(10*time.Second), 10),
+	}
 }
 
 // PublicRoutes need no token. Mounted under /v1.
 func (m *Module) PublicRoutes(r chi.Router) {
 	r.Route("/auth", func(r chi.Router) {
-		r.Use(m.limiter.middleware)
+		r.With(m.sessions.middleware).Post("/refresh", httpx.H(m.refresh))
+		r.With(m.sessions.middleware).Post("/logout", httpx.H(m.logout))
+		r = r.With(m.limiter.middleware)
 		r.Post("/signup", httpx.H(m.signup)) // Keep the original contract for installed builds.
 		r.Post("/signup/invite", httpx.H(m.checkSignupInvite))
 		r.Post("/signup/code", httpx.H(m.sendSignupCode))
@@ -79,8 +89,6 @@ func (m *Module) PublicRoutes(r chi.Router) {
 		r.Post("/signup/complete", httpx.H(m.completeStudentSignup))
 		r.Post("/signup/verify", httpx.H(m.verifySignup))
 		r.Post("/login", httpx.H(m.login))
-		r.Post("/refresh", httpx.H(m.refresh))
-		r.Post("/logout", httpx.H(m.logout))
 		r.Post("/password/forgot", httpx.H(m.forgot))
 		r.Post("/password/reset", httpx.H(m.reset))
 		m.staffRoutes(r)
@@ -112,6 +120,7 @@ type credentialsIn struct {
 var (
 	errInvalidCredentials = httpx.NewError(http.StatusUnauthorized, "invalid_credentials", "")
 	errEmailExists        = httpx.NewError(http.StatusConflict, "email_exists", "")
+	errRateLimited        = httpx.NewError(http.StatusTooManyRequests, "rate_limited", "")
 	errInvalidCode        = httpx.NewError(http.StatusBadRequest, "invalid_code", "")
 )
 
@@ -127,10 +136,10 @@ func (m *Module) signup(w http.ResponseWriter, r *http.Request) error {
 	if err := checkPassword(in.Password); err != nil {
 		return err
 	}
-	return m.createAccount(w, r, email, in.Password, nil)
+	return m.createAccount(w, r, email, in.Password, nil, false) // this old contract has no code
 }
 
-func (m *Module) createAccount(w http.ResponseWriter, r *http.Request, email, password string, invite *string) error {
+func (m *Module) createAccount(w http.ResponseWriter, r *http.Request, email, password string, invite *string, emailProven bool) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
 		return err
@@ -150,7 +159,8 @@ func (m *Module) createAccount(w http.ResponseWriter, r *http.Request, email, pa
 		kind = "guardian"
 	}
 	// The unique index on lower(email) decides races with another signup after the code was sent.
-	tag, err := tx.Exec(r.Context(), `insert into app.accounts (id, kind, email) values ($1, $3, $2) on conflict do nothing`, id, email, kind)
+	tag, err := tx.Exec(r.Context(), `insert into app.accounts (id, kind, email, email_verified_at)
+		values ($1, $3, $2, case when $4 then now() end) on conflict do nothing`, id, email, kind, emailProven)
 	if err != nil {
 		return err
 	}
@@ -180,7 +190,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	id, email, err := m.checkCredentials(r.Context(), in)
+	id, email, err := m.checkCredentials(r, in)
 	if err != nil {
 		return err
 	}
@@ -192,8 +202,12 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) error {
 }
 
 // checkCredentials returns the account for a correct e-mail and password, in the same time either way.
-func (m *Module) checkCredentials(ctx context.Context, in credentialsIn) (id, email string, err error) {
+func (m *Module) checkCredentials(r *http.Request, in credentialsIn) (id, email string, err error) {
+	ctx := r.Context()
 	email = strings.ToLower(strings.TrimSpace(in.Email))
+	if !m.logins.allow(httpx.IP(r) + " " + email) {
+		return "", "", errRateLimited
+	}
 	var hash string
 	err = m.d.DB.QueryRow(ctx, `
 		select a.id, c.password_hash from app.accounts a join app.credentials c on c.account_id = a.id
@@ -449,6 +463,10 @@ func (m *Module) reset(w http.ResponseWriter, r *http.Request) error {
 		accountID, string(hash)); err != nil {
 		return err
 	}
+	// The code came to their e-mail, so it is theirs.
+	if _, err := tx.Exec(r.Context(), `update app.accounts set email_verified_at = coalesce(email_verified_at, now()) where id = $1`, accountID); err != nil {
+		return err
+	}
 	// A reset signs out every device.
 	if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, accountID); err != nil {
 		return err
@@ -581,21 +599,24 @@ func newIPLimiter(every rate.Limit, burst int) *ipLimiter {
 	return &ipLimiter{every: every, burst: burst, ips: map[string]*rate.Limiter{}}
 }
 
+func (l *ipLimiter) allow(key string) bool {
+	l.mu.Lock()
+	lim, ok := l.ips[key]
+	if !ok {
+		if len(l.ips) > 100_000 { // crude memory cap
+			l.ips = map[string]*rate.Limiter{}
+		}
+		lim = rate.NewLimiter(l.every, l.burst)
+		l.ips[key] = lim
+	}
+	l.mu.Unlock()
+	return lim.Allow()
+}
+
 func (l *ipLimiter) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := httpx.IP(r)
-		l.mu.Lock()
-		lim, ok := l.ips[ip]
-		if !ok {
-			if len(l.ips) > 100_000 { // crude memory cap
-				l.ips = map[string]*rate.Limiter{}
-			}
-			lim = rate.NewLimiter(l.every, l.burst)
-			l.ips[ip] = lim
-		}
-		l.mu.Unlock()
-		if !lim.Allow() {
-			httpx.WriteError(w, r, httpx.NewError(http.StatusTooManyRequests, "rate_limited", ""))
+		if !l.allow(httpx.IP(r)) {
+			httpx.WriteError(w, r, errRateLimited)
 			return
 		}
 		next.ServeHTTP(w, r)

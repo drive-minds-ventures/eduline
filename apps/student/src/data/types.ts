@@ -60,7 +60,8 @@ export type Choice =
    *  aren't in the static academy list that the summary otherwise reads. */
   | { kind: 'course'; courseId: string; slotId: string; label?: string }
   | { kind: 'school'; schoolId: string; intake: string }
-  | { kind: 'program'; universityId: string; programId: string };
+  /** Without programId the student chose the university and no programme yet. */
+  | { kind: 'program'; universityId: string; programId?: string };
 
 /* ───────────── Eduline academy courses (M12, M13) ───────────── */
 

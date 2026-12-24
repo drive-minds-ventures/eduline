@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { User } from '@/data/types';
+import { useContractOnFocus } from '@/features/contract/contract';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
+import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Icon, IconTile, JourneyTimeline, Tag, Text, type StepState, type TagTone, type TimelineStep } from '@/ui';
 
@@ -211,16 +213,25 @@ export function EndedCards({ tracks }: { tracks: ApplicationTrack[] }) {
 
 /** Journey tab after the contract: the contract step done, then each track's milestones. Also the parent's Явц tab. */
 export function AfterContractJourney({ tracks, forParent }: { tracks: ApplicationTrack[]; forParent?: boolean }) {
+  const user = useSession((s) => s.user);
+  // Only a contract signed in the app can be read there; one signed on paper has nothing to open.
+  const readable = useContractOnFocus(forParent ? null : user).data?.status === 'signed';
   return (
     <View style={{ gap: 16 }}>
-      <Card padding={14} style={styles.contractDone}>
+      <Card
+        padding={14}
+        style={styles.contractDone}
+        onPress={readable ? () => router.push('/contract') : undefined}
+        accessibilityLabel={readable ? 'Гэрээ байгуулсан, гэрээгээ үзэх' : undefined}>
         <View style={styles.check}>
           <Icon icon={Check} size={16} color={palette.navy} strokeWidth={3} />
         </View>
         <Text variant="bodyStrong" color="primary" style={{ flex: 1 }}>
           Гэрээ байгуулсан
         </Text>
-        <Tag label="Дууссан" tone="success" size="sm" />
+        <View>
+          <Tag label={readable ? 'Үзэх' : 'Дууссан'} tone="success" size="sm" />
+        </View>
       </Card>
       {tracks.map((t) => (
         <View key={t.process} style={{ gap: 10 }}>

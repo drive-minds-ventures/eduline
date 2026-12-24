@@ -260,7 +260,7 @@ func TestPrimaryDealMatchesPrimaryProgramAndBitrixStatus(t *testing.T) {
 	}
 
 	// With Bitrix writes disabled, linking transitions pending+null-deal to 'skipped' (never 'matched').
-	if _, err := accounts.New(e.Deps, nil).LinkBitrixGroup(ctx, stu, "language"); err != nil {
+	if _, err := accounts.New(e.Deps, nil, nil).LinkBitrixGroup(ctx, stu, "language"); err != nil {
 		t.Fatalf("LinkBitrixGroup (writes disabled): %v", err)
 	}
 	var status string

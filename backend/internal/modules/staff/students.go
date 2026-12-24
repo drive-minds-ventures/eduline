@@ -5,6 +5,7 @@ package staff
 // dashboard reads it there); this is only the app account and its link.
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -25,22 +27,26 @@ import (
 
 // AppStudent is the AppStudent schema in api/openapi.yaml.
 type AppStudent struct {
-	ID               string     `json:"id"`
-	Email            *string    `json:"email"`
-	Phone            *string    `json:"phone"`
-	FirstName        string     `json:"firstName"`
-	LastName         string     `json:"lastName"`
-	BirthDate        *string    `json:"birthDate"`
-	Group            *string    `json:"group"`
-	Programs         []string   `json:"programs"`
-	PackageID        *string    `json:"packageId"`
-	ApplyFrom        string     `json:"applyFrom"`
-	Degree           string     `json:"degree"`
-	BitrixStatus     string     `json:"bitrixStatus"`
-	BitrixContactID  *int64     `json:"bitrixContactId"`
-	BitrixDealID     *int64     `json:"bitrixDealId"`
-	BitrixError      *string    `json:"bitrixError"`
-	BitrixLinkedAt   *time.Time `json:"bitrixLinkedAt"`
+	ID              string     `json:"id"`
+	Email           *string    `json:"email"`
+	Phone           *string    `json:"phone"`
+	FirstName       string     `json:"firstName"`
+	LastName        string     `json:"lastName"`
+	BirthDate       *string    `json:"birthDate"`
+	Group           *string    `json:"group"`
+	Programs        []string   `json:"programs"`
+	PackageID       *string    `json:"packageId"`
+	ApplyFrom       string     `json:"applyFrom"`
+	Degree          string     `json:"degree"`
+	BitrixStatus    string     `json:"bitrixStatus"`
+	BitrixContactID *int64     `json:"bitrixContactId"`
+	BitrixDealID    *int64     `json:"bitrixDealId"`
+	BitrixError     *string    `json:"bitrixError"`
+	BitrixLinkedAt  *time.Time `json:"bitrixLinkedAt"`
+	// MatchContactID: the CRM contact with the same phone or an e-mail nobody proved, waiting for staff to say whether
+	// it is this person (relinkStudent); MatchDealID is its newest deal, to open and compare.
+	MatchContactID   *int64     `json:"matchContactId"`
+	MatchDealID      *int64     `json:"matchDealId"`
 	ContractSignedAt *time.Time `json:"contractSignedAt"`
 	// AppContract: the contract signed in the app (modules/contracts), null until then · pending_guardian: signed
 	// by a student under 18, waiting for a parent's co-signature · signed.
@@ -57,7 +63,10 @@ const studentCols = `
 	coalesce((select array_agg(sp.group_id order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc)
 	          from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active'), '{}'),
 	s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
-	s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at,
+	s.bitrix_error, s.bitrix_linked_at, s.match_contact_id,
+	(select max(r.id) from app.crm_records r where s.match_contact_id is not null and r.entity_type_id = 2 and r.deleted_at is null
+	 and r.fields->>'contactId' = s.match_contact_id::text),
+	s.contract_signed_at,
 	(select case when g.id is null and s.birth_date + interval '18 years' > (c.signed_at at time zone 'UTC')
 		then 'pending_guardian' else 'signed' end
 	 from app.student_contracts c left join app.guardian_contract_signatures g on g.contract_id = c.id
@@ -75,7 +84,7 @@ func scanStudent(row scanner) (AppStudent, error) {
 	var s AppStudent
 	err := row.Scan(&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.Programs, &s.PackageID,
 		&s.ApplyFrom, &s.Degree, &s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError,
-		&s.BitrixLinkedAt, &s.ContractSignedAt, &s.AppContract, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
+		&s.BitrixLinkedAt, &s.MatchContactID, &s.MatchDealID, &s.ContractSignedAt, &s.AppContract, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
 	if s.Programs == nil {
 		s.Programs = []string{}
 	}
@@ -202,21 +211,49 @@ func (m *Module) getStudent(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, s)
 }
 
-// POST /admin/v1/students/{id}/relink → AppStudent: match the student to Bitrix24 again (the same job that runs
-// when they save their profile). It finds the contact by phone, then e-mail, or creates one; it never moves a stage.
+// POST /admin/v1/students/{id}/relink {match?} → AppStudent: match the student to Bitrix24 again (the same job that runs
+// when they save their profile). It finds the contact by their proven e-mail or creates one; it never moves a stage. One
+// with the same phone waits for staff (matchContactId): match "same" links the account to that contact, "new" says it is
+// someone else, and a contact is made for the student.
 // The answer shows status "pending" until the job has run.
 func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	var in struct {
+		Match string `json:"match"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(r, &in); err != nil {
+			return err
+		}
+	}
+	if in.Match != "" && in.Match != "same" && in.Match != "new" {
+		return httpx.BadRequest("match: same or new")
+	}
 	before, err := m.loadStudent(ctx, id)
 	if err != nil {
 		return err
+	}
+	if in.Match != "" {
+		if before.MatchContactID == nil || before.BitrixContactID != nil {
+			return httpx.NewError(http.StatusConflict, "no_match", "")
+		}
+		if ok, err := m.access.ReadsContact(r, *before.MatchContactID); err != nil || !ok {
+			return cmp.Or(err, error(httpx.ErrForbidden))
+		}
+	} else if ok, err := m.access.ReadsAppStudent(r, id); err != nil || !ok {
+		return cmp.Or(err, error(httpx.ErrForbidden))
 	}
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	if in.Match != "" {
+		if err := answerMatch(ctx, tx, id, *before.MatchContactID, in.Match == "same"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
 		return err
 	}
@@ -224,7 +261,8 @@ func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "student.relink", "student:"+id,
-		map[string]any{"before": map[string]any{"bitrixStatus": before.BitrixStatus, "bitrixContactId": before.BitrixContactID}}); err != nil {
+		map[string]any{"before": map[string]any{"bitrixStatus": before.BitrixStatus, "bitrixContactId": before.BitrixContactID,
+			"matchContactId": before.MatchContactID}, "match": in.Match}); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -235,6 +273,37 @@ func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.OK(w, s)
+}
+
+// answerMatch saves what staff said about the contact an account was matched with, and ticks off their to-do.
+func answerMatch(ctx context.Context, tx pgx.Tx, id string, contact int64, same bool) error {
+	by := auth.MustFrom(ctx).AccountID
+	if !same {
+		if _, err := tx.Exec(ctx, `update app.students set match_contact_id = null, match_refused_at = now() where account_id = $1`, id); err != nil {
+			return err
+		}
+		return crm.PhoneMatchSettled(ctx, tx, id, by)
+	}
+	// Two answers for one contact at once must not both see it free.
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('contact-match'), hashtext($1::text))`, strconv.FormatInt(contact, 10)); err != nil {
+		return err
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `select exists (select 1 from app.students where bitrix_contact_id = $1 and account_id <> $2)`, contact, id).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return httpx.NewError(http.StatusConflict, "contact_taken", "another app account is linked to this person")
+	}
+	tag, err := tx.Exec(ctx, `update app.students set bitrix_contact_id = $2, bitrix_linked_at = now(), match_contact_id = null
+		where account_id = $1 and bitrix_contact_id is null and match_contact_id = $2`, id, contact)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return httpx.NewError(http.StatusConflict, "no_match", "")
+	}
+	return crm.PhoneMatchSettled(ctx, tx, id, by)
 }
 
 func validProgramGroup(g string) bool {

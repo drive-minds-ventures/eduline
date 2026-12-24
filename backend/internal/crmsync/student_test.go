@@ -41,14 +41,14 @@ func TestStudentPagesFromTheCopy(t *testing.T) {
 	if rows.Err() != nil || len(deals) < 3 {
 		t.Fatalf("demo deals with a contact: %d, %v", len(deals), rows.Err())
 	}
-	var consultants, checklists int
+	var consultants, checklists, applied int
 	for _, d := range deals {
 		deal, contact := d[0], d[1]
 		id, _ := p.SeedStudent(t, "test", "copy")
 		p.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = $1`, contact)
 		p.Exec(t, `update app.students set bitrix_deal_id = $2, bitrix_contact_id = $3, group_id = 'higher' where account_id = $1`, id, deal, contact)
 		tok := p.Token(t, id)
-		for _, path := range []string{"/v1/application-status", "/v1/documents"} {
+		for _, path := range []string{"/v1/application-status", "/v1/documents", "/v1/applications", "/v1/key-dates"} {
 			want := p.live.Do(t, "GET", path, tok, nil)
 			p.portal.requests()
 			got := p.Do(t, "GET", path, tok, nil)
@@ -61,6 +61,9 @@ func TestStudentPagesFromTheCopy(t *testing.T) {
 			if strings.Contains(got.Body.String(), `"consultant":{`) {
 				consultants++
 			}
+			if path == "/v1/applications" && got.Body.Len() > 60 {
+				applied++
+			}
 			if path == "/v1/documents" && !strings.Contains(got.Body.String(), `"groups":[]`) {
 				checklists++
 			}
@@ -68,6 +71,9 @@ func TestStudentPagesFromTheCopy(t *testing.T) {
 				t.Errorf("deal %d %s differs\nBitrix24: %.800s\ncopy:     %.800s", deal, path, want.Body, got.Body)
 			}
 		}
+	}
+	if applied == 0 {
+		t.Error("want a student with school applications")
 	}
 	if consultants == 0 || checklists == 0 {
 		t.Errorf("want a student with a consultant (%d) and one with a document checklist (%d)", consultants, checklists)

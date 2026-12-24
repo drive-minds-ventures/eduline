@@ -61,7 +61,7 @@ export default function SubmittedScreen() {
             Таны зөвлөх
           </Text>
           <Text variant="caption" color="textMuted">
-            {advisor.role} · {advisor.reply}
+            {advisor.role}
           </Text>
         </View>
       </Card>

@@ -170,9 +170,11 @@ it within about a second.
   Bitrix24 has the first time it is opened (then it is kept here, below), making a new contact or deal at sign-up
   (Bitrix24 gives the id), and anything while the copy is off or stale (`Holds` is false): those send the student's
   waiting changes first (`Settle`), then read Bitrix24 itself.
-- Sign-up linking (`accounts/bitrixlink.go`) looks for the student's contact by phone, then e-mail, in our copy; a
-  number the copy doesn't know is asked of Bitrix24 before a contact is made, since people who only called or wrote are
-  contacts there and not here. The open or WON deal is read from the copy; a new contact or deal is read back into it.
+- Sign-up linking (`accounts/bitrixlink.go`) looks for the student's contact by the e-mail they proved with a code, in
+  our copy. One that only shares their phone waits for staff to say who it is (`match_contact_id`, `POST
+  /admin/v1/students/{id}/relink`). What the copy doesn't know is asked of Bitrix24 before a contact is made, since
+  people who only called or wrote are contacts there and not here. The open or WON deal is read from the copy; a new
+  contact or deal is read back into it.
 - `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at

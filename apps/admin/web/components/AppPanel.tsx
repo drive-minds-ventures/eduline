@@ -12,6 +12,7 @@ import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import { MatchQuestion } from './MatchQuestion';
 import { DocumentScreening } from './DocumentScreening';
 import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm, LanguageSchoolChoice } from '@eduline/api';
 import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
@@ -301,6 +302,13 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
   if (link.error) return <AppError error={link.error} onRetry={() => link.refetch()} />;
   const d = link.data!;
   if (!d.configured) return <EmptyState icon={<PlugZap size={22} />} title={a.notConfiguredTitle} />;
+  if (!d.student && d.match) {
+    return (
+      <MatchQuestion studentId={d.match.id}>
+        <p><b>{a.match.account}:</b> {[d.match.name, d.match.phone, d.match.email].filter(Boolean).join(' · ')} · {shortDate(d.match.createdAt, lang)}</p>
+      </MatchQuestion>
+    );
+  }
   if (!d.student) return <EmptyState icon={<Smartphone size={22} />} title={a.notInApp}>{a.notInAppHint}</EmptyState>;
   const s = d.student;
   return (

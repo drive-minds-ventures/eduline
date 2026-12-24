@@ -39,6 +39,7 @@ const (
 	choicesTodo = "choices:"
 	papersTodo  = "papers:"
 	meetingTodo = "meeting:"
+	matchTodo   = "match:"
 )
 
 type activityData struct {
@@ -81,7 +82,12 @@ func (m *Module) dealOf(ctx context.Context, student string, wanted int64) stude
 	if wanted != 0 {
 		main = wanted
 	}
-	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contact, 0, nil, []string{"id", "title", "assignedById", "categoryId"}, 50)
+	return m.dealOfContact(ctx, contact, main)
+}
+
+// dealOfContact: the contact's deal main, else their newest.
+func (m *Module) dealOfContact(ctx context.Context, contact, main int64) studentDeal {
+	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contact, 0, outsideCC, []string{"id", "title", "assignedById", "categoryId"}, 50)
 	if err != nil {
 		logWarn(ctx, "crm: a student's consultant not read", err)
 		return studentDeal{}
@@ -230,6 +236,22 @@ func papersTodoNow(ctx context.Context, tx pgx.Tx, student string, deal studentD
 }
 
 /* ───────────── for the other modules ───────────── */
+
+// PhoneMatch tells whoever is responsible for a CRM contact that someone signed up in the app with its phone or e-mail,
+// and must be confirmed as the same person before the app shows them anything (accounts/bitrixlink.go). It returns the
+// step to run in the caller's transaction. A contact with no deal has nobody: the app's user list shows it to managers.
+func (a *Activity) PhoneMatch(ctx context.Context, student, name string, contact int64) func(tx pgx.Tx) error {
+	deal := a.m.dealOfContact(ctx, contact, 0)
+	return func(tx pgx.Tx) error {
+		return putTodo(ctx, tx, deal, "Аппад «"+name+"» нэрээр бүртгүүлсэн хүний холбоо барих мэдээлэл энэ сурагчийнхтай таарлаа. "+
+			"Мөн эсэхийг «Апп» хэсгээс баталгаажуулна уу.", matchTodo+student)
+	}
+}
+
+// PhoneMatchSettled ticks off that to-do: staff answered.
+func PhoneMatchSettled(ctx context.Context, tx pgx.Tx, student, by string) error {
+	return todoDoneBySource(ctx, tx, matchTodo+student, by)
+}
 
 // Activity is how the modules that crm can't import (they import it) say what a student did.
 type Activity struct{ m *Module }

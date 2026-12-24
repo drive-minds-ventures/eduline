@@ -21,12 +21,14 @@ import (
 )
 
 // Ported from the former Supabase edge function `bitrix-link`.
-// Find the contact by phone, then email; create one if none. Then reuse the open deal (or an existing WON deal)
+// Find the contact by the e-mail the student proved with a code; create one if none. A contact that only shares the
+// phone number, or an e-mail nobody proved, may be someone else's: the account waits (status pending, match_contact_id)
+// until staff say who it is (staff.relinkStudent). Then reuse the open deal (or an existing WON deal)
 // in each target program's pipeline or create one at its first stage. Never moves a stage (stage moves fire robots).
 // TODO(Myangaa): per the task list, create contact+deal only *after a package is picked*; today it runs on profile save.
 
 type LinkResult struct {
-	Status    string `json:"status"` // matched | created | skipped | error
+	Status    string `json:"status"` // matched | created | pending (staff must confirm) | skipped | error
 	ContactID int64  `json:"contactId,omitempty"`
 	DealID    int64  `json:"dealId,omitempty"`
 }
@@ -64,12 +66,14 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		email, phone, groupID              *string
 		first, last, applyFrom, prevStatus string
 		contactID                          *int64
+		proven, refused                    bool
 	)
 	err = conn.QueryRow(ctx, `
-		select a.email, a.phone, s.first_name, s.last_name, s.group_id, s.apply_from, s.bitrix_contact_id, s.bitrix_status
+		select a.email, a.phone, s.first_name, s.last_name, s.group_id, s.apply_from, s.bitrix_contact_id, s.bitrix_status,
+		       a.email_verified_at is not null, s.match_refused_at is not null
 		from app.accounts a join app.students s on s.account_id = a.id
 		where a.id = $1 and a.deleted_at is null`, accountID).
-		Scan(&email, &phone, &first, &last, &groupID, &applyFrom, &contactID, &prevStatus)
+		Scan(&email, &phone, &first, &last, &groupID, &applyFrom, &contactID, &prevStatus, &proven, &refused)
 	if db.IsNoRows(err) {
 		return LinkResult{}, nil
 	}
@@ -98,15 +102,18 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		res.ContactID = *contactID
 	} else {
 		cID, status, cErr := ensureContact(ctx, l, linkInput{
-			email: deref(email), phone: deref(phone), first: first, last: last,
+			email: deref(email), phone: deref(phone), first: first, last: last, emailProven: proven, isNew: refused,
 		})
 		if cErr != nil {
 			return m.recordLinkError(ctx, conn, accountID, "", cErr)
 		}
+		if status == "pending" {
+			return m.awaitStaff(ctx, conn, accountID, strings.TrimSpace(last+" "+first), cID)
+		}
 		res.ContactID, res.Status = cID, status
 		if _, err := conn.Exec(ctx, `
 			update app.students set bitrix_contact_id = $2, bitrix_status = $3,
-			  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
+			  bitrix_error = null, bitrix_linked_at = now(), match_contact_id = null where account_id = $1`,
 			accountID, res.ContactID, res.Status); err != nil {
 			return m.recordLinkError(ctx, conn, accountID, "", err)
 		}
@@ -149,6 +156,26 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		}
 	}
 	return res, nil
+}
+
+// awaitStaff leaves the account unlinked and asks staff whether it is the person of this contact.
+func (m *Module) awaitStaff(ctx context.Context, conn *pgxpool.Conn, accountID, name string, contact int64) (LinkResult, error) {
+	tell := func(pgx.Tx) error { return nil }
+	if m.staff != nil {
+		tell = m.staff.PhoneMatch(ctx, accountID, name, contact)
+	}
+	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `update app.students set match_contact_id = $2, bitrix_status = 'pending', bitrix_error = null
+			where account_id = $1 and bitrix_contact_id is null and match_refused_at is null`, accountID, contact)
+		if err != nil || tag.RowsAffected() == 0 { // staff answered in the meantime
+			return err
+		}
+		return tell(tx)
+	})
+	if err != nil {
+		return m.recordLinkError(ctx, conn, accountID, "", err)
+	}
+	return LinkResult{Status: "pending"}, nil
 }
 
 func (m *Module) recordLinkError(ctx context.Context, conn *pgxpool.Conn, accountID, group string, err error) (LinkResult, error) {
@@ -279,6 +306,8 @@ func persistProgramDeal(ctx context.Context, conn *pgxpool.Conn, accountID, grou
 
 type linkInput struct {
 	email, phone, first, last string
+	emailProven               bool // with a code
+	isNew                     bool // staff said they are nobody we have: a phone match is not them
 }
 
 // OwnCRM is our copy of the CRM when it makes a new student's contact and deal itself (crmsync.Sync): saved here first
@@ -340,24 +369,32 @@ func (l linker) create(ctx context.Context, et int, fields, find map[string]any,
 	})
 }
 
-// ensureContact finds the student's contact by phone, then e-mail, in our copy first. The copy only holds contacts
+// ensureContact finds the student's contact by their proven e-mail, in our copy first. One that only has their phone (or
+// an e-mail they didn't prove) comes back with status "pending": it is for staff to confirm. With none it makes one. The copy only holds contacts
 // with a deal outside the Customer Center, so a number it doesn't know is asked of Bitrix24 before a contact is made:
 // people who only called or wrote are contacts there too.
 func ensureContact(ctx context.Context, l linker, in linkInput) (int64, string, error) {
-	// Phone first, then e-mail (an e-mail may be a parent's); each in our copy, then in Bitrix24.
-	for _, by := range []struct {
+	type search struct {
 		typ    string
 		values []string
-	}{{"PHONE", phoneVariants(in.phone)}, {"EMAIL", []string{in.email}}} {
-		if by.values[0] == "" {
+		status string
+	}
+	phone, email := search{"PHONE", phoneVariants(in.phone), "pending"}, search{"EMAIL", []string{in.email}, "pending"}
+	searches := []search{phone, email}
+	if in.emailProven {
+		email.status = "matched"
+		searches = []search{email, phone}
+	}
+	for _, by := range searches { // each in our copy, then in Bitrix24
+		if by.values[0] == "" || in.isNew && by.status == "pending" {
 			continue
 		}
 		contactID, err := l.ask(ctx, "contact", func(c CRM) (int64, error) { return findContact(ctx, c, by.typ, by.values) })
 		if err != nil {
-			return 0, "matched", err
+			return 0, "error", err
 		}
 		if contactID != 0 {
-			return contactID, "matched", nil
+			return contactID, by.status, nil
 		}
 	}
 	fields := map[string]any{

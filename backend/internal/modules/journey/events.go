@@ -130,10 +130,14 @@ func spaGroupOf(et int) string {
 // ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
 func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error {
 	var students []linkedStudent
-	var err error
 	spaGroup := spaGroupOf(et)
+	// Records made here first keep our own number, which is what students and to-dos carry (crmsync/ids.go).
+	ownID, err := m.ownID(ctx, et, ev.ID)
+	if err != nil {
+		return err
+	}
 	if et == 2 {
-		if students, err = m.studentsOnDeal(ctx, ev.ID); err != nil || len(students) == 0 {
+		if students, err = m.studentsOnDeal(ctx, ownID); err != nil || len(students) == 0 {
 			return err // most deals have no app student: no Bitrix24 call for them
 		}
 	}
@@ -161,7 +165,13 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		if title, body, quiet, shown = spaPush(stage); !shown {
 			return nil
 		}
-		if students, err = m.studentsOnContact(ctx, num(it["contactId"]), spaGroup); err != nil || len(students) == 0 {
+	}
+	itemContact, err := m.ownID(ctx, 3, num(it["contactId"]))
+	if err != nil {
+		return err
+	}
+	if et != 2 {
+		if students, err = m.studentsOnContact(ctx, itemContact, spaGroup); err != nil || len(students) == 0 {
 			return err
 		}
 	}
@@ -210,7 +220,7 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 	}
 
 	if et == 2 && moved != nil {
-		if err := crm.CloseSignedTodos(ctx, tx, ev.ID, stage, *moved, "bitrix24"); err != nil {
+		if err := crm.CloseSignedTodos(ctx, tx, ownID, stage, *moved, "bitrix24"); err != nil {
 			return err
 		}
 	}
@@ -222,7 +232,7 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 			kind = jobs.KindBankFeeSync
 		}
 		for _, s := range students {
-			if s.contactID != nil && *s.contactID == num(it["contactId"]) {
+			if s.contactID != nil && *s.contactID == itemContact {
 				if err := jobs.EnqueueTx(ctx, tx, kind, s.accountID); err != nil {
 					return err
 				}
@@ -231,7 +241,6 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 	}
 	// A quiet stage is saved above like any other, so the next move is compared with where the item really is.
 	if notify && !quiet {
-		itemContact := num(it["contactId"])
 		// The app reads the item again when the student opens it: make sure it isn't a cached copy.
 		m.d.Bitrix.Invalidate(strconv.FormatInt(ev.ID, 10))
 		for _, s := range students {
@@ -251,6 +260,16 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// ownID: our number for a record Bitrix24 knows as id, or id itself for one that has no number of ours.
+func (m *Module) ownID(ctx context.Context, et int, id int64) (int64, error) {
+	var own int64
+	err := m.d.DB.QueryRow(ctx, `select own_id from app.crm_ids where entity_type_id = $1 and bitrix_id = $2`, et, id).Scan(&own)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, nil
+	}
+	return own, err
 }
 
 // studentsOnDeal: every active app student linked to the deal via an active student_programs row

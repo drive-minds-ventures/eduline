@@ -288,7 +288,7 @@ func (m *Module) staffLogin(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	id, email, err := m.checkCredentials(r.Context(), in)
+	id, email, err := m.checkCredentials(r, in)
 	if err != nil {
 		return err
 	}

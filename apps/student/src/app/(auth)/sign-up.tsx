@@ -16,7 +16,8 @@ export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';
 
 const titles = ['Овгоо оруулна уу', 'Таны нэр хэн бэ?', 'Та хэзээ төрсөн бэ?', 'Та одоо хаана байна?', 'Утасны дугаар', 'Нууц үгээ үүсгээрэй', 'Нууц үгээ давтан оруулна уу'];
 const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
-
+/** The password page: an account that already exists (an interrupted sign-up) stops before it. */
+const PASSWORD_PAGE = 5;
 
 /**
  * M02 — Бүртгүүлэх. Email + password create the Eduline account (on choose-group).
@@ -25,6 +26,10 @@ const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
  */
 export default function SignUpScreen() {
   const startSignUp = useSession((s) => s.startSignUp);
+  // Signed in to an account whose sign-up stopped half-way: its e-mail and password exist, the rest is asked again.
+  const unfinished = useSession((s) => s.unfinished);
+  const signOut = useSession((s) => s.signOut);
+  const started = !!unfinished;
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [birth, setBirth] = useState('');
@@ -37,21 +42,28 @@ export default function SignUpScreen() {
   const [submitted, setSubmitted] = useState(false);
 
   const [page, setPage] = useState(0);
+  const lastPage = started ? PASSWORD_PAGE - 1 : titles.length - 1;
   const back = useCallback(() => {
+    if (page === 0 && started) {
+      signOut();
+      return router.replace('/login');
+    }
     if (page === 4) Keyboard.dismiss();
     setConfirmation('');
     if (page === 0) { setSignupToken(''); setPassword(''); }
     setSubmitted(false);
     setPage(Math.max(0, page - 1));
-  }, [page]);
+  }, [page, started, signOut]);
 
   useFocusEffect(useCallback(() => {
-    if (!signupToken || Platform.OS !== 'android') return;
+    if ((!signupToken && !started) || Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => subscription.remove();
-  }, [signupToken, back]));
+  }, [signupToken, started, back]));
 
-  const digits = phone.replace(/\D/g, '');
+  // Korean numbers are written 010-1234-5678 at home; the 0 is not part of the +82 number.
+  const typed = phone.replace(/\D/g, '');
+  const digits = country === 'kr' ? typed.replace(/^0/, '') : typed;
   const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
   const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
   const birthDate = birthDateISO(birth);
@@ -65,18 +77,18 @@ export default function SignUpScreen() {
   const submit = () => {
     setSubmitted(true);
     if ([lastNameError, nameError, birthError, undefined, phoneError, passwordError, confirmationError][page]) return;
-    if (page === 1 || page === titles.length - 1) Keyboard.dismiss();
-    if (page < titles.length - 1) {
+    if (page === 1 || page === lastPage) Keyboard.dismiss();
+    if (page < lastPage) {
       setSubmitted(false);
       setPage(page + 1);
       return;
     }
     if (!birthDate) return;
-    startSignUp({ signupToken, lastName: lastName.trim(), firstName: firstName.trim(), birthDate, email: email.trim(), password, country, phone: digits });
+    startSignUp({ createdAccountId: unfinished?.accountId, signupToken, lastName: lastName.trim(), firstName: firstName.trim(), birthDate, email: unfinished?.email ?? email.trim(), password, country, phone: digits });
     router.push('/consent');
   };
 
-  if (!signupToken) return <SignupEmail initialEmail={email} verified={(address, token) => {
+  if (!signupToken && !started) return <SignupEmail initialEmail={email} verified={(address, token) => {
     setEmail(address);
     setSignupToken(token);
   }} />;

@@ -15,6 +15,9 @@ import (
 // studentPipelines: the deal pipelines a student's paperwork belongs to (everything but the Customer Center).
 var studentPipelines = []int{bitrix.PipelineCourse, bitrix.PipelineLanguage, bitrix.PipelineDegreeMN, bitrix.PipelineDegreeKR}
 
+// outsideCC leaves out the Customer Center, whose deals our copy doesn't keep: a list of deals without it asks Bitrix24.
+var outsideCC = map[string]any{"!categoryId": bitrix.PipelineCustomerCenter}
+
 // dealPipelines: the deal pipelines whose robots make items of this smart process; all student pipelines when
 // none does on its own (schools, classes, alumni, refunds).
 func dealPipelines(et int) []int {

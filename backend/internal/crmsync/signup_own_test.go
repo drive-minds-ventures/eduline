@@ -13,7 +13,7 @@ import (
 // to Bitrix24 once it is back.
 func TestSignUpMakesTheStudentHereFirst(t *testing.T) {
 	s := openSaver(t, "", func(c *config.Config) { c.CRMOwnIDs = "all" })
-	m := accounts.New(s.Deps, s.sync)
+	m := accounts.New(s.Deps, s.sync, nil)
 	s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where last_name = 'Ownfirst'`)
 	s.Exec(t, `delete from app.audit_log where action like 'student.crm_%'`)
 
@@ -63,7 +63,7 @@ func TestSignUpMakesTheStudentHereFirst(t *testing.T) {
 // Without CRM_OWN_IDS, sign-up still makes the student in Bitrix24 first (TestSignUpLinkReadsTheCopy).
 func TestSignUpOwnFirstNeedsTheSwitch(t *testing.T) {
 	s := openSaver(t, "", func(c *config.Config) { c.CRMOwnIDs = "test" })
-	m := accounts.New(s.Deps, s.sync)
+	m := accounts.New(s.Deps, s.sync, nil)
 	// The demo portal's numbers start again each run: unlink earlier runs' students from the ones it will hand out.
 	s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null
 		where last_name = 'Realmail' or bitrix_contact_id between (select max(id) from app.crm_records where entity_type_id = 3) and 89999999`)
@@ -80,7 +80,7 @@ func TestSignUpOwnFirstNeedsTheSwitch(t *testing.T) {
 // their own contact there. A try that arrived without an answer is still found again, by name and phone.
 func TestSameNameStudentsStayApart(t *testing.T) {
 	s := openSaver(t, "", func(c *config.Config) { c.CRMOwnIDs = "all" })
-	m := accounts.New(s.Deps, s.sync)
+	m := accounts.New(s.Deps, s.sync, nil)
 	s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where last_name = 'Samename'`)
 	s.bx.set("dead")
 	var own [2]int64

@@ -53,6 +53,14 @@
           "imageWidth": 200
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Eduline танд бичиг баримт, төлбөрийн баримтынхаа зургийг дарж илгээхэд камер ашиглана.",
+          "photosPermission": "Eduline танд бичиг баримт, төлбөрийн баримтынхаа зургийг сонгож илгээхэд зургийн санг ашиглана.",
+          "microphonePermission": false
+        }
+      ],
       "@sentry/react-native",
       "expo-secure-store",
       "expo-audio"

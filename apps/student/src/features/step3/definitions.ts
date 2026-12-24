@@ -28,5 +28,5 @@ export function advisorFor(user: User) {
           : user.degree === 'phd'
             ? 'Докторын зөвлөх'
             : 'Бакалаврын зөвлөх';
-  return { role, reply: 'ихэвчлэн 1 цагийн дотор хариулдаг' };
+  return { role };
 }

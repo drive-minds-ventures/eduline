@@ -606,3 +606,21 @@ func TestMoveEndsSignedContractTodo(t *testing.T) {
 		}
 	}
 }
+
+// A deal and contact made here first have our own numbers in the app, and Bitrix24's in its events: the student still
+// hears of the move.
+func TestStageChangeReachesStudentsWithOurOwnNumbers(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	ownDeal, ownContact := deal+1_000_000_000, contact+1_000_000_000
+	e.Exec(t, `insert into app.crm_ids (own_id, entity_type_id, bitrix_id) values ($1, 2, $2), ($3, 3, $4)`, ownDeal, deal, ownContact, contact)
+	stu := e.student(t, ownDeal, ownContact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.f.set(deal, contact, "C5:PREPARATION", created, time.Now())
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("%d pushes, want 1", n)
+	}
+}

@@ -13,7 +13,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 
 | Step in the app | The student does | Staff do | Deal stage (D4 · D2 Монгол · D2 Солонгос) |
 |---|---|---|---|
-| 1 Бүртгэл | Signs up, consents, picks a programme | Nothing yet: "Зөвлөхтэй холбогдох" shows until someone picks the deal up | 1.1 |
+| 1 Бүртгэл | Signs up, consents, picks a programme | Nothing yet: "Зөвлөхтэй холбогдох" shows until someone picks the deal up. If only the phone matches a student we have, staff say whether it is them first (below) | 1.1 |
 | 2 Сургууль сонгох | Chooses schools | Move to "2. Зөвлөгөө": the consultant's name appears | 2 |
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
@@ -25,6 +25,16 @@ The student's five steps follow **what the student did in the app**, not the dea
 To confirm a contract the dashboard asks staff for: D4 term, year, consultant, fee type, advice date · D2 Монгол
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
+
+### Who the app links to a card
+
+- A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such
+  card, a new contact and deal are made.
+- A card that only has the same **phone** (or an e-mail from an old app build, which asks for no code) isn't linked:
+  anyone can type a number. The deal's consultant gets a to-do, and the card's App section and Апп → Хэрэглэгчид ask
+  «Энэ нэг хүн мөн үү?». "Мөн" links it, "Өөр хүн" makes a new card. Until then the student uses the app as someone
+  without a card.
+- **Birth date:** a student can correct theirs, except from under 18 to 18 or older. Staff do that in Апп → Хэрэглэгчид.
 
 ### What the contract stage needs
 

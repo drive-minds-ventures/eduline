@@ -56,6 +56,9 @@ export interface AppStudent {
   bitrixDealId: number | null;
   bitrixError: string | null;
   bitrixLinkedAt: string | null;
+  /** A CRM contact with the same phone (or an unproven e-mail): staff say whether it is this person before they are linked. */
+  matchContactId?: number | null;
+  matchDealId?: number | null;
   contractSignedAt: string | null;
   /** The contract signed in the app: null until the student signs · pending_guardian: a student under 18 signed,
    *  a parent hasn't co-signed yet · signed. */
@@ -120,6 +123,8 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 export interface AppLink {
   student: Pick<AppStudent, 'id' | 'group' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
   conversation: AppConversation | null;
+  /** With no student: an app account that may be this person, for staff to say. */
+  match?: { id: string; name: string; email: string | null; phone: string | null; createdAt: string } | null;
   /** The student's KT line (read-only), null when they have no KT number or bill. Older servers leave it out. */
   kt?: KtLine | null;
 }
