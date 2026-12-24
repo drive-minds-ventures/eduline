@@ -1,14 +1,17 @@
 // Help: the guided tours (components/Tour.tsx) to take or take again, how the site works in three steps, and what
 // each page is for.
 import { useEffect, useState } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Check, CircleHelp, Play, RotateCcw } from 'lucide-react';
 import { useUX } from '../uxText';
 import { useTourT } from '../tourText';
 import { Card, PageHeader } from '../components/ui';
 import { pageToursFor, startTour, toursFor, useToursAuto, useToursDone } from '../components/Tour';
 import type { TourCtx, TourDef } from '../tour';
+import { GUIDE, guideLink, guidePartsFor, guideTitle } from '../staffGuide';
 
-export function HelpScreen({ ctx }: { ctx: TourCtx }) {
+export function HelpScreen({ ctx, teamId, role }: { ctx: TourCtx; teamId?: string; role?: string }) {
   const ux = useUX();
   const tt = useTourT();
   const done = useToursDone();
@@ -64,6 +67,7 @@ export function HelpScreen({ ctx }: { ctx: TourCtx }) {
           ))}
         </ul>
       </section>
+      <TeamGuide teamId={teamId} role={role} />
       <ol className="help-steps">
         {ux.helpSteps.map((s, i) => (
           <li key={s.title} className="help-step">
@@ -78,5 +82,40 @@ export function HelpScreen({ ctx }: { ctx: TourCtx }) {
         </dl>
       </Card>
     </div>
+  );
+}
+
+/** The staff guide (../guide/*.md): the general part, the person's team, and any other team's on request. */
+function TeamGuide({ teamId, role }: { teamId?: string; role?: string }) {
+  const tt = useTourT();
+  const mine = guidePartsFor(teamId, role);
+  const [part, setPart] = useState(mine[1] ?? mine[0]);
+  const others = Object.keys(GUIDE).filter((p) => !mine.includes(p)).sort((x, y) => guideTitle(x).localeCompare(guideTitle(y)));
+  return (
+    <section className="guides" aria-label={tt.ui.teamGuide} data-tour="team-guide">
+      <h2 className="guides-title">{tt.ui.teamGuide}</h2>
+      <p className="muted guides-lead">{tt.ui.teamGuideLead}</p>
+      <div className="guide-tabs">
+        <div className="card-chips" role="tablist">
+          {mine.map((p) => (
+            <button key={p} role="tab" className={`chip ${part === p ? 'chip-on' : ''}`} aria-selected={part === p} onClick={() => setPart(p)}>{guideTitle(p)}</button>
+          ))}
+        </div>
+        <select value={others.includes(part) ? part : ''} onChange={(e) => e.target.value && setPart(e.target.value)} aria-label={tt.ui.otherTeam}>
+          <option value="">{tt.ui.otherTeam}</option>
+          {others.map((p) => <option key={p} value={p}>{guideTitle(p)}</option>)}
+        </select>
+      </div>
+      <article className="card guide-md">
+        <Markdown remarkPlugins={[remarkGfm]} components={{
+          // A link to another part opens it here; anything else opens in a new tab
+          a: ({ href, children }) => {
+            const to = guideLink(href);
+            return to ? <a href={`#${to}`} onClick={(e) => { e.preventDefault(); setPart(to); }}>{children}</a>
+              : <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+          },
+        }}>{GUIDE[part] ?? ''}</Markdown>
+      </article>
+    </section>
   );
 }

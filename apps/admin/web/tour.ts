@@ -216,7 +216,7 @@ export const PAGE_TOURS: TourDef[] = [
   {
     id: 'page.help', route: '/help',
     page: at('/help'),
-    steps: [HEAD, { id: 'guides', target: nav('guides') }, { id: 'pages', target: nav('page-guides') }, { id: 'auto', target: nav('guide-auto') }],
+    steps: [HEAD, { id: 'guides', target: nav('guides') }, { id: 'pages', target: nav('page-guides') }, { id: 'auto', target: nav('guide-auto') }, { id: 'teamGuide', target: nav('team-guide') }],
   },
 ];
 

@@ -96,7 +96,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
-        <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} />} />
+        <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={team.id} me={me} team={team} />} />}

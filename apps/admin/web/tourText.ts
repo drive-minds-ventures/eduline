@@ -42,6 +42,7 @@ const mn = {
     noAuto: 'Дахиж автоматаар бүү харуул',
     pagesTitle: 'Хуудас бүрийн заавар', pagesLead: 'Хуудас бүр өөрийн богино зааврыг анх нээхэд харуулна. Баруун доод булангийн «Заавар» товчоор хүссэн үедээ дахин үзнэ.',
     autoLabel: 'Хуудсыг анх нээхэд зааврыг автоматаар харуулах', open: 'Үзэх',
+    teamGuide: 'Багийн гарын авлага', teamGuideLead: 'Таны багийн ажил алхам алхмаар. Эхлээд бүх хүнд хамаатай хэсэг, дараа нь таны багийнх.', otherTeam: 'Бусад багийнх…',
     start: 'Эхлэх', again: 'Дахин үзэх', finished: 'Үзсэн',
   },
   tours: {
@@ -107,7 +108,7 @@ const mn = {
     'process.spa': { title: '2. Гэрээний дараа', body: 'Сургууль бүрт нэг карт. Энд дарж үзье.' },
     'process.cards': { title: 'Хэний ээлж вэ', body: 'Картын шошго хэний ээлж болохыг харуулна: ажилтан, сурагч эсвэл сургууль. Баримт бичгийн жагсаалттай шатанд сурагч аппаас файлаа илгээнэ.' },
     'process.dates': { title: 'Чухал огноо', body: 'Ярилцлага, төлбөрийн хугацаа, нислэгийн огноог бөглөвөл сурагчийн аппын нүүрэнд «Чухал огноо» болж гарна. Ойрын огноонуудыг Хуваарь хуудаснаас харна.' },
-    'process.done': { title: 'Явцыг ойлголоо', body: 'Тодорхой шатанд юу хийхийг өөрийн багийн гарын авлагаас (docs/staff-guide) уншина уу.' },
+    'process.done': { title: 'Явцыг ойлголоо', body: 'Тодорхой шатанд юу хийхийг Тусламж хуудасны «Багийн гарын авлага»-аас уншина уу.' },
     'page.today.head': { title: 'Өнөөдөр', body: 'Таны өнөөдөр хийх ажил. Хамгийн яаралтай нь хамгийн дээрээ.' },
     'page.today.start': { title: 'Эхлэх', body: 'Дарвал жагсаалтын сурагчдыг нэг нэгээр нь нээнэ: нэгийг дуусгаад дараагийнх руу шилжинэ.' },
     'page.today.list': { title: 'Хийх ажил', body: 'Мөр бүр нэг сурагч, хийх зүйл нь доор нь. Дарвал картыг нээнэ.' },
@@ -201,6 +202,7 @@ const mn = {
     'page.help.guides': { title: 'Гарын авлага', body: 'Бүх самбарыг алхам алхмаар заана. «Эхлэх» дарна.' },
     'page.help.pages': { title: 'Хуудас бүрийн заавар', body: 'Хуудсын зааврыг эндээс эсвэл тухайн хуудсын баруун доод «Заавар» товчоос үзнэ.' },
     'page.help.auto': { title: 'Автоматаар харуулах', body: 'Унтраавал заавар өөрөө гарч ирэхгүй. Хүссэн үедээ эндээс дахин асаана.' },
+    'page.help.teamGuide': { title: 'Багийн гарын авлага', body: 'Таны багийн ажил шат шатаар. Бусад багийнхыг баруун талын жагсаалтаас сонгоно.' },
   } as Record<string, StepText>,
   homes: mnHomes,
 };
@@ -219,6 +221,7 @@ const en: TourText = {
     noAuto: "Don't show guides by themselves",
     pagesTitle: 'A guide for each page', pagesLead: 'Each page shows its short guide the first time you open it. The «Guide» button at the bottom right shows it again.',
     autoLabel: 'Show a page’s guide the first time it opens', open: 'Show',
+    teamGuide: 'Team guide', teamGuideLead: "Your team's work, step by step: first what applies to everyone, then your team's part (in Mongolian).", otherTeam: 'Another team…',
     start: 'Start', again: 'Take again', finished: 'Done',
   },
   tours: {
@@ -284,7 +287,7 @@ const en: TourText = {
     'process.spa': { title: '2. After the contract', body: 'One card per school. Click it to see.' },
     'process.cards': { title: 'Whose turn', body: "The tag on a card says whose turn it is: staff, the student or the school. In stages with a document list, the student sends files from the app." },
     'process.dates': { title: 'Key dates', body: "Interview, fee deadline and flight dates you fill in show on the student's app home as «Чухал огноо». The Calendar page lists the upcoming ones." },
-    'process.done': { title: 'That is the whole path', body: "For what to do at each stage, read your team's part of the staff guide (docs/staff-guide)." },
+    'process.done': { title: 'That is the whole path', body: "For what to do at each stage, read your team's guide under Help." },
     'page.today.head': { title: 'Today', body: 'Your work for today, most urgent first.' },
     'page.today.start': { title: 'Start', body: 'Opens the students in the list one by one: finish one, go on to the next.' },
     'page.today.list': { title: 'To do', body: 'One student per row, what to do under the name. Click to open the card.' },
@@ -378,6 +381,7 @@ const en: TourText = {
     'page.help.guides': { title: 'Guides', body: 'Walk through the whole dashboard, step by step. Press «Start».' },
     'page.help.pages': { title: 'A guide for each page', body: "Open a page's guide here, or with the «Guide» button at the page's bottom right." },
     'page.help.auto': { title: 'Show by themselves', body: "Turn this off and guides won't open by themselves. Turn it back on here any time." },
+    'page.help.teamGuide': { title: 'Team guide', body: "Your team's work, stage by stage. Pick another team's on the right." },
   },
   homes: enHomes,
 };
