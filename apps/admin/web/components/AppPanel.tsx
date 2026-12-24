@@ -503,7 +503,7 @@ const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'dange
 
 /** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
  *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
-function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
+export function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const a = useAppT().choices;
   const toast = useToast();
   const qc = useQueryClient();
@@ -512,7 +512,7 @@ function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const [declining, setDeclining] = useState<string>();
   const [reason, setReason] = useState('');
   const done = () => {
-    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms']]) {
+    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms'], ['contract-info', id]]) {
       void qc.invalidateQueries({ queryKey });
     }
   };

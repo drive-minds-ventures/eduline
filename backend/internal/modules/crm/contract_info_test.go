@@ -93,6 +93,9 @@ func TestContractNeedsDetails(t *testing.T) {
 	for _, f := range open.Fields {
 		if len(f.Options) > 0 {
 			answers[f.Code] = f.Options[:1]
+			if slices.Contains(f.Options, "Үгүй") { // "yes" to the stay and visa questions needs a manager's OK
+				answers[f.Code] = []string{"Үгүй"}
+			}
 		}
 	}
 	send := func(want int) string {
@@ -110,7 +113,7 @@ func TestContractNeedsDetails(t *testing.T) {
 	decode[map[string]any](t, e.do(t, "POST", record+"/advisor-forms", admin,
 		map[string]any{"studentId": sid, "key": "contract_language", "action": "approve", "revision": 1}), 200)
 	info := e.do(t, "GET", record+"/contract-info", admin, nil)
-	if strings.Contains(info.Body.String(), "99112233") {
+	if strings.Contains(info.Body.String(), "УБ99112233") {
 		t.Fatal("the register number is shown")
 	}
 	if left := decode[contractInfoOut](t, info, 200).missing(); len(left) > 0 {

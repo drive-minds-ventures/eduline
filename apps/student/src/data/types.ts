@@ -236,6 +236,8 @@ export type UniProgram = {
   tuition: number | null;
   tuitionText?: string;
   notes?: string;
+  /** No longer offered: kept for the students who chose it. */
+  removed?: boolean;
 };
 
 export type TuitionGroup = { group: string; appliesTo?: string; perSemester: number | null; oneTime: number | null; basis?: string; notes?: string };

@@ -287,6 +287,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 
 	defs := portal.Fields[strconv.Itoa(et)]
+	riskReason := "" // why a manager made the contract in spite of a visa risk (contract_stops.go)
 	if stageID != "" {
 		pipe := portal.PipelineOf(et, ref.CategoryID)
 		if pipe == nil || pipe.stage(stageID) == nil {
@@ -315,6 +316,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		if len(missing) > 0 {
 			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
+		}
+		if entersContract(portal, et, it, stageID) {
+			if riskReason, err = m.checkContractStops(ctx, portal, after, persona, o.reason); err != nil {
+				return nil, err
+			}
 		}
 		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
 		// in Korea illegally). A manager can still decide to.
@@ -389,7 +395,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		fields[flag] = value
 	}
 	if first {
-		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		data := LogData{Title: str(it["title"]), Changes: changes, Via: via, Reason: riskReason}
 		if feeChange {
 			data.Reason = strings.TrimSpace(o.reason)
 		}
@@ -507,7 +513,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if err := m.keepLogins(ctx, m.d.DB, et, id, logins); err != nil {
 		return nil, err
 	}
-	reason := ""
+	reason := riskReason
 	if feeChange {
 		reason = strings.TrimSpace(o.reason)
 	}

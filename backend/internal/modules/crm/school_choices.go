@@ -149,7 +149,7 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 	page := func(id string, index *int) (schoolID string, program *string, err error) {
 		var programs int
 		err = tx.QueryRow(ctx, `select s.id::text, coalesce(jsonb_array_length(p.detail->'programs'), 0),
-				case when $2::int is null then null else p.detail->'programs'->$2::int->>'name' end
+				case when $2::int is null or p.detail->'programs'->$2::int->>'removed' = 'true' then null else p.detail->'programs'->$2::int->>'name' end
 			from app.school_pages p join app.schools s on s.id = p.school_id where p.id = $1 and s.published`, id, index).
 			Scan(&schoolID, &programs, &program)
 		if db.IsNoRows(err) {

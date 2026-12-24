@@ -2868,3 +2868,19 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .guide-md table { border-collapse: collapse; margin: 8px 0; width: 100%; }
 .guide-md th, .guide-md td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
 .guide-md code { font-size: 13px; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; }
+
+/* ---------- school editor (screens/SchoolEditor.tsx) */
+.school-name { margin: 0; font-size: 19px; }
+.school-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: start; }
+.school-wide { grid-column: 1 / -1; }
+.school-open { padding: 14px 18px 18px; background: var(--surface-2); border-top: 1px solid var(--border); }
+.school-line { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; align-items: center; }
+.school-line-3 { grid-template-columns: 1fr 2fr 2fr auto; }
+.school-part { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.school-part > .school-line { grid-template-columns: 1fr auto; }
+.school-save { position: sticky; bottom: 12px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-md); }
+.school-save > span { flex: 1; font-weight: 560; }
+.school-change { display: grid; gap: 8px; padding: 14px 18px; }
+.school-change ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .school-line, .school-line-3 { grid-template-columns: 1fr auto; } .school-line-3 > textarea { grid-column: 1; } }
