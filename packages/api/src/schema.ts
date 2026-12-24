@@ -11598,7 +11598,7 @@ export interface paths {
         head?: never;
         /**
          * Change what the app shows on one university page (editor)
-         * @description Writes the page's summary (the app's list) and the same text in its overview (the app's page). Empty text clears a field (name and region can't be cleared); a fee may be null. The app reads the list again on its next launch, or after 15 minutes.
+         * @description Writes the page's summary (the app's list) and the same text in its overview (the app's page). Empty text clears a field (name and region can't be cleared); a fee may be null. tuition replaces the page's Төлбөр tab rows and sets the list's tuition range from them; appFee also writes the Тойм tab's application fee text, unless appFeeText gives that text. The app reads the list again on its next launch, or after 15 minutes.
          */
         patch: {
             parameters: {
@@ -11622,10 +11622,11 @@ export interface paths {
                         intake?: string;
                         /** @description text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар */
                         semesterStart?: string;
-                        tuitionMin?: number | null;
-                        tuitionMax?: number | null;
                         appFee?: number | null;
+                        /** @description the Тойм tab's application fee text; empty removes it */
+                        appFeeText?: string;
                         agencyFee?: number | null;
+                        tuition?: components["schemas"]["AdminTuitionRow"][];
                     };
                 };
             };
@@ -21700,6 +21701,19 @@ export interface components {
             agencyFee?: number | null;
             position: number;
             updatedAt?: string | null;
+            /** @description the Тойм tab's application fee text */
+            appFeeText: string;
+            /** @description the Төлбөр tab's rows */
+            tuition: components["schemas"]["AdminTuitionRow"][];
+        };
+        /** @description One row of a university page's Төлбөр tab */
+        AdminTuitionRow: {
+            group: string;
+            appliesTo?: string;
+            perSemester: number | null;
+            oneTime: number | null;
+            basis?: string;
+            notes?: string;
         };
         /** @description A school as the dashboard's school list shows it, hidden ones too. */
         AdminSchool: {

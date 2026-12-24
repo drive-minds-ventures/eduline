@@ -2815,3 +2815,14 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .tr-card-sep { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; display: grid; gap: 10px; }
 .tr-att-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .tr-att-inline-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+
+/* School editor (Апп → Сургууль) */
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+@media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+.tuition-scroll { overflow-x: auto; }
+.tuition-rows { min-width: 640px; }
+.tuition-rows td { padding: 4px 6px; }
+.tuition-rows input { width: 100%; min-width: 0; }
+.tuition-rows input.num { text-align: right; }
+.tuition-rows input[aria-invalid="true"], .grid-2 input[aria-invalid="true"] { border-color: var(--danger); }
+.school-dirty { margin-right: auto; }

@@ -210,6 +210,7 @@ export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
 export type AdminSchoolDetail = Schemas['AdminSchoolDetail'];
 export type AdminSchoolPage = Schemas['AdminSchoolPage'];
+export type AdminTuitionRow = Schemas['AdminTuitionRow'];
 
 export type BankReceipt = Schemas['BankReceipt'];
 export type QPayList = Schemas['QPayList'];

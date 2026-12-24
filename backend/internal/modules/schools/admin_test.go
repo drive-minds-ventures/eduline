@@ -128,9 +128,58 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 	if p := appPages()[u]; p["name"] != "Test Univ (Busan) "+tag || p["campus"] != "Main" || p["region"] != "Daegu" || p["appFee"] != float64(150000) {
 		t.Fatalf("edited page in the app: %+v", p)
 	}
+	// The list and the page agree on the fees: the application fee reaches the Тойм tab, the tuition rows the
+	// Төлбөр tab and the list's range.
+	overview := func() map[string]any {
+		t.Helper()
+		var pg map[string]any
+		_ = json.Unmarshal(env.Do(t, "GET", "/v1/universities/"+u, tok, nil).Body.Bytes(), &pg)
+		ov, _ := pg["overview"].(map[string]any)
+		ov["_tuition"] = pg["tuition"]
+		return ov
+	}
+	if ov := overview(); ov["Application fee (KRW)"] != "150,000" {
+		t.Fatalf("app fee in the overview: %+v", ov)
+	}
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"appFee": 123000, "appFeeText": "123,000 (Shinhan Bank)"}, 200)
+	if ov := overview(); ov["Application fee (KRW)"] != "123,000 (Shinhan Bank)" {
+		t.Fatalf("app fee text: %+v", ov)
+	}
+	e = do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []map[string]any{
+		{"group": "Humanities", "perSemester": 9000000, "oneTime": nil},
+		{"group": "Engineering", "appliesTo": "Engineering, ICT", "perSemester": 9900000, "oneTime": 300000, "notes": "lab fee"},
+		{"group": "Admission fee", "perSemester": nil, "oneTime": 500000},
+	}}, 200)
+	if p := appPages()[u]; p["tuitionMin"] != float64(9000000) || p["tuitionMax"] != float64(9900000) {
+		t.Fatalf("tuition range in the list: %+v", p)
+	}
+	if rows, _ := overview()["_tuition"].([]any); len(rows) != 3 || rows[1].(map[string]any)["perSemester"] != float64(9900000) {
+		t.Fatalf("tuition rows on the page: %+v", rows)
+	}
+	var edited struct {
+		Pages []struct {
+			Tuition    []map[string]any `json:"tuition"`
+			AppFeeText string           `json:"appFeeText"`
+		} `json:"pages"`
+	}
+	_ = json.Unmarshal(env.Do(t, "GET", "/admin/v1/schools/"+s.ID, tok, nil).Body.Bytes(), &edited)
+	if len(edited.Pages[0].Tuition) != 3 || edited.Pages[0].AppFeeText != "123,000 (Shinhan Bank)" {
+		t.Fatalf("editor's page: %+v", edited.Pages[0])
+	}
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuitionMin": 1}, 400)
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []map[string]any{{"group": "", "perSemester": 1}}}, 400)
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []map[string]any{{"group": "x", "perSemester": -1}}}, 400)
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []any{}}, 200)
+	if p := appPages()[u]; p["tuitionMin"] != nil || p["tuitionMax"] != nil {
+		t.Fatalf("no rows, no range: %+v", p)
+	}
+
 	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"campus": "", "appFee": nil}, 200)
 	if p := appPages()[u]; p["campus"] != nil || p["appFee"] != nil {
 		t.Fatalf("cleared: %+v", p)
+	}
+	if ov := overview(); ov["Application fee (KRW)"] != nil {
+		t.Fatalf("app fee left in the overview: %+v", ov)
 	}
 	_ = json.Unmarshal(env.Do(t, "GET", "/v1/universities/"+u, tok, nil).Body.Bytes(), &page)
 	if ov, _ := page["overview"].(map[string]any); ov["University"] != "Test Univ (Busan) "+tag || ov["Campus / location"] != nil {

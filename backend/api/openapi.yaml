@@ -1419,7 +1419,7 @@ components:
     AdminSchoolPage:
       type: object
       description: The fields of one app university page that the dashboard edits
-      required: [id, level, name, region, position]
+      required: [id, level, name, region, position, appFeeText, tuition]
       properties:
         id: { type: string }
         level: { type: string, enum: [undergrad, grad, college] }
@@ -1435,6 +1435,19 @@ components:
         agencyFee: { type: [integer, 'null'] }
         position: { type: integer }
         updatedAt: { type: [string, 'null'] }
+        appFeeText: { type: string, description: 'the Тойм tab''s application fee text' }
+        tuition: { type: array, items: { $ref: '#/components/schemas/AdminTuitionRow' }, description: 'the Төлбөр tab''s rows' }
+    AdminTuitionRow:
+      type: object
+      description: One row of a university page's Төлбөр tab
+      required: [group, perSemester, oneTime]
+      properties:
+        group: { type: string, minLength: 1, maxLength: 200 }
+        appliesTo: { type: string }
+        perSemester: { type: [integer, 'null'] }
+        oneTime: { type: [integer, 'null'] }
+        basis: { type: string }
+        notes: { type: string }
     AdminSchool:
       type: object
       description: A school as the dashboard's school list shows it, hidden ones too.
@@ -5936,8 +5949,9 @@ paths:
       summary: Change what the app shows on one university page (editor)
       description: >-
         Writes the page's summary (the app's list) and the same text in its overview (the app's page). Empty text
-        clears a field (name and region can't be cleared); a fee may be null. The app reads the list again on its
-        next launch, or after 15 minutes.
+        clears a field (name and region can't be cleared); a fee may be null. tuition replaces the page's Төлбөр tab
+        rows and sets the list's tuition range from them; appFee also writes the Тойм tab's application fee text,
+        unless appFeeText gives that text. The app reads the list again on its next launch, or after 15 minutes.
       tags: [admin, schools]
       requestBody:
         required: true
@@ -5952,10 +5966,10 @@ paths:
                 campus: { type: string }
                 intake: { type: string }
                 semesterStart: { type: string, description: 'text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар' }
-                tuitionMin: { type: [integer, 'null'] }
-                tuitionMax: { type: [integer, 'null'] }
                 appFee: { type: [integer, 'null'] }
+                appFeeText: { type: string, maxLength: 300, description: 'the Тойм tab''s application fee text; empty removes it' }
                 agencyFee: { type: [integer, 'null'] }
+                tuition: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/AdminTuitionRow' } }
       responses:
         '200': { description: The school with its pages, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchoolDetail' } } } }
         '400': { description: "a field that can't be set, or a bad value" }
