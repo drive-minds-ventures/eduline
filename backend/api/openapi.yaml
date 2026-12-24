@@ -276,6 +276,7 @@ components:
         stage: { type: string, description: "Staff stage name of the item; '' for the app's and the universities' groups" }
         hint: { type: string, description: "What the group is for or when it is due, e.g. 'D-2 визэнд', 'Тэнцсэний дараа'" }
         later: { type: boolean, description: "Due after a later step (interview, admission); not counted in outstanding" }
+        past: { type: boolean, description: "Its stage is over: only what was sent, ticked or asked for shows. The dashboard also gets the lines never sent, so staff can ask for one" }
         items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
     DocumentLine:
       type: object
@@ -1163,7 +1164,7 @@ components:
         dueAt: { type: [string, 'null'], format: date-time }
     StaffTodo:
       type: object
-      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt]
+      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt, alert]
       properties:
         id: { type: string }
         entityTypeId: { type: integer }
@@ -1172,6 +1173,7 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+        alert: { type: boolean, description: "From the app itself (a contract signed, a form sent): the dashboard also pops it up" }
     FormIssued:
       type: object
       required: [ok]
@@ -5445,7 +5447,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
-      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"
+      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5790,14 +5792,14 @@ paths:
         '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
   /admin/v1/crm/todos:
     get:
-      summary: "The person's open to-dos from robots (as viewed), soonest first"
+      summary: "The person's open to-dos from robots and the app (as viewed), soonest first"
       tags: [admin, crm]
       responses:
         '200': { description: To-dos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffTodo' } } } } }
   /admin/v1/crm/todos/{id}/done:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     post:
-      summary: "Tick off one of the person's own to-dos. Logged"
+      summary: "Tick off one of the person's own to-dos, for everyone who got the same one from the app. Logged"
       tags: [admin, crm]
       responses:
         '204': { description: Done }

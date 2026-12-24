@@ -90,7 +90,9 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
   const muted = failed(a);
   // Only when the box has lines for this school: some stages ask for papers Bitrix24 has no checklist for.
   const pay = !forParent && a.action === 'pay' && !muted;
-  const toDocs = missing > 0 && !muted && !pay;
+  // The online registration waits for the forms on the same page, whatever papers are missing.
+  const forms = !forParent && a.action === 'documents' && a.waitingOn === 'you';
+  const toDocs = (missing > 0 || forms) && !muted && !pay;
   return (
     <Pressable
       accessibilityRole={toDocs || pay ? 'button' : undefined}
@@ -112,7 +114,7 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
         <View style={styles.docs}>
           <Icon icon={FileWarning} size={14} color={palette.amberText} />
           <Text variant="small" color={palette.amberText} style={{ flex: 1 }}>
-            {missing} бичиг баримт илгээх ›
+            {missing > 0 ? `${missing} бичиг баримт илгээх ›` : 'Материал ба анкет нээх ›'}
           </Text>
         </View>
       )}

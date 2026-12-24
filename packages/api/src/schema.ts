@@ -8747,7 +8747,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -10283,7 +10283,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The person's open to-dos from robots (as viewed), soonest first */
+        /** The person's open to-dos from robots and the app (as viewed), soonest first */
         get: {
             parameters: {
                 query?: never;
@@ -10323,7 +10323,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tick off one of the person's own to-dos. Logged */
+        /** Tick off one of the person's own to-dos, for everyone who got the same one from the app. Logged */
         post: {
             parameters: {
                 query?: never;
@@ -20719,6 +20719,8 @@ export interface components {
             hint: string;
             /** @description Due after a later step (interview, admission); not counted in outstanding */
             later: boolean;
+            /** @description Its stage is over: only what was sent, ticked or asked for shows. The dashboard also gets the lines never sent, so staff can ask for one */
+            past?: boolean;
             items: components["schemas"]["DocumentLine"][];
         };
         DocumentLine: {
@@ -21729,6 +21731,8 @@ export interface components {
             dueAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description From the app itself (a contract signed, a form sent): the dashboard also pops it up */
+            alert: boolean;
         };
         FormIssued: {
             ok: boolean;
