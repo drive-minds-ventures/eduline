@@ -123,6 +123,9 @@ func (m *Module) recordChecklists(w http.ResponseWriter, r *http.Request) error 
 			}
 			return nil
 		}
+		if err := papersTodoNow(ctx, tx, student.ID, studentDeal{}, actualFrom(ctx).Email); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, actor, "document.verify", "document:"+docID, nil)
 	})
 	if err != nil {

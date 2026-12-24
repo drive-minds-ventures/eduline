@@ -6904,7 +6904,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it) */
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it) */
         get: {
             parameters: {
                 query?: never;
@@ -10270,6 +10270,90 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 50 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Activity */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentActivity"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/activity/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The person opened the bell: lines up to at are read. Ignored while viewing as someone else */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -21731,8 +21815,35 @@ export interface components {
             dueAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** @description From the app itself (a contract signed, a form sent): the dashboard also pops it up */
-            alert: boolean;
+        };
+        StudentActivity: {
+            /** @description Stays the same when a later action joins the line (at moves) */
+            id: string;
+            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, chat (the bell only) */
+            kind: string;
+            studentName: string;
+            dealId: number | null;
+            data: {
+                /** @description choices: the universities before the change, in order */
+                before?: string[];
+                after?: string[];
+                /** @description papers: one per file */
+                labels?: string[];
+                /** Format: date-time */
+                startsAt?: string;
+                /** @description form: its name */
+                title?: string;
+                /** @description signed: a parent signed too */
+                withParent?: boolean;
+                /** @description chat: the newest message */
+                body?: string;
+                /** @description chat: how many are unread */
+                count?: number;
+            };
+            /** Format: date-time */
+            at: string;
+            /** @description Newer than the last time the person opened the bell */
+            unread: boolean;
         };
         FormIssued: {
             ok: boolean;

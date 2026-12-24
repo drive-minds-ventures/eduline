@@ -76,6 +76,28 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
   confirmation with the link in the e-mail: the app's signature doesn't set `Гэрээ баталгаажсан эсэх`.
 - Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
 
+### What staff hear of a student's actions in the app
+
+The same people as for a signed contract hear of it (a meeting: whoever's calendar it is in). The **bell** in the
+dashboard's top bar lists what their students did, with a count of what is new and a pop-up for each new line. What
+needs an answer is also a to-do on the home page.
+
+| The student | Bell | To-do | The to-do goes away when |
+|---|---|---|---|
+| Chooses, removes or reorders universities | Yes, from what to what | Names what waits for an answer | All are approved or declined |
+| Sends papers | One line for papers within 30 minutes of each other | One for all of them | All are accepted or taken back |
+| Books a meeting | Yes | Yes | It is moved, cancelled or over |
+| Cancels a meeting | Yes | Yes | The time has passed |
+| Sends a form | Yes | Yes | It is approved or sent back |
+| Signs the contract | Yes | Yes | See above |
+| Writes in the chat | One line per chat until it is read | No | |
+
+- Anyone can also tick a to-do off. Opening the bell marks its lines read.
+- The card's "Тэмдэглэл, түүх" shows the student's actions between staff's notes and changes, papers taken back too.
+  It starts from the day this was released: earlier actions weren't recorded.
+- Not in the bell: tuition receipts (Finance), level tests and KT requests (their own menu counts).
+- Code: `backend/internal/modules/crm/activity.go`, `apps/admin/web/activity.ts`.
+
 ## 2. After the contract
 
 One card per school. "Whose turn" is what the tag on the card says. 📄 = the record has a document list, 📅 = staff

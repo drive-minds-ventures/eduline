@@ -38,10 +38,11 @@ type Module struct {
 	crm bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
 	items func(ctx context.Context, contactID int64) ([]bxItem, error)
+	tell  *crm.Activity // tells the consultant what the student sent
 }
 
-func New(d *deps.Deps, crm bitrix.Reader) *Module {
-	m := &Module{d: d, crm: crm}
+func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity) *Module {
+	m := &Module{d: d, crm: bx, tell: tell}
 	m.items = m.bitrixItems
 	return m
 }
@@ -426,6 +427,7 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		_, _ = m.d.DB.Exec(r.Context(), `update app.student_documents set deleted_at = now() where id = $1`, id)
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
+	tellStaff := m.tell.PaperSent(r.Context(), p.AccountID, label)
 	if err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `update app.student_documents set status='uploaded',size_bytes=$2, uploaded_at=now(),ocr_reason='pending'
  where id=$1 and student_id=$3 and status='uploading' and deleted_at is null`, id, size, p.AccountID)
@@ -447,15 +449,14 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
 			return err
 		}
+		if err := tellStaff(tx); err != nil {
+			return err
+		}
 		return audit.Log(r.Context(), tx, p.AccountID, "document.upload", id, map[string]any{"requirement": req, "label": label, "size": size})
 	}); err != nil {
 		return err
 	}
-	// TODO(Bel): tell the consultant in Bitrix24. Planned: a timeline comment on the smart-process item
-	// (crm.timeline.comment.add, ENTITY_TYPE "dynamic_<et>") with the label and a link to the file in the
-	// staff dashboard, which presigns a fresh URL on open. Not the presigned URL itself: it expires in
-	// minutes and would leak the file to anyone who sees the comment. Don't write the yes/no field: ticking
-	// it is the staff's "checked and accepted", and some of these fields are watched by triggers.
+	// Don't write the Bitrix24 yes/no field: ticking it is the staff's "checked and accepted", and triggers watch some.
 	return httpx.OK(w, map[string]any{"id": id, "status": "uploaded"})
 }
 
@@ -482,11 +483,16 @@ func (m *Module) fileURL(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	id := chi.URLParam(r, "id")
-	var key string
+	var key, label, status string
 	err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `update app.student_documents set deleted_at = now()
-			where id = $1 and student_id = $2 and deleted_at is null returning object_key`, id, p.AccountID).Scan(&key); err != nil {
+			where id = $1 and student_id = $2 and deleted_at is null returning object_key, label, status`, id, p.AccountID).Scan(&key, &label, &status); err != nil {
 			return err
+		}
+		if status == "uploaded" {
+			if err := m.tell.PaperRemoved(r.Context(), tx, p.AccountID, label); err != nil {
+				return err
+			}
 		}
 		return audit.Log(r.Context(), tx, p.AccountID, "document.delete", id, nil)
 	})

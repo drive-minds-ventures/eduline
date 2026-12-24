@@ -98,6 +98,9 @@ type Record struct {
 	BitrixID *int64   `json:"bitrixId"`
 	IsTest   bool     `json:"isTest"`
 	Log      []logRow `json:"log"`
+	// Activity: what the student did in the app (activity.go), newest first.
+	Activity []activityRow `json:"activity"`
+	contact  int64
 }
 
 type comment struct {
@@ -214,7 +217,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		logWarn(ctx, "crm: card opened without Bitrix24", err)
 	}
 
-	rec := &Record{EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
+	rec := &Record{contact: contactID, EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
 		AssignedByID: ref.AssignedByID, CreatedTime: it["createdTime"], UpdatedTime: it["updatedTime"], MovedTime: movedOr(it),
 		Comments: []comment{}, TypeTitle: portal.entityTitle(et), Values: map[string]any{}, Hidden: []string{}, Children: []child{},
 		Siblings: []related{}, Required: map[string][]string{}, Card: portal.card(fmt.Sprintf("%d:%d", et, ref.CategoryID)), CanEdit: CanEdit(p, ref)}
@@ -437,6 +440,9 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if rec.Log, err = m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {
+		return err
+	}
+	if rec.Activity, err = m.contactActivity(r.Context(), rec.contact); err != nil {
 		return err
 	}
 	if m.copy.Copied(r.Context(), [][2]int{{et, rec.CategoryID}}) {

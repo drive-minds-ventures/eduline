@@ -119,6 +119,7 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	studentID := auth.MustFrom(ctx).AccountID
+	deal := m.dealOf(ctx, studentID, 0) // who hears of the change (activity.go)
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -260,6 +261,9 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 	}
 	list, err := schoolChoicesOf(ctx, tx, studentID, false)
 	if err != nil {
+		return err
+	}
+	if err := choicesChanged(ctx, tx, studentID, deal, current, list); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -532,9 +536,10 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	}
 
 	a := actualFrom(ctx)
-	if _, err := m.d.DB.Exec(ctx, `update app.student_school_choices set status = 'approved', decline_reason = null,
+	list, err := m.choiceDecided(ctx, c.student.ID, a.Email, `update app.student_school_choices set status = 'approved', decline_reason = null,
 		decided_by = nullif($2, '')::uuid, decided_name = $3, decided_at = now(), bitrix_deal_id = $4, bitrix_slot = $5 where id = $1`,
-		choice.ID, a.AccountID, a.Name, dealID, slot.N); err != nil {
+		choice.ID, a.AccountID, a.Name, dealID, slot.N)
+	if err != nil {
 		return err
 	}
 	what := choice.School.Name
@@ -545,10 +550,6 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	// Its documents are in the student's box since they chose it (documents/schools.go): the alert opens the box.
 	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө",
 		what+": зөвлөх тань зөвшөөрлөө. Шаардлагатай бичиг баримтаа жагсаалтаас бүрдүүлээрэй.", "/documents")
-	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
-	if err != nil {
-		return err
-	}
 	return httpx.OK(w, map[string]any{"ok": true, "slot": slot.N, "choices": list})
 }
 
@@ -575,8 +576,9 @@ func (m *Module) declineSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	}
 	reason := textIn(in.Reason, 1000)
 	a := actualFrom(ctx)
-	if _, err := m.d.DB.Exec(ctx, `update app.student_school_choices set status = 'declined', decline_reason = nullif($2, ''),
-		decided_by = nullif($3, '')::uuid, decided_name = $4, decided_at = now() where id = $1`, choice.ID, reason, a.AccountID, a.Name); err != nil {
+	list, err := m.choiceDecided(ctx, c.student.ID, a.Email, `update app.student_school_choices set status = 'declined', decline_reason = nullif($2, ''),
+		decided_by = nullif($3, '')::uuid, decided_name = $4, decided_at = now() where id = $1`, choice.ID, reason, a.AccountID, a.Name)
+	if err != nil {
 		return err
 	}
 	m.logAction(ctx, "school_choice.decline", 2, c.info.dealID, LogData{})
@@ -585,10 +587,6 @@ func (m *Module) declineSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		body = choice.School.Name + ": " + reason
 	}
 	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт", body, "/my-schools")
-	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
-	if err != nil {
-		return err
-	}
 	return httpx.OK(w, map[string]any{"ok": true, "choices": list})
 }
 

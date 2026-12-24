@@ -113,6 +113,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			`delete from app.student_forms where student_id = $1`,
 			`delete from app.student_school_choices where student_id = $1`,
 			`delete from app.advisor_forms where student_id = $1`,
+			`delete from app.student_activity where student_id = $1`,
 			`delete from app.calendar_events where student_id = $1`, // meetings the student booked
 			`delete from app.guardian_links where student_id = $1 or guardian_id = $1`,
 			`delete from app.devices where account_id = $1`,

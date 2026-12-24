@@ -1164,7 +1164,7 @@ components:
         dueAt: { type: [string, 'null'], format: date-time }
     StaffTodo:
       type: object
-      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt, alert]
+      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt]
       properties:
         id: { type: string }
         entityTypeId: { type: integer }
@@ -1173,7 +1173,27 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
-        alert: { type: boolean, description: "From the app itself (a contract signed, a form sent): the dashboard also pops it up" }
+    StudentActivity:
+      type: object
+      required: [id, kind, studentName, dealId, data, at, unread]
+      properties:
+        id: { type: string, description: "Stays the same when a later action joins the line (at moves)" }
+        kind: { type: string, description: "choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, chat (the bell only)" }
+        studentName: { type: string }
+        dealId: { type: [integer, 'null'] }
+        data:
+          type: object
+          properties:
+            before: { type: array, items: { type: string }, description: "choices: the universities before the change, in order" }
+            after: { type: array, items: { type: string } }
+            labels: { type: array, items: { type: string }, description: "papers: one per file" }
+            startsAt: { type: string, format: date-time }
+            title: { type: string, description: "form: its name" }
+            withParent: { type: boolean, description: "signed: a parent signed too" }
+            body: { type: string, description: "chat: the newest message" }
+            count: { type: integer, description: "chat: how many are unread" }
+        at: { type: string, format: date-time }
+        unread: { type: boolean, description: "Newer than the last time the person opened the bell" }
     FormIssued:
       type: object
       required: [ok]
@@ -4939,7 +4959,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it)"
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it)"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5790,6 +5810,20 @@ paths:
         '400': { description: bad_request }
         '404': { description: no such pipeline }
         '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
+  /admin/v1/crm/activity:
+    get:
+      summary: "The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 50"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Activity, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StudentActivity' } } } } }
+  /admin/v1/crm/activity/seen:
+    post:
+      summary: "The person opened the bell: lines up to at are read. Ignored while viewing as someone else"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [at], properties: { at: { type: string, format: date-time } } } } } }
+      responses:
+        '204': { description: Saved }
+        '400': { description: bad_request }
   /admin/v1/crm/todos:
     get:
       summary: "The person's open to-dos from robots and the app (as viewed), soonest first"

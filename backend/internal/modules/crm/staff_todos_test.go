@@ -116,10 +116,10 @@ func TestSignedContractTodo(t *testing.T) {
 	}
 	list := decode[[]struct {
 		ID, Text string
-		Alert    bool
 	}](t, e.do(t, "GET", "/admin/v1/crm/todos", m1Tok, nil), 200)
-	if len(list) != 1 || !list[0].Alert {
-		t.Fatalf("a manager's list: %+v", list)
+	bell := decode[[]actRow](t, e.do(t, "GET", "/admin/v1/crm/activity", m1Tok, nil), 200)
+	if len(list) != 1 || len(bell) == 0 || bell[0].Kind != "signed" || !bell[0].Unread {
+		t.Fatalf("a manager's list: %+v, bell: %+v", list, bell)
 	}
 	if w := e.do(t, "POST", "/admin/v1/crm/todos/"+list[0].ID+"/done", m1Tok, nil); w.Code != 204 || len(e.openTodos(t)) != 0 {
 		t.Fatalf("one manager did it: %d, still open for %v", w.Code, e.openTodos(t))
