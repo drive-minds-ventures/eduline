@@ -437,7 +437,7 @@ components:
       type: object
       required: [version, draft, hash, title, sections]
       properties:
-        version: { type: string, description: 'The app''s own template version (e.g. contract-2026-12-20), or bitrix-<document id> for the contract Bitrix24 generated' }
+        version: { type: string, description: 'The app''s own template version (e.g. contract-2026-12-24), or bitrix-<document id> for the contract Bitrix24 generated' }
         draft: { type: boolean, description: 'Not the approved text yet: the app shows a "Төсөл" tag' }
         hash: { type: string, description: 'SHA-256 of the text, or of the PDF for a Bitrix24 contract; send it back when signing' }
         title: { type: string }

@@ -25,8 +25,11 @@ main() {
 	deploy/prod/backup.sh # a dump in the object storage from just before, in case a migration goes wrong (stops here if it fails)
 	git checkout --quiet --detach "$target"
 	if [[ "$service" == backend ]]; then
-		docker compose build backend
-		docker compose up -d --no-deps --no-build --wait --wait-timeout 90 backend
+		# The API makes contracts through topdf, so the two go together (a version from before it has no such service).
+		local -a services=(backend)
+		if docker compose config --services | grep -qx topdf; then services+=(topdf); fi
+		docker compose build "${services[@]}"
+		docker compose up -d --no-deps --no-build --wait --wait-timeout 90 "${services[@]}"
 	else
 		docker compose up -d --build --remove-orphans --wait --wait-timeout 600
 		docker image prune -f >/dev/null

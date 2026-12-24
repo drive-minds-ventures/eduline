@@ -91,6 +91,7 @@ services:
       BITRIX_DEMO: ${BITRIX_DEMO:-1}
       CRM_MIRROR: ${CRM_MIRROR:-}
       # http://localhost:8080/dev/bitrix: move TEST deals between stages (admin login). Local only.
+      TOPDF_URL: http://topdf:8070 # Word contracts to PDF
       DEV_TOOLS_ENABLED: ${DEV_TOOLS_ENABLED:-true}
       # File storage: local SeaweedFS S3 (the provider for staging/production isn't picked yet). The API
       # talks to s3:9000; links it hands out are signed for S3_PUBLIC_ENDPOINT, which browsers and phones reach.
@@ -107,6 +108,22 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+
+  # Word contracts to PDF for the API (TOPDF_URL). Nothing outside Compose reaches it, and it has no keys or database.
+  topdf:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: topdf
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # LibreOffice's profile and the document being converted.
+    tmpfs:
+      - /tmp:size=128m,mode=1777,nosuid,nodev
+    cpus: 1.0
+    mem_limit: 1g
 
   ocr:
     build:

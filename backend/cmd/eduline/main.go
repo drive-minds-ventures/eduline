@@ -30,7 +30,9 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/devseed"
+	"github.com/drive-minds-ventures/eduline/backend/internal/docxpdf"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -195,9 +197,13 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		WebhookURL: cfg.BitrixWebhookURL, RatePerSec: cfg.BitrixRatePerSec,
 		CacheTTL: cfg.BitrixCacheTTL, WriteEnabled: cfg.BitrixWriteEnable,
 	})
+	var toPDF contractdoc.Convert
+	if cfg.ToPDFURL != "" {
+		toPDF = docxpdf.Client(cfg.ToPDFURL)
+	}
 	if cfg.BitrixDemo {
 		slog.Warn("BITRIX_DEMO=1: every Bitrix24 call is answered by the made-up demo portal")
-		bx = demo.NewClient(cfg.BitrixCacheTTL)
+		bx = demo.NewClientWith(cfg.BitrixCacheTTL, toPDF)
 	}
 	mailer, err := mail.New(mail.Options{Driver: cfg.MailDriver, From: cfg.MailFrom, ResendAPIKey: cfg.ResendAPIKey})
 	if err != nil {
@@ -212,6 +218,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		Storage:     store,
 		Push:        push.New(cfg.PushDriver, cfg.ExpoPushToken),
 		Mail:        mailer,
+		ToPDF:       toPDF,
 	}, nil
 }
 
