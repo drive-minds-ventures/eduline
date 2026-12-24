@@ -3,7 +3,7 @@
 //   /flow/deal — ① Deals: talking with the student until the contract is signed and our fee is paid
 //   /flow/spa  — ② SPA: applications, results, tuition, visa, flight… until the first day of school
 import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Table2, Sparkles, AlarmClock, Lock } from 'lucide-react';
 import { api, qs } from '../api';
@@ -30,10 +30,10 @@ export function requiredCodes(portal: Portal | undefined, et: number, cats: numb
   return [...out].slice(0, 80);
 }
 
-export function FlowScreen({ me, team }: { me: Me; team: Team }) {
+/** The route names the phase itself: a page that guessed it would show the other phase's students under this title. */
+export function FlowScreen({ me, team, phase }: { me: Me; team: Team; phase: Phase }) {
   const { t } = useT();
   const portal = usePortal().data;
-  const phase = (useParams().phase === 'spa' ? 'spa' : 'deal') as Phase;
   const [params, setParams] = useSearchParams();
   const stage = params.get('stage') || '';
   const uni = params.get('uni') || '';

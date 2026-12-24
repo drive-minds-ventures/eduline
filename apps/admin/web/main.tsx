@@ -70,7 +70,7 @@ function Gate() {
   return <App me={me.data!} />;
 }
 
-function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
+export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const { t } = useT();
   const [team, setTeam] = useTeam(me);
   const home = homeFor(me, team);
@@ -99,9 +99,8 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
         <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
-        {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={team.id} me={me} team={team} />} />}
-        {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={team.id} me={me} team={team} />} />}
-        {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={`${team.id}:spa`} phase="spa" me={me} team={team} />} />}
+        {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={`${team.id}:deal`} phase="deal" me={me} team={team} />} />}
         <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
         <Route path="/search" element={<SearchScreen />} />
         {isAdmin && <Route path="/settings/*" element={<AdminScreen me={me} />} />}

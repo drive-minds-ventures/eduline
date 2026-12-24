@@ -50,7 +50,7 @@ export function FinanceScreen() {
       </nav>
       {me.data.access.readOnly && <Callout tone="info">{f.readOnly}</Callout>}
       <Routes>
-        <Route index element={<Navigate to="todo" replace />} />
+        <Route index element={<Navigate to="/finance/todo" replace />} />
         <Route path="todo" element={<TodoTab me={me.data} />} />
         <Route path="budget" element={<BudgetTab me={me.data} />} />
         {tabs.includes('payroll') && <Route path="payroll" element={<PayrollTab me={me.data} />} />}
@@ -60,7 +60,7 @@ export function FinanceScreen() {
         {tabs.includes('contracts') && <Route path="contracts" element={<ContractsTab me={me.data} />} />}
         {tabs.includes('ledger') && <Route path="ledger" element={<LedgerTab me={me.data} />} />}
         {tabs.includes('settings') && <Route path="settings" element={<SettingsTab />} />}
-        <Route path="*" element={<Navigate to="todo" replace />} />
+        <Route path="*" element={<Navigate to="/finance/todo" replace />} />
       </Routes>
     </div>
   );

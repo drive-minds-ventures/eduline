@@ -63,7 +63,7 @@ export function KtScreen() {
         </Callout>
       )}
       <Routes>
-        <Route index element={<Navigate to={first} replace />} />
+        <Route index element={<Navigate to={`/kt/${first}`} replace />} />
         {tabs.includes('queue') && <Route path="queue" element={<QueueTab me={me.data} />} />}
         {tabs.includes('chat') && <Route path="chat" element={<ChatTab me={me.data} />} />}
         {tabs.includes('bills') && <Route path="bills" element={<BillsTab me={me.data} />} />}
@@ -71,7 +71,7 @@ export function KtScreen() {
         {tabs.includes('offers') && <Route path="offers" element={<OffersTab me={me.data} />} />}
         {tabs.includes('commission') && <Route path="commission" element={<CommissionTab />} />}
         {tabs.includes('settings') && <Route path="settings" element={<SettingsTab me={me.data} />} />}
-        <Route path="*" element={<Navigate to={first} replace />} />
+        <Route path="*" element={<Navigate to={`/kt/${first}`} replace />} />
       </Routes>
     </div>
   );
