@@ -387,6 +387,8 @@ type Row struct {
 	CanEdit       bool              `json:"canEdit"`
 	Contact       *RowContact       `json:"contact,omitempty"`
 	Parent        *RowParent        `json:"parent,omitempty"`
+	*NextStep                       // what comes next (next_step.go); lists only, not search
+	work          map[string]any    // the values NextStep is worked out from; never sent
 }
 
 type RowContact struct {
@@ -421,6 +423,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		params map[string]any
 		extra  []string
 		sys    []string
+		work   []string
 	}
 	queries := make([]query, len(scopes))
 	types := []int{3}
@@ -492,10 +495,20 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		sel := slices.Clone(baseSelect)
 		sel = append(sel, whereFields[s.EntityTypeID]...)
 		sel = append(sel, extra...)
+		var work []string
+		for _, c := range stepColumns(portal, s.EntityTypeID, s.CategoryID) {
+			if defs[c] == nil || hidden[c] {
+				continue
+			}
+			work = append(work, c)
+			if !slices.Contains(sel, c) {
+				sel = append(sel, c)
+			}
+		}
 		for _, c := range sys {
 			sel = append(sel, listSystem[c].item)
 		}
-		queries[i] = query{scope: s, extra: extra, sys: sys, params: map[string]any{
+		queries[i] = query{scope: s, extra: extra, sys: sys, work: work, params: map[string]any{
 			"entityTypeId": s.EntityTypeID, "filter": filter, "select": sel, "order": map[string]string{"updatedTime": "DESC"}, "useOriginalUfNames": "Y",
 		}}
 	}
@@ -587,7 +600,10 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			row := &Row{Key: key, EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
 				AssignedByID: ref.AssignedByID, UpdatedTime: it["updatedTime"], CreatedTime: it["createdTime"], MovedTime: moved,
 				ContactID: nullable(num(it["contactId"])), ParentID2: nullable(num(it["parentId2"])), Opportunity: it["opportunity"], CurrencyID: jsString(it["currencyId"]),
-				Values: map[string]any{}, CanEdit: CanEdit(p, ref)}
+				Values: map[string]any{}, CanEdit: CanEdit(p, ref), work: map[string]any{}}
+			for _, c := range x.work {
+				row.work[c] = it[c]
+			}
 			for _, c := range x.extra {
 				row.Values[c] = it[c]
 			}
@@ -603,12 +619,17 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		if r.ContactID != nil {
 			x.contactID = *r.ContactID
 		}
-		logins[r.EntityTypeID] = append(logins[r.EntityTypeID], x)
+		y := x
+		y.values = r.work
+		logins[r.EntityTypeID] = append(logins[r.EntityTypeID], x, y)
 	}
 	for et, list := range logins {
 		if err := m.showLogins(ctx, portal, et, list); err != nil {
 			return ListResult{}, err
 		}
+	}
+	if err := m.addNextSteps(ctx, portal, p, res.Rows); err != nil {
+		return ListResult{}, err
 	}
 	contactHidden := HiddenFor(portal, p, 3)
 	contactDefs := portal.Fields["3"]

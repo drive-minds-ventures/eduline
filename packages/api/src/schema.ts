@@ -23017,6 +23017,13 @@ export interface components {
             contact?: {
                 id: number;
                 name: string;
+            /** @description In records and mywork: the stage this record goes to next, the same in both. Null at the end of a pipeline and when the person can't edit the record */
+            next?: {
+                id: string;
+                name: string;
+            } | null;
+            /** @description With next: the required fields still empty for that stage. A field the person may not see is left out */
+            missing?: string[];
                 phone: string;
                 email: string;
                 values?: {

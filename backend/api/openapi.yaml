@@ -1120,6 +1120,12 @@ components:
         dealId: { type: integer, description: "With own=1: the student's deal, where the teams' own columns are kept" }
         own: { type: object, additionalProperties: { type: string }, description: "With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only" }
         canEdit: { type: boolean }
+        next:
+          type: [object, 'null']
+          description: "In records and mywork: the stage this record goes to next, the same in both. Null at the end of a pipeline and when the person can't edit the record"
+          required: [id, name]
+          properties: { id: { type: string }, name: { type: string } }
+        missing: { type: array, items: { type: string }, description: "With next: the required fields still empty for that stage. A field the person may not see is left out" }
         contact:
           type: object
           required: [id, name, phone, email]

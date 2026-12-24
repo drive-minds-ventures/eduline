@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
 const (
@@ -400,6 +402,74 @@ func TestRecordCard(t *testing.T) {
 	}
 }
 
+// The Students page (records) and My work must tell the same next step for the same student.
+func TestRecordsAndMyWorkAgreeOnTheNextStep(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
+	type step struct {
+		Key     string         `json:"key"`
+		Values  map[string]any `json:"values"`
+		CanEdit bool           `json:"canEdit"`
+		Next    *struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"next"`
+		Missing *[]string `json:"missing"`
+	}
+	type out struct {
+		Rows []step `json:"rows"`
+	}
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	portal := decode[crm.Portal](t, e.do(t, "GET", "/admin/v1/crm/portal", admin, nil), 200)
+	compared, withNext, withMissing := 0, 0, 0
+	for _, team := range []string{"d2mn", "d2kr", "d4mn", "surgalt", "docs"} {
+		all := decode[struct {
+			Rows []struct {
+				AssignedByID *int64 `json:"assignedById"`
+			} `json:"rows"`
+		}](t, e.do(t, "GET", "/admin/v1/crm/records?team="+team, admin, nil), 200)
+		if len(all.Rows) == 0 || all.Rows[0].AssignedByID == nil {
+			continue
+		}
+		id, _, tok := e.staff(t, auth.RoleConsultant, "staff", team)
+		e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, id, *all.Rows[0].AssignedByID)
+		listed := map[string]step{}
+		for _, r := range decode[out](t, e.do(t, "GET", "/admin/v1/crm/records?team="+team, tok, nil), 200).Rows {
+			if len(r.Values) != 0 {
+				t.Fatalf("%s %s: records sent values nobody asked for: %v", team, r.Key, r.Values)
+			}
+			listed[r.Key] = r
+		}
+		for _, w := range decode[out](t, e.do(t, "GET", "/admin/v1/crm/mywork", tok, nil), 200).Rows {
+			r, ok := listed[w.Key]
+			if !ok {
+				t.Fatalf("%s: %s is in my work but not in records", team, w.Key)
+			}
+			if r.Missing == nil || w.Missing == nil || !reflect.DeepEqual(r.Next, w.Next) || !slices.Equal(*r.Missing, *w.Missing) {
+				t.Errorf("%s %s: records say %+v %v, my work says %+v %v", team, w.Key, r.Next, r.Missing, w.Next, w.Missing)
+				continue
+			}
+			compared++
+			if r.Next != nil {
+				withNext++
+			}
+			if len(*r.Missing) > 0 {
+				withMissing++
+			}
+			et, _, _ := strings.Cut(r.Key, ":")
+			n, _ := strconv.Atoi(et)
+			hidden := crm.HiddenFor(&portal, crm.Persona{Role: "staff", Teams: []string{team}}, n)
+			for _, code := range *r.Missing {
+				if hidden[code] {
+					t.Errorf("%s %s: names %s, which this person may not see", team, r.Key, code)
+				}
+			}
+		}
+	}
+	if compared == 0 || withNext == 0 || withMissing == 0 {
+		t.Fatalf("nothing to compare: %d students, %d with a next step, %d with missing fields", compared, withNext, withMissing)
+	}
+}
+
 func TestSearchAndEvents(t *testing.T) {
 	e := open(t)
 	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
@@ -427,6 +497,12 @@ func TestSearchAndEvents(t *testing.T) {
 	for _, q := range []string{"9911 2233", "+976 9911-2233", "97699112233"} {
 		if ids := got(q); !slices.Equal(ids, []int64{101, 103}) {
 			t.Fatalf("phone search %q: %v", q, ids)
+		}
+	}
+	// Without our copy, Bitrix24 is asked for first and last name, in either order.
+	for _, q := range []string{"Дорж Бат", "Бат  Дорж"} {
+		if ids := got(q); !slices.Equal(ids, []int64{101, 103}) {
+			t.Fatalf("name search %q: %v", q, ids)
 		}
 	}
 	if ids := got("Claude"); !slices.Equal(ids, []int64{102, 101, 103}) {

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -38,14 +37,7 @@ func isEmpty(v any, typ string) bool {
 
 type workRow struct {
 	*Row
-	Next    *stageRef `json:"next"`
-	Missing []string  `json:"missing"`
-	Stale   bool      `json:"stale"`
-}
-
-type stageRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	Stale bool `json:"stale"`
 }
 
 // GET /admin/v1/crm/mywork
@@ -57,123 +49,23 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 	}
 	portal := m.portalNow(ctx, false).Portal
 	scopes := scopesForQuery(p, ListQuery{Active: true})
+	// The page shows the university and the missing fields from these.
 	var cols []string
-	var ets []int
-	add := func(c string) {
-		if !slices.Contains(cols, c) {
-			cols = append(cols, c)
-		}
-	}
 	for _, s := range scopes {
-		if !containsInt(ets, s.EntityTypeID) {
-			ets = append(ets, s.EntityTypeID)
-		}
-		if pipe := portal.PipelineOf(s.EntityTypeID, s.CategoryID); pipe != nil {
-			for _, st := range pipe.Stages {
-				for _, code := range portal.RequiredAt(s.EntityTypeID, s.CategoryID, st.ID) {
-					if strings.HasPrefix(code, "UF_") && len(cols) < 60 {
-						add(code)
-					}
-				}
+		for _, c := range stepColumns(portal, s.EntityTypeID, s.CategoryID) {
+			if !slices.Contains(cols, c) {
+				cols = append(cols, c)
 			}
-		}
-	}
-	// School fields and their "Бусад" name fields, so a school set to Бусад with no name counts as missing.
-	for et, fields := range rules.Schools.OtherName {
-		if !slices.ContainsFunc(scopes, func(s Scope) bool { return jsString(s.EntityTypeID) == et }) {
-			continue
-		}
-		for school, name := range fields {
-			add(school)
-			add(name)
-		}
-	}
-	add(rules.KR.SchoolField)
-	add(rules.KR.OtherName)
-	// The university a stage or field belongs to (Soongsil's property step), so other students' next step passes over it.
-	for et, main := range rules.SchoolOnly.MainSchoolField {
-		if slices.ContainsFunc(scopes, func(s Scope) bool { return jsString(s.EntityTypeID) == et }) {
-			add(main)
 		}
 	}
 	list, err := m.listRecords(ctx, portal, p, ListQuery{Mine: true, Active: true, Columns: cols})
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
-	isOther := m.otherChecker(ctx, portal, ets)
 	weekAgo := time.Now().Add(-7 * 24 * time.Hour)
-	spa, krPipe := rules.KR.SPA["ET"], rules.KR.SPA["KR"]
-	isKrApp := func(r *Row) bool { return r.EntityTypeID == spa && r.CategoryID == krPipe }
-
-	// Seoul applications follow their university's own step order, not the pipeline's stage order.
-	var keys []string
-	for _, r := range list.Rows {
-		if k := schoolKey(r.Values); isKrApp(r) && k != "" && !slices.Contains(keys, k) {
-			keys = append(keys, k)
-		}
-	}
-	prefs := map[string]StepPrefs{}
-	if len(keys) > 0 {
-		rows, err := m.d.DB.Query(ctx, `select school_key, steps from app.crm_school_prefs where steps is not null and school_key = any($1)`, keys)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var k string
-			var raw []byte
-			if rows.Scan(&k, &raw) == nil {
-				prefs[k] = cleanPrefs(raw)
-			}
-		}
-		rows.Close()
-	}
-	krNext := func(r *Row) *Stage {
-		pr, ok := prefs[schoolKey(r.Values)]
-		if !ok {
-			pr = cleanPrefs(nil)
-		}
-		steps := stepsFor(pr)
-		cur := currentStep(steps, r.StageID, "")
-		for i, s := range steps {
-			if s.Key == cur && cur != "" && i+1 < len(steps) && steps[i+1].Stage != nil {
-				return portal.StageOf(*steps[i+1].Stage)
-			}
-		}
-		return nil
-	}
 	out := make([]workRow, 0, len(list.Rows))
 	for _, r := range list.Rows {
-		var next *Stage
-		var skipped map[string]bool
-		if isKrApp(r) {
-			next = krNext(r)
-		} else if pipe := portal.PipelineOf(r.EntityTypeID, r.CategoryID); pipe != nil {
-			skips := Skips{}
-			if hasSchoolOnly(r.EntityTypeID, r.CategoryID) {
-				skips = skipsFor(r.EntityTypeID, r.CategoryID, m.schoolNames(ctx, portal, r.EntityTypeID, r.Values))
-			}
-			next = nextStageSkipping(pipe, r.StageID, skips.Stages)
-			skipped = skips.Fields
-		}
-		wr := workRow{Row: r, Missing: []string{}}
-		if next != nil {
-			wr.Next = &stageRef{ID: next.ID, Name: next.Name}
-			defs := portal.Fields[jsString(r.EntityTypeID)]
-			for _, code := range portal.RequiredAt(r.EntityTypeID, r.CategoryID, next.ID) {
-				typ := ""
-				if defs[code] != nil {
-					typ = defs[code].Type
-				}
-				if strings.HasPrefix(code, "UF_") && !skipped[code] && isEmpty(r.Values[code], typ) {
-					wr.Missing = append(wr.Missing, code)
-				}
-			}
-			for _, code := range otherNamesMissing(r.EntityTypeID, r.Values, isOther) {
-				if defs[code] != nil {
-					wr.Missing = append(wr.Missing, code)
-				}
-			}
-		}
+		wr := workRow{Row: r}
 		if t, err := time.Parse(time.RFC3339, str(r.UpdatedTime)); err == nil && t.Before(weekAgo) {
 			wr.Stale = true
 		}

@@ -75,6 +75,7 @@ func (m *Module) putSchoolPrefs(w http.ResponseWriter, r *http.Request) error {
 		key, nullJSON(steps), nullJSON(mats), by); err != nil {
 		return err
 	}
+	m.Bump(rules.KR.SPA["ET"]) // the lists show each student's next step in this order
 	var before any
 	if exists {
 		before = map[string]any{"steps": rawOrNil(curSteps), "materials": rawOrNil(curMats)}
