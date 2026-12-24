@@ -140,7 +140,7 @@ var SPAProcesses = []SPAProcess{
 		{Key: "school", Title: "Сургууль", Categories: []int{25}, Steps: []spaStage{
 			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_DGBEVJ", you("Бичиг баримт бүрдүүлэх", docs)),
-			st("PREPARATION", you("Онлайн бүртгэлийн мэдээлэл өгөх", "")),
+			st("PREPARATION", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
 			st("UC_67QD00", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
 			st("UC_D3WEKG", them("Материал шуудангаар илгээсэн")),
 			st("CLIENT", you("Ярилцлагад орох", "")),
@@ -172,7 +172,7 @@ var SPAProcesses = []SPAProcess{
 			st("DT1050_33:UC_T0Q802", us("Бичиг баримт бүрэн болсон")),
 			st("DT1050_33:UC_XU3GY2", quiet(us("Солонгос руу илгээхэд бэлэн"))),
 			st("NEW", you("Бичиг баримт бүрдүүлэх", docs)),
-			st("UC_LCDFHV", you("Онлайн бүртгэлийн мэдээлэл өгөх", "")),
+			st("UC_LCDFHV", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
 			st("PREPARATION", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
 			st("CLIENT", you("Ярилцлагад орох", "")),
 			st("UC_O5ALGL", you("Шалгалт өгөх", "")),

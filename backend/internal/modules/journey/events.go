@@ -209,6 +209,12 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		return err
 	}
 
+	if et == 2 && moved != nil {
+		if err := crm.CloseSignedTodos(ctx, tx, ev.ID, stage, *moved, "bitrix24"); err != nil {
+			return err
+		}
+	}
+
 	// An amount or visa decision may arrive after the stage change.
 	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 		kind := jobs.KindDemoFeeSync

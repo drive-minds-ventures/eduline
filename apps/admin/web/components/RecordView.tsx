@@ -32,6 +32,7 @@ import { ContractInfo, RiskCallout, RiskReason, useContractInfo } from './Contra
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
+import { SignedInApp } from './SignedInApp';
 import { useTask, isWaitStage } from '../taskText';
 import { useQuestion } from '../questionText';
 
@@ -572,6 +573,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
     if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
     return (
       <section className="guided">
+        <SignedInApp r={r} />
         <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
         {code && def ? (
           <div className="guided-q" key={code}>
@@ -611,6 +613,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   return (
     <section className="nextstep" data-tour="nextstep">
       {waitingCallout}
+      <SignedInApp r={r} />
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>

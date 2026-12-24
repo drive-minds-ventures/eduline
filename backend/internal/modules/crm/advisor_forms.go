@@ -18,6 +18,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -339,8 +340,40 @@ type advisorSummary struct {
 	Feedback string `json:"feedback,omitempty"`
 	Filled   int    `json:"filled"`
 	Total    int    `json:"total"`
-	// Due: the student's next stage waits for it.
+	// Due: the student's stage, or the next one, waits for it.
 	Due bool `json:"due"`
+}
+
+// registrationStages: "Онлайн бүртгэлийн мэдээлэл өгөх", where staff register the student on the school's site with
+// what the forms say.
+var registrationStages = map[int]string{1046: "DT1046_25:PREPARATION", 1050: "DT1050_27:UC_LCDFHV"}
+
+func registrationForm(key string) bool {
+	switch key {
+	case "admission_personal", "admission_education", "admission_family", "admission_language":
+		return true
+	}
+	return strings.HasPrefix(key, "admission_portal")
+}
+
+// registering: one of the student's applications is at its online registration.
+func (m *Module) registering(ctx context.Context, student string) (bool, error) {
+	var contact, deal int64
+	err := m.d.DB.QueryRow(ctx, `select coalesce(bitrix_contact_id, 0), coalesce(bitrix_deal_id, 0) from app.students where account_id = $1`, student).
+		Scan(&contact, &deal)
+	if db.IsNoRows(err) || contact == 0 || !m.d.Bitrix.Configured() {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for et, stage := range registrationStages {
+		items, err := m.contactItems(ctx, m.copy, et, contact, deal, map[string]any{"stageId": stage}, []string{"id", "stageId"}, 1)
+		if err != nil || len(items) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // Count the same conditional questions the student sees on the detail page.
@@ -352,9 +385,13 @@ func (m *Module) studentFormList(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	registering, err := m.registering(ctx, auth.MustFrom(ctx).AccountID)
+	if err != nil {
+		logWarn(ctx, "crm: forms: the student's applications not read", err) // the list still opens
+	}
 	list := make([]advisorSummary, 0, len(forms))
 	for _, f := range forms {
-		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status, Due: f.contract != nil && f.contract.due}
+		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status, Due: f.contract != nil && f.contract.due || registering && registrationForm(f.Key)}
 		if f.Status == "correction" {
 			row.Feedback = f.Feedback
 		}

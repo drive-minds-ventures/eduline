@@ -260,10 +260,10 @@ func needStatus(d deal, allowed ...string) error {
 	return nil
 }
 
-// mnDateTime: "12-р сарын 20, 14:00" in Ulaanbaatar time.
+// mnDateTime: "12-р сарын 20, 14:00 (Улаанбаатарын цагаар)": some students read it in Korea, an hour ahead.
 func mnDateTime(t time.Time) string {
 	t = t.In(ulaanbaatar)
-	return fmt.Sprintf("%d-р сарын %d, %s", int(t.Month()), t.Day(), t.Format("15:04"))
+	return fmt.Sprintf("%d-р сарын %d, %s (Улаанбаатарын цагаар)", int(t.Month()), t.Day(), t.Format("15:04"))
 }
 
 // POST /admin/v1/kt/deals/{id}/visit {version, visitAt, place} — book or move the office visit.
@@ -281,7 +281,7 @@ func (m *Module) bookVisit(w http.ResponseWriter, r *http.Request) error {
 			return httpx.BadRequest("visitAt must be a date and time (RFC 3339)")
 		}
 		if at.Before(m.now()) {
-			return httpx.BadRequest("visitAt is in the past")
+			return httpx.NewError(http.StatusBadRequest, "visit_in_past", "visitAt is in the past")
 		}
 		place := strings.TrimSpace(in.Place)
 		if place == "" || len([]rune(place)) > 300 {
@@ -321,7 +321,7 @@ func (m *Module) recordSigning(w http.ResponseWriter, r *http.Request) error {
 		}
 		number = NormalizePhone(in.KoreanNumber)
 		if number == "" {
-			return httpx.BadRequest("koreanNumber must be a Korean mobile number (010-1234-5678)")
+			return httpx.NewError(http.StatusBadRequest, "bad_number", "koreanNumber must be a Korean mobile number (010-1234-5678)")
 		}
 		set := map[string]any{"korean_number": number, "fee_waived": in.FeeWaived}
 		switch {
@@ -479,12 +479,12 @@ func (m *Module) cancelDeal(w http.ResponseWriter, r *http.Request) error {
 		if len([]rune(note)) > 500 {
 			return httpx.BadRequest("note must have at most 500 characters")
 		}
-		reason := in.Reason
+		set := map[string]any{"status": "cancelled", "cancel_reason": in.Reason, "cancelled_by": "staff"}
 		if note != "" {
-			reason += ": " + note
+			// The student reads the reason; the note is for staff only.
+			set["note"] = strings.TrimSpace(d.Note + "\n" + note)
 		}
-		if err := m.applyDealChanges(ctx, tx, d, dealChanges{set: map[string]any{"status": "cancelled", "cancel_reason": reason,
-			"cancelled_by": "staff"}}, a); err != nil {
+		if err := m.applyDealChanges(ctx, tx, d, dealChanges{set: set}, a); err != nil {
 			return err
 		}
 		return m.notif.NotifyTx(ctx, tx, d.StudentID, "app", "Таны KT хүсэлт цуцлагдлаа", "Шалтгааныг аппаас харна уу.",

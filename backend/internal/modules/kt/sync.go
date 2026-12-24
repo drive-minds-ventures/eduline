@@ -289,7 +289,7 @@ func (m *Module) visitReminders(ctx context.Context, s Settings) error {
 	}
 	for _, o := range list {
 		key := fmt.Sprintf("visit:%s:%d", o.id, o.at.Unix())
-		body := fmt.Sprintf("Маргааш %s цагт KT-д очно. Хаана очихыг аппаас харна уу.", o.at.In(ulaanbaatar).Format("15:04"))
+		body := fmt.Sprintf("Маргааш %s цагт (Улаанбаатарын цагаар) KT-д очно. Хаана очихыг аппаас харна уу.", o.at.In(ulaanbaatar).Format("15:04"))
 		if err := m.sendOnce(ctx, key, o.student, "Маргааш KT-д очих цагтай", body, map[string]any{"route": requestRoute, "ktDealId": o.id}); err != nil {
 			return err
 		}

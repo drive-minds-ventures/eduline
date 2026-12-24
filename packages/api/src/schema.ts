@@ -3675,8 +3675,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3726,8 +3726,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3761,8 +3761,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                     /** @description Return messages older than this ID */
                     cursor?: number;
                     limit?: number;
@@ -3791,8 +3791,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3838,8 +3838,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3908,8 +3908,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path: {
@@ -3959,8 +3959,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -4043,7 +4043,7 @@ export interface paths {
         };
         /**
          * New student messages for the dashboard's desktop alerts (staff)
-         * @description Admins get every student's new messages except in chats they have open; everyone else gets the messages sent to their own students while that chat wasn't open. Without `after` it returns no items, only the cursor to poll with. No Bitrix24 calls, so it can be polled every few seconds.
+         * @description Admins get every student's new messages except in chats they have open; everyone else gets the messages their own students sent while that chat wasn't open (KT agents: every KT chat's). Without `after` it returns no items, only the cursor to poll with. No Bitrix24 calls, so it can be polled every few seconds.
          */
         get: {
             parameters: {
@@ -8747,7 +8747,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -10283,7 +10283,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The person's open to-dos from robots (as viewed), soonest first */
+        /** The person's open to-dos from robots and the app (as viewed), soonest first */
         get: {
             parameters: {
                 query?: never;
@@ -10323,7 +10323,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tick off one of the person's own to-dos. Logged */
+        /** Tick off one of the person's own to-dos, for everyone who got the same one from the app. Logged */
         post: {
             parameters: {
                 query?: never;
@@ -19507,6 +19507,387 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/kt/bills/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remind students of a month's unpaid bills now. None twice on one Seoul day (the bill's first message counts). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description YYYY-MM */
+                        month: string;
+                        /** @description Only these; without it every unpaid bill of the month */
+                        billIds?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description How many were sent, were skipped (told today already), and have nothing left to pay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: number;
+                            skipped: number;
+                            notDue: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The KT agents' inbox, newest first (admin or the KT agent) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Student name, number or the last message */
+                    q?: string;
+                    unanswered?: "1";
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtConversation"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Open a student's KT chat (made on first use), so the agent can write first */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtConversation"];
+                    };
+                };
+                /** @description no such student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A KT chat's messages, oldest first (the latest 100, or the 100 before cursor). Reading marks them read for the caller. */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            conversation: components["schemas"]["KtConversation"];
+                            items: components["schemas"]["StaffChatMessage"][];
+                            /** @description Empty when there is nothing older */
+                            nextCursor: string;
+                        };
+                    };
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Write to the student. They get a push unless they have the chat open; a message with an amount or a number in it isn't quoted there. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a PDF or image in a KT chat (up to 10 MiB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+                /** @description File exceeds 10 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unsupported file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/attachments/{attachmentID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a file from a KT chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    attachmentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to a short-lived private link */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** WebSocket: live messages of one KT chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Upgrade. Each event has type and message. */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/kt/bills/{id}": {
         parameters: {
             query?: never;
@@ -20636,6 +21017,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             conversationId: string;
+            /** @description The chat's program; kt = the KT agent's chat, which opens in the KT section */
+            program: string;
             /** Format: uuid */
             studentId: string;
             studentName: string;
@@ -20719,6 +21102,8 @@ export interface components {
             hint: string;
             /** @description Due after a later step (interview, admission); not counted in outstanding */
             later: boolean;
+            /** @description Its stage is over: only what was sent, ticked or asked for shows. The dashboard also gets the lines never sent, so staff can ask for one */
+            past?: boolean;
             items: components["schemas"]["DocumentLine"][];
         };
         DocumentLine: {
@@ -21729,6 +22114,8 @@ export interface components {
             dueAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description From the app itself (a contract signed, a form sent): the dashboard also pops it up */
+            alert: boolean;
         };
         FormIssued: {
             ok: boolean;
@@ -23588,6 +23975,11 @@ export interface components {
             /** @description Seoul time */
             hour: number;
             /**
+             * @description One more reminder this many days after the due day. 0 = none.
+             * @default 3
+             */
+            overdueDays: number;
+            /**
              * @description Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).
              * @default 30
              */
@@ -23595,7 +23987,7 @@ export interface components {
         };
         KtBillRules: {
             /**
-             * @description show: an earlier month still due stays on the student's KT screen. hide (default): KT's sheet already carries what is owed.
+             * @description show: an earlier month still due stays on the student's KT screen. hide: KT's sheet already carries what is owed, so only the newest month can be paid and reminded.
              * @enum {string}
              */
             earlierUnpaid: "hide" | "show";
@@ -23694,6 +24086,27 @@ export interface components {
             pendingPayToChange?: string | null;
             /** @description Requests not yet booked (the queue badge) */
             newRequests?: number;
+            /** @description KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) */
+            unreadChats?: number;
+        };
+        /** @description A student's chat with the KT agents, who share one inbox. */
+        KtConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            /** @example +821012345678 */
+            koreanNumber: string | null;
+            /** @description Their open KT number's status, else the latest one's */
+            dealStatus: string | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessage: string | null;
+            /** @description The student's messages since the caller last read and the last staff answer */
+            unread: number;
+            /** @description The last message is the student's, whoever has read it */
+            unanswered: boolean;
         };
         KtBill: {
             /** Format: uuid */
@@ -23729,6 +24142,20 @@ export interface components {
             editReason: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description The last reminder sent about this bill
+             */
+            remindedAt: string | null;
+            /**
+             * Format: int64
+             * @description What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid, more than the amount means they paid too much.
+             */
+            paidBeforeKrw: number | null;
+            /** @description Staff set it back to unpaid because the money didn't come, and no receipt was sent since */
+            notReceived: boolean;
+            /** @description The student can still take "I paid" back (always false for staff) */
+            canUndoPaid: boolean;
         };
         /** @description The student's KT screen. The pay-to account comes only with a bill. */
         KtStudentHome: {
@@ -23741,7 +24168,7 @@ export interface components {
             bill: components["schemas"]["KtBill"] | null;
             /** @description Earlier months, newest first (up to 12) */
             earlier: components["schemas"]["KtBill"][];
-            /** @description Earlier months still due (empty unless settings say show) */
+            /** @description Earlier months still due, payable as well (empty when settings say hide) */
             earlierUnpaid: components["schemas"]["KtBill"][];
             payTo: components["schemas"]["KtPayTo"] | null;
             /**
@@ -23755,6 +24182,8 @@ export interface components {
             offers: components["schemas"]["KtStudentOffer"][];
             /** @description The student turned plan offers off */
             offersMuted: boolean;
+            /** @description Messages from the KT agent the student hasn't read */
+            chatUnread: number;
         };
         KtStudentOffer: {
             /** Format: uuid */
@@ -24087,8 +24516,13 @@ export interface components {
             oldDueOn: string | null;
             /** Format: date */
             newDueOn: string | null;
-            /** @description The student marked the old bill paid and the amount changed */
+            /** @description The student marked less than the new amount paid, or a paid bill goes away */
             losesPaidMark: boolean;
+            /**
+             * Format: int64
+             * @description What the student has marked paid so far
+             */
+            paidKrw: number | null;
         };
         KtReview: {
             import: components["schemas"]["KtImport"];

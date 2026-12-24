@@ -31,6 +31,7 @@ import { useTask, isWaitStage } from '../taskText';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
+import { SignedInApp } from './SignedInApp';
 import {
   KR, KR_SPA, F, CONSULT_SECTION, CONTRACT_FIELDS, dealPhase, enumId, stepsFor, currentStep, schoolKey, cleanPrefs, DEFAULT_PREFS,
   MOVABLE, SKIPPABLE, EXAM, KR_STEPS, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem, appDocLine,
@@ -194,6 +195,7 @@ function ConsultCard({ r, phase, ex }: { r: Rec; phase: ReturnType<typeof dealPh
     };
     action = (
       <div className="sflow-status sflow-status-wait">
+        <SignedInApp r={r} />
         <div className="sflow-status-line"><PhoneForwarded size={18} />
           <div><b>{date ? ft.laterOn(date) : ft.laterNoDate}</b>{reason && <p className="muted small">{ft.laterReason(reason)}</p>}</div></div>
         {r.canEdit && (
