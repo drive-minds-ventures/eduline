@@ -8,7 +8,7 @@ import { FileSpreadsheet, Layers, Search, Users } from 'lucide-react';
 import { api, qs } from '../api';
 import { useTrainingT } from '../trainingText';
 import { usePortal, type Me, type Row } from '../lib';
-import { Avatar, Badge, Callout, EmptyState, PageHeader, Skeleton } from '../components/ui';
+import { Avatar, Badge, Callout, EmptyState, ListNote, PageHeader, Skeleton, type ListState } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { NewStudentButton } from '../components/NewStudent';
@@ -121,7 +121,7 @@ export function LevelsBoard({ canViewAll, showCrmOnly = false }: { canViewAll: b
   const crmQ = useQuery({
     queryKey: ['records', crmQuery],
     enabled: showCrmOnly,
-    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${crmQuery}`),
+    queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${crmQuery}`),
     refetchInterval: 120_000,
   });
   const crmOnly = useMemo(
@@ -340,6 +340,7 @@ export function LevelsBoard({ canViewAll, showCrmOnly = false }: { canViewAll: b
       )}
       {showCrmOnly && crmQ.isLoading && !studentsQ.isLoading && <Skeleton lines={2} height={54} />}
       {showCrmOnly && crmQ.error && <AppError error={crmQ.error} onRetry={() => crmQ.refetch()} />}
+      <ListNote lists={[{ partial: crmQ.data?.partial }]} />
       {showCrmOnly && crmShown.length > 0 && (
         <Fold key={filterParam} defaultOpen title={tr.ws.crmOnly} hint={crmShown.length}>
           <p className="muted small" style={{ margin: '0 0 8px' }}>

@@ -5277,7 +5277,7 @@ paths:
         '502': { description: bitrix_unavailable }
   /admin/v1/crm/records:
     get:
-      summary: Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out
+      summary: Records across the persona's pipelines, newest first (at most 1,000 per pipeline; oldest=1 keeps the ones longest in their stage). Consultants get only their own students; sensitive and Never fields are left out
       tags: [admin, crm]
       parameters:
         - { name: reviews, in: query, schema: { type: string, enum: ['1'] }, description: Include review counts for editable records }
@@ -5297,6 +5297,7 @@ paths:
         - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
         - { name: own, in: query, schema: { type: string, enum: ['1'] }, description: "Include the teams' own columns (round, exam fees, payments, parent's phone)" }
         - { name: movedSince, in: query, description: only records that reached their stage since then, schema: { type: string, format: date-time } }
+        - { name: oldest, in: query, schema: { type: string, enum: ['1'] }, description: "Of a pipeline with more than 1,000, the ones longest in their stage instead of the newest" }
       responses:
         '200':
           description: Rows
@@ -5308,6 +5309,7 @@ paths:
                 properties:
                   rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } }
                   truncated: { type: boolean, description: "a pipeline had more than 1,000" }
+                  partial: { type: boolean, description: "Bitrix24 refused a part of the list, so rows are missing" }
         '502': { description: bitrix_unavailable }
   /admin/v1/crm/unsent:
     get:
@@ -5838,7 +5840,7 @@ paths:
       responses:
         '200':
           description: "Rows and tasks, or needsUser: true when the person has no Bitrix24 user"
-          content: { application/json: { schema: { type: object, required: [rows, tasks], properties: { needsUser: { type: boolean }, rows: { type: array, items: { type: object, additionalProperties: true } }, tasks: { type: array, items: { type: object, additionalProperties: true } } } } } }
+          content: { application/json: { schema: { type: object, required: [rows, tasks], properties: { needsUser: { type: boolean }, truncated: { type: boolean }, partial: { type: boolean }, rows: { type: array, items: { type: object, additionalProperties: true } }, tasks: { type: array, items: { type: object, additionalProperties: true } } } } } }
   /admin/v1/crm/cheer:
     get:
       summary: "The home screen's wins this week (up to 12, a mix of milestones) and how many students the person (or team) helped forward"

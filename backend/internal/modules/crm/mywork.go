@@ -93,5 +93,5 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 			tasks = append(tasks, map[string]any{"id": num(pick("id", "ID")), "title": pick("title", "TITLE"), "deadline": pick("deadline", "DEADLINE"), "crm": crm})
 		}
 	} // the tasks scope may be missing from the webhook: that's fine
-	return httpx.OK(w, map[string]any{"rows": out, "tasks": tasks})
+	return httpx.OK(w, map[string]any{"rows": out, "tasks": tasks, "truncated": list.Truncated, "partial": list.Partial})
 }

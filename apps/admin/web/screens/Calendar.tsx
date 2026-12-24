@@ -12,7 +12,7 @@ import { useT } from '../i18n';
 import { useCal } from '../calendarText';
 import { useTrainingT } from '../trainingText';
 import { usePortal, useUsers, fieldDef, stageInfo, type Me, type Row } from '../lib';
-import { Callout, Card, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage } from '../components/ui';
+import { Callout, Card, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage, ListNote, type ListState } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { levelColor } from './trainingColors';
@@ -43,7 +43,7 @@ export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: numbe
   const queries = useQueries({
     queries: teams.map((t) => {
       const query = qs({ team: t.id, mine: opts.mine, columns: columns.join(','), contactColumns: contactColumns.join(',') });
-      return { queryKey: ['records', query], enabled: !!portal, refetchInterval: 300_000, queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`) };
+      return { queryKey: ['records', query], enabled: !!portal, refetchInterval: 300_000, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`) };
     }),
   });
   const items = useMemo(() => teams.flatMap((t, i) => {
@@ -60,6 +60,8 @@ export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: numbe
     loadingTeam: (id: string) => !portal || queries.some((q, i) => teams[i].id === id && q.isLoading),
     error: queries.find((q) => q.error)?.error,
     refetch: () => queries.forEach((q) => q.refetch()),
+    /** Whether the lists came whole (ListNote). */
+    lists: queries.map((q) => q.data),
     /** Every open record of the team, with or without a date. */
     rowsOf: (id: string) => queries[teams.findIndex((t) => t.id === id)]?.data?.rows || [],
     perTeam: (id: string) => sorted.filter((x) => x.team.id === id) as CalItem[],
@@ -313,6 +315,7 @@ function CrmCalendarScreen({ me, team }: { me: Me; team?: Team }) {
         )}
       </div>
       {d.error && <ErrorBox error={d.error} onRetry={d.refetch} />}
+      <ListNote lists={d.lists} />
       {d.loading && !d.items.length ? <Card flush><Skeleton lines={6} height={56} /></Card> : (
         <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
           <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />

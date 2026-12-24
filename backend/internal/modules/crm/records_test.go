@@ -218,6 +218,7 @@ type listOut struct {
 		} `json:"contact"`
 	} `json:"rows"`
 	Truncated bool `json:"truncated"`
+	Partial   bool `json:"partial"`
 }
 
 func ids(l listOut) []int64 {
@@ -262,6 +263,48 @@ func TestRecordsListOnlyWhatThePersonMaySee(t *testing.T) {
 	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc&columns="+bankAccount, admin, nil), 200)
 	if l.Rows[0].Values[bankAccount] != "123" {
 		t.Fatalf("admin bank account: %v", l.Rows[0].Values)
+	}
+}
+
+// Bitrix24 answers a batch command by command. A page it refuses leaves the list marked as partial (and asked again
+// next time, not kept); when it refuses every page there is no list to show.
+func TestRecordsListSaysWhenAPartIsMissing(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	const path = "/admin/v1/crm/records?team=d2mn"
+
+	e.fb.onList = func(q url.Values) string {
+		if q.Get("entityTypeId") == "2" && q.Get("filter[categoryId]") == "7" {
+			return "Too many requests"
+		}
+		return ""
+	}
+	if l := decode[listOut](t, e.do(t, "GET", path, boss, nil), 200); !l.Partial || len(l.Rows) != 0 {
+		t.Fatalf("with the deals refused: %+v", l)
+	}
+	e.fb.onList = nil
+	if l := decode[listOut](t, e.do(t, "GET", path, boss, nil), 200); l.Partial || len(l.Rows) != 2 {
+		t.Fatalf("once Bitrix24 answers: %+v", l)
+	}
+	e.fb.onList = func(url.Values) string { return "Too many requests" }
+	if w := e.do(t, "GET", path+"&text=test", boss, nil); w.Code != 502 || !strings.Contains(w.Body.String(), "bitrix_unavailable") {
+		t.Fatalf("with everything refused: %d %s", w.Code, w.Body)
+	}
+}
+
+// A list over the limit keeps the newest changes, or, for the page that shows who has waited longest, those.
+func TestRecordsListOrder(t *testing.T) {
+	e := open(t)
+	_, _, cc := e.staff(t, auth.RoleConsultant, "manager", "cc")
+	var orders []string
+	e.fb.onList = func(q url.Values) string {
+		orders = append(orders, q.Get("order[updatedTime]")+"/"+q.Get("order[movedTime]"))
+		return ""
+	}
+	decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc", cc, nil), 200)
+	decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc&oldest=1", cc, nil), 200)
+	if len(orders) < 2 || orders[0] != "DESC/" || orders[len(orders)-1] != "/ASC" {
+		t.Fatalf("orders: %v", orders)
 	}
 }
 

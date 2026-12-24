@@ -13,7 +13,7 @@ import {
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, useLocalState, useNarrow, type Me, type Row } from '../lib';
-import { useMode, Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badge, Callout, Segmented } from '../components/ui';
+import { useMode, Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badge, Callout, Segmented, ListNote, type ListState } from '../components/ui';
 import { presetIcon } from '../components/icons';
 import {
   datasetsFor, datasetLabel, presetsFor, tabsFor, monthOf, raw, allView, colInfo, sortValue, matches, opsFor, needsValue, text, journeyColumns, visibleFields, visibleContactFields,
@@ -173,8 +173,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const query = queryOf(!!cfg.closed);
   const queryKey = ['records', query];
   // While closed deals load, the panel's copy of that table (if it has one) stands in for the last table
-  const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`),
-    placeholderData: (prev) => (cfg.closed ? qc.getQueryData<{ rows: Row[]; truncated: boolean }>([COUNT_KEY, query]) : undefined) ?? prev });
+  const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`),
+    placeholderData: (prev) => (cfg.closed ? qc.getQueryData<{ rows: Row[] } & ListState>([COUNT_KEY, query]) : undefined) ?? prev });
   const writer = useSheetWriter(queryKey);
   // For the counts of items that bring closed deals in ("Contact again"), the same table with those deals, while the panel shows
   // Loaded after the table itself, kept for 5 minutes and not reloaded when the window gets focus again: these only
@@ -184,9 +184,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const closedQuery = queryOf(true);
   const withClosed = useQuery({ queryKey: [COUNT_KEY, closedQuery], enabled: closedCounted && !!data.data, ...COUNT_QUERY,
     // Just back from the table with closed deals on: that table is the same read
-    initialData: () => qc.getQueryData<{ rows: Row[]; truncated: boolean }>(['records', closedQuery]),
+    initialData: () => qc.getQueryData<{ rows: Row[] } & ListState>(['records', closedQuery]),
     initialDataUpdatedAt: () => qc.getQueryState(['records', closedQuery])?.dataUpdatedAt,
-    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${closedQuery}`) });
+    queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${closedQuery}`) });
 
   const cols = useMemo(() => shownKeys.map((k) => {
     const c = colInfo(portal, et, k, t.cols);
@@ -348,7 +348,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     queries: otherDs.map((d) => {
       const need = [...new Set(presets.filter((p) => p.dataset === d.id).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))];
       const q = qs({ team: team.id, entityTypeId: d.entityTypeId, categoryIds: d.categoryIds.join(','), readonly: d.readOnly ? 1 : undefined, columns: need.join(',') });
-      return { queryKey: [COUNT_KEY, q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
+      return { queryKey: [COUNT_KEY, q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${q}`) };
     }),
   });
   // When the table reloads (a save, a move, the window coming back), the panel's numbers older than 5 minutes reload too
@@ -538,7 +538,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             onExport={() => setExporting(true)}
             onCopy={async () => { try { await navigator.clipboard.writeText(copyRows(selectedRows, cols, ctx, t.cols.NAME)); toast(t.rowsCopied(selectedRows.length)); } catch { toast(t.copyFailed, 'error'); } }} />
         )}
-        {data.data?.truncated && <Callout tone="warning">{t.tooMany}</Callout>}
+        <ListNote lists={[data.data]} />
         {data.isLoading || (uniOn && !uniReady) ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (

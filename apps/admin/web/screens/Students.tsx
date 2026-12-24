@@ -9,7 +9,7 @@ import { api } from '../api';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
-import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '../components/ui';
+import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage, ListNote, type ListState } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { studentKey } from '../components/WorkList';
 import { NewStudentButton } from '../components/NewStudent';
@@ -49,7 +49,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const [text, setText] = useState('');
   // The school fields of the team's university items (the API keeps only those of the types it reads)
   const query = teamRowsQuery(team.id, assigned) + '&reviews=1';
-  const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: reviewOnly ? 30_000 : 120_000 });
+  const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: reviewOnly ? 30_000 : 120_000 });
   const all = q.data?.rows || [];
   const { universityOf, ready } = useUniversityOf(portal);
   const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
@@ -129,6 +129,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
           <Layers size={15} aria-hidden /> {ux.byStageView}
         </button>
       </div>
+      <ListNote lists={[q.data]} />
       <Card flush>
         {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
           <EmptyState title={ux.noStudents} />
