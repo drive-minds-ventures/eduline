@@ -52,6 +52,7 @@ func TestSignedContractTodo(t *testing.T) {
 	const contract, after = "C5:PREPARATION", "C5:PREPAYMENT_INVOICE"
 	e := openStops(t, 5, "C5:UC_ACIQ3T", contract)
 	e.Deps.Storage = storage.NewMemory()
+	t.Cleanup(func() { e.Exec(t, `delete from app.jobs where kind = 'contract.finalize'`) }) // other tests run the shared queue
 	e.Exec(t, `delete from app.staff_todos where item_id = $1`, e.deal)
 	e.Exec(t, `delete from app.contract_bitrix_documents where deal_id = $1`, e.deal) // an earlier run's PDF
 	e.Exec(t, `update app.student_contracts set bitrix_deal_id = null where bitrix_deal_id = $1`, e.deal)
