@@ -30,7 +30,7 @@ const LOW_RATE = 0.8;
 export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   const tr = useTrainingT();
   const a = useAppT();
-  const { lang } = useT();
+  const { t, lang } = useT();
   const nav = useNavigate();
   const toast = useToast();
   const errText = useTrainingError();
@@ -368,6 +368,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       text: list.length === 1 ? `${text}: ${list[0].studentName || 1}` : `${text}: ${list.length}`,
       tone: 'warning',
       icon: <CalendarClock size={18} />,
+      actionLabel: key === 'meet' ? tr.placementTest.legacyScheduleBtn : undefined,
       onClick: () => (list.length === 1 ? openStudent(list[0].studentId) : nav('/flow/deal?meeting=1')),
     });
   }
@@ -455,7 +456,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
                 <button key={x.key} type="button" className={`fin-todo-item tone-${x.tone === 'danger' ? 'warning' : x.tone}`} onClick={x.onClick}>
                   <span className="fin-todo-icon">{x.icon}</span>
                   <span>{x.text}</span>
-                  <span className="btn btn-sm">{x.actionLabel || tr.ws.openClass}</span>
+                  <span className="btn btn-sm">{x.actionLabel || t.open}</span>
                 </button>
               )
             ))}
