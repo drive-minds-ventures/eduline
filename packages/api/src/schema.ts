@@ -2062,7 +2062,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Which of the student's and parents' details the contract needs are filled in (never the values) */
+        /** The student's and parents' details as the contract will print them (never the register or passport number), and what stops the contract */
         get: {
             parameters: {
                 query?: never;
@@ -2093,7 +2093,7 @@ export interface paths {
                 };
             };
         };
-        /** Fill in contract details on the student's contact and their parents' company */
+        /** Fill in or correct contract details on the student's contact and their parents' company */
         put: {
             parameters: {
                 query?: never;
@@ -3812,8 +3812,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3863,8 +3863,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3898,8 +3898,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                     /** @description Return messages older than this ID */
                     cursor?: number;
                     limit?: number;
@@ -3928,8 +3928,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -3975,8 +3975,8 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -4045,8 +4045,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path: {
@@ -4096,8 +4096,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Which program's chat (one per program); without it the main program's */
-                    program?: "academy" | "language" | "higher";
+                    /** @description Which program's chat (one per program); without it the main program's. kt: the chat with the KT agent, which every student has */
+                    program?: "academy" | "language" | "higher" | "kt";
                 };
                 header?: never;
                 path?: never;
@@ -4180,7 +4180,7 @@ export interface paths {
         };
         /**
          * New student messages for the dashboard's desktop alerts (staff)
-         * @description Admins get every student's new messages except in chats they have open; everyone else gets the messages sent to their own students while that chat wasn't open. Without `after` it returns no items, only the cursor to poll with. No Bitrix24 calls, so it can be polled every few seconds.
+         * @description Admins get every student's new messages except in chats they have open; everyone else gets the messages their own students sent while that chat wasn't open (KT agents: every KT chat's). Without `after` it returns no items, only the cursor to poll with. No Bitrix24 calls, so it can be polled every few seconds.
          */
         get: {
             parameters: {
@@ -7104,7 +7104,7 @@ export interface paths {
                         fields: {
                             [key: string]: unknown;
                         };
-                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
+                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only */
                         reason?: string;
                     };
                 };
@@ -8474,6 +8474,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description missing_fields, with missing */
                 422: {
                     headers: {
@@ -8931,7 +8940,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -10467,7 +10476,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The person's open to-dos from robots (as viewed), soonest first */
+        /** The person's open to-dos from robots and the app (as viewed), soonest first */
         get: {
             parameters: {
                 query?: never;
@@ -10507,7 +10516,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tick off one of the person's own to-dos. Logged */
+        /** Tick off one of the person's own to-dos, for everyone who got the same one from the app. Logged */
         post: {
             parameters: {
                 query?: never;
@@ -11600,7 +11609,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Not built yet: add a school (editor) */
+        /**
+         * Add a school (editor). It starts hidden; a university or college gets an empty app page per level
+         * @description kind defaults to university. A university gets an undergrad page (degrees empty or with ba) and a grad page (ma or phd); a college one college page; a language centre or academy none (language centres are listed by /v1/language-schools). A page's region is the city, so for those kinds city must be one of the app's regions (Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11608,16 +11620,34 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        nameKo?: string;
+                        city: string;
+                        /** @enum {string} */
+                        kind?: "university" | "college" | "language_school" | "academy";
+                        degrees?: ("ba" | "ma" | "phd" | "d4" | "college")[];
+                    };
+                };
+            };
             responses: {
-                /** @description Not built yet */
-                501: {
+                /** @description The new school */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotBuilt"];
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
                     };
+                };
+                /** @description bad name, kind, city or degrees */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -11636,7 +11666,36 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** One school with its app pages (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description School */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         /** Not built yet: delete a school (editor) */
@@ -11664,7 +11723,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Show or hide a school in the app, or fix its name, city and flags (editor) */
+        /**
+         * Show or hide a school in the app, fix its name, Korean name, city and flags, or a language centre's app details (editor)
+         * @description The app's university pages have their own name, region and fees (often the name with a campus): change those with PUT /admin/v1/schools/{id}/pages/{pageID}. details is only for a language centre; a key set to null is removed.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -11679,9 +11741,15 @@ export interface paths {
                     "application/json": {
                         published?: boolean;
                         name?: string;
+                        /** @description empty clears it */
+                        nameKo?: string;
                         city?: string;
                         hasScholarship?: boolean;
                         hasDorm?: boolean;
+                        /** @description A language centre's app details: shortName, fullName, district, openTerm, dormNote, paymentNote (text), installments, noDorm (boolean), terms ([{term, month}]), fees ({registration, tuition, dorm}) */
+                        details?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -11695,7 +11763,7 @@ export interface paths {
                         "application/json": components["schemas"]["AdminSchool"];
                     };
                 };
-                /** @description bad name */
+                /** @description bad name, or details on a school that is not a language centre */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11711,6 +11779,425 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/schools/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every school with its pages and required papers, as one JSON file (staff)
+         * @description School data only, nothing about students or staff.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            exportedAt: string;
+                            schools: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an empty app page for a level a university or college has none for (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        level: "undergrad" | "grad" | "college";
+                    };
+                };
+            };
+            responses: {
+                /** @description The school with its pages */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description bad level, or not a university or college */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description page_exists: it has a page for this level */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/pages/{pageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description e.g. u-korea-university */
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        /** Everything the app shows on one university page (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description e.g. u-korea-university */
+                    pageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPage"];
+                    };
+                };
+                /** @description no such page on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Save sections of a university page (editor)
+         * @description The app reads the list again on its next launch, or after 15 minutes.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description e.g. u-korea-university */
+                    pageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description the page's when it was read */
+                        updatedAt: string;
+                        content: components["schemas"]["SchoolPageContent"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The page as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPage"];
+                    };
+                };
+                /** @description a bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such page on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: someone else saved the page in the meantime */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/requirements/{degree}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                degree: "ba" | "ma";
+            };
+            cookie?: never;
+        };
+        /** The papers a university asks for, for bachelor's or master's (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    degree: "ba" | "ma";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list (empty when there is none yet) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolRequirements"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Save the whole list of papers, in order (editor)
+         * @description Keep each document's code: students' uploads hang on it. A new document has an empty code; it takes the code of the same document in another university's list, so a student uploads it once for both.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    degree: "ba" | "ma";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        updatedAt: string;
+                        documents: components["schemas"]["SchoolRequirement"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The list as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolRequirements"];
+                    };
+                };
+                /** @description a bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: someone else saved the list in the meantime */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The last 50 saves of a school's pages and papers, newest first (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saves */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SchoolChange"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/history/{entry}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entry: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put back what a save changed, as it was before it (editor)
+         * @description Later edits to the same parts are replaced too. The undo is in the history and can be undone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    entry: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description no such save on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/students/{id}/contract": {
@@ -19213,6 +19700,387 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/kt/bills/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remind students of a month's unpaid bills now. None twice on one Seoul day (the bill's first message counts). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description YYYY-MM */
+                        month: string;
+                        /** @description Only these; without it every unpaid bill of the month */
+                        billIds?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description How many were sent, were skipped (told today already), and have nothing left to pay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: number;
+                            skipped: number;
+                            notDue: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The KT agents' inbox, newest first (admin or the KT agent) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Student name, number or the last message */
+                    q?: string;
+                    unanswered?: "1";
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtConversation"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Open a student's KT chat (made on first use), so the agent can write first */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtConversation"];
+                    };
+                };
+                /** @description no such student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A KT chat's messages, oldest first (the latest 100, or the 100 before cursor). Reading marks them read for the caller. */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            conversation: components["schemas"]["KtConversation"];
+                            items: components["schemas"]["StaffChatMessage"][];
+                            /** @description Empty when there is nothing older */
+                            nextCursor: string;
+                        };
+                    };
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Write to the student. They get a push unless they have the chat open; a message with an amount or a number in it isn't quoted there. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a PDF or image in a KT chat (up to 10 MiB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+                /** @description File exceeds 10 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unsupported file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/attachments/{attachmentID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a file from a KT chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    attachmentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to a short-lived private link */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/chats/{id}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** WebSocket: live messages of one KT chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Upgrade. Each event has type and message. */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not a KT chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/kt/bills/{id}": {
         parameters: {
             query?: never;
@@ -20342,6 +21210,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             conversationId: string;
+            /** @description The chat's program; kt = the KT agent's chat, which opens in the KT section */
+            program: string;
             /** Format: uuid */
             studentId: string;
             studentName: string;
@@ -20425,6 +21295,8 @@ export interface components {
             hint: string;
             /** @description Due after a later step (interview, admission); not counted in outstanding */
             later: boolean;
+            /** @description Its stage is over: only what was sent, ticked or asked for shows. The dashboard also gets the lines never sent, so staff can ask for one */
+            past?: boolean;
             items: components["schemas"]["DocumentLine"][];
         };
         DocumentLine: {
@@ -20474,6 +21346,8 @@ export interface components {
         AdvisorAnswers: {
             revision: number;
             submit: boolean;
+            /** @description Check the anket's required questions and formats when it is submitted. App builds from before these checks leave it out, and their answers are taken as they are */
+            strict?: boolean;
             answers: {
                 [key: string]: string[];
             };
@@ -20490,7 +21364,20 @@ export interface components {
                 filled: boolean;
                 /** @description This person may not type it */
                 locked: boolean;
+                /** @description As the contract prints it, "" when hidden */
+                value: string;
+                /** @description Filled in, but not shown: a register or passport number, or a detail this person may not see */
+                hidden: boolean;
             }[];
+            /** @description What stops the contract although every detail is filled in */
+            stops: {
+                /** @enum {string} */
+                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk";
+                /** @description The schools, questions or answers it is about */
+                about: string[];
+            }[];
+            /** @description This person may go on in spite of a visa risk, with a reason */
+            canOverride: boolean;
         };
         AdvisorFormSummary: {
             key: string;
@@ -21461,6 +22348,8 @@ export interface components {
             dueAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description From the app itself (a contract signed, a form sent): the dashboard also pops it up */
+            alert: boolean;
         };
         FormIssued: {
             ok: boolean;
@@ -21771,6 +22660,199 @@ export interface components {
             lastSeenAt: string | null;
             /** @description devices registered for push */
             devices: number;
+        };
+        /** @description A school with its app pages and (language centres) the details the app shows */
+        AdminSchoolDetail: components["schemas"]["AdminSchool"] & {
+            nameKo: string | null;
+            details: {
+                [key: string]: unknown;
+            };
+            pages: components["schemas"]["AdminSchoolPage"][];
+        };
+        /** @description One of a school's app pages; its content is at /admin/v1/schools/{id}/pages/{pageID} */
+        AdminSchoolPage: {
+            id: string;
+            /** @enum {string} */
+            level: "undergrad" | "grad" | "college";
+            name: string;
+        };
+        SchoolPage: {
+            id: string;
+            /** @enum {string} */
+            level: "undergrad" | "grad" | "college";
+            /** @description send it back with a save */
+            updatedAt: string;
+            content: components["schemas"]["SchoolPageContent"];
+        };
+        /** @description What the app shows on a university page, in sections. A read has them all; a save changes only the sections it sends. The tuition range, cheapest dorm, counts, fields and search text of the app's list are worked out from the rows. */
+        SchoolPageContent: {
+            basics?: components["schemas"]["SchoolPageBasics"];
+            language?: components["schemas"]["SchoolPageLanguage"];
+            rounds?: components["schemas"]["SchoolPageRound"][];
+            /** @description The page's other texts by their English label, e.g. "Contact"; a label left out is cleared */
+            overview?: {
+                [key: string]: string;
+            };
+            tuition?: components["schemas"]["SchoolPageTuition"][];
+            scholarships?: components["schemas"]["SchoolPageScholarship"][];
+            dorms?: components["schemas"]["SchoolPageDorm"][];
+            /** @description In a save, only the programmes to change (by id) or add (empty id). Students' choices point at a programme by its place in the list, so one is removed with removed true and keeps its place. */
+            programs?: components["schemas"]["SchoolPageProgram"][];
+        };
+        SchoolPageBasics: {
+            name: string;
+            koreanName: string;
+            /** @enum {string} */
+            region: "Seoul" | "Incheon" | "Gyeonggi" | "Daegu" | "Busan" | "Daejeon" | "Chungnam" | "Gyeongbuk";
+            campus: string;
+            intake: string;
+            /** @description text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар */
+            semesterStart: string;
+            appFee: number | null;
+            /** @description the fee as the page words it; when only appFee changes, this follows it */
+            appFeeText: string;
+            agencyFee: number | null;
+            /** @description highest scholarship, % of tuition */
+            scholMax: number;
+            fullScholarship: boolean;
+            womenOnly: boolean;
+            /** @enum {string} */
+            interview: "yes" | "some" | "no";
+            /** @description has programmes taught in English */
+            english: boolean;
+            topikNotRequired: boolean;
+            maps: {
+                label: string;
+                url: string;
+            }[];
+        };
+        /** @description Language routes: null = not accepted or not stated, 0 = any level */
+        SchoolPageLanguage: {
+            topik: number | null;
+            /** @description level at the university's language institute */
+            level: number | null;
+            ielts: number | null;
+            /** @description TOPIK needed before graduating */
+            grad: number | null;
+            /** @description the university's own exam or interview */
+            route: string | null;
+            noScore: boolean;
+            topikNote?: string;
+            levelNote?: string;
+            ieltsNote?: string;
+            gradNote?: string;
+            /** @description grad is needed when classes start instead */
+            atStart: boolean;
+            ieltsSomePrograms: boolean;
+        };
+        SchoolPageRound: {
+            n: number;
+            /** @description online application, as the app shows it */
+            app?: string;
+            doc?: string;
+            res?: string;
+            /** @description YYYY-MM-DD; open, soon or closed in the app follows these dates */
+            start: string | null;
+            end: string | null;
+            closed: boolean;
+            otherIntake: boolean;
+        };
+        SchoolPageTuition: {
+            group: string;
+            appliesTo?: string;
+            perSemester: number | null;
+            oneTime: number | null;
+            basis?: string;
+            notes?: string;
+        };
+        SchoolPageScholarship: {
+            type: string;
+            appliesTo?: string;
+            track?: string;
+            criterion?: string;
+            benefit: string;
+            when?: string;
+            notes?: string;
+            /** @enum {string} */
+            section: "new" | "enrolled" | "both" | "other";
+            period?: string;
+        };
+        SchoolPageDorm: {
+            name: string;
+            room?: string;
+            fee: number | null;
+            period?: string;
+            notes?: string;
+        };
+        SchoolPageProgram: {
+            /** @description empty for a new programme */
+            id: string;
+            college?: string;
+            name: string;
+            nameMn?: string;
+            /** @description a key of /v1/study-fields */
+            field?: string;
+            track?: string;
+            langs: ("ko" | "en" | "zh")[];
+            /** @enum {string} */
+            freshman?: "" | "Y" | "N";
+            /** @enum {string} */
+            transfer?: "" | "Y" | "N";
+            degrees: ("M" | "D" | "I")[];
+            selection?: string;
+            /** @enum {string} */
+            selectionKind?: "" | "int" | "port" | "maybe";
+            language?: string;
+            tuition: number | null;
+            tuitionText?: string;
+            notes?: string;
+            removed?: boolean;
+        };
+        SchoolRequirements: {
+            /** @enum {string} */
+            degree: "ba" | "ma";
+            /** @description send it back with a save; empty while there is no list */
+            updatedAt: string;
+            documents: components["schemas"]["SchoolRequirement"][];
+        };
+        SchoolRequirement: {
+            /** @description what students' uploads hang on; empty for a new document */
+            code: string;
+            /** @enum {string} */
+            section: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
+            /** @enum {string} */
+            kind: "document" | "note";
+            number: string;
+            title: string;
+            /** @description only for some students */
+            conditional: boolean;
+            lines: components["schemas"]["SchoolRequirementLine"][];
+            parts: {
+                code: string;
+                title: string;
+                lines: components["schemas"]["SchoolRequirementLine"][];
+            }[];
+        };
+        SchoolRequirementLine: {
+            form: string;
+            how: string;
+            where: string;
+        };
+        SchoolChange: {
+            id: number;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            /** @enum {string} */
+            kind: "page" | "requirements";
+            /** @description the page's id, or the degree of the list */
+            key: string;
+            /** @description this save undid another */
+            undo: boolean;
+            /** @description the changed sections (page) or the list (requirements) before the save */
+            before: unknown;
+            /** @description the same after it */
+            after: unknown;
         };
         /** @description A school as the dashboard's school list shows it, hidden ones too. */
         AdminSchool: {
@@ -23127,6 +24209,11 @@ export interface components {
             /** @description Seoul time */
             hour: number;
             /**
+             * @description One more reminder this many days after the due day. 0 = none.
+             * @default 3
+             */
+            overdueDays: number;
+            /**
              * @description Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).
              * @default 30
              */
@@ -23134,7 +24221,7 @@ export interface components {
         };
         KtBillRules: {
             /**
-             * @description show: an earlier month still due stays on the student's KT screen. hide (default): KT's sheet already carries what is owed.
+             * @description show: an earlier month still due stays on the student's KT screen. hide: KT's sheet already carries what is owed, so only the newest month can be paid and reminded.
              * @enum {string}
              */
             earlierUnpaid: "hide" | "show";
@@ -23233,6 +24320,27 @@ export interface components {
             pendingPayToChange?: string | null;
             /** @description Requests not yet booked (the queue badge) */
             newRequests?: number;
+            /** @description KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) */
+            unreadChats?: number;
+        };
+        /** @description A student's chat with the KT agents, who share one inbox. */
+        KtConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            /** @example +821012345678 */
+            koreanNumber: string | null;
+            /** @description Their open KT number's status, else the latest one's */
+            dealStatus: string | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessage: string | null;
+            /** @description The student's messages since the caller last read and the last staff answer */
+            unread: number;
+            /** @description The last message is the student's, whoever has read it */
+            unanswered: boolean;
         };
         KtBill: {
             /** Format: uuid */
@@ -23268,6 +24376,20 @@ export interface components {
             editReason: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description The last reminder sent about this bill
+             */
+            remindedAt: string | null;
+            /**
+             * Format: int64
+             * @description What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid, more than the amount means they paid too much.
+             */
+            paidBeforeKrw: number | null;
+            /** @description Staff set it back to unpaid because the money didn't come, and no receipt was sent since */
+            notReceived: boolean;
+            /** @description The student can still take "I paid" back (always false for staff) */
+            canUndoPaid: boolean;
         };
         /** @description The student's KT screen. The pay-to account comes only with a bill. */
         KtStudentHome: {
@@ -23280,7 +24402,7 @@ export interface components {
             bill: components["schemas"]["KtBill"] | null;
             /** @description Earlier months, newest first (up to 12) */
             earlier: components["schemas"]["KtBill"][];
-            /** @description Earlier months still due (empty unless settings say show) */
+            /** @description Earlier months still due, payable as well (empty when settings say hide) */
             earlierUnpaid: components["schemas"]["KtBill"][];
             payTo: components["schemas"]["KtPayTo"] | null;
             /**
@@ -23294,6 +24416,8 @@ export interface components {
             offers: components["schemas"]["KtStudentOffer"][];
             /** @description The student turned plan offers off */
             offersMuted: boolean;
+            /** @description Messages from the KT agent the student hasn't read */
+            chatUnread: number;
         };
         KtStudentOffer: {
             /** Format: uuid */
@@ -23626,8 +24750,13 @@ export interface components {
             oldDueOn: string | null;
             /** Format: date */
             newDueOn: string | null;
-            /** @description The student marked the old bill paid and the amount changed */
+            /** @description The student marked less than the new amount paid, or a paid bill goes away */
             losesPaidMark: boolean;
+            /**
+             * Format: int64
+             * @description What the student has marked paid so far
+             */
+            paidKrw: number | null;
         };
         KtReview: {
             import: components["schemas"]["KtImport"];

@@ -54,7 +54,8 @@ const chatDownloadPath = (base: string, id: string) => {
   return goPath(path);
 };
 
-const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const chatLinkPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 
 type ActionCard = (typeof materialCards)[number];
 
@@ -86,9 +87,11 @@ function SentChecklist({ title, list, failed }: { title: string; list?: Checklis
   </section>;
 }
 
-export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName, cards = true }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
   studentName?: string; record?: ChatRecord; studentId?: string;
+  /** The consultant's quick requests (documents, forms); the KT agent's chat has none. */
+  cards?: boolean;
 }) {
   const a = useAppT();
   const { lang } = useT();
@@ -206,17 +209,17 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
                   <FileText size={16} /> <span>{file.name}</span>
                 </a>
               ))}
-              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
+              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
             </div>
           );
         })}
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-          <div className="app-reply-status chat-actions">
+          {cards && <div className="app-reply-status chat-actions">
             {materialCards.map(card => <button type="button" className="btn btn-sm" key={card.url}
               disabled={sending} onClick={() => void send(card)}>{card.title}</button>)}
-          </div>
+          </div>}
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
@@ -462,11 +465,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       </section>}
       {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
       {box.groups.map((g) => (
-        <div key={g.id} className={`box-group${g.later ? ' is-later' : ''}`}>
-          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.later ? a.box.later : g.hint || g.stage}</small></div>
+        <div key={g.id} className={`box-group${g.later || g.past ? ' is-later' : ''}`}>
+          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.past ? a.box.past : g.later ? a.box.later : g.hint || g.stage}</small></div>
           <ul className="doc-list">
             {g.items.map((l) => {
-              const status = l.received ? 'received' : l.files.length ? 'reviewing' : l.optional ? 'optional' : g.later ? 'later' : 'due';
+              const status = l.received ? 'received' : l.files.length ? 'reviewing' : g.past ? 'past' : l.optional ? 'optional' : g.later ? 'later' : 'due';
               const tone = status === 'received' ? 'success' : status === 'reviewing' ? 'warning' : status === 'due' ? 'danger' : 'neutral';
               return (
                 <li key={l.id} className="box-line">
@@ -540,7 +543,7 @@ const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'dange
 
 /** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
  *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
-function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
+export function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const a = useAppT().choices;
   const toast = useToast();
   const qc = useQueryClient();
@@ -549,7 +552,7 @@ function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const [declining, setDeclining] = useState<string>();
   const [reason, setReason] = useState('');
   const done = () => {
-    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms']]) {
+    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms'], ['contract-info', id]]) {
       void qc.invalidateQueries({ queryKey });
     }
   };

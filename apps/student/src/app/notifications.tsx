@@ -143,7 +143,7 @@ export default function NotificationsScreen() {
         </View>
       ))}
 
-      {nextCursor && filter === 'all' && items.length > 0 && (
+      {!!nextCursor && filter === 'all' && items.length > 0 && (
         <Button label="Цааш үзэх" variant="ghost" inline loading={loading} onPress={loadMore} />
       )}
     </Screen>

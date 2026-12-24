@@ -40,6 +40,17 @@ type bill struct {
 	ImportRowNo  *int       `json:"importRowNo"`
 	EditReason   string     `json:"editReason"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
+	// RemindedAt: the last reminder about this bill (the hourly job's or the agent's), nil when there was none.
+	RemindedAt *time.Time `json:"remindedAt"`
+
+	// PaidBeforeKRW: what the student had marked paid when the amount changed. They owe the difference; on a bill
+	// marked paid it is more than the new amount (they paid too much). Nil when there is none.
+	PaidBeforeKRW *int64 `json:"paidBeforeKrw"`
+
+	// NotReceived: staff set it back to unpaid because the money didn't come, and no receipt was sent since.
+	NotReceived bool `json:"notReceived"`
+	// CanUndoPaid: the student can still take "I paid" back (set in their own answers only).
+	CanUndoPaid bool `json:"canUndoPaid"`
 
 	month time.Time
 	due   *time.Time
@@ -48,13 +59,13 @@ type bill struct {
 const billSelect = `
 	select b.id::text, b.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), b.deal_id::text, b.bill_month,
 	       b.amount_krw, b.due_on, b.phone, b.state, b.marked_paid_at, b.receipt_key is not null, b.import_id is null,
-	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at
+	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at, b.reminded_at, b.paid_before_krw, b.not_received_at is not null
 	from app.kt_bills b join app.students s on s.account_id = b.student_id`
 
 func (m *Module) scanBill(row pgx.Row) (bill, error) {
 	var b bill
 	err := row.Scan(&b.ID, &b.StudentID, &b.StudentName, &b.DealID, &b.month, &b.AmountKRW, &b.due, &b.Phone, &b.State,
-		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt)
+		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt, &b.RemindedAt, &b.PaidBeforeKRW, &b.NotReceived)
 	if err != nil {
 		return b, err
 	}
@@ -78,6 +89,38 @@ func (m *Module) collectBills(rows pgx.Rows, err error) ([]bill, error) {
 	}
 	return out, err
 }
+
+// paidSoFar is what the student says they paid for a bill: its amount when it is marked paid, or what an earlier
+// amount was when that one was.
+func paidSoFar(amount int64, before *int64, marked bool) int64 {
+	var paid int64
+	if before != nil {
+		paid = *before
+	}
+	if marked {
+		paid = max(paid, amount)
+	}
+	return paid
+}
+
+// afterNewAmount: a bill's new amount never makes a payment disappear. Still less than it, the student owes the
+// difference; covered, the bill stays marked paid. message is what the student is told (billMessage).
+func afterNewAmount(amount, paid int64) (state string, before *int64, message string) {
+	switch {
+	case paid <= 0:
+		return "due", nil, "changed"
+	case amount > paid:
+		return "due", &paid, "short"
+	case amount == paid:
+		return "marked_paid", nil, "covered"
+	}
+	return "marked_paid", &paid, "covered"
+}
+
+// payable is the SQL rule (on kt_bills b) for the bills a student can pay: every one still due, or with the
+// "sheet carries earlier months" setting (bills.earlierUnpaid = hide) only the newest. $%d is earlierUnpaid = show.
+const payable = `($%d or not exists (select 1 from app.kt_bills n
+	where n.student_id = b.student_id and n.bill_month > b.bill_month and n.state <> 'withdrawn'))`
 
 /* ───────────── Staff ───────────── */
 
@@ -103,9 +146,9 @@ func (m *Module) listBills(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("state must be due, marked_paid, withdrawn or overdue")
 	}
 	if s := strings.TrimSpace(q.Get("q")); s != "" {
-		args = append(args, "%"+s+"%")
-		n := len(args)
-		where = append(where, "(s.first_name ilike $"+strconv.Itoa(n)+" or s.last_name ilike $"+strconv.Itoa(n)+" or coalesce(b.phone, '') ilike $"+strconv.Itoa(n)+")")
+		args = append(args, "%"+likeEscape(s)+"%", numberPattern(s))
+		n := strconv.Itoa(len(args) - 1)
+		where = append(where, "(s.first_name ilike $"+n+" or s.last_name ilike $"+n+" or coalesce(b.phone, '') like $"+strconv.Itoa(len(args))+")")
 	}
 	list, err := m.collectBills(m.d.DB.Query(r.Context(), billSelect+` where `+strings.Join(where, " and ")+
 		` order by s.last_name, s.first_name limit 5000`, args...))
@@ -117,9 +160,15 @@ func (m *Module) listBills(w http.ResponseWriter, r *http.Request) error {
 		if b.State == "withdrawn" || b.AmountKRW <= 0 {
 			continue
 		}
-		sum[b.State] += b.AmountKRW
+		owed := b.AmountKRW
+		if b.State == "due" {
+			paid := min(paidSoFar(0, b.PaidBeforeKRW, false), owed)
+			owed -= paid
+			sum["marked_paid"] += paid
+		}
+		sum[b.State] += owed
 		if b.Overdue {
-			sum["overdue"] += b.AmountKRW
+			sum["overdue"] += owed
 		}
 	}
 	return httpx.OK(w, map[string]any{"items": list, "totals": sum})
@@ -168,7 +217,7 @@ func (m *Module) addBill(w http.ResponseWriter, r *http.Request) error {
 			select id::text, korean_number from app.kt_deals where student_id = $1
 			order by (status not in ('cancelled', 'ended')) desc, created_at desc limit 1`, in.StudentID).Scan(&dealID, &phone)
 		if db.IsNoRows(err) {
-			return httpx.BadRequest("this student has no KT number")
+			return httpx.NewError(http.StatusBadRequest, "no_kt_number", "this student has no KT number")
 		}
 		if err != nil {
 			return err
@@ -185,7 +234,7 @@ func (m *Module) addBill(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if in.AmountKRW > 0 {
-			if err := m.tellBill(ctx, tx, id, in.StudentID, month, false); err != nil {
+			if err := m.tellBill(ctx, tx, id, in.StudentID, month, "ready"); err != nil {
 				return err
 			}
 		}
@@ -203,7 +252,9 @@ func (m *Module) addBill(w http.ResponseWriter, r *http.Request) error {
 
 // PATCH /admin/v1/kt/bills/{id} {amountKrw?, dueOn?, state?, reason}
 // A fix by hand, always with a reason. state can be set to due (clears a wrong "I paid"), marked_paid (KT
-// confirmed the payment) or withdrawn. A new amount clears the "I paid" mark and tells the student.
+// confirmed the payment) or withdrawn. After a new amount the student owes what they haven't marked paid yet
+// (afterNewAmount). Every change the student would notice is told: a new amount or due day, a bill withdrawn or
+// brought back, and a payment that didn't arrive (marked_paid set back to due).
 func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.canWork() {
@@ -252,8 +303,22 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 		amount, state := old.AmountKRW, old.State
 		markedAt := old.MarkedPaidAt
 		newAmount := in.AmountKRW != nil && *in.AmountKRW != old.AmountKRW
+		before := old.PaidBeforeKRW
+		message := ""
 		if newAmount {
-			amount, state, markedAt = *in.AmountKRW, "due", nil
+			amount = *in.AmountKRW
+			paid := paidSoFar(old.AmountKRW, before, markedAt != nil)
+			state, before, message = afterNewAmount(amount, paid)
+			switch {
+			case state == "due":
+				markedAt = nil
+			case markedAt == nil:
+				now := m.now()
+				markedAt = &now
+			}
+			if old.State == "withdrawn" { // a withdrawn bill stays so until it is brought back on purpose
+				state, message = old.State, ""
+			}
 		}
 		if in.State != nil {
 			state = *in.State
@@ -264,16 +329,25 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 					markedAt = &now
 				}
 			case "due":
-				markedAt = nil
+				// The payment didn't arrive (or the mark was wrong): the whole amount is owed.
+				markedAt, before = nil, nil
+			}
+			if state != old.State {
+				message = map[string]string{"due": "ready", "withdrawn": "withdrawn", "marked_paid": ""}[state]
+				if state == "due" && old.State == "marked_paid" {
+					message = "not_received"
+				}
 			}
 		}
+		notReceived := message == "not_received"
 		dueOn := old.due
 		if due != nil {
 			dueOn = due
 		}
 		if _, err := tx.Exec(ctx, `
-			update app.kt_bills set amount_krw = $2, due_on = $3, state = $4, marked_paid_at = $5, edited_by = $6, edit_reason = $7
-			where id = $1`, id, amount, dueOn, state, markedAt, a.AccountID, in.Reason); err != nil {
+			update app.kt_bills set amount_krw = $2, due_on = $3, state = $4, marked_paid_at = $5, edited_by = $6, edit_reason = $7, paid_before_krw = $8,
+			       not_received_at = case when $9 then $10 else not_received_at end
+			where id = $1`, id, amount, dueOn, state, markedAt, a.AccountID, in.Reason, before, notReceived, m.now()); err != nil {
 			return err
 		}
 		if newAmount || (due != nil && !sameDay(old.due, due)) {
@@ -281,8 +355,11 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if newAmount && state == "due" && amount > 0 {
-			if err := m.tellBill(ctx, tx, id, old.StudentID, old.month, true); err != nil {
+		if message == "" && state == "due" && due != nil && !sameDay(old.due, due) {
+			message = "due_day"
+		}
+		if message != "" && (amount > 0 || state == "withdrawn" && old.AmountKRW > 0) {
+			if err := m.tellBill(ctx, tx, id, old.StudentID, old.month, message); err != nil {
 				return err
 			}
 		}
@@ -332,11 +409,11 @@ type studentKT struct {
 	// Plans on sale, and whether the student can ask for one now.
 	Plans   []plan      `json:"plans"`
 	Request requestInfo `json:"request"`
-	// Bill is this month's bill if there is one, else the latest bill still due.
+	// Bill is the newest month's bill. One before it that is still due is in EarlierUnpaid, payable as well.
 	Bill *bill `json:"bill"`
 	// Earlier: the bills before, newest first (12 at most).
 	Earlier []bill `json:"earlier"`
-	// EarlierUnpaid: earlier bills not marked paid, shown only when the setting says so.
+	// EarlierUnpaid: earlier bills not marked paid, unless the setting says KT's sheet already carries them.
 	EarlierUnpaid []bill `json:"earlierUnpaid"`
 	// PayTo is shown only to a student with a bill: who to pay and how.
 	PayTo *PayTo `json:"payTo"`
@@ -347,6 +424,8 @@ type studentKT struct {
 	// Offers: plan offers this student got that still show; OffersMuted: they turned offers off.
 	Offers      []studentOffer `json:"offers"`
 	OffersMuted bool           `json:"offersMuted"`
+	// ChatUnread: the KT agent's messages the student hasn't read (the chat button's badge).
+	ChatUnread int `json:"chatUnread"`
 }
 
 // GET /v1/kt — the student's own KT number and bills.
@@ -373,21 +452,34 @@ func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 	if out.OffersMuted, err = offersMuted(ctx, m.d.DB, p.AccountID); err != nil {
 		return err
 	}
-	bills, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`
-		where b.student_id = $1 and b.state <> 'withdrawn' order by b.bill_month desc limit 13`, p.AccountID))
+	if out.ChatUnread, err = m.studentChatUnread(ctx, p.AccountID); err != nil {
+		return err
+	}
+	// A withdrawn bill they had paid stays in the list, so the payment doesn't vanish.
+	all, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`
+		where b.student_id = $1 and (b.state <> 'withdrawn' or b.marked_paid_at is not null or b.paid_before_krw is not null)
+		order by b.bill_month desc limit 13`, p.AccountID))
 	if err != nil {
 		return err
 	}
 	out.Help = s.Help
-	if len(bills) > 0 {
-		out.Bill = &bills[0]
-		out.Earlier = bills[1:]
+	for _, b := range all {
+		// Students don't see who edited or why, or the sheet row.
+		b.EditReason, b.ImportID, b.ImportRowNo, b.StudentName = "", nil, nil, ""
+		b.CanUndoPaid = m.canUndo(&b, s.Bills)
+		if out.Bill == nil && b.State != "withdrawn" {
+			out.Bill = &b
+		} else {
+			out.Earlier = append(out.Earlier, b)
+		}
+	}
+	if out.Bill != nil {
 		for _, b := range out.Earlier {
 			if s.Bills.EarlierUnpaid == "show" && b.State == "due" && b.AmountKRW > 0 {
 				out.EarlierUnpaid = append(out.EarlierUnpaid, b)
 			}
 		}
-		out.CanUndoPaid = m.canUndo(out.Bill, s.Bills)
+		out.CanUndoPaid = out.Bill.CanUndoPaid
 		pt, at, err := m.payTo(ctx, m.d.DB)
 		if err != nil {
 			return err
@@ -400,21 +492,7 @@ func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	// Students don't see who edited or why, or the sheet row.
-	for _, b := range append([]*bill{out.Bill}, ptrs(out.Earlier)...) {
-		if b != nil {
-			b.EditReason, b.ImportID, b.ImportRowNo, b.StudentName = "", nil, nil, ""
-		}
-	}
 	return httpx.OK(w, out)
-}
-
-func ptrs(bs []bill) []*bill {
-	out := make([]*bill, len(bs))
-	for i := range bs {
-		out[i] = &bs[i]
-	}
-	return out
 }
 
 // canUndo: "I paid" can be taken back the same Seoul day, or within the hours the setting gives.
@@ -492,7 +570,11 @@ func (m *Module) undoPaid(w http.ResponseWriter, r *http.Request) error {
 		if !m.canUndo(&b, s.Bills) {
 			return httpx.NewError(http.StatusConflict, "undo_closed", "\"I paid\" can only be taken back the same day; ask the KT agent")
 		}
-		if _, err := tx.Exec(ctx, `update app.kt_bills set state = 'due', marked_paid_at = null where id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `
+			update app.kt_bills set state = 'due', marked_paid_at = null,
+			       -- paid more than the amount, and it was a mistake: nothing was paid
+			       paid_before_krw = case when paid_before_krw < amount_krw then paid_before_krw end
+			where id = $1`, id); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, p.AccountID, "kt.bill.unmarked_paid", id, nil)
@@ -582,7 +664,7 @@ func (m *Module) uploadReceipt(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A receipt says they paid: mark it, if they haven't.
 		if _, err := tx.Exec(ctx, `
-			update app.kt_bills set receipt_key = $2, receipt_at = $3,
+			update app.kt_bills set receipt_key = $2, receipt_at = $3, not_received_at = null,
 			       state = 'marked_paid', marked_paid_at = coalesce(marked_paid_at, $3)
 			where id = $1`, id, key, m.now()); err != nil {
 			return err

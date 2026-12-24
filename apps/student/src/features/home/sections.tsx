@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, postMeta } from '@/features/news/components';
-import { dayLabel, hasNumber, isOpen, monthLabel, useKtHome, whenLabel, won } from '@/features/partners/kt';
+import { dayLabel, hasNumber, isOpen, koreanNumber, monthLabel, toPay, unpaidBills, useKtHome, visitLabel, won } from '@/features/partners/kt';
 import { citiesOf } from '@/data/languageSchools';
 import type { User } from '@/data/types';
 import { trackStep, type ApplicationTrack } from '@/features/applications/applications';
@@ -149,25 +149,25 @@ function KtBanner() {
   useReloadOnFocus(reload);
   if (!data && !error) return null;
   const deal = data?.deal ?? null;
-  const bill = data?.bill && data.bill.state === 'due' && !data.bill.nothingToPay ? data.bill : null;
+  const bill = data ? (unpaidBills(data)[0] ?? null) : null; // the oldest: it is the most urgent
   if (data && !deal && !bill && data.request.reason === 'no_contract') return null;
 
   let title = 'Солонгос дугаар, утас түрээс';
   let body = 'Ирэхээсээ өмнө бэлдчихээрэй';
   if (bill) {
     title = `KT-ийн ${monthLabel(bill.billMonth)}ын төлбөр`;
-    body = bill.overdue ? `${won(bill.amountKrw)} · хугацаа хэтэрсэн` : `${won(bill.amountKrw)}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
+    body = bill.overdue ? `${won(toPay(bill))} · хугацаа хэтэрсэн` : `${won(toPay(bill))}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
   } else if (isOpen(deal)) {
     title = 'KT дугаарын хүсэлт';
     body =
       deal.status === 'requested'
         ? 'Агент уулзалт товлохыг хүлээж байна'
         : deal.status === 'visit_booked'
-          ? `Уулзалт: ${whenLabel(deal.visitAt)}`
+          ? `Уулзалт: ${visitLabel(deal.visitAt)}`
           : 'SIM гардуулахыг хүлээж байна';
   } else if (hasNumber(deal) && deal.koreanNumber) {
     title = 'Миний KT дугаар';
-    body = deal.koreanNumber;
+    body = koreanNumber(deal.koreanNumber);
   }
 
   return (

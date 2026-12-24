@@ -210,7 +210,16 @@ export type KtBillChange = Schemas['KtBillChange'];
 export type KtReview = Schemas['KtReview'];
 export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
+export type KtConversation = Schemas['KtConversation'];
 
 export type BankReceipt = Schemas['BankReceipt'];
 export type QPayList = Schemas['QPayList'];
 export type QPayCreate = Schemas['QPayCreate'];
+export type AdminSchoolDetail = Schemas['AdminSchoolDetail'];
+export type AdminSchoolPage = Schemas['AdminSchoolPage'];
+export type SchoolPage = Schemas['SchoolPage'];
+export type SchoolPageContent = Schemas['SchoolPageContent'];
+export type SchoolPageProgram = Schemas['SchoolPageProgram'];
+export type SchoolRequirements = Schemas['SchoolRequirements'];
+export type SchoolRequirement = Schemas['SchoolRequirement'];
+export type SchoolChange = Schemas['SchoolChange'];

@@ -118,11 +118,11 @@ export function AdvisorForms({ et, id, studentId, expanded, admissions, checklis
               !showIf || f.answers[showIf.code]?.[0]?.toLowerCase() === showIf.value).map(field => <div key={field.code}>
               <dt>{field.label}</dt><dd>{f.answers[field.code]?.join(', ') || '-'}</dd>
             </div>)}</dl> : <span>{t.restricted}</span>)}
-          {f.status === 'submitted' && f.canReview && <>
+          {['submitted', 'approved'].includes(f.status) && f.canReview && <>
             <textarea className="input" placeholder={t.feedback} aria-label={t.feedback} maxLength={500}
               value={feedback} onChange={e => setFeedback(e.target.value)} disabled={busy}/>
             <div className="nextstep-actions">
-              <button type="button" className="btn btn-primary" disabled={busy || !!feedback.trim()} onClick={() => run('approve')}>{t.approve}</button>
+              {f.status === 'submitted' && <button type="button" className="btn btn-primary" disabled={busy || !!feedback.trim()} onClick={() => run('approve')}>{t.approve}</button>}
               <button type="button" className="btn" disabled={busy || !feedback.trim()} onClick={() => run('correct')}>{t.correct}</button>
             </div>
           </>}
