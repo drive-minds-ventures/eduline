@@ -63,6 +63,11 @@ func TestDealEmailsSentHere(t *testing.T) {
 	// The test database is shared and the demo portal's ids start again each run.
 	e.Exec(t, `delete from app.crm_emails where deal_id = $1`, mn)
 	e.Exec(t, `delete from app.jobs where kind = 'crm.email'`)
+	// Its contract was made on 1 January 2028 in Ulaanbaatar (still 2027 in UTC): the number in the e-mail says 2028.
+	e.Exec(t, `delete from app.contract_app_documents where deal_id = $1`, mn)
+	e.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, made_at)
+		values ($1, '61', 'x', 'x', 'x', 'year-test-' || gen_random_uuid(), '2027-12-31 17:00+00')`, mn)
+	t.Cleanup(func() { e.Exec(t, `delete from app.contract_app_documents where token like 'year-test-%'`) })
 	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", mn), admin, map[string]any{"stageId": "C7:WON"}), 200)
 	e.runJobs(t)
 	got := box.to("won.items@example.com")
@@ -73,7 +78,7 @@ func TestDealEmailsSentHere(t *testing.T) {
 	if m.Subject != "Эдүлайн - Бүртгэлийн төлбөр баталгаажлаа" && m.Subject != "Эдүлайн - Бүртгэл баталгаажлаа" {
 		t.Fatalf("subject %q", m.Subject)
 	}
-	if strings.Contains(m.HTML, "{=") || !strings.Contains(m.HTML, fmt.Sprintf("2026 / %d", mn)) || !strings.Contains(m.HTML, "Gachon University") || m.ReplyTo == "" {
+	if strings.Contains(m.HTML, "{=") || !strings.Contains(m.HTML, fmt.Sprintf("2028 / %d", mn)) || !strings.Contains(m.HTML, "Gachon University") || m.ReplyTo == "" {
 		t.Fatalf("placeholders not filled: %s", m.HTML)
 	}
 	if m.Text == "" || strings.Contains(m.Text, "<p>") || m.IdempotencyKey == "" {

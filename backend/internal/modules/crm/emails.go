@@ -28,7 +28,8 @@ import (
 //
 // data/emails holds the robots' e-mail steps: robots.json (stage, subject, conditions, pauses) and one HTML body per
 // step, read from the live portal on 19 Dec 2026 and checked byte for byte (SHA-256) against it. Their {=Document:…}
-// placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent).
+// placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent). One is our
+// own: {=Eduline:CONTRACT_YEAR}, where the robots have the year 2026 typed into the contract number.
 //
 // The e-mails with a file attached (tuition invoice, flight ticket, admission letter) attach the record's file, read
 // from Bitrix24 when the e-mail goes out (the files are uploaded there).
@@ -314,7 +315,15 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if j.ET == 1046 {
 		rec["UF_CRM_11_SCHOOL_NAME"] = m.schoolNameForEmail(ctx, portal, rec)
 	}
-	htmlBody := m.fillEmail(ctx, portal, j.ET, string(body), rec, contact, assigned)
+	filled := string(body)
+	if strings.Contains(filled, contractYearMark) {
+		year, err := m.contractYear(ctx, rec)
+		if err != nil {
+			return err
+		}
+		filled = strings.ReplaceAll(filled, contractYearMark, year)
+	}
+	htmlBody := m.fillEmail(ctx, portal, j.ET, filled, rec, contact, assigned)
 	files, err := m.emailAttachments(ctx, j, e)
 	if err != nil {
 		return err

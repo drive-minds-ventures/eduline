@@ -57,7 +57,9 @@ func TestSeoulContractConfirmationIsOurs(t *testing.T) {
 		s.Router.ServeHTTP(w, req)
 		return w
 	}
-	if w := s.Do(t, "GET", page, "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Гэрээг баталгаажуулах") {
+	// The contract number's year is the year the contract was made, in Ulaanbaatar.
+	s.Exec(t, `update app.contract_app_documents set made_at = '2027-12-31 17:00+00' where deal_id = $1`, s.id)
+	if w := s.Do(t, "GET", page, "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Гэрээг баталгаажуулах") || !strings.Contains(w.Body.String(), fmt.Sprintf("2028 / %d", s.id)) {
 		t.Fatalf("the page: %d %s", w.Code, w.Body)
 	}
 	if w := s.Do(t, "GET", "/v1/contract/confirm/"+strings.Repeat("x", 43), "", nil); w.Code != http.StatusNotFound {
