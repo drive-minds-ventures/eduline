@@ -41,6 +41,9 @@ type Bitrix interface {
 	Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error)
 	// Copied reports whether all these pipelines (entity type, category) are answered from the copy now.
 	Copied(ctx context.Context, pipes [][2]int) bool
+	// FindContacts finds people in our copy by the words of their name (in any order) or by part of a phone number, at
+	// most limit of them. ok is false when the copy can't answer.
+	FindContacts(ctx context.Context, words, phones []string, limit int) (ids []int64, ok bool, err error)
 	// RefreshReference makes the copy read stages, fields, staff and lists again.
 	RefreshReference(ctx context.Context) error
 	// SavesFirst reports whether a change to this record is saved in our database first (CRM_SAVE_FIRST); Save does it,

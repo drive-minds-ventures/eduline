@@ -5824,6 +5824,7 @@ paths:
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
+      description: "Part of a phone (4 digits or more, such as the last four) and the words of a name in any order find students in our copy of the CRM. A person only Bitrix24 has (a Customer Center caller) is found by a whole phone number, or by first and last name"
       tags: [admin, crm]
       parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
       responses:

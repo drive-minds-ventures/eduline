@@ -459,6 +459,49 @@ func (s *Sync) findByComm(ctx context.Context, kind string, values any) (json.Ra
 	return raw, err == nil, err
 }
 
+// FindContacts is crm.Bitrix.FindContacts. Every word must be in the person's name (last, first or second), or be
+// digits of a phone; with phones, one of them must be part of a phone. Numbers ending in the digits come first, as
+// people often search by the last four.
+func (s *Sync) FindContacts(ctx context.Context, words, phones []string, limit int) (ids []int64, ok bool, err error) {
+	if len(words)+len(phones) == 0 {
+		return nil, true, nil
+	}
+	if !s.on {
+		return nil, false, nil
+	}
+	s.readOwnWrites(ctx)
+	if !s.fresh(ctx)[contact] {
+		return nil, false, nil
+	}
+	patterns := make([]string, len(words))
+	for i, w := range words {
+		patterns[i] = likePart(w)
+	}
+	err = s.d.DB.QueryRow(ctx, `select array(
+		select r.id from app.crm_records r
+		cross join lateral (select concat_ws(' ', r.fields->>'LAST_NAME', r.fields->>'NAME', r.fields->>'SECOND_NAME') as name,
+			array(select regexp_replace(x->>'VALUE', '\D', '', 'g') from jsonb_path_query(r.fields, '$.PHONE[*]') x) as phones) c
+		where r.entity_type_id = 3 and r.deleted_at is null
+			and not exists (select 1 from unnest($1::text[], $2::text[]) w(word, pattern) where not (c.name ilike w.pattern
+				or (w.word ~ '^[0-9]{4,}$' and exists (select 1 from unnest(c.phones) h where strpos(h, w.word) > 0))))
+			and (cardinality($3::text[]) = 0 or exists (select 1 from unnest(c.phones) h, unnest($3::text[]) q where strpos(h, q) > 0))
+		order by exists (select 1 from unnest(c.phones) h, unnest($3::text[]) q where right(h, length(q)) = q) desc, r.id
+		limit $4)`, nonNil(words), patterns, nonNil(phones), limit).Scan(&ids)
+	return ids, err == nil, err
+}
+
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
+}
+
+// likePart is the LIKE pattern for text that contains v.
+func likePart(v string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+}
+
 // timelineEntity is crm.TimelineType read backwards.
 func timelineEntity(kind string) int {
 	switch kind = strings.ToLower(kind); kind {
@@ -699,7 +742,7 @@ func where(q *listQuery, from int) (sql string, args []any, ok bool) {
 			if len(vals) != 1 {
 				return "", nil, false
 			}
-			parts, args = append(parts, fmt.Sprintf("%s ilike $%d", col, n)), append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(vals[0])+"%")
+			parts, args = append(parts, fmt.Sprintf("%s ilike $%d", col, n)), append(args, likePart(vals[0]))
 		default:
 			return "", nil, false
 		}

@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,7 +18,10 @@ import (
 var nonDigits = regexp.MustCompile(`\D`)
 var onlyDigits = regexp.MustCompile(`^\d+$`)
 
-// GET /admin/v1/crm/search?q=: phone, e-mail or name across everything this persona may read (top 40), without the
+// maxFound is how many people one search looks up the records of.
+const maxFound = 50
+
+// GET /admin/v1/crm/search?q=: phone (or part of one), e-mail or name across everything this persona may read (top 40), without the
 // Customer Center: our copy doesn't have it. Only the Customer Center's own people search there too, in Bitrix24.
 func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -31,45 +35,9 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	if ccTeam {
 		bx = m.d.Bitrix
 	}
-	digits := nonDigits.ReplaceAllString(q, "")
-	contactCmds := map[string]bitrix.Cmd{}
-	switch {
-	case strings.Contains(q, "@"):
-		contactCmds["email"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "EMAIL", "values": []string{q}}}
-	case len(digits) >= 6:
-		contactCmds["phone"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "PHONE", "values": phoneSearchValues(digits)}}
-	default:
-		contactCmds["name"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%NAME": q}, "select": []string{"ID"}}}
-		contactCmds["last"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%LAST_NAME": q}, "select": []string{"ID"}}}
-	}
-	found, err := bx.Batch(ctx, contactCmds)
+	contactIDs, err := m.searchContacts(ctx, bx, q, ccTeam)
 	if err != nil {
 		return bitrixUnavailable(err)
-	}
-	var contactIDs []int64
-	addID := func(id int64) {
-		if id != 0 && !slices.Contains(contactIDs, id) {
-			contactIDs = append(contactIDs, id)
-		}
-	}
-	for k, raw := range found.Results {
-		if k == "email" || k == "phone" {
-			var dup struct {
-				Contact []json.Number `json:"CONTACT"`
-			}
-			_ = json.Unmarshal(raw, &dup)
-			for _, id := range dup.Contact {
-				addID(num(id))
-			}
-			continue
-		}
-		for _, x := range decodeItems(raw, "") {
-			addID(num(x["ID"]))
-		}
-	}
-	slices.Sort(contactIDs)
-	if len(contactIDs) > 50 {
-		contactIDs = contactIDs[:50]
 	}
 
 	var types []int
@@ -138,6 +106,110 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 		return bitrixUnavailable(err)
 	}
 	return httpx.OK(w, map[string]any{"rows": rows})
+}
+
+// searchContacts finds the people a search names. Our copy finds part of a phone and the words of a name in any order.
+// Bitrix24 is asked, in one batch, when the copy can't answer or the search is the Customer Center's, whose callers
+// aren't in the copy; it finds only whole phone numbers.
+func (m *Module) searchContacts(ctx context.Context, bx lister, q string, live bool) ([]int64, error) {
+	var ids []int64
+	addID := func(id int64) {
+		if id != 0 && len(ids) < maxFound && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	words := strings.Fields(q)
+	digits := nonDigits.ReplaceAllString(q, "")
+	email, phone := strings.Contains(q, "@"), phoneText.MatchString(q) && len(digits) >= 4
+	var inCopy []int64
+	if !email {
+		byName, byPhone := words, []string(nil)
+		if phone {
+			byName, byPhone = nil, phoneParts(q)
+		}
+		found, ok, err := m.copy.FindContacts(ctx, byName, byPhone, maxFound)
+		if err != nil {
+			return nil, err
+		}
+		inCopy, live = found, live || !ok
+	}
+	cmds := map[string]bitrix.Cmd{}
+	byComm := func(kind string, values []string) bitrix.Cmd {
+		return bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": kind, "values": values}}
+	}
+	switch {
+	case email:
+		cmds["email"] = byComm("EMAIL", []string{q})
+	case !live:
+	case phone && len(digits) >= 6:
+		cmds["phone"] = byComm("PHONE", phoneSearchValues(digits))
+	default:
+		for i, f := range nameFilters(words) {
+			cmds[fmt.Sprintf("n%02d", i)] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": f, "select": []string{"ID"}}}
+		}
+	}
+	if len(cmds) == 0 {
+		return inCopy, nil
+	}
+	found, err := bx.Batch(ctx, cmds)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range sortedKeys(found.Results) {
+		if k == "email" || k == "phone" {
+			var dup struct {
+				Contact []json.Number `json:"CONTACT"`
+			}
+			_ = json.Unmarshal(found.Results[k], &dup)
+			for _, id := range dup.Contact {
+				addID(num(id))
+			}
+			continue
+		}
+		for _, x := range decodeItems(found.Results[k], "") {
+			addID(num(x["ID"]))
+		}
+	}
+	for _, id := range inCopy { // after Bitrix24's, which has the Customer Center's callers too
+		addID(id)
+	}
+	return ids, nil
+}
+
+// nameFilters are Bitrix24's contact filters for a name: all of it in one field, or its words split between the first
+// and last name, in either order.
+func nameFilters(words []string) []map[string]any {
+	all := strings.Join(words, " ")
+	out := []map[string]any{{"%NAME": all}, {"%LAST_NAME": all}}
+	for i := 1; i < len(words) && i <= 3; i++ {
+		a, b := strings.Join(words[:i], " "), strings.Join(words[i:], " ")
+		out = append(out, map[string]any{"%NAME": a, "%LAST_NAME": b}, map[string]any{"%NAME": b, "%LAST_NAME": a})
+	}
+	return out
+}
+
+// phoneText: a search that is a phone number or part of one, in any way people write it.
+var phoneText = regexp.MustCompile(`^\+?[\d\s().-]+$`)
+
+// phoneParts: the digits to look for inside the stored numbers. The same rule as phoneMatches in
+// apps/admin/shared/text.ts, plus a start typed with its country code ("+976 9911") or the Korean 0 ("010-1234").
+func phoneParts(q string) []string {
+	digits := nonDigits.ReplaceAllString(q, "")
+	out := []string{digits}
+	core := digits
+	n, plus := len(digits), strings.HasPrefix(q, "+")
+	switch {
+	case strings.HasPrefix(digits, "976") && (n == 11 || plus):
+		core = digits[3:]
+	case strings.HasPrefix(digits, "82") && (n == 11 || n == 12 || plus):
+		core = digits[2:]
+	case strings.HasPrefix(digits, "010"), strings.HasPrefix(digits, "0") && (n == 10 || n == 11):
+		core = digits[1:]
+	}
+	if len(core) >= 4 && core != digits {
+		out = append(out, core)
+	}
+	return out
 }
 
 // phoneSearchValues: the forms a number may be stored in on the contact card. Bitrix24 matches phones by their

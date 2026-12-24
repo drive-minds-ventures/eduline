@@ -9044,7 +9044,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team */
+        /**
+         * Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
+         * @description Part of a phone (4 digits or more, such as the last four) and the words of a name in any order find students in our copy of the CRM. A person only Bitrix24 has (a Customer Center caller) is found by a whole phone number, or by first and last name
+         */
         get: {
             parameters: {
                 query: {
@@ -23014,9 +23017,6 @@ export interface components {
                 [key: string]: string;
             };
             canEdit: boolean;
-            contact?: {
-                id: number;
-                name: string;
             /** @description In records and mywork: the stage this record goes to next, the same in both. Null at the end of a pipeline and when the person can't edit the record */
             next?: {
                 id: string;
@@ -23024,6 +23024,9 @@ export interface components {
             } | null;
             /** @description With next: the required fields still empty for that stage. A field the person may not see is left out */
             missing?: string[];
+            contact?: {
+                id: number;
+                name: string;
                 phone: string;
                 email: string;
                 values?: {

@@ -196,6 +196,78 @@ func TestPagesFromTheCopyAreTheSame(t *testing.T) {
 	same("admin", fmt.Sprintf("/record/2/%d", list.Items[0].ID), admin, false)
 }
 
+// People search by part of a phone or by a full name in any order. Our copy answers both, and a consultant still finds
+// only their own students.
+func TestSearchByPartOfAPhoneOrName(t *testing.T) {
+	p := openPair(t)
+	admin := p.staff(t, "admin", 1)
+	// A student whose number and full name are nobody else's, with a deal outside the Customer Center.
+	var name, last, phone string
+	var contactID, assigned int64
+	if err := p.Pool.QueryRow(t.Context(), `select c.id, c.fields->>'NAME', c.fields->>'LAST_NAME',
+			regexp_replace(c.fields->'PHONE'->0->>'VALUE', '\D', '', 'g'), (d.fields->>'assignedById')::bigint
+		from app.crm_records c join app.crm_records d on d.entity_type_id = 2 and d.deleted_at is null and d.fields->>'contactId' = c.id::text
+			and d.fields->>'categoryId' = '7'
+		where c.entity_type_id = 3 and c.deleted_at is null and c.fields->>'NAME' <> '' and c.fields->>'LAST_NAME' <> ''
+			and length(regexp_replace(c.fields->'PHONE'->0->>'VALUE', '\D', '', 'g')) >= 8
+		order by c.id, d.id limit 1`).Scan(&contactID, &name, &last, &phone, &assigned); err != nil {
+		t.Fatal(err)
+	}
+	type rows struct {
+		Rows []struct {
+			ContactID    int64  `json:"contactId"`
+			AssignedByID *int64 `json:"assignedById"`
+		} `json:"rows"`
+	}
+	find := func(q, tok string) (rows, bool) {
+		t.Helper()
+		p.portal.requests()
+		rec := p.Do(t, "GET", "/admin/v1/crm/search?q="+url.QueryEscape(q), tok, nil)
+		var out rows
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != 200 || err != nil {
+			t.Fatalf("%q: %d %s", q, rec.Code, rec.Body)
+		}
+		if n := p.portal.requests(); n != 0 {
+			t.Errorf("%q asked Bitrix24 %d times", q, n)
+		}
+		for _, r := range out.Rows {
+			if r.ContactID == contactID {
+				return out, true
+			}
+		}
+		return out, false
+	}
+	local := phone[len(phone)-8:]
+	queries := []string{phone[len(phone)-4:], local[:5], local[:4] + " " + local[4:], "+976 " + local[:4],
+		name + " " + last, last + " " + name, strings.ToUpper(last) + "  " + name, name + " " + local[4:]}
+	consultant := func(bitrixUser int64) string {
+		id, _ := p.SeedStaff(t, auth.RoleConsultant)
+		p.Exec(t, `update app.staff_members set dashboard_role = 'staff', teams = '{d2mn}', bitrix_user_id = $2 where account_id = $1`, id, bitrixUser)
+		return p.Token(t, id)
+	}
+	mine, other := consultant(assigned), consultant(999_999)
+	for _, q := range queries {
+		if out, ok := find(q, admin); !ok {
+			t.Errorf("%q didn't find %s %s (%s): %+v", q, last, name, phone, out)
+		}
+		out, ok := find(q, mine)
+		if !ok {
+			t.Errorf("%q: their own consultant didn't find them", q)
+		}
+		for _, r := range out.Rows {
+			if r.AssignedByID == nil || *r.AssignedByID != assigned {
+				t.Errorf("%q shows a consultant someone else's student: %+v", q, r)
+			}
+		}
+		if out, _ := find(q, other); len(out.Rows) != 0 {
+			t.Errorf("%q: a consultant with no students found %+v", q, out)
+		}
+	}
+	if out, ok := find(name+" zzzz", admin); ok {
+		t.Errorf("a word that isn't theirs found them: %+v", out)
+	}
+}
+
 // The director's overview loads lists for each consultant team. None of them may wait for Bitrix24.
 func TestOverviewIsAnsweredFromTheCopy(t *testing.T) {
 	p := openPair(t)
