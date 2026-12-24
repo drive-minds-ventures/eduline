@@ -90,6 +90,7 @@ filters before pagination.
 | Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 | Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
+| Сурагч шилжүүлэх, хүсэх (student handovers) | `/admin/v1/crm/handovers…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 
 ### Shapes
 
@@ -204,6 +205,22 @@ builds the rows from the D2 teams' university applications in Bitrix24, one per 
   Санхүү → Цалин. Nothing is written to `fin_timesheets` by itself, and an approved month can't be corrected.
 - The day and month of a shift are the branch's (Ulaanbaatar or Seoul), by when it started. Breaks count unless the
   person clocks out for them. Overtime and lateness are still typed in.
+
+## Сурагч шилжүүлэх, хүсэх (student handovers)
+
+A consultant offers their student to a colleague, or requests one a colleague has. The other person answers; no manager
+step. `backend/internal/modules/crm/handovers.go`, table `app.student_handovers` (migration 00093).
+
+- **Same programme only**: both people are in the team of the deal's pipeline. The team's managers may answer for
+  others, and change the consultant at once (`kind: direct`, no question asked). They see their team's history.
+- **Finding a student to request** needs the whole phone number or e-mail. The answer has the consultant's name, the
+  programme and the first letter of the student's name, nothing else, until the request is accepted.
+- **Accepting moves** the deal, its smart process items and refunds that the old consultant had, the contact (unless
+  the old consultant has another deal of that student), open to-dos, the app chat and the consultant the student sees.
+  Calendar meetings already booked stay with the old consultant. The student gets no message.
+- **If the consultant changed in another way first**, the question closes as `outdated` (409) and nothing moves.
+- **Bonus**: a contract signed before the handover stays credited to the consultant who had the student then, whichever
+  month finance syncs it; an accountant can re-credit it. A contract signed after it counts for the new consultant.
 
 ## Сургалт (training)
 

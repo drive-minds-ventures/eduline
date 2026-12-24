@@ -392,6 +392,21 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .form-error { color: var(--danger); }
 .ns-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .ns-phone { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+.handover-line { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r); }
+.handover-h { margin: 0; font-size: 15px; }
+.handover-ask { font-weight: 620; }
+.handover-who { display: flex; gap: 12px; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.handover-why { display: grid; gap: 10px; }
+.handover-find { display: flex; gap: 8px; }
+.handover-find input { flex: 1; min-width: 0; }
+.handover-history summary { cursor: pointer; font-weight: 620; padding: 6px 0; }
+.handover-history ul { list-style: none; margin: 0; padding: 0; }
+.handover-history li { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+.handover-past { display: flex; justify-content: space-between; gap: 12px; }
+.handover-when { flex: none; display: grid; gap: 4px; justify-items: end; align-content: start; }
+.handover-pop { position: fixed; right: 20px; bottom: 76px; z-index: 49; width: min(380px, calc(100vw - 32px)); display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-md); animation: rise .18s var(--ease); }
+.handover-pop p { margin: 0; }
+.handover-pop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .ns-match { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .ns-match ul { margin: 0; padding-left: 18px; }
 .form-label { font-size: 13px; font-weight: 560; color: var(--text-2); }
