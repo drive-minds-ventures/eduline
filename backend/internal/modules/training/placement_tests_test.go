@@ -383,8 +383,12 @@ func TestPlacementTestEndToEndRBACMediaVersioningAndGuards(t *testing.T) {
 		t.Fatalf("expected available=false after beginner placement, got %+v", stu2Info)
 	}
 
-	// 6. Expired attempt auto-grades saved answers on resume/start (stu3)
+	// 6. Option A: expired attempt with partial answers does NOT auto-place on resume;
+	// student sees expiredAttempt on GET /placement-test and can either retake once or explicitly submit saved answers.
 	a3 := mustDecodeJSON[training.PlacementTestAttempt](t, e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu3, nil).Body.Bytes())
+	if a3.ServerTime.IsZero() {
+		t.Fatalf("expected non-zero serverTime on attempt")
+	}
 	if rec := e.do(t, http.MethodPatch, "/v1/training/placement-test/attempts/"+a3.ID+"/answers", tokStu3, map[string]any{
 		"answers": map[string]string{q1ID: q1OptB, q2ID: q2OptA}, // 2/2 correct in v2
 	}); rec.Code != http.StatusOK {
@@ -393,8 +397,14 @@ func TestPlacementTestEndToEndRBACMediaVersioningAndGuards(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `update app.placement_test_attempts set expires_at = $2 where id = $1`, a3.ID, time.Now().Add(-2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if rec := e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu3, nil); rec.Code != http.StatusConflict {
-		t.Fatalf("expired resume: want 409 already_placed, got %d (%s)", rec.Code, rec.Body.String())
+	info3 := mustDecodeJSON[training.PlacementTestStudentInfo](t, e.do(t, http.MethodGet, "/v1/training/placement-test", tokStu3, nil).Body.Bytes())
+	if info3.ExpiredAttempt == nil || !info3.ExpiredAttempt.CanRetake || info3.ExpiredAttempt.AnsweredCount != 2 {
+		t.Fatalf("expected expiredAttempt(canRetake=true, answered=2), got %+v", info3.ExpiredAttempt)
+	}
+	// Explicit submit of the expired attempt with saved partial answers grades it.
+	res3 := mustDecodeJSON[training.PlacementTestResult](t, e.do(t, http.MethodPost, "/v1/training/placement-test/attempts/"+a3.ID+"/submit", tokStu3, nil).Body.Bytes())
+	if res3.Score != 2 || res3.PlacedCourseID != c1ID {
+		t.Fatalf("expected stu3 score=2 placed into %s, got %+v", c1ID, res3)
 	}
 	me3 := mustDecodeJSON[training.TrainingMe](t, e.do(t, http.MethodGet, "/v1/training/me", tokStu3, nil).Body.Bytes())
 	if me3.Eligibility.EligibleCourseID == nil || *me3.Eligibility.EligibleCourseID != c1ID {
@@ -660,5 +670,190 @@ func TestPlacementTestSecurityEdgeCasesAndMagicBytes(t *testing.T) {
 		"placedCourseId": c2ID,
 	}); rec.Code != http.StatusConflict {
 		t.Fatalf("teacher edit auto_test assessment: want 409 assessment_closed, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPlacementTestOptionAExpiryAudioShuffleAndActivityBell(t *testing.T) {
+	e, mem := openTestEnvWithMemoryStorage(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`delete from app.student_activity`,
+		`delete from app.placement_assessments where attempt_id is not null`,
+		`delete from app.placement_test_attempts`,
+		`delete from app.placement_test_versions`,
+		`delete from app.placement_tests`,
+	} {
+		if _, err := e.pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	if _, err := e.pool.Exec(ctx, `update app.staff_members set bitrix_user_id = 9102 where account_id = $1`, mgrID); err != nil {
+		t.Fatal(err)
+	}
+	stuID, stuEmail := e.seedStudent(t, "Opt", "Student")
+	begID, begEmail := e.seedStudent(t, "Beg", "Student")
+	tokMgr := e.token(t, mgrID, mgrEmail)
+	tokStu := e.token(t, stuID, stuEmail)
+	tokBeg := e.token(t, begID, begEmail)
+	c1ID, _ := e.seedCourseWithSteps(t, "PTOPT1-"+uuid.NewString()[:4], "Course 1A", []string{"S1"})
+	c2ID, _ := e.seedCourseWithSteps(t, "PTOPT2-"+uuid.NewString()[:4], "Course 1B", []string{"S1"})
+
+	// Upload a valid MP3 (ID3 header) so we can exercise audioPlays & hasAudio.
+	upRec := e.do(t, http.MethodPost, "/admin/v1/training/placement-test/uploads", tokMgr, map[string]any{
+		"filename": "listen.mp3", "kind": "audio", "sizeBytes": 16,
+	})
+	if upRec.Code != http.StatusOK {
+		t.Fatalf("audio upload presign: %d %s", upRec.Code, upRec.Body.String())
+	}
+	up := mustDecodeJSON[map[string]string](t, upRec.Body.Bytes())
+	mp3 := []byte("ID3\x04\x00\x00\x00\x00\x00\x00dummy")
+	if err := mem.Put(ctx, up["key"], bytes.NewReader(mp3), int64(len(mp3)), "audio/mpeg"); err != nil {
+		t.Fatal(err)
+	}
+
+	qID := "77100000-0000-4000-8000-000000000001"
+	o1, o2, o3, o4 := "78100000-0000-4000-8000-000000000001", "78100000-0000-4000-8000-000000000002", "78100000-0000-4000-8000-000000000003", "78100000-0000-4000-8000-000000000004"
+	draft := map[string]any{
+		"title":            "Option A Test",
+		"description":      "Audio + shuffle",
+		"timeLimitMinutes": 10,
+		"scoringMode":      "score_bands",
+		"questions": []map[string]any{{
+			"id":            qID,
+			"prompt":        "Listen",
+			"points":        1,
+			"audioKey":      up["key"],
+			"maxAudioPlays": 2,
+			"options": []map[string]any{
+				{"id": o1, "text": "A", "isCorrect": false},
+				{"id": o2, "text": "B", "isCorrect": true},
+				{"id": o3, "text": "C", "isCorrect": false},
+				{"id": o4, "text": "D", "isCorrect": false},
+			},
+		}},
+		"bands": []map[string]any{
+			{"minScore": 0, "maxScore": 0, "courseId": c1ID},
+			{"minScore": 1, "maxScore": 1, "courseId": c2ID},
+		},
+	}
+	// Save draft with beginnerCourseId unified in payload.
+	putBody := map[string]any{
+		"title": draft["title"], "description": draft["description"],
+		"timeLimitMinutes": draft["timeLimitMinutes"], "scoringMode": draft["scoringMode"],
+		"questions": draft["questions"], "bands": draft["bands"],
+		"beginnerCourseId": c1ID,
+	}
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/placement-test/draft", tokMgr, putBody); rec.Code != http.StatusOK {
+		t.Fatalf("put draft with beginnerCourseId: %d %s", rec.Code, rec.Body.String())
+	}
+	pubRec := e.do(t, http.MethodPost, "/admin/v1/training/placement-test/publish", tokMgr, map[string]any{
+		"draft": draft, "beginnerCourseId": c1ID,
+	})
+	if pubRec.Code != http.StatusOK {
+		t.Fatalf("publish: %d %s", pubRec.Code, pubRec.Body.String())
+	}
+	pub := mustDecodeJSON[training.AdminPlacementTest](t, pubRec.Body.Bytes())
+	if pub.BeginnerCourseID == nil || *pub.BeginnerCourseID != c1ID {
+		t.Fatalf("expected beginnerCourseId=%s after publish, got %+v", c1ID, pub.BeginnerCourseID)
+	}
+
+	info := mustDecodeJSON[training.PlacementTestStudentInfo](t, e.do(t, http.MethodGet, "/v1/training/placement-test", tokStu, nil).Body.Bytes())
+	if !info.HasAudio {
+		t.Fatalf("expected hasAudio=true")
+	}
+
+	// Attempt 1: deterministic shuffle + monotonic audioPlays + 0-answer expiry rejected.
+	a1 := mustDecodeJSON[training.PlacementTestAttempt](t, e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu, nil).Body.Bytes())
+	if a1.ServerTime.IsZero() {
+		t.Fatalf("expected serverTime on attempt")
+	}
+	a1Order := make([]string, len(a1.Questions[0].Options))
+	for i, o := range a1.Questions[0].Options {
+		a1Order[i] = o.ID
+	}
+	// Monotonic audioPlays: 0 -> 1 -> 2 -> 1 stays 2
+	if rec := e.do(t, http.MethodPatch, "/v1/training/placement-test/attempts/"+a1.ID+"/answers", tokStu, map[string]any{
+		"audioPlays": map[string]int{qID: 2},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("save audioPlays=2: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/v1/training/placement-test/attempts/"+a1.ID+"/answers", tokStu, map[string]any{
+		"audioPlays": map[string]int{qID: 1},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("save lower audioPlays=1: %d %s", rec.Code, rec.Body.String())
+	}
+	a1Resume := mustDecodeJSON[training.PlacementTestAttempt](t, e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu, nil).Body.Bytes())
+	if a1Resume.AudioPlays[qID] != 2 {
+		t.Fatalf("expected monotonic audioPlays=2 on resume, got %+v", a1Resume.AudioPlays)
+	}
+	for i, o := range a1Resume.Questions[0].Options {
+		if o.ID != a1Order[i] {
+			t.Fatalf("expected deterministic option order on resume: got %v want %v", a1Resume.Questions[0].Options, a1Order)
+		}
+	}
+
+	// Expire attempt 1 with 0 answers: submit must return 409 attempt_expired_empty (never auto-place).
+	if _, err := e.pool.Exec(ctx, `update app.placement_test_attempts set expires_at = $2 where id = $1`, a1.ID, time.Now().Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	expSubmit := e.do(t, http.MethodPost, "/v1/training/placement-test/attempts/"+a1.ID+"/submit", tokStu, nil)
+	if expSubmit.Code != http.StatusConflict || !strings.Contains(expSubmit.Body.String(), "attempt_expired_empty") {
+		t.Fatalf("empty expired submit: want 409 attempt_expired_empty, got %d %s", expSubmit.Code, expSubmit.Body.String())
+	}
+	// Student gets 1 retake (attempt 2).
+	a2Rec := e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu, nil)
+	if a2Rec.Code != http.StatusCreated {
+		t.Fatalf("retake attempt 2: want 201, got %d %s", a2Rec.Code, a2Rec.Body.String())
+	}
+	a2 := mustDecodeJSON[training.PlacementTestAttempt](t, a2Rec.Body.Bytes())
+	if rec := e.do(t, http.MethodPatch, "/v1/training/placement-test/attempts/"+a2.ID+"/answers", tokStu, map[string]any{
+		"answers": map[string]string{qID: o2},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("save a2 answer: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := e.pool.Exec(ctx, `update app.placement_test_attempts set expires_at = $2 where id = $1`, a2.ID, time.Now().Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	// 3rd start is blocked (2 expired attempts).
+	a3Rec := e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu, nil)
+	if a3Rec.Code != http.StatusConflict || !strings.Contains(a3Rec.Body.String(), "retake_limit_reached") {
+		t.Fatalf("3rd attempt after 2 expired: want 409 retake_limit_reached, got %d %s", a3Rec.Code, a3Rec.Body.String())
+	}
+	infoBlocked := mustDecodeJSON[training.PlacementTestStudentInfo](t, e.do(t, http.MethodGet, "/v1/training/placement-test", tokStu, nil).Body.Bytes())
+	if !infoBlocked.RetakeBlocked || infoBlocked.Available {
+		t.Fatalf("expected retakeBlocked=true available=false, got %+v", infoBlocked)
+	}
+	// Admin detail reports hasExpiredPlacementAttempt=true.
+	detail := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+stuID, tokMgr, nil).Body.Bytes())
+	if !detail.HasExpiredPlacementAttempt {
+		t.Fatalf("expected hasExpiredPlacementAttempt=true on admin student detail")
+	}
+
+	// Staff reset clears expired attempts and allows retake.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/students/"+stuID+"/eligibility", tokMgr, map[string]any{"courseId": nil}); rec.Code != http.StatusOK {
+		t.Fatalf("staff clear expired attempts: %d %s", rec.Code, rec.Body.String())
+	}
+	a3Fresh := mustDecodeJSON[training.PlacementTestAttempt](t, e.do(t, http.MethodPost, "/v1/training/placement-test/attempts", tokStu, nil).Body.Bytes())
+	if res := e.do(t, http.MethodPost, "/v1/training/placement-test/attempts/"+a3Fresh.ID+"/submit", tokStu, map[string]any{
+		"answers": map[string]string{qID: o2},
+	}); res.Code != http.StatusOK {
+		t.Fatalf("submit after reset: %d %s", res.Code, res.Body.String())
+	}
+
+	// Beginner shortcut also records activity bell event.
+	if rec := e.do(t, http.MethodPost, "/v1/training/placement-test/beginner", tokBeg, nil); rec.Code != http.StatusOK {
+		t.Fatalf("beginner shortcut: %d %s", rec.Code, rec.Body.String())
+	}
+	var ptAct, begAct int
+	if err := e.pool.QueryRow(ctx, `select count(*)::int from app.student_activity where kind = 'placement_test' and staff @> array[9102::bigint]`).Scan(&ptAct); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `select count(*)::int from app.student_activity where kind = 'placement_beginner' and staff @> array[9102::bigint]`).Scan(&begAct); err != nil {
+		t.Fatal(err)
+	}
+	if ptAct != 1 || begAct != 1 {
+		t.Fatalf("expected 1 placement_test and 1 placement_beginner activity row for manager 9102, got pt=%d beg=%d", ptAct, begAct)
 	}
 }

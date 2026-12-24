@@ -1213,7 +1213,8 @@ components:
       required: [id, kind, studentName, dealId, data, at, unread]
       properties:
         id: { type: string, description: "Stays the same when a later action joins the line (at moves)" }
-        kind: { type: string, description: "choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, chat (the bell only)" }
+        kind: { type: string, description: "choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only)" }
+        studentId: { type: string, description: "Account id for training placement events" }
         studentName: { type: string }
         dealId: { type: [integer, 'null'] }
         data:
@@ -1227,6 +1228,9 @@ components:
             withParent: { type: boolean, description: "signed: a parent signed too" }
             body: { type: string, description: "chat: the newest message" }
             count: { type: integer, description: "chat: how many are unread" }
+            level: { type: string, description: "placement_test / placement_beginner: placed level code or title" }
+            score: { type: integer, description: "placement_test: earned score" }
+            maxScore: { type: integer, description: "placement_test: total possible score" }
         at: { type: string, format: date-time }
         unread: { type: boolean, description: "Newer than the last time the person opened the bell" }
     FormIssued:
@@ -1876,7 +1880,7 @@ components:
         students: { type: array, items: { $ref: '#/components/schemas/AttendanceMatrixStudent' } }
     TrainingStudentOption:
       type: object
-      required: [accountId, fullName, phone, trainingStatus, graduated, eligibleCourseId, eligibleLevelCode, eligibilitySource, activeClassId, activeClassName, activeClassCourseId, activeClassLevelCode, enrollmentStatus, paidAt, paymentReportedAt, contractStatus, enrolledAt, stageSince, completedCycles, academyBitrixDealId, attendanceRate, teacherName, completedSteps, totalSteps, openAssessmentId, openAssessmentStatus, isMyStudent, eligibleForCourse]
+      required: [accountId, fullName, phone, trainingStatus, graduated, eligibleCourseId, eligibleLevelCode, eligibilitySource, activeClassId, activeClassName, activeClassCourseId, activeClassLevelCode, enrollmentStatus, paidAt, paymentReportedAt, contractStatus, enrolledAt, stageSince, completedCycles, academyBitrixDealId, attendanceRate, teacherName, completedSteps, totalSteps, openAssessmentId, openAssessmentStatus, hasExpiredPlacementAttempt, isMyStudent, eligibleForCourse]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
@@ -1904,6 +1908,7 @@ components:
         totalSteps: { type: integer }
         openAssessmentId: { type: [string, 'null'], format: uuid }
         openAssessmentStatus: { type: [string, 'null'], enum: [requested, scheduled, null] }
+        hasExpiredPlacementAttempt: { type: boolean }
         isMyStudent: { type: boolean }
         eligibleForCourse: { type: boolean }
     CourseStepsResult:
@@ -2094,11 +2099,20 @@ components:
         placedLevelCode: { type: [string, 'null'] }
         placedCourseTitle: { type: string }
         submittedAt: { type: string, format: date-time }
+    PlacementTestExpiredAttempt:
+      type: object
+      required: [attemptId, answeredCount, questionCount, canRetake]
+      properties:
+        attemptId: { type: string, format: uuid }
+        answeredCount: { type: integer }
+        questionCount: { type: integer }
+        canRetake: { type: boolean }
     PlacementTestStudentInfo:
       type: object
-      required: [available, title, description, questionCount, timeLimitMinutes, beginnerCourse, activeAttemptId, latestResult]
+      required: [available, hasAudio, title, description, questionCount, timeLimitMinutes, beginnerCourse, activeAttemptId, expiredAttempt, retakeBlocked, latestResult]
       properties:
         available: { type: boolean }
+        hasAudio: { type: boolean }
         title: { type: string }
         description: { type: string }
         questionCount: { type: integer }
@@ -2108,13 +2122,18 @@ components:
             - $ref: '#/components/schemas/PlacementCourseRef'
             - type: 'null'
         activeAttemptId: { type: [string, 'null'], format: uuid }
+        expiredAttempt:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementTestExpiredAttempt'
+            - type: 'null'
+        retakeBlocked: { type: boolean }
         latestResult:
           anyOf:
             - $ref: '#/components/schemas/PlacementTestResult'
             - type: 'null'
     PlacementTestAttempt:
       type: object
-      required: [id, version, title, description, timeLimitMinutes, status, answers, startedAt, expiresAt, questions]
+      required: [id, version, title, description, timeLimitMinutes, status, answers, audioPlays, startedAt, expiresAt, serverTime, questions]
       properties:
         id: { type: string, format: uuid }
         version: { type: integer }
@@ -2123,8 +2142,10 @@ components:
         timeLimitMinutes: { type: [integer, 'null'] }
         status: { type: string, enum: [in_progress, submitted, expired] }
         answers: { type: object, additionalProperties: { type: string } }
+        audioPlays: { type: object, additionalProperties: { type: integer } }
         startedAt: { type: string, format: date-time }
         expiresAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
         questions: { type: array, items: { $ref: '#/components/schemas/StudentPlacementQuestion' } }
     BeginnerPlacementResult:
       type: object
@@ -2254,7 +2275,7 @@ components:
             attendanceRate: { type: [number, 'null'] }
     AdminTrainingStudentDetail:
       type: object
-      required: [profile, phone, email, bitrixContactId, academyBitrixDealId, graduated, eligibility, latestAssessment, enrollments, progress, attendanceSummary]
+      required: [profile, phone, email, bitrixContactId, academyBitrixDealId, graduated, eligibility, latestAssessment, hasExpiredPlacementAttempt, enrollments, progress, attendanceSummary]
       properties:
         profile: { $ref: '#/components/schemas/TrainingProfile' }
         phone: { type: [string, 'null'] }
@@ -2267,6 +2288,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/PlacementAssessment'
             - type: 'null'
+        hasExpiredPlacementAttempt: { type: boolean }
         enrollments: { type: array, items: { $ref: '#/components/schemas/AdminStudentEnrollment' } }
         progress: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
@@ -4985,10 +5007,10 @@ paths:
         '200': { description: Resumed open attempt, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestAttempt' } } } }
         '201': { description: Started new attempt, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestAttempt' } } } }
         '403': { description: Student accounts only / program_not_enrolled }
-        '409': { description: profile_required / student_not_active / already_placed / test_unavailable }
+        '409': { description: profile_required / student_not_active / already_placed / test_unavailable / retake_limit_reached }
   /v1/training/placement-test/attempts/{id}/answers:
     patch:
-      summary: Save partial answers for the caller's in-progress placement test attempt
+      summary: Save partial answers and audio play counts for the caller's in-progress placement test attempt
       tags: [training]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody:
@@ -4997,13 +5019,20 @@ paths:
           application/json:
             schema:
               type: object
-              required: [answers]
               properties:
                 answers: { type: object, additionalProperties: { type: string } }
+                audioPlays: { type: object, additionalProperties: { type: integer } }
       responses:
         '200':
-          description: Saved answer count
-          content: { application/json: { schema: { type: object, required: [savedCount], properties: { savedCount: { type: integer } } } } }
+          description: Saved answer count and monotonic audio play counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [savedCount]
+                properties:
+                  savedCount: { type: integer }
+                  audioPlays: { type: object, additionalProperties: { type: integer } }
         '403': { description: Student accounts only / program_not_enrolled }
         '404': { description: Attempt not found }
         '409': { description: attempt_closed / attempt_expired / student_not_active / already_placed / profile_required }
@@ -5023,7 +5052,7 @@ paths:
         '200': { description: Placement test result, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestResult' } } } }
         '403': { description: Student accounts only / program_not_enrolled }
         '404': { description: Attempt not found }
-        '409': { description: attempt_closed / already_placed / student_not_active / profile_required / test_unavailable }
+        '409': { description: attempt_closed / attempt_expired_empty / already_placed / student_not_active / profile_required / test_unavailable }
   /v1/training/placement-test/beginner:
     post:
       summary: Place an unplaced complete beginner directly into the configured entry level course
@@ -7830,7 +7859,12 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PlacementTestDraft' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PlacementTestDraft'
+                - type: object
+                  properties:
+                    beginnerCourseId: { type: [string, 'null'], format: uuid }
       responses:
         '200': { description: Saved placement test, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }
   /admin/v1/training/placement-test/publish:
@@ -7844,6 +7878,7 @@ paths:
               type: object
               properties:
                 active: { type: boolean }
+                beginnerCourseId: { type: [string, 'null'], format: uuid }
                 draft: { $ref: '#/components/schemas/PlacementTestDraft' }
       responses:
         '200': { description: Published placement test, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }

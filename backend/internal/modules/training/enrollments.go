@@ -635,6 +635,15 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			       oa.id as open_assessment_id,
 			       oa.status as open_assessment_status,
 			       oa.created_at as open_assessment_created_at,
+			       (ec.id is null and exists (
+			           select 1 from app.placement_test_attempts pta
+			           where pta.student_id = s.account_id
+			             and pta.cleared_at is null
+			             and (
+			               pta.status = 'expired'
+			               or (pta.status = 'in_progress' and pta.expires_at is not null and pta.expires_at + interval '30 seconds' < now())
+			             )
+			       )) as has_expired_attempt,
 			       (select count(*) from app.enrollments ce where ce.student_id = s.account_id and ce.status in ('completed', 'failed'))::int as completed_cycles,
 			       `+isMyStudentExpr+` as is_my_student,
 			       exists (select 1 from app.enrollments e where e.student_id = s.account_id and e.status in ('active', 'pending', 'paused')) as has_open_enrollment
@@ -702,6 +711,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		       coalesce(ac.total_steps, 0),
 		       m.open_assessment_id,
 		       m.open_assessment_status,
+		       m.has_expired_attempt,
 		       m.is_my_student,
 		       coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) as eligible_for_course
 		from limited m
@@ -750,7 +760,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			&it.PaidAt, &it.PaymentReportedAt, &it.ContractStatus, &it.EnrolledAt, &it.StageSince,
 			&it.CompletedCycles, &it.AcademyBitrixDealID, &it.AttendanceRate, &it.TeacherName,
 			&it.CompletedSteps, &it.TotalSteps,
-			&it.OpenAssessmentID, &it.OpenAssessmentStatus,
+			&it.OpenAssessmentID, &it.OpenAssessmentStatus, &it.HasExpiredPlacementAttempt,
 			&it.IsMyStudent, &it.EligibleForCourse); err != nil {
 			return err
 		}

@@ -5992,7 +5992,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description profile_required / student_not_active / already_placed / test_unavailable */
+                /** @description profile_required / student_not_active / already_placed / test_unavailable / retake_limit_reached */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6020,7 +6020,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Save partial answers for the caller's in-progress placement test attempt */
+        /** Save partial answers and audio play counts for the caller's in-progress placement test attempt */
         patch: {
             parameters: {
                 query?: never;
@@ -6033,14 +6033,17 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        answers: {
+                        answers?: {
                             [key: string]: string;
+                        };
+                        audioPlays?: {
+                            [key: string]: number;
                         };
                     };
                 };
             };
             responses: {
-                /** @description Saved answer count */
+                /** @description Saved answer count and monotonic audio play counts */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6048,10 +6051,13 @@ export interface paths {
                     content: {
                         "application/json": {
                             savedCount: number;
+                            audioPlays?: {
+                                [key: string]: number;
+                            };
                         };
                     };
                 };
-                /** @description Student accounts only */
+                /** @description Student accounts only / program_not_enrolled */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6065,7 +6071,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description attempt_closed / attempt_expired */
+                /** @description attempt_closed / attempt_expired / student_not_active / already_placed / profile_required */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6114,7 +6120,7 @@ export interface paths {
                         "application/json": components["schemas"]["PlacementTestResult"];
                     };
                 };
-                /** @description Student accounts only */
+                /** @description Student accounts only / program_not_enrolled */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6128,7 +6134,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description attempt_closed / already_placed */
+                /** @description attempt_closed / attempt_expired_empty / already_placed / student_not_active / profile_required / test_unavailable */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -15489,7 +15495,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description course_conflict / course_in_use */
+                /** @description course_conflict / course_in_use / course_in_placement_test */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -17184,6 +17190,13 @@ export interface paths {
                         "application/json": components["schemas"]["AdminPlacementTest"];
                     };
                 };
+                /** @description invalid input / inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description test_not_published */
                 409: {
                     headers: {
@@ -17213,7 +17226,10 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["PlacementTestDraft"];
+                    "application/json": components["schemas"]["PlacementTestDraft"] & {
+                        /** Format: uuid */
+                        beginnerCourseId?: string | null;
+                    };
                 };
             };
             responses: {
@@ -17256,6 +17272,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /** Format: uuid */
+                        beginnerCourseId?: string | null;
                         draft?: components["schemas"]["PlacementTestDraft"];
                     };
                 };
@@ -17269,6 +17287,20 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["AdminPlacementTest"];
                     };
+                };
+                /** @description invalid draft / media / inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description draft_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -22990,8 +23022,10 @@ export interface components {
         StudentActivity: {
             /** @description Stays the same when a later action joins the line (at moves) */
             id: string;
-            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, chat (the bell only) */
+            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only) */
             kind: string;
+            /** @description Account id for training placement events */
+            studentId?: string;
             studentName: string;
             dealId: number | null;
             data: {
@@ -23010,6 +23044,12 @@ export interface components {
                 body?: string;
                 /** @description chat: how many are unread */
                 count?: number;
+                /** @description placement_test / placement_beginner: placed level code or title */
+                level?: string;
+                /** @description placement_test: earned score */
+                score?: number;
+                /** @description placement_test: total possible score */
+                maxScore?: number;
             };
             /** Format: date-time */
             at: string;
@@ -23805,6 +23845,7 @@ export interface components {
             openAssessmentId: string | null;
             /** @enum {string|null} */
             openAssessmentStatus: "requested" | "scheduled" | null;
+            hasExpiredPlacementAttempt: boolean;
             isMyStudent: boolean;
             eligibleForCourse: boolean;
         };
@@ -23996,8 +24037,16 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
         };
+        PlacementTestExpiredAttempt: {
+            /** Format: uuid */
+            attemptId: string;
+            answeredCount: number;
+            questionCount: number;
+            canRetake: boolean;
+        };
         PlacementTestStudentInfo: {
             available: boolean;
+            hasAudio: boolean;
             title: string;
             description: string;
             questionCount: number;
@@ -24005,6 +24054,8 @@ export interface components {
             beginnerCourse: components["schemas"]["PlacementCourseRef"] | null;
             /** Format: uuid */
             activeAttemptId: string | null;
+            expiredAttempt: components["schemas"]["PlacementTestExpiredAttempt"] | null;
+            retakeBlocked: boolean;
             latestResult: components["schemas"]["PlacementTestResult"] | null;
         };
         PlacementTestAttempt: {
@@ -24019,10 +24070,15 @@ export interface components {
             answers: {
                 [key: string]: string;
             };
+            audioPlays: {
+                [key: string]: number;
+            };
             /** Format: date-time */
             startedAt: string;
             /** Format: date-time */
             expiresAt: string | null;
+            /** Format: date-time */
+            serverTime: string;
             questions: components["schemas"]["StudentPlacementQuestion"][];
         };
         BeginnerPlacementResult: {
@@ -24169,6 +24225,7 @@ export interface components {
             graduated: boolean;
             eligibility: components["schemas"]["TrainingEligibility"];
             latestAssessment: components["schemas"]["PlacementAssessment"] | null;
+            hasExpiredPlacementAttempt: boolean;
             enrollments: components["schemas"]["AdminStudentEnrollment"][];
             progress: components["schemas"]["CourseProgress"][];
             attendanceSummary: components["schemas"]["AttendanceSummary"];

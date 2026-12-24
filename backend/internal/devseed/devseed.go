@@ -504,6 +504,14 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		where account_id = $1`, managerAccountID); err != nil {
 		return err
 	}
+	if d.Config.BitrixDemo {
+		if _, err := d.DB.Exec(ctx, `
+			update app.staff_members
+			set bitrix_user_id = coalesce(bitrix_user_id, 9002)
+			where account_id = $1`, managerAccountID); err != nil {
+			return err
+		}
+	}
 
 	const (
 		defaultTeacherID = "10000000-0000-4000-8000-000000000001"
@@ -844,6 +852,7 @@ func seedPlacementTest(ctx context.Context, d *deps.Deps, authorAccountID, cours
 		testID    = "75000000-0000-4000-8000-000000000001"
 		versionID = "76000000-0000-4000-8000-000000000001"
 	)
+	// Correct answers are distributed across indices 0-3 so picking the same option every time scores 2/8 (1A).
 	questions := fmt.Sprintf(`[
 		{"id":"77000000-0000-4000-8000-000000000001","prompt":"\"Сайн байна уу?\" гэсэн мэндчилгээг солонгосоор аль нь илэрхийлэх вэ?","points":1,"targetCourseId":%q,"options":[
 			{"id":"78000000-0000-4000-8000-000000000101","text":"안녕하세요?","isCorrect":true},
@@ -852,28 +861,28 @@ func seedPlacementTest(ctx context.Context, d *deps.Deps, authorAccountID, cours
 			{"id":"78000000-0000-4000-8000-000000000104","text":"잘 자요","isCorrect":false}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000002","prompt":"Дараах хангыл үгийн зөв дуудлагыг сонгоно уу: 학교","points":1,"targetCourseId":%q,"options":[
-			{"id":"78000000-0000-4000-8000-000000000201","text":"хакгю (сургууль)","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000202","text":"хангук (Солонгос)","isCorrect":false},
 			{"id":"78000000-0000-4000-8000-000000000203","text":"хаксэн (сурагч)","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000201","text":"хакгю (сургууль)","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000204","text":"чэк (ном)","isCorrect":false}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000003","prompt":"Зөв нөхцөлийг нөхнө үү: 저는 학생___.","points":1,"targetCourseId":%q,"options":[
-			{"id":"78000000-0000-4000-8000-000000000301","text":"입니다","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000302","text":"먹어요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000301","text":"입니다","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000303","text":"가요","isCorrect":false},
 			{"id":"78000000-0000-4000-8000-000000000304","text":"있어요","isCorrect":false}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000004","prompt":"\"Өчигдөр найзтайгаа кино үзсэн\" гэж хэлэхдээ аль өнгөрсөн цагийн хэлбэрийг хэрэглэх вэ?","passage":"어제 친구하고 영화를 ___.","points":1,"targetCourseId":%q,"options":[
 			{"id":"78000000-0000-4000-8000-000000000401","text":"봐요","isCorrect":false},
-			{"id":"78000000-0000-4000-8000-000000000402","text":"봤어요","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000403","text":"볼 거예요","isCorrect":false},
-			{"id":"78000000-0000-4000-8000-000000000404","text":"보세요","isCorrect":false}
+			{"id":"78000000-0000-4000-8000-000000000404","text":"보세요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000402","text":"봤어요","isCorrect":true}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000005","prompt":"Шалтгаан илэрхийлсэн зөв холбоосыг сонгоно уу:","passage":"비가 많이 ___ 우산을 썼어요.","points":1,"targetCourseId":%q,"options":[
-			{"id":"78000000-0000-4000-8000-000000000501","text":"와서","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000502","text":"오지만","isCorrect":false},
 			{"id":"78000000-0000-4000-8000-000000000503","text":"오려고","isCorrect":false},
-			{"id":"78000000-0000-4000-8000-000000000504","text":"오면","isCorrect":false}
+			{"id":"78000000-0000-4000-8000-000000000504","text":"오면","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000501","text":"와서","isCorrect":true}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000006","prompt":"Дараах өгүүлбэрийн утгыг зөв орчуулсан нь аль вэ?","passage":"저는 한국에 가 본 적이 있어요.","points":1,"targetCourseId":%q,"options":[
 			{"id":"78000000-0000-4000-8000-000000000601","text":"Би Солонгос явах гэж байна.","isCorrect":false},
@@ -882,9 +891,9 @@ func seedPlacementTest(ctx context.Context, d *deps.Deps, authorAccountID, cours
 			{"id":"78000000-0000-4000-8000-000000000604","text":"Би Солонгост амьдардаггүй.","isCorrect":false}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000007","prompt":"Тохирох нөхцөлийг сонгоно уу:","passage":"몸이 안 ___ 병원에 가 보세요.","points":1,"targetCourseId":%q,"options":[
-			{"id":"78000000-0000-4000-8000-000000000701","text":"좋으면","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000702","text":"좋고","isCorrect":false},
 			{"id":"78000000-0000-4000-8000-000000000703","text":"좋은데도","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000701","text":"좋으면","isCorrect":true},
 			{"id":"78000000-0000-4000-8000-000000000704","text":"좋아서","isCorrect":false}
 		]},
 		{"id":"77000000-0000-4000-8000-000000000008","prompt":"Өгүүлбэрээс зорилго илэрхийлсэн зөв хариултыг сонгоно уу:","passage":"한국어를 잘 ___ 매일 단어를 외워요.","points":1,"targetCourseId":%q,"options":[

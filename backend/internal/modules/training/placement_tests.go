@@ -3,11 +3,13 @@ package training
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"path"
 	"regexp"
@@ -27,14 +29,15 @@ import (
 )
 
 const (
-	placementTestSlug     = "default"
-	maxPlacementImageSize = 5 << 20  // 5 MiB
-	maxPlacementAudioSize = 10 << 20 // 10 MiB
-	maxPlacementQuestions = 100
-	maxPlacementOptions   = 6
-	placementGracePeriod  = 30 * time.Second
-	adminMediaURLTTL      = 2 * time.Hour
-	minStudentMediaURLTTL = 2 * time.Hour
+	placementTestSlug           = "default"
+	maxPlacementImageSize       = 5 << 20  // 5 MiB
+	maxPlacementAudioSize       = 10 << 20 // 10 MiB
+	maxPlacementQuestions       = 100
+	maxPlacementOptions         = 6
+	maxExpiredPlacementAttempts = 2
+	placementGracePeriod        = 30 * time.Second
+	adminMediaURLTTL            = 2 * time.Hour
+	minStudentMediaURLTTL       = 2 * time.Hour
 )
 
 var (
@@ -148,15 +151,25 @@ type PlacementTestResult struct {
 	SubmittedAt       time.Time `json:"submittedAt"`
 }
 
+type PlacementTestExpiredAttempt struct {
+	AttemptID     string `json:"attemptId"`
+	AnsweredCount int    `json:"answeredCount"`
+	QuestionCount int    `json:"questionCount"`
+	CanRetake     bool   `json:"canRetake"`
+}
+
 type PlacementTestStudentInfo struct {
-	Available        bool                 `json:"available"`
-	Title            string               `json:"title"`
-	Description      string               `json:"description"`
-	QuestionCount    int                  `json:"questionCount"`
-	TimeLimitMinutes *int                 `json:"timeLimitMinutes"`
-	BeginnerCourse   *PlacementCourseRef  `json:"beginnerCourse"`
-	ActiveAttemptID  *string              `json:"activeAttemptId"`
-	LatestResult     *PlacementTestResult `json:"latestResult"`
+	Available        bool                         `json:"available"`
+	HasAudio         bool                         `json:"hasAudio"`
+	Title            string                       `json:"title"`
+	Description      string                       `json:"description"`
+	QuestionCount    int                          `json:"questionCount"`
+	TimeLimitMinutes *int                         `json:"timeLimitMinutes"`
+	BeginnerCourse   *PlacementCourseRef          `json:"beginnerCourse"`
+	ActiveAttemptID  *string                      `json:"activeAttemptId"`
+	ExpiredAttempt   *PlacementTestExpiredAttempt `json:"expiredAttempt"`
+	RetakeBlocked    bool                         `json:"retakeBlocked"`
+	LatestResult     *PlacementTestResult         `json:"latestResult"`
 }
 
 type PlacementTestAttempt struct {
@@ -167,8 +180,10 @@ type PlacementTestAttempt struct {
 	TimeLimitMinutes *int                       `json:"timeLimitMinutes"`
 	Status           string                     `json:"status"`
 	Answers          map[string]string          `json:"answers"`
+	AudioPlays       map[string]int             `json:"audioPlays"`
 	StartedAt        time.Time                  `json:"startedAt"`
 	ExpiresAt        *time.Time                 `json:"expiresAt"`
+	ServerTime       time.Time                  `json:"serverTime"`
 	Questions        []StudentPlacementQuestion `json:"questions"`
 }
 
@@ -354,7 +369,19 @@ func (m *Module) hydrateQuestions(ctx context.Context, qs []PlacementTestQuestio
 	return out
 }
 
-func (m *Module) toStudentQuestions(ctx context.Context, qs []PlacementTestQuestion, timeLimitMinutes *int) []StudentPlacementQuestion {
+func shuffleStudentOptions(attemptID, questionID string, opts []StudentPlacementOption) []StudentPlacementOption {
+	if len(opts) <= 1 {
+		return opts
+	}
+	seed := sha256.Sum256([]byte(attemptID + ":" + questionID))
+	rng := rand.New(rand.NewChaCha8(seed))
+	rng.Shuffle(len(opts), func(i, j int) {
+		opts[i], opts[j] = opts[j], opts[i]
+	})
+	return opts
+}
+
+func (m *Module) toStudentQuestions(ctx context.Context, attemptID string, qs []PlacementTestQuestion, timeLimitMinutes *int) []StudentPlacementQuestion {
 	ttl := minStudentMediaURLTTL
 	if timeLimitMinutes != nil && *timeLimitMinutes > 0 {
 		candidate := time.Duration(*timeLimitMinutes)*time.Minute + 30*time.Minute
@@ -372,6 +399,7 @@ func (m *Module) toStudentQuestions(ctx context.Context, qs []PlacementTestQuest
 				ImageURL: m.hydrateMediaURL(ctx, opt.ImageKey, ttl),
 			}
 		}
+		opts = shuffleStudentOptions(attemptID, q.ID, opts)
 		out[i] = StudentPlacementQuestion{
 			ID:            q.ID,
 			Prompt:        q.Prompt,
@@ -634,6 +662,40 @@ func validateAnswersMap(qs []PlacementTestQuestion, raw map[string]string) (map[
 	return clean, nil
 }
 
+func validateAudioPlaysMap(qs []PlacementTestQuestion, raw map[string]int) (map[string]int, error) {
+	if len(raw) == 0 {
+		return map[string]int{}, nil
+	}
+	audioQs := make(map[string]bool, len(qs))
+	for _, q := range qs {
+		if q.AudioKey != nil && *q.AudioKey != "" {
+			audioQs[q.ID] = true
+		}
+	}
+	clean := make(map[string]int, len(raw))
+	for qID, count := range raw {
+		if !audioQs[qID] {
+			continue
+		}
+		if count < 0 || count > 1000 {
+			return nil, httpx.BadRequest("invalid audio play count for question: " + qID)
+		}
+		clean[qID] = count
+	}
+	return clean, nil
+}
+
+func decodeAudioPlays(raw []byte) map[string]int {
+	out := map[string]int{}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &out)
+	}
+	if out == nil {
+		return map[string]int{}
+	}
+	return out
+}
+
 func scoreAttempt(qs []PlacementTestQuestion, answers map[string]string) int {
 	score := 0
 	for _, q := range qs {
@@ -736,12 +798,23 @@ func resolveBeginnerCourse(ctx context.Context, q interface {
 }
 
 // expireOpenPlacementAttemptsTx closes any in_progress automated placement test attempts
-// when placement state changes via beginner shortcut, staff override, manual assessment, or reset.
+// when placement state changes via beginner shortcut, staff override, or manual assessment.
 func expireOpenPlacementAttemptsTx(ctx context.Context, tx pgx.Tx, studentID string) error {
 	_, err := tx.Exec(ctx, `
 		update app.placement_test_attempts
 		set status = 'expired', updated_at = now()
 		where student_id = $1 and status = 'in_progress'`, studentID)
+	return err
+}
+
+// clearPlacementAttemptsTx resets open/expired placement attempts when staff explicitly allow a retake.
+func clearPlacementAttemptsTx(ctx context.Context, tx pgx.Tx, studentID string) error {
+	_, err := tx.Exec(ctx, `
+		update app.placement_test_attempts
+		set status = case when status = 'in_progress' then 'expired' else status end,
+		    cleared_at = now(),
+		    updated_at = now()
+		where student_id = $1 and cleared_at is null`, studentID)
 	return err
 }
 
@@ -907,9 +980,36 @@ func (m *Module) adminUploadPlacementTestMedia(w http.ResponseWriter, r *http.Re
 
 func (m *Module) adminPutPlacementTestDraft(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	var in PlacementTestDraft
-	if err := httpx.Decode(r, &in); err != nil {
+	var raw map[string]json.RawMessage
+	if err := httpx.Decode(r, &raw); err != nil {
 		return err
+	}
+	var (
+		hasBeginner bool
+		beginnerID  *string
+	)
+	if v, ok := raw["beginnerCourseId"]; ok {
+		hasBeginner = true
+		if strings.TrimSpace(string(v)) != "null" {
+			var s string
+			if err := json.Unmarshal(v, &s); err != nil {
+				return httpx.BadRequest("beginnerCourseId must be a uuid or null")
+			}
+			parsed, err := parseOptionalUUID(&s, "beginnerCourseId")
+			if err != nil {
+				return err
+			}
+			beginnerID = parsed
+		}
+		delete(raw, "beginnerCourseId")
+	}
+	rebuilt, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	var in PlacementTestDraft
+	if err := json.Unmarshal(rebuilt, &in); err != nil {
+		return httpx.BadRequest("invalid draft payload")
 	}
 	clean, _, err := normalizeDraft(in, false)
 	if err != nil {
@@ -926,15 +1026,28 @@ func (m *Module) adminPutPlacementTestDraft(w http.ResponseWriter, r *http.Reque
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
+	if hasBeginner && beginnerID != nil {
+		var ok bool
+		if err := tx.QueryRow(r.Context(), `
+			select exists (select 1 from app.courses where id = $1 and active = true and deleted_at is null)`,
+			*beginnerID).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return httpx.BadRequest("beginnerCourseId must reference an active course")
+		}
+	}
+
 	var testID string
 	if err := tx.QueryRow(r.Context(), `
-		insert into app.placement_tests (slug, draft, updated_by)
-		values ($1, $2, $3)
+		insert into app.placement_tests (slug, beginner_course_id, draft, updated_by)
+		values ($1, $2, $3, $4)
 		on conflict (slug) do update
 		  set draft = excluded.draft,
+		      beginner_course_id = case when $5 then excluded.beginner_course_id else app.placement_tests.beginner_course_id end,
 		      updated_by = excluded.updated_by,
 		      updated_at = now()
-		returning id`, placementTestSlug, draftJSON, p.AccountID).Scan(&testID); err != nil {
+		returning id`, placementTestSlug, beginnerID, draftJSON, p.AccountID, hasBeginner).Scan(&testID); err != nil {
 		return err
 	}
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.placement_test.draft", "training:placement_test:"+testID, map[string]any{
@@ -956,12 +1069,43 @@ func (m *Module) adminPutPlacementTestDraft(w http.ResponseWriter, r *http.Reque
 
 func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	var in struct {
-		Active *bool               `json:"active"`
-		Draft  *PlacementTestDraft `json:"draft"`
-	}
-	if err := httpx.DecodeOptional(r, &in); err != nil {
+	var rawBody map[string]json.RawMessage
+	if err := httpx.DecodeOptional(r, &rawBody); err != nil {
 		return err
+	}
+	var (
+		hasActive   bool
+		activeVal   bool
+		hasDraft    bool
+		draftInput  PlacementTestDraft
+		hasBeginner bool
+		beginnerIn  *string
+	)
+	if v, ok := rawBody["active"]; ok && strings.TrimSpace(string(v)) != "null" {
+		hasActive = true
+		if err := json.Unmarshal(v, &activeVal); err != nil {
+			return httpx.BadRequest("active must be a boolean")
+		}
+	}
+	if v, ok := rawBody["draft"]; ok && strings.TrimSpace(string(v)) != "null" {
+		hasDraft = true
+		if err := json.Unmarshal(v, &draftInput); err != nil {
+			return httpx.BadRequest("invalid draft payload")
+		}
+	}
+	if v, ok := rawBody["beginnerCourseId"]; ok {
+		hasBeginner = true
+		if strings.TrimSpace(string(v)) != "null" {
+			var s string
+			if err := json.Unmarshal(v, &s); err != nil {
+				return httpx.BadRequest("beginnerCourseId must be a uuid or null")
+			}
+			parsed, err := parseOptionalUUID(&s, "beginnerCourseId")
+			if err != nil {
+				return err
+			}
+			beginnerIn = parsed
+		}
 	}
 
 	// Pre-read stored draft and beginner course outside the transaction so S3 media verification
@@ -983,8 +1127,8 @@ func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Reques
 	}
 
 	var rawDraft PlacementTestDraft
-	if in.Draft != nil {
-		rawDraft = *in.Draft
+	if hasDraft {
+		rawDraft = draftInput
 	} else if preHasRow && len(preReadDraftRaw) > 0 {
 		if err := json.Unmarshal(preReadDraftRaw, &rawDraft); err != nil {
 			return httpx.BadRequest("stored draft is invalid")
@@ -1006,7 +1150,11 @@ func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Reques
 	for _, b := range clean.Bands {
 		courseSet[b.CourseID] = true
 	}
-	if preBeginnerID != nil && *preBeginnerID != "" {
+	if hasBeginner {
+		if beginnerIn != nil && *beginnerIn != "" {
+			courseSet[*beginnerIn] = true
+		}
+	} else if preBeginnerID != nil && *preBeginnerID != "" {
 		courseSet[*preBeginnerID] = true
 	}
 	courseIDs := make([]string, 0, len(courseSet))
@@ -1073,14 +1221,18 @@ func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 
-	if in.Draft == nil && !bytes.Equal(storedDraftRaw, preReadDraftRaw) {
+	if !hasDraft && !bytes.Equal(storedDraftRaw, preReadDraftRaw) {
 		return httpx.NewError(http.StatusConflict, "draft_changed", "draft was modified concurrently; retry publish")
 	}
-	if beginnerCourseID != nil && *beginnerCourseID != "" && !courseSet[*beginnerCourseID] {
+	finalBeginner := beginnerCourseID
+	if hasBeginner {
+		finalBeginner = beginnerIn
+	}
+	if finalBeginner != nil && *finalBeginner != "" && !courseSet[*finalBeginner] {
 		var ok bool
 		if err := tx.QueryRow(r.Context(), `
 			select exists (select 1 from app.courses where id = $1 and active = true and deleted_at is null)`,
-			*beginnerCourseID).Scan(&ok); err != nil {
+			*finalBeginner).Scan(&ok); err != nil {
 			return err
 		}
 		if !ok {
@@ -1093,8 +1245,8 @@ func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Reques
 		nextVersion = *curVersion + 1
 	}
 	nextActive := curActive
-	if in.Active != nil {
-		nextActive = *in.Active
+	if hasActive {
+		nextActive = activeVal
 	} else if curVersion == nil {
 		nextActive = true
 	}
@@ -1103,10 +1255,11 @@ func (m *Module) adminPublishPlacementTest(w http.ResponseWriter, r *http.Reques
 		update app.placement_tests
 		set active = $2,
 		    published_version = $3,
-		    draft = $4,
-		    updated_by = $5,
+		    beginner_course_id = $4,
+		    draft = $5,
+		    updated_by = $6,
 		    updated_at = now()
-		where id = $1`, testID, nextActive, nextVersion, draftJSON, p.AccountID); err != nil {
+		where id = $1`, testID, nextActive, nextVersion, finalBeginner, draftJSON, p.AccountID); err != nil {
 		return err
 	}
 
@@ -1499,6 +1652,12 @@ func (m *Module) getStudentPlacementTest(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
+		for _, q := range qs {
+			if q.AudioKey != nil && *q.AudioKey != "" {
+				out.HasAudio = true
+				break
+			}
+		}
 		out.Available = canTake && len(qs) > 0
 		out.Title = *title
 		if description != nil {
@@ -1518,12 +1677,70 @@ func (m *Module) getStudentPlacementTest(w http.ResponseWriter, r *http.Request)
 		var activeAttemptID string
 		err = m.d.DB.QueryRow(r.Context(), `
 			select id from app.placement_test_attempts
-			where student_id = $1 and status = 'in_progress'
+			where student_id = $1 and status = 'in_progress' and cleared_at is null
+			  and (expires_at is null or expires_at + interval '30 seconds' >= now())
 			limit 1`, p.AccountID).Scan(&activeAttemptID)
 		if err == nil {
 			out.ActiveAttemptID = &activeAttemptID
 		} else if !db.IsNoRows(err) {
 			return err
+		}
+
+		var expiredCount int
+		if err := m.d.DB.QueryRow(r.Context(), `
+			select count(*)::int from app.placement_test_attempts
+			where student_id = $1 and cleared_at is null
+			  and (
+			    status = 'expired'
+			    or (status = 'in_progress' and expires_at is not null and expires_at + interval '30 seconds' < now())
+			  )`, p.AccountID).Scan(&expiredCount); err != nil {
+			return err
+		}
+		if out.ActiveAttemptID == nil && expiredCount > 0 {
+			if expiredCount >= maxExpiredPlacementAttempts {
+				out.RetakeBlocked = true
+				out.Available = false
+			}
+			var (
+				expID     string
+				expAnsRaw []byte
+				expQRaw   []byte
+			)
+			err = m.d.DB.QueryRow(r.Context(), `
+				select pta.id, pta.answers, ptv.questions
+				from app.placement_test_attempts pta
+				join app.placement_test_versions ptv on ptv.id = pta.version_id
+				where pta.student_id = $1 and pta.cleared_at is null
+				  and (
+				    pta.status = 'expired'
+				    or (pta.status = 'in_progress' and pta.expires_at is not null and pta.expires_at + interval '30 seconds' < now())
+				  )
+				order by pta.started_at desc
+				limit 1`, p.AccountID).Scan(&expID, &expAnsRaw, &expQRaw)
+			if err == nil {
+				var expAns map[string]string
+				if len(expAnsRaw) > 0 {
+					_ = json.Unmarshal(expAnsRaw, &expAns)
+				}
+				var expQs []PlacementTestQuestion
+				if len(expQRaw) > 0 {
+					_ = json.Unmarshal(expQRaw, &expQs)
+				}
+				answered := 0
+				for _, v := range expAns {
+					if strings.TrimSpace(v) != "" {
+						answered++
+					}
+				}
+				out.ExpiredAttempt = &PlacementTestExpiredAttempt{
+					AttemptID:     expID,
+					AnsweredCount: answered,
+					QuestionCount: len(expQs),
+					CanRetake:     !out.RetakeBlocked,
+				}
+			} else if !db.IsNoRows(err) {
+				return err
+			}
 		}
 	}
 
@@ -1670,11 +1887,12 @@ func (m *Module) startPlacementTestAttempt(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 
-	// Check for an existing in-progress attempt (resume if valid, auto-grade if expired).
+	// Check for an existing in-progress attempt (resume if valid, mark expired without auto-placing if timed out).
 	var (
 		existingID       string
 		existingStatus   string
 		existingAnswers  []byte
+		existingPlays    []byte
 		existingStarted  time.Time
 		existingExpires  *time.Time
 		existingMaxScore int
@@ -1683,17 +1901,16 @@ func (m *Module) startPlacementTestAttempt(w http.ResponseWriter, r *http.Reques
 		versionDesc      string
 		versionTimeLimit *int
 		versionQuestions []byte
-		versionBands     []byte
 	)
 	err = tx.QueryRow(r.Context(), `
-		select pta.id, pta.status, pta.answers, pta.started_at, pta.expires_at, pta.max_score,
-		       ptv.version, ptv.title, ptv.description, ptv.time_limit_minutes, ptv.questions, ptv.bands
+		select pta.id, pta.status, pta.answers, pta.audio_plays, pta.started_at, pta.expires_at, pta.max_score,
+		       ptv.version, ptv.title, ptv.description, ptv.time_limit_minutes, ptv.questions
 		from app.placement_test_attempts pta
 		join app.placement_test_versions ptv on ptv.id = pta.version_id
-		where pta.student_id = $1 and pta.status = 'in_progress'
+		where pta.student_id = $1 and pta.status = 'in_progress' and pta.cleared_at is null
 		for update of pta`, p.AccountID).
-		Scan(&existingID, &existingStatus, &existingAnswers, &existingStarted, &existingExpires, &existingMaxScore,
-			&versionNum, &versionTitle, &versionDesc, &versionTimeLimit, &versionQuestions, &versionBands)
+		Scan(&existingID, &existingStatus, &existingAnswers, &existingPlays, &existingStarted, &existingExpires, &existingMaxScore,
+			&versionNum, &versionTitle, &versionDesc, &versionTimeLimit, &versionQuestions)
 	if err == nil {
 		var qs []PlacementTestQuestion
 		if err := json.Unmarshal(versionQuestions, &qs); err != nil {
@@ -1709,36 +1926,47 @@ func (m *Module) startPlacementTestAttempt(w http.ResponseWriter, r *http.Reques
 			saved = map[string]string{}
 		}
 		if existingExpires != nil && time.Now().After(existingExpires.Add(placementGracePeriod)) {
-			var bands []PlacementTestBand
-			if err := json.Unmarshal(versionBands, &bands); err != nil {
+			if _, err := tx.Exec(r.Context(), `
+				update app.placement_test_attempts
+				set status = 'expired', updated_at = now()
+				where id = $1`, existingID); err != nil {
 				return err
 			}
-			if _, err := m.finalizeAttemptTx(r.Context(), tx, p.AccountID, existingID, qs, bands, existingMaxScore, saved); err != nil {
-				return err
-			}
+			// Continue below to check retake limit and either start a retake or block.
+		} else {
 			if err := tx.Commit(r.Context()); err != nil {
 				return err
 			}
-			return httpx.NewError(http.StatusConflict, "already_placed", "your previous attempt expired and has been graded")
+			return httpx.OK(w, PlacementTestAttempt{
+				ID:               existingID,
+				Version:          versionNum,
+				Title:            versionTitle,
+				Description:      versionDesc,
+				TimeLimitMinutes: versionTimeLimit,
+				Status:           existingStatus,
+				Answers:          saved,
+				AudioPlays:       decodeAudioPlays(existingPlays),
+				StartedAt:        existingStarted,
+				ExpiresAt:        existingExpires,
+				ServerTime:       time.Now().UTC(),
+				Questions:        m.toStudentQuestions(r.Context(), existingID, qs, versionTimeLimit),
+			})
 		}
+	} else if !db.IsNoRows(err) {
+		return err
+	}
+
+	var expiredCount int
+	if err := tx.QueryRow(r.Context(), `
+		select count(*)::int from app.placement_test_attempts
+		where student_id = $1 and cleared_at is null and status = 'expired'`, p.AccountID).Scan(&expiredCount); err != nil {
+		return err
+	}
+	if expiredCount >= maxExpiredPlacementAttempts {
 		if err := tx.Commit(r.Context()); err != nil {
 			return err
 		}
-		return httpx.OK(w, PlacementTestAttempt{
-			ID:               existingID,
-			Version:          versionNum,
-			Title:            versionTitle,
-			Description:      versionDesc,
-			TimeLimitMinutes: versionTimeLimit,
-			Status:           existingStatus,
-			Answers:          saved,
-			StartedAt:        existingStarted,
-			ExpiresAt:        existingExpires,
-			Questions:        m.toStudentQuestions(r.Context(), qs, versionTimeLimit),
-		})
-	}
-	if !db.IsNoRows(err) {
-		return err
+		return httpx.NewError(http.StatusConflict, "retake_limit_reached", "retake limit reached; contact training staff")
 	}
 
 	var versionID string
@@ -1789,9 +2017,11 @@ func (m *Module) startPlacementTestAttempt(w http.ResponseWriter, r *http.Reques
 		TimeLimitMinutes: versionTimeLimit,
 		Status:           "in_progress",
 		Answers:          map[string]string{},
+		AudioPlays:       map[string]int{},
 		StartedAt:        startedAt,
 		ExpiresAt:        expiresAt,
-		Questions:        m.toStudentQuestions(r.Context(), qs, versionTimeLimit),
+		ServerTime:       now,
+		Questions:        m.toStudentQuestions(r.Context(), attemptID, qs, versionTimeLimit),
 	})
 }
 
@@ -1802,7 +2032,8 @@ func (m *Module) savePlacementTestAnswers(w http.ResponseWriter, r *http.Request
 		return err
 	}
 	var in struct {
-		Answers map[string]string `json:"answers"`
+		Answers    map[string]string `json:"answers"`
+		AudioPlays map[string]int    `json:"audioPlays"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -1837,15 +2068,16 @@ func (m *Module) savePlacementTestAnswers(w http.ResponseWriter, r *http.Request
 		status    string
 		expiresAt *time.Time
 		savedRaw  []byte
+		playsRaw  []byte
 		qRaw      []byte
 	)
 	err = tx.QueryRow(r.Context(), `
-		select pta.status, pta.expires_at, pta.answers, ptv.questions
+		select pta.status, pta.expires_at, pta.answers, pta.audio_plays, ptv.questions
 		from app.placement_test_attempts pta
 		join app.placement_test_versions ptv on ptv.id = pta.version_id
 		where pta.id = $1 and pta.student_id = $2
 		for update of pta`, attemptID, p.AccountID).
-		Scan(&status, &expiresAt, &savedRaw, &qRaw)
+		Scan(&status, &expiresAt, &savedRaw, &playsRaw, &qRaw)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -1896,19 +2128,33 @@ func (m *Module) savePlacementTestAnswers(w http.ResponseWriter, r *http.Request
 	for k, v := range validated {
 		merged[k] = v
 	}
+	mergedPlays := decodeAudioPlays(playsRaw)
+	validPlays, err := validateAudioPlaysMap(qs, in.AudioPlays)
+	if err != nil {
+		return err
+	}
+	for k, v := range validPlays {
+		if v > mergedPlays[k] {
+			mergedPlays[k] = v
+		}
+	}
 	mergedJSON, err := json.Marshal(merged)
 	if err != nil {
 		return err
 	}
+	mergedPlaysJSON, err := json.Marshal(mergedPlays)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(r.Context(), `
-		update app.placement_test_attempts set answers = $2, updated_at = now() where id = $1`,
-		attemptID, mergedJSON); err != nil {
+		update app.placement_test_attempts set answers = $2, audio_plays = $3, updated_at = now() where id = $1`,
+		attemptID, mergedJSON, mergedPlaysJSON); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]int{"savedCount": len(merged)})
+	return httpx.OK(w, map[string]any{"savedCount": len(merged), "audioPlays": mergedPlays})
 }
 
 func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Request) error {
@@ -1922,6 +2168,11 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 	}
 	if err := httpx.DecodeOptional(r, &in); err != nil {
 		return err
+	}
+
+	var recordActivity func(pgx.Tx, string, string, *int, *int) error
+	if m.tell != nil {
+		recordActivity = m.tell.PrepareTrainingActivity(r.Context(), p.AccountID)
 	}
 
 	tx, err := m.d.DB.Begin(r.Context())
@@ -1952,6 +2203,7 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 	var (
 		status      string
 		expiresAt   *time.Time
+		clearedAt   *time.Time
 		savedRaw    []byte
 		score       *int
 		maxScore    int
@@ -1963,7 +2215,7 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 		bRaw        []byte
 	)
 	err = tx.QueryRow(r.Context(), `
-		select pta.status, pta.expires_at, pta.answers, pta.score, pta.max_score,
+		select pta.status, pta.expires_at, pta.cleared_at, pta.answers, pta.score, pta.max_score,
 		       pta.placed_course_id, pc.level_code, pc.title, pta.submitted_at,
 		       ptv.questions, ptv.bands
 		from app.placement_test_attempts pta
@@ -1971,7 +2223,7 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 		left join app.courses pc on pc.id = pta.placed_course_id
 		where pta.id = $1 and pta.student_id = $2
 		for update of pta`, attemptID, p.AccountID).
-		Scan(&status, &expiresAt, &savedRaw, &score, &maxScore,
+		Scan(&status, &expiresAt, &clearedAt, &savedRaw, &score, &maxScore,
 			&placedID, &placedCode, &placedTitle, &submittedAt, &qRaw, &bRaw)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
@@ -1992,7 +2244,7 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 			SubmittedAt:       *submittedAt,
 		})
 	}
-	if status != "in_progress" {
+	if status != "in_progress" && !(status == "expired" && clearedAt == nil) {
 		return httpx.NewError(http.StatusConflict, "attempt_closed", "this attempt cannot be submitted")
 	}
 	if trainingStatus == "withdrawn" {
@@ -2030,7 +2282,7 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 			return err
 		}
 	}
-	withinWindow := expiresAt == nil || !time.Now().After(expiresAt.Add(placementGracePeriod))
+	withinWindow := status == "in_progress" && (expiresAt == nil || !time.Now().After(expiresAt.Add(placementGracePeriod)))
 	if withinWindow && len(in.Answers) > 0 {
 		validated, err := validateAnswersMap(qs, in.Answers)
 		if err != nil {
@@ -2040,10 +2292,34 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 			answers[k] = v
 		}
 	}
+	if !withinWindow && len(answers) == 0 {
+		if status == "in_progress" {
+			if _, err := tx.Exec(r.Context(), `
+				update app.placement_test_attempts set status = 'expired', updated_at = now() where id = $1`,
+				attemptID); err != nil {
+				return err
+			}
+			if err := tx.Commit(r.Context()); err != nil {
+				return err
+			}
+		}
+		return httpx.NewError(http.StatusConflict, "attempt_expired_empty", "time expired with no saved answers")
+	}
 
 	res, err := m.finalizeAttemptTx(r.Context(), tx, p.AccountID, attemptID, qs, bands, maxScore, answers)
 	if err != nil {
 		return err
+	}
+	if recordActivity != nil {
+		levelLabel := res.PlacedCourseTitle
+		if res.PlacedLevelCode != nil && *res.PlacedLevelCode != "" {
+			levelLabel = *res.PlacedLevelCode
+		}
+		sc := res.Score
+		ms := res.MaxScore
+		if err := recordActivity(tx, "auto_test", levelLabel, &sc, &ms); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
@@ -2053,6 +2329,10 @@ func (m *Module) submitPlacementTestAttempt(w http.ResponseWriter, r *http.Reque
 
 func (m *Module) selectBeginnerPlacement(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
+	var recordActivity func(pgx.Tx, string, string, *int, *int) error
+	if m.tell != nil {
+		recordActivity = m.tell.PrepareTrainingActivity(r.Context(), p.AccountID)
+	}
 	tx, err := m.d.DB.Begin(r.Context())
 	if err != nil {
 		return err
@@ -2103,6 +2383,15 @@ func (m *Module) selectBeginnerPlacement(w http.ResponseWriter, r *http.Request)
 	}
 	if err := ensureAcademyProgramTx(r.Context(), tx, p.AccountID); err != nil {
 		return err
+	}
+	if recordActivity != nil {
+		levelLabel := course.Title
+		if course.LevelCode != nil && *course.LevelCode != "" {
+			levelLabel = *course.LevelCode
+		}
+		if err := recordActivity(tx, "self_beginner", levelLabel, nil, nil); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err

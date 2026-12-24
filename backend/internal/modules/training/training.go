@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -28,12 +29,20 @@ type GuardianChecker interface {
 	CanRead(ctx context.Context, guardianID, studentID string) (bool, error)
 }
 
+// ActivityTeller records student placement actions in the staff activity bell (implemented by modules/crm.Activity).
+type ActivityTeller interface {
+	PrepareTrainingActivity(ctx context.Context, student string) func(pgx.Tx, string, string, *int, *int) error
+}
+
 type Module struct {
 	d     *deps.Deps
 	guard GuardianChecker
+	tell  ActivityTeller
 }
 
-func New(d *deps.Deps, guard GuardianChecker) *Module { return &Module{d: d, guard: guard} }
+func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller) *Module {
+	return &Module{d: d, guard: guard, tell: tell}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/training/schedule-types", httpx.H(m.listScheduleTypes))
@@ -216,17 +225,18 @@ type AdminStudentEnrollment struct {
 }
 
 type AdminTrainingStudentDetail struct {
-	Profile             TrainingProfile          `json:"profile"`
-	Phone               *string                  `json:"phone"`
-	Email               *string                  `json:"email"`
-	BitrixContactID     *int64                   `json:"bitrixContactId"`
-	AcademyBitrixDealID *int64                   `json:"academyBitrixDealId"`
-	Graduated           bool                     `json:"graduated"`
-	Eligibility         TrainingEligibility      `json:"eligibility"`
-	LatestAssessment    *PlacementAssessment     `json:"latestAssessment"`
-	Enrollments         []AdminStudentEnrollment `json:"enrollments"`
-	Progress            []CourseProgress         `json:"progress"`
-	AttendanceSummary   AttendanceSummary        `json:"attendanceSummary"`
+	Profile                    TrainingProfile          `json:"profile"`
+	Phone                      *string                  `json:"phone"`
+	Email                      *string                  `json:"email"`
+	BitrixContactID            *int64                   `json:"bitrixContactId"`
+	AcademyBitrixDealID        *int64                   `json:"academyBitrixDealId"`
+	Graduated                  bool                     `json:"graduated"`
+	Eligibility                TrainingEligibility      `json:"eligibility"`
+	LatestAssessment           *PlacementAssessment     `json:"latestAssessment"`
+	HasExpiredPlacementAttempt bool                     `json:"hasExpiredPlacementAttempt"`
+	Enrollments                []AdminStudentEnrollment `json:"enrollments"`
+	Progress                   []CourseProgress         `json:"progress"`
+	AttendanceSummary          AttendanceSummary        `json:"attendanceSummary"`
 }
 
 type ClassSessionItem struct {
@@ -286,34 +296,35 @@ type ClassAttendanceMatrix struct {
 }
 
 type TrainingStudentOption struct {
-	AccountID            string     `json:"accountId"`
-	FullName             string     `json:"fullName"`
-	Phone                *string    `json:"phone"`
-	TrainingStatus       string     `json:"trainingStatus"`
-	Graduated            bool       `json:"graduated"`
-	EligibleCourseID     *string    `json:"eligibleCourseId"`
-	EligibleLevelCode    *string    `json:"eligibleLevelCode"`
-	EligibilitySource    *string    `json:"eligibilitySource"`
-	ActiveClassID        *string    `json:"activeClassId"`
-	ActiveClassName      *string    `json:"activeClassName"`
-	ActiveClassCourseID  *string    `json:"activeClassCourseId"`
-	ActiveClassLevelCode *string    `json:"activeClassLevelCode"`
-	EnrollmentStatus     *string    `json:"enrollmentStatus"`
-	PaidAt               *time.Time `json:"paidAt"`
-	PaymentReportedAt    *time.Time `json:"paymentReportedAt"`
-	ContractStatus       *string    `json:"contractStatus"`
-	EnrolledAt           *time.Time `json:"enrolledAt"`
-	StageSince           *time.Time `json:"stageSince"`
-	CompletedCycles      int        `json:"completedCycles"`
-	AcademyBitrixDealID  *int64     `json:"academyBitrixDealId"`
-	AttendanceRate       *float64   `json:"attendanceRate"`
-	TeacherName          *string    `json:"teacherName"`
-	CompletedSteps       int        `json:"completedSteps"`
-	TotalSteps           int        `json:"totalSteps"`
-	OpenAssessmentID     *string    `json:"openAssessmentId"`
-	OpenAssessmentStatus *string    `json:"openAssessmentStatus"`
-	IsMyStudent          bool       `json:"isMyStudent"`
-	EligibleForCourse    bool       `json:"eligibleForCourse"`
+	AccountID                  string     `json:"accountId"`
+	FullName                   string     `json:"fullName"`
+	Phone                      *string    `json:"phone"`
+	TrainingStatus             string     `json:"trainingStatus"`
+	Graduated                  bool       `json:"graduated"`
+	EligibleCourseID           *string    `json:"eligibleCourseId"`
+	EligibleLevelCode          *string    `json:"eligibleLevelCode"`
+	EligibilitySource          *string    `json:"eligibilitySource"`
+	ActiveClassID              *string    `json:"activeClassId"`
+	ActiveClassName            *string    `json:"activeClassName"`
+	ActiveClassCourseID        *string    `json:"activeClassCourseId"`
+	ActiveClassLevelCode       *string    `json:"activeClassLevelCode"`
+	EnrollmentStatus           *string    `json:"enrollmentStatus"`
+	PaidAt                     *time.Time `json:"paidAt"`
+	PaymentReportedAt          *time.Time `json:"paymentReportedAt"`
+	ContractStatus             *string    `json:"contractStatus"`
+	EnrolledAt                 *time.Time `json:"enrolledAt"`
+	StageSince                 *time.Time `json:"stageSince"`
+	CompletedCycles            int        `json:"completedCycles"`
+	AcademyBitrixDealID        *int64     `json:"academyBitrixDealId"`
+	AttendanceRate             *float64   `json:"attendanceRate"`
+	TeacherName                *string    `json:"teacherName"`
+	CompletedSteps             int        `json:"completedSteps"`
+	TotalSteps                 int        `json:"totalSteps"`
+	OpenAssessmentID           *string    `json:"openAssessmentId"`
+	OpenAssessmentStatus       *string    `json:"openAssessmentStatus"`
+	HasExpiredPlacementAttempt bool       `json:"hasExpiredPlacementAttempt"`
+	IsMyStudent                bool       `json:"isMyStudent"`
+	EligibleForCourse          bool       `json:"eligibleForCourse"`
 }
 
 type CourseStepsResult struct {
