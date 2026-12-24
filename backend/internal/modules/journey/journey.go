@@ -118,19 +118,39 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 	if !waiting {
 		consultant = m.consultant(ctx, deal)
 	}
-	return map[string]any{
-		"linked": true,
-		"deal": map[string]any{
-			"id":                   *dealID,
-			"pipeline":             map[string]any{"id": category, "name": pipelineName},
-			"stage":                map[string]any{"id": current.ID, "name": current.Name, "semantics": current.Semantics, "color": current.Color, "index": index, "total": len(path)},
-			"stages":               path,
-			"updatedAt":            dealOut["updatedTime"],
-			"consultant":           consultant,
-			"waitingForConsultant": waiting,
-			"contractOpen":         bitrix.ContractOpen(category, all, current.ID),
-		},
-	}, nil
+	out := map[string]any{
+		"id":                   *dealID,
+		"pipeline":             map[string]any{"id": category, "name": pipelineName},
+		"stage":                map[string]any{"id": current.ID, "name": current.Name, "semantics": current.Semantics, "color": current.Color, "index": index, "total": len(path)},
+		"stages":               path,
+		"updatedAt":            dealOut["updatedTime"],
+		"consultant":           consultant,
+		"waitingForConsultant": waiting,
+		"contractOpen":         bitrix.ContractOpen(category, all, current.ID),
+	}
+	if step := paymentStep(stageID, deal); step != "" {
+		out["paymentStep"] = step
+	}
+	return map[string]any{"linked": true, "deal": out}, nil
+}
+
+// A stage prompts a statement check. It never authorizes a charge or exposes the staff-only deal value.
+func paymentStep(stage string, deal map[string]any) string {
+	if v, err := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64); err == nil && v <= 0 {
+		return ""
+	}
+	switch stage {
+	case "C3:UC_OQQN2T":
+		return "training"
+	case "C9:PREPAYMENT_INVOICE":
+		if paid := fmt.Sprint(deal["ufCrm_1789181770267"]); paid != "" && paid != "<nil>" && paid != "false" {
+			return ""
+		}
+		return "registration"
+	case "C5:PREPAYMENT_INVOICE", "C7:EXECUTING":
+		return "registration"
+	}
+	return ""
 }
 
 // consultant: "Хариуцсан зөвлөх" if set, else the deal's responsible person, but never the webhook's own user

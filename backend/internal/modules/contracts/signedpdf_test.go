@@ -87,7 +87,11 @@ func TestBuildSignedPDFFromText(t *testing.T) {
 	f := final(false)
 	f.GuardianRequired = false
 	f.Version = contracts.TemplateVersion
-	f.Sections = contracts.Render(contracts.Party{FirstName: "Болд", LastName: "Бат", Group: "higher"}, f.BuiltAt).Sections
+	doc, err := contracts.Render(contracts.Party{FirstName: "Болд", LastName: "Бат", Group: "higher"}, f.BuiltAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Sections = doc.Sections
 	out, err := contracts.BuildSignedPDF(context.Background(), f, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
@@ -95,5 +99,5 @@ func TestBuildSignedPDFFromText(t *testing.T) {
 	if n := pageCount(t, out); n < 3 {
 		t.Fatalf("want text + signature + audit pages, got %d", n)
 	}
-	dump(t, "draft-adult.pdf", out)
+	dump(t, "own-text-adult.pdf", out)
 }

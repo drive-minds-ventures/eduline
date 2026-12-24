@@ -13,7 +13,7 @@ import (
 
 // itemForEmail picks a demo item in the pipeline with a contact, gives the contact the address and sets the fields
 // (as staff do on the portal, file uploads included).
-func (e env) itemForEmail(t *testing.T, et, category int, addr string, fields map[string]any) int64 {
+func (e env) itemForEmail(t *testing.T, et, category int, addr string, fields map[string]any, destination ...string) int64 {
 	t.Helper()
 	var list struct {
 		Items []map[string]any `json:"items"`
@@ -23,6 +23,10 @@ func (e env) itemForEmail(t *testing.T, et, category int, addr string, fields ma
 	}
 	var id, contact int64
 	for _, it := range list.Items {
+		// A repeated save on the destination stage intentionally does not send an email.
+		if len(destination) > 0 && it["stageId"] == destination[0] {
+			continue
+		}
 		if c, _ := it["contactId"].(float64); c > 0 {
 			id, contact = int64(it["id"].(float64)), int64(c)
 			break
@@ -59,7 +63,7 @@ func TestAttachmentEmailsSentHere(t *testing.T) {
 
 	// Robot 371, Flywire: the invoice e-mail with the invoice, and none of the other payment types' e-mails.
 	inv := e.itemForEmail(t, 1042, 19, "invoice.mail@example.com", map[string]any{
-		"UF_CRM_9_1788073911": "1725", "UF_CRM_9_1787827666520": file("Нэхэмжлэл.pdf"), "UF_CRM_9_1788074866": "ok"})
+		"UF_CRM_9_1788073911": "1725", "UF_CRM_9_1787827666520": file("Нэхэмжлэл.pdf"), "UF_CRM_9_1788074866": "ok"}, "DT1042_19:UC_SA20MK")
 	move(1042, inv, "DT1042_19:UC_SA20MK")
 	got := box.to("invoice.mail@example.com")
 	if len(got) != 1 || got[0].Subject != "💳 СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ" || strings.Contains(got[0].HTML, "{=") {
@@ -71,7 +75,7 @@ func TestAttachmentEmailsSentHere(t *testing.T) {
 
 	// Robot 675: the admission letter, with the school's name worked out as the robot does.
 	adm := e.itemForEmail(t, 1046, 25, "letter.mail@example.com", map[string]any{
-		"UF_CRM_11_1792220886542": file("Тэнцсэн бичиг.pdf"), "UF_CRM_11_1785406270": "217", "UF_CRM_11_1795444574": "Демо их сургууль"})
+		"UF_CRM_11_1792220886542": file("Тэнцсэн бичиг.pdf"), "UF_CRM_11_1785406270": "217", "UF_CRM_11_1795444574": "Демо их сургууль"}, "DT1046_25:UC_1NFBPZ")
 	move(1046, adm, "DT1046_25:UC_1NFBPZ")
 	got = box.to("letter.mail@example.com")
 	var letter bool

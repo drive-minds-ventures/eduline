@@ -19,11 +19,12 @@ import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NA
 import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
 import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
 import { ADMISSIONS } from '../shared/admissions';
-import { requiredAt, nextStage, SIDE_STAGES } from '../shared/portal';
+import { requiredAt, nextStage, SIDE_STAGES, CONTRACT_FIELDS } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
 import { SCHOOL_ONLY, MAIN_SCHOOL_FIELD, skipsFor, schoolText } from '../shared/schoolOnly';
 import { DATE_FIELDS } from '../shared/dates';
+import { OWN_FIELDS } from '../shared/ownFields';
 
 const CRM = fileURLToPath(new URL('../../../backend/internal/modules/crm/', import.meta.url));
 const UPDATE = import.meta.env.MODE === 'update';
@@ -47,6 +48,7 @@ function rules() {
       itemSets: HIDDEN_ITEM_SETS.map((set) => set.map(re)),
     },
     sideStages: [...SIDE_STAGES],
+    contractFields: CONTRACT_FIELDS,
     formsOwned: [...FORMS_OWNED],
     schools: { fields: SCHOOL_FIELDS, otherName: OTHER_SCHOOL_NAME, otherOption: re(OTHER_OPTION) },
     schoolOnly: { rules: SCHOOL_ONLY, mainSchoolField: MAIN_SCHOOL_FIELD },
@@ -58,6 +60,7 @@ function rules() {
     },
     // The student's key dates (GET /v1/key-dates) read the same date fields as the dashboard's Хуваарь
     dates: DATE_FIELDS,
+    ownFields: OWN_FIELDS.map((f) => ({ code: f.code, type: f.type, label: f.name.mn, options: f.options?.map((o) => ({ id: o.id, name: o.name.mn })) ?? [], manager: !!f.manager, pay: !!f.pay })),
     admissions: ADMISSIONS.flatMap(s => s.fields.map((x) => ({ section: s.id, title: s.title.mn, options: x.options?.map(o => o.mn) ?? [], key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.perItem ? { perItem: true } : {}) }))),
   };
 }

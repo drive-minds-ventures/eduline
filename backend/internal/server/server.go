@@ -78,9 +78,9 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	chatMod := chat.New(d, notif, mirror)
 	docs := documents.New(d, mirror)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
-	fin := finance.New(d, crmMod)
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard)
+	fin := finance.New(d, crmMod, trainingMod)
 	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod)
 	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod)
@@ -161,6 +161,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		w.Write([]byte(docsHTML)) //nolint:errcheck
 	})
 
+	r.Post("/webhooks/qpay/{key}", httpx.H(fin.QPayCallback))
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent, mirror.OnEvent))
 
 	if dev.Enabled() {
@@ -274,6 +275,19 @@ func (b documentBoxes) Box(ctx context.Context, studentID string, cumulative boo
 func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Checklist, error) {
 	box, err := b.m.Box(ctx, studentID)
 	return box.Checklist, err
+}
+
+// OpenLine: the label of a line on the student's current list that staff haven't accepted yet ("" when there is none).
+func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement string) (string, error) {
+	box, err := b.m.Box(ctx, studentID)
+	for _, g := range box.Groups {
+		for _, l := range g.Items {
+			if l.ID == requirement && !l.Received {
+				return l.Label, err
+			}
+		}
+	}
+	return "", err
 }
 
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.

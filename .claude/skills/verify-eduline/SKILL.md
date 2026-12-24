@@ -33,7 +33,7 @@ and `down` ends each Windows process tree it started (`taskkill /T`); elsewhere 
 What `up` does:
 
 1. Refuses if a port it needs is already taken (it never drives an instance it did not start), or if a run is still up.
-2. Uses the repo's Postgres container (`compose.yaml` service `db`), starting it only if it is down, and creates
+2. Uses the repo's Postgres container (`compose.yaml` service `db`), starting it only if it is down (in a git worktree it reuses an already-running Postgres container on `:5432` without stopping it on `down`), and creates
    `eduline_verify_<run>`.
 3. Builds the API from the checkout **as it is**, uncommitted changes included, and starts it with
    `MIGRATE_ON_START=true SEED_DEMO=true BITRIX_DEMO=1 CRM_MIRROR=1`. It never reads `backend/.env`, which holds the live webhook.
@@ -68,6 +68,7 @@ whenever something looks off.
 | Guardian / under-18 student | `test.guardian@example.com`, `test.minor@example.com` |
 | Staff (dashboard, admin role) | `dashboard@example.com` |
 | Staff (consultant, `surgalt` team) | `test.teacher@example.com` |
+| Staff (manager, `surgalt` team) | `test.manager@example.com` |
 
 Signing is once per account: after the contract recipe, `test.minor@` stays signed until a fresh `up`.
 

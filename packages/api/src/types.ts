@@ -56,8 +56,14 @@ export type CurriculumStep = Schemas['CurriculumStep'];
 export type TrainingClass = Schemas['TrainingClass'];
 export type AdminTrainingClass = Schemas['AdminTrainingClass'];
 export type AdminTrainingClassDetail = Schemas['AdminTrainingClassDetail'];
+export type AdminStudentEnrollment = Schemas['AdminStudentEnrollment'];
+export type AdminTrainingStudentDetail = Schemas['AdminTrainingStudentDetail'];
+export type AdminTrainingSession = Schemas['AdminTrainingSession'];
 export type ClassSessionItem = Schemas['ClassSessionItem'];
 export type SessionAttendance = Schemas['SessionAttendance'];
+export type AttendanceMatrixSession = Schemas['AttendanceMatrixSession'];
+export type AttendanceMatrixStudent = Schemas['AttendanceMatrixStudent'];
+export type ClassAttendanceMatrix = Schemas['ClassAttendanceMatrix'];
 export type TrainingStudentOption = Schemas['TrainingStudentOption'];
 export type CourseStepsResult = Schemas['CourseStepsResult'];
 export type BulkProgressResult = Schemas['BulkProgressResult'];
@@ -167,6 +173,7 @@ export type StaffTodo = Schemas['StaffTodo'];
 export type AdvisorFormSummary = Schemas['AdvisorFormSummary'];
 export type AdvisorForm = Schemas['AdvisorForm'];
 export type AdvisorReview = Schemas['AdvisorReview'];
+export type ContractInfo = Schemas['ContractInfo'];
 export type AdvisorAnswers = Schemas['AdvisorAnswers'];
 
 // KT (the student's KT screen, /v1/kt, and the KT workspace, /admin/v1/kt)
@@ -203,3 +210,7 @@ export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
 export type AdminSchoolDetail = Schemas['AdminSchoolDetail'];
 export type AdminSchoolPage = Schemas['AdminSchoolPage'];
+
+export type BankReceipt = Schemas['BankReceipt'];
+export type QPayList = Schemas['QPayList'];
+export type QPayCreate = Schemas['QPayCreate'];

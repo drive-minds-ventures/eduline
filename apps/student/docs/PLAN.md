@@ -99,10 +99,8 @@ src/app/
   quiz/index.tsx              M21
   quiz/[step].tsx             M22
   quiz/results.tsx            M23
-  advisor-forms.tsx           Миний анкетууд, shared forms and selected-school requirements
+  advisor-forms.tsx           Redirect to documents.tsx (old links and chat cards)
   advisor-form.tsx            Self-service questionnaires and advisor reminders
-  step3/form.tsx              M25 | M26 | M27 by group
-  step3/documents.tsx         M28
   step3/submitted.tsx         M29
   consult/booking.tsx         M31
   consult/appointment.tsx     M32
@@ -206,10 +204,9 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 
 ### Phase 5 — Journey & Step 3 Information (MVP) — M24–M29
 - [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3 opens the form, step 4+ opens the journey tab
-- [x] M25 / M26 / M27 (`/step3/form`): sections declared as data in `src/features/step3/definitions.ts`; one open section, done = summary + "Засах", 4-bar progress, prefilled from profile + step 2 choice; Journey shows "n/4 хэсэг". Store: `src/state/step3.ts`. No validation yet
-- [x] M28 Documents (`/step3/documents`): per-group checklist (D-2 / D-4 / from Korea), statuses, real file pick via `expo-document-picker`, **upload is simulated** (progress → Шалгаж байна) until the backend exists. Academy skips M28; under the checklist, a program choice's university list ("Таны сонгосон сургууль", the same `GET /v1/school-documents` list as its page's Бичиг баримт tab, reference only; hidden when the university has none)
+- [x] M25 – M28 are one screen now, `/documents` (Материал ба анкет): the shared forms (`/v1/advisor-forms`) and the document box in one list. "Одоо хэрэгтэй" on top (`features/documents/tasks.ts`): corrections, then what the consultant asked for, then what the current step needs (`features/step3/definitions.ts`). Steps 3 and 4 open it, and its "Зөвлөхөд илгээх" sends them
 - [x] Миний анкетууд from Home and Profile. Reopen drafts, read correction feedback and check submitted forms.
-- [x] Chat action cards open materials (`/documents`) and the form list (`/advisor-forms`). Private drafts, review, correction and approval for reusable student answers.
+- [x] Chat action cards open the materials and forms (`/documents`) or one form. Private drafts, review, correction and approval for reusable student answers.
 - [x] M29 Submitted (`/step3/submitted`): `completeStep3()` → journey step 4; advisor card, next step, chat / journey buttons
 - [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. `session.choose(choice)` covers all three groups (`Choice` union in types.ts); `completeStep3()` moves to step 4
 

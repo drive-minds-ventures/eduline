@@ -1,47 +1,38 @@
-# Application form (steps 3 and 4)
+# Steps 3 and 4: forms and documents sent to the consultant
 
-At journey step 3 the student fills in an application form made of section cards, one open at a time. Answers save
-to the server by themselves 1.5 s after typing. The progress shows `<done>/<total> хэсэг бөглөсөн`, and section 1
-(`Хувийн мэдээлэл`) is done from the start. For higher-ed students the last button is `Зөвлөхөд илгээх`, which sends
-the form and opens `/step3/submitted`. Language students go through `/step3/documents` first. Higher-ed students'
-sponsor and visa sections are step 4 (`/step3/form?part=visa`).
+Steps 3 and 4 have no form of their own. Both open `/documents` (`Материал ба анкет`), where the shared forms
+(`/v1/advisor-forms`) and the document box are one list; see [Document box](./document-box.md). What a step needs is
+in `apps/student/src/features/step3/definitions.ts`:
 
-## Sub-features
+| Group | Step 3 | Step 4 |
+|---|---|---|
+| language | `admission_personal`, `admission_finance`, required documents | |
+| higher | `admission_personal`, `admission_education`, `admission_language` | `admission_finance`, required documents |
 
-- `form-open-saves` opening the form saves it at once (`started:true`), with nothing typed.
-- `form-autosave` typed answers survive a reload.
-- `form-send` `Зөвлөхөд илгээх` sets `submittedAt` and shows `Мэдээлэл илгээгдлээ!`.
-- `form-visa` the step-4 part (`?part=visa`) leads to `/step3/documents?part=visa` and `Бичиг баримт илгээгдлээ!`.
-- `form-opens-box` the first save opens the document box for a student with no demo step.
-
-## How to get to it (user POV)
-
-- Journey tab (`/journey`): the step-3 card `Мэдээлэл ба бичиг баримт` (higher-ed), with `<k>/2 хэсэг` and the button `Үргэлжлүүлэх ›`.
-- Directly: `/step3/form`. `Буцах` goes back to `/journey`.
-- Bottom button: `Хадгалаад үргэлжлүүлэх` while sections are left, `Хадгалаад бичиг баримт руу` before a documents step, `Бичиг баримт руу` on the documents card, and `Зөвлөхөд илгээх` at the end when there is no documents step.
+`Зөвлөхөд илгээх` at the bottom sends the step (`PUT /v1/me/form` with `submit: info` or `visa`) and opens
+`/step3/submitted`. It stays disabled while something is under `Одоо хэрэгтэй`, except for test accounts
+(`@example.com`). Academy students have the forms but no such button.
 
 ## Driving it with eduline-verify and Chrome
 
-Preconditions:
-
-- Baseline with the web app up. Read the form through the API **before** opening it in the browser, because opening it saves.
-- `test.university-kr.3@example.com` (higher-ed, Korea). On a fresh database every account starts with `started:false`, because the seed writes no forms.
-
-- **Before.** `$V api GET /v1/me/form --as test.university-kr.3@example.com --save form-before` → `{"started":false,"answers":{},"sections":[],"done":[],"submittedAt":null,"visaSubmittedAt":null,"updatedAt":null}`.
-- **Open.** Sign in as the account with the card `Үндсэн анги · Солонгосоос, 3-р алхам…`. Open `/journey` and press `Үргэлжлүүлэх ›`. The URL becomes `/step3/form`, the kicker reads `3-Р АЛХАМ · ҮНДСЭН АНГИ · СОЛОНГОСООС`, the title is `Мэдээлэл ба бичиг баримт`, and the progress name is `1/2 хэсэг бөглөсөн`. `Хувийн мэдээлэл` is done (button `Хувийн мэдээлэл засах`), and `Боловсрол ба хэлний оноо` is open with the textboxes `Төгссөн / төгсөх сургууль`, `Төгсөх он`, `Голч дүн`, `Хэлний оноо` and `IELTS`.
-- **Saved on open.** `$V api GET /v1/me/form … --save form-opened` → `started:true`, though nothing was typed.
-- **Fill and reload.** Type `Шинэ Эхлэл сургууль`, `3.4` and `TOPIK 3` into `Төгссөн / төгсөх сургууль`, `Голч дүн` and `Хэлний оноо`. Wait 3 s and reload: the three values are still in the fields.
-- **Send.** Press `Зөвлөхөд илгээх`. The URL becomes `/step3/submitted`, showing `Мэдээлэл илгээгдлээ!`, `3-р алхам дууслаа…`, `Дараагийн алхам: Зөвлөгөө авах`, and the buttons `Зөвлөхтэйгөө чатлах` and `Үйл явц руу буцах`. Save `form-submitted.jpg`.
-- **After.** `$V api GET /v1/me/form … --save form-after` → `submittedAt` set, `done:[0,1]`, `answers.highSchool:"Шинэ Эхлэл сургууль"`.
-- **Visa part (step 4).** As `test.university-kr.4@example.com` (card `Үндсэн анги · Солонгосоос` on `4-р алхам`): `GET /v1/me/form --save visa-before` → `started:false`. On `/journey` the step-4 card shows `Зөвлөгөө авах`, `0/2 хэсэг` and `Үргэлжлүүлэх ›`. Pressing it opens `/step3/form?part=visa`: kicker `4-Р АЛХАМ · ЗӨВЛӨГӨӨ · СОЛОНГОСООС`, title `Санхүү ба өргөдлийн бичиг баримт`, the card `Санхүүгийн батлан даагч` with the chips `Аав`, `Ээж`, `Ах, эгч`, `Бусад` and the textboxes `Овог нэр` and `Ажлын газар, албан тушаал`, and the button `Хадгалаад үргэлжлүүлэх`. Pick `Ээж`, type a name and press it: the `Бичиг баримт` card opens and the button becomes `Бичиг баримт руу`. That opens `/step3/documents?part=visa` (kicker `4-Р АЛХАМ · ЗӨВЛӨГӨӨ`, `5-аас 0 нь илгээгдсэн`) with `Зөвлөхөд илгээх`, which leads to `/step3/submitted?part=visa`: `Бичиг баримт илгээгдлээ!`. Then `GET /v1/me/form --save visa-after` → `visaSubmittedAt` set, `submittedAt:null`, `done:[0,2,3]`, `answers.sponsorRelation:"Ээж"`.
-- **Opens the box (API).** `test.higher@example.com` has no demo step. `GET /v1/documents` returns `groups:[]`. Then send `$V api PUT /v1/me/form '{"answers":{},"sections":[],"done":[]}' --as test.higher@example.com`, and `GET /v1/documents` lists the `app` lines.
-- **Proof.** `form-before`, `form-opened` and `form-after` `.http.txt`, and the screenshot.
+- **Open.** As `test.language.3@example.com`, press the `Дараагийн алхам` card on home → `/documents`.
+- **Send step 3.** Press `Зөвлөхөд илгээх` → `/step3/submitted`, `Мэдээлэл илгээгдлээ!`; `GET /v1/me/form` has `submittedAt`.
+- **Send step 4.** As `test.university-mn.4@example.com`, the same button → `Бичиг баримт илгээгдлээ!`; `visaSubmittedAt` is set and the button is gone when `/documents` opens again.
+- **Old links.** `/advisor-forms` redirects to `/documents`.
 
 ## Gotchas
 
-- `/v1/me/form` is not read-only from the app: opening the form, or choosing a group, PUTs it. Capture "before" through the API first.
-- The `test.<slug>.3` accounts already have the document box open (demo step 3), so `form-opens-box` needs an account with no demo step, such as `test.higher@`, `test.language@` or `test.academy@`.
-- After sending, a reload puts a stage account back at step 3 on the journey, because the demo step overrides the local "done". The server's `submittedAt` stays.
-- The header's `Хадгалагдсан` is static text, so it proves nothing.
-- The form names a university at the top (`Sungshin Women's University · …` for `test.university-kr.3`). That choice comes from the app, not the server: `GET /v1/school-choices` is empty for every seeded account.
-- `PUT /v1/me/form` replaces the whole form: send the full `answers`, `sections` and `done`. `"done":[4]` or a non-string answer → 400.
+- Test accounts may send with things missing, so the disabled button can't be seen with them.
+- After sending, a reload puts a stage account back at step 3, because the demo step overrides the local "done". The server's `submittedAt` stays.
+- `PUT /v1/me/form` replaces the whole form: send the full `answers`, `sections` and `done`.
+
+## Contract details (`contract_*`)
+
+`test.language.3`, `test.university-mn.3`, `test.university-kr.3` and `test.academy.3` are one stage before their
+contract: `GET /v1/advisor-forms` lists their `contract_*` form with `due: true`, and `/documents` shows it under
+`Одоо хэрэгтэй`. On the dashboard the stage card (for D2 Seoul the `Гэрээ` card) shows `Гэрээнд хэрэгтэй мэдээлэл`.
+
+- `POST /admin/v1/crm/record/2/{deal}/stage` into the contract stage answers 422 `missing_fields` with what is left.
+- Fill in from either side: the student submits and staff approve, or `PUT …/record/2/{deal}/contract-info`. Then the
+  panel says `Гэрээний мэдээлэл бүрэн` and, once the deal's own fields are filled too, the move answers 200.
+- The demo's students have made-up passport numbers, so Seoul asks only for Facebook.

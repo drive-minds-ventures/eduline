@@ -25,6 +25,7 @@ func TestOwnNumbersForRecordsMadeHere(t *testing.T) {
 	fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "3701", "3902"
 	fill.Values["UF_CRM_1789722943"], fill.Values["UF_CRM_1795355741"] = "Computer science", "Duolingo 120"
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	s.run(t)
 	s.id = made.ID
 	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)

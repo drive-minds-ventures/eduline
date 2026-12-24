@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ClipboardList, FileText, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
+import { Wallet, ClipboardList, FileText, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
@@ -50,10 +50,17 @@ export default function ProfileScreen() {
         </View>
       )}
       <Card padding={0}>
-        <ListRow icon={ClipboardList} title="Миний анкетууд" subtitle="Бөглөх, засах, илгээсэн анкетууд"
-          onPress={() => router.push("/advisor-forms")} divider={false} />
+        <ListRow icon={ClipboardList} title="Материал ба анкет" subtitle="Бөглөх анкет, илгээх бичиг баримт"
+          onPress={() => router.push("/documents")} divider={false} />
       </Card>
       <Card padding={0}>
+        <ListRow
+          icon={Wallet}
+          title="Төлбөр"
+          subtitle="QPay нэхэмжлэх, төлбөрийн түүх"
+          onPress={() => router.push("/payments")}
+          divider
+        />
         <ListRow
           icon={Users}
           title="Эцэг эх, асран хамгаалагч"

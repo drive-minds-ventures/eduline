@@ -34,7 +34,8 @@ function itemIcon(it: FsIndexedItem) {
   }
 }
 
-export function StudentFilesView() {
+/** studentId: only this student's files (the student card's Materials pop-up links here); onClearStudent removes it. */
+export function StudentFilesView({ studentId = '', onClearStudent }: { studentId?: string; onClearStudent?: () => void } = {}) {
   const ft = useFilesT();
   const toast = useToast();
   const openRecord = useOpenRecord();
@@ -170,7 +171,7 @@ export function StudentFilesView() {
     }
   };
 
-  const queryParams = { school, pipeline, stage, source, docType, assignedBy, q, limit: 50 };
+  const queryParams = { school, pipeline, stage, source, docType, assignedBy, q, studentId, limit: 50 };
   const listQ = useInfiniteQuery({
     queryKey: ['files', 'index', queryParams],
     initialPageParam: '',
@@ -233,6 +234,12 @@ export function StudentFilesView() {
         <Callout tone="warning">{ft.mirrorStale}</Callout>
       )}
 
+      {studentId && (
+        <div className="fs-student-only">
+          <Badge tone="brand">{ft.oneStudent}{items[0]?.studentName ? `: ${items[0].studentName}` : ''}</Badge>
+          {onClearStudent && <button type="button" className="btn btn-sm btn-ghost" onClick={onClearStudent}>{ft.allStudents}</button>}
+        </div>
+      )}
       <IndexFilterBar
         fields={fields}
         activeKeys={activeKeys}

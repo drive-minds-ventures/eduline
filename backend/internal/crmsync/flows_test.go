@@ -31,6 +31,7 @@ func TestSeoulActionsDoNotWaitForBitrix(t *testing.T) {
 	}
 	fill.Values["UF_CRM_1785657202"], fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "719", "149", "263"
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	// A fee to wait for: a free deal goes straight on to БАТАЛГААЖСАН.
 	s.work(t)
 	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": made.ID, "fields": map[string]any{"opportunity": 300000}})

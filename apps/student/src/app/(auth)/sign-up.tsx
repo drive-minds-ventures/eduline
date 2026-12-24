@@ -1,135 +1,131 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { ArrowRight } from 'lucide-react-native';
+import { useCallback, useState } from 'react';
+import { BackHandler, Keyboard, Platform } from 'react-native';
 
 import type { PhoneCountry } from '@/data/types';
+import { birthDateISO } from '@/features/account';
 import { isValidPassword, passwordScore } from '@/features/auth';
-import { goBack } from '@/features/navigation';
+import { SignupEmail } from '@/features/SignupEmail';
+import { SignupSheet } from '@/features/SignupSheet';
 import { useSession } from '@/state/session';
-import { Button, PasswordStrength, Screen, ScreenHeader, SegmentedControl, Text, TextField } from '@/ui';
+import { radius } from '@/theme';
+import { BirthDateField, Button, PasswordStrength, SegmentedControl, TextField } from '@/ui';
 
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';
+
+const titles = ['Овгоо оруулна уу', 'Таны нэр хэн бэ?', 'Та хэзээ төрсөн бэ?', 'Та одоо хаана байна?', 'Утасны дугаар', 'Нууц үгээ үүсгээрэй', 'Нууц үгээ давтан оруулна уу'];
 const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 
 /**
  * M02 — Бүртгүүлэх. Email + password create the Eduline account (on choose-group).
- * The phone is optional for now and not verified (no SMS provider yet); it is used to match the Bitrix24 contact.
+ * The phone is optional contact information only; it is used to match the Bitrix24 contact.
  * Last name and name are not on the artboard; they are added because Bitrix24 contacts need them.
  */
 export default function SignUpScreen() {
   const startSignUp = useSession((s) => s.startSignUp);
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
+  const [birth, setBirth] = useState('');
   const [country, setCountry] = useState<PhoneCountry>('mn');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [signupToken, setSignupToken] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  const [page, setPage] = useState(0);
+  const back = useCallback(() => {
+    if (page === 4) Keyboard.dismiss();
+    setConfirmation('');
+    if (page === 0) { setSignupToken(''); setPassword(''); }
+    setSubmitted(false);
+    setPage(Math.max(0, page - 1));
+  }, [page]);
+
+  useFocusEffect(useCallback(() => {
+    if (!signupToken || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => subscription.remove();
+  }, [signupToken, back]));
 
   const digits = phone.replace(/\D/g, '');
   const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
   const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
-  const emailError = !emailPattern.test(email.trim()) ? 'Имэйл хаягаа зөв оруулна уу' : undefined;
-  const phoneError = digits && digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
-  const passwordError = !isValidPassword(password) ? '8-аас дээш тэмдэгт, нэг тоо агуулсан байх' : undefined;
+  const birthDate = birthDateISO(birth);
+  const birthError = !birthDate ? 'Төрсөн он, сар, өдрөө сонгоно уу' : undefined;
+  const phoneError = digits && digits.length !== phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
+  const passwordError = !isValidPassword(password) ? 'Доод тал нь 8 тэмдэгт, нэг тоо оруулна уу' : undefined;
+
+  const confirmationError = !confirmation ? 'Нууц үгээ давтан оруулна уу.' :
+    confirmation !== password ? 'Нууц үг таарахгүй байна. Дахин оруулна уу.' : undefined;
 
   const submit = () => {
     setSubmitted(true);
-    if (lastNameError || nameError || emailError || phoneError || passwordError) return;
-    startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
+    if ([lastNameError, nameError, birthError, undefined, phoneError, passwordError, confirmationError][page]) return;
+    if (page === 1 || page === titles.length - 1) Keyboard.dismiss();
+    if (page < titles.length - 1) {
+      setSubmitted(false);
+      setPage(page + 1);
+      return;
+    }
+    if (!birthDate) return;
+    startSignUp({ signupToken, lastName: lastName.trim(), firstName: firstName.trim(), birthDate, email: email.trim(), password, country, phone: digits });
     router.push('/consent');
   };
 
+  if (!signupToken) return <SignupEmail initialEmail={email} verified={(address, token) => {
+    setEmail(address);
+    setSignupToken(token);
+  }} />;
+
   return (
-    <Screen
-      keyboard
-      padding="form"
-      gap={22}
-      header={<ScreenHeader onBack={() => goBack('/welcome')} padding={24} />}
-      footer={
-        <>
-          <Button label="Үргэлжлүүлэх" onPress={submit} />
-          <Text variant="body" color="textMuted" align="center">
-            Бүртгэлтэй юу?{' '}
-            <Text variant="bodyBold" color="link" onPress={() => router.replace('/login')}>
-              Нэвтрэх
-            </Text>
-          </Text>
-        </>
-      }>
-      <View style={{ gap: 8 }}>
-        <Text variant="display">Бүртгэл үүсгэх</Text>
-        <Text variant="bodyLg" color="textMuted">
-          Имэйлээр бүртгүүлнэ. Утасны дугаараар таны мэдээллийг Eduline-ий зөвлөхтэй холбоно.
-        </Text>
-      </View>
-
-      <TextField
-        label="Овог"
-        placeholder="Батболд"
-        textContentType="familyName"
-        autoComplete="family-name"
-        value={lastName}
-        onChangeText={setLastName}
-        error={submitted ? lastNameError : undefined}
-      />
-      <TextField
-        label="Нэр"
-        placeholder="Анужин"
-        textContentType="givenName"
-        autoComplete="given-name"
-        value={firstName}
-        onChangeText={setFirstName}
-        error={submitted ? nameError : undefined}
-      />
-      <TextField
-        label="Имэйл"
-        placeholder="ner@gmail.com"
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        autoComplete="email"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-        error={submitted ? emailError : undefined}
-      />
-
-      <View style={{ gap: 8 }}>
-        <Text variant="label">Та одоо хаана байна?</Text>
-        <SegmentedControl
-          height={40}
-          value={country}
-          onChange={setCountry}
-          options={[
-            { value: 'mn', label: 'Монголд · +976' },
-            { value: 'kr', label: 'Солонгост · +82' },
-          ]}
-        />
-      </View>
-
-      <TextField
-        label="Утасны дугаар"
-        optional
-        prefix={country === 'mn' ? '+976' : '+82'}
-        placeholder={country === 'mn' ? '9911 2233' : '10 1234 5678'}
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        value={phone}
-        onChangeText={setPhone}
-        error={submitted ? phoneError : undefined}
-      />
-      <View style={{ gap: 8 }}>
-        <TextField
-          label="Нууц үг"
-          password
-          placeholder="8-аас дээш тэмдэгт"
-          textContentType="newPassword"
-          value={password}
-          onChangeText={setPassword}
-          error={submitted ? passwordError : undefined}
-        />
+    <SignupSheet step={page + 3} title={titles[page]} back={back}
+      actions={<Button variant="primary" label={page === 4 && !phone ? 'Алгасах' : 'Үргэлжлүүлэх'}
+        style={{ borderRadius: radius.card }} iconRight={ArrowRight} onPress={submit} />}>
+      {page === 0 && (
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Овог" placeholder="Батболд"
+          textContentType="familyName" autoComplete="family-name" returnKeyType="next"
+          value={lastName} onChangeText={setLastName} onSubmitEditing={submit}
+          error={submitted ? lastNameError : undefined} />
+      )}
+      {page === 1 && (
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Нэр" placeholder="Анужин"
+          textContentType="givenName" autoComplete="given-name" returnKeyType="next"
+          value={firstName} onChangeText={setFirstName} onSubmitEditing={submit}
+          error={submitted ? nameError : undefined} />
+      )}
+      {page === 2 && (
+        <BirthDateField value={birth} onChange={setBirth}
+          hint="18 нас хүрээгүй бол гэрээг тань эцэг, эх эсвэл асран хамгаалагч хамт баталгаажуулна."
+          error={submitted ? birthError : undefined} />
+      )}
+      {page === 3 && (
+        <SegmentedControl height={40} value={country} accessibilityLabel={titles[page]}
+          onChange={value => { if (country !== value) setPhone(''); setCountry(value); }}
+          options={[{ value: 'mn', label: 'Монголд · +976' }, { value: 'kr', label: 'Солонгост · +82' }]} />
+      )}
+      {page === 4 && (
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Утасны дугаар" hint="Зөвлөх тантай холбогдоход ашиглана. Код илгээхгүй."
+          prefix={country === 'mn' ? '+976' : '+82'} placeholder={country === 'mn' ? '9911 2233' : '10 1234 5678'}
+          keyboardType="phone-pad" textContentType="telephoneNumber" value={phone}
+          onChangeText={setPhone} onSubmitEditing={submit} error={submitted ? phoneError : undefined} />
+      )}
+      {page === 5 && <>
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Нууц үг" password
+          placeholder="8+ тэмдэгт, 1 тоо" autoComplete="new-password" textContentType="newPassword"
+          autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} onSubmitEditing={submit}
+          error={submitted ? passwordError : undefined} />
         <PasswordStrength score={passwordScore(password)} />
-      </View>
-    </Screen>
+      </>}
+      {page === 6 && (
+        <TextField underline autoFocus submitBehavior="submit" password accessibilityLabel="Нууц үгээ давтах"
+          placeholder="Нууц үгээ давтах" autoComplete="new-password" textContentType="newPassword"
+          autoCapitalize="none" autoCorrect={false} value={confirmation} onChangeText={setConfirmation}
+          onSubmitEditing={submit} error={submitted ? confirmationError : undefined} />
+      )}
+    </SignupSheet>
   );
 }

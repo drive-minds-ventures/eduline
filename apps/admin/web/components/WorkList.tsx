@@ -115,8 +115,8 @@ export function WorkList({ rows, render, empty, limit = 50, byStudent }: { rows:
 }
 
 /** Click once to arm, click again to do it. Fast for people who know what they want, safe against slips. */
-export function ConfirmButton({ label, confirmLabel, onConfirm, tone = 'primary', busy, size = 'sm' }: {
-  label: ReactNode; confirmLabel?: ReactNode; onConfirm: () => void; tone?: 'primary' | 'danger' | 'default' | 'soft'; busy?: boolean; size?: 'sm' | 'md';
+export function ConfirmButton({ label, confirmLabel, onConfirm, tone = 'primary', busy, size = 'sm', ariaLabel, title }: {
+  label: ReactNode; confirmLabel?: ReactNode; onConfirm: () => void; tone?: 'primary' | 'danger' | 'default' | 'soft'; busy?: boolean; size?: 'sm' | 'md'; ariaLabel?: string; title?: string;
 }) {
   const { t } = useT();
   const [armed, setArmed] = useState(false);
@@ -124,7 +124,8 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, tone = 'primary'
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const cls = armed ? (tone === 'danger' ? 'btn-danger' : 'btn-confirm') : tone === 'primary' ? 'btn-primary' : tone === 'danger' ? 'btn-danger-soft' : tone === 'soft' ? 'btn-soft' : '';
   return (
-    <button className={`btn ${size === 'sm' ? 'btn-sm' : ''} ${cls} ${armed ? 'armed' : ''}`} disabled={busy}
+    <button type="button" className={`btn ${size === 'sm' ? 'btn-sm' : ''} ${cls} ${armed ? 'armed' : ''}`} disabled={busy}
+      aria-label={ariaLabel} title={title}
       onClick={(e) => {
         e.stopPropagation();
         if (!armed) { setArmed(true); timer.current = window.setTimeout(() => setArmed(false), 4000); return; }

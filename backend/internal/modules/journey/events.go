@@ -15,6 +15,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 /* ───────────── Bitrix events → cache + notifications ───────────── */
@@ -194,6 +195,20 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		return err
 	}
 
+	// An amount or visa decision may arrive after the stage change.
+	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
+		kind := jobs.KindDemoFeeSync
+		if m.d.Config.QPay.Mode == "bank" {
+			kind = jobs.KindBankFeeSync
+		}
+		for _, s := range students {
+			if s.contactID != nil && *s.contactID == num(it["contactId"]) {
+				if err := jobs.EnqueueTx(ctx, tx, kind, s.accountID); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if notify {
 		itemContact := num(it["contactId"])
 		// The app reads the item again when the student opens it: make sure it isn't a cached copy.

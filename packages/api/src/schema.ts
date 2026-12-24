@@ -187,6 +187,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/signup/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange a student email code for a one-time signup token valid for 30 minutes */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        code: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Verified student email */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            signupToken: string;
+                        };
+                    };
+                };
+                /** @description invalid_email / invalid_code */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description rate_limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/signup/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a student account with a verified email */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Credentials"] & {
+                        signupToken: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Tokens */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tokens"];
+                    };
+                };
+                /** @description invalid_email / weak_password / verification_expired */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description email_exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description rate_limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/signup/verify": {
         parameters: {
             query?: never;
@@ -1923,6 +2046,168 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/contract-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: 2;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** Which of the student's and parents' details the contract needs are filled in (never the values) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: 2;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractInfo"];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Fill in contract details on the student's contact and their parents' company */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: 2;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        answers: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description The details after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractInfo"];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An answer is not valid; the message is its label */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/documents/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the linked student for one line of their document box (top of the app's list, and a chat message) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The line's id */
+                        requirement: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Asked */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not on the student's current list, or already received */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The student does not use the app */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4488,7 +4773,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description already_signed, or contract_changed (reload and read it again) */
+                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6411,6 +6696,8 @@ export interface paths {
                 query?: {
                     /** @description Include review counts for editable records */
                     reviews?: "1";
+                    /** @description Include accountId, the student's app account */
+                    accounts?: "1";
                     team?: string;
                     mine?: "1";
                     entityTypeId?: number;
@@ -6431,6 +6718,8 @@ export interface paths {
                     parentColumns?: string;
                     /** @description LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes */
                     contactColumns?: string;
+                    /** @description Include the teams' own columns (round, exam fees, payments, parent's phone) */
+                    own?: "1";
                     /** @description only records that reached their stage since then */
                     movedSince?: string;
                 };
@@ -7313,6 +7602,8 @@ export interface paths {
                          * @description At most 25 MB
                          */
                         file: string;
+                        /** @description The Materials pop-up line (a yes/no field of the record) a consultant adds the file for, in place of what the student sent. The student's own upload is not changed */
+                        material?: string;
                     };
                 };
             };
@@ -8372,6 +8663,72 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/own/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The deal */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fields: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Every value the deal has now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            own: {
+                                [key: string]: string;
+                            };
+                        };
+                    };
+                };
+                /** @description bad_field or bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/crm/flow/extras/{et}/{id}": {
@@ -13116,6 +13473,602 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/finance/qpay/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a pending CRM transition without booking another deposit */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retry requested */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Responsible branch accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No pending transition */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay/{id}/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a matched bank deposit for any unpaid invoice in the responsible branch */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BankReceipt"];
+                };
+            };
+            responses: {
+                /** @description Deposit recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid statement details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Responsible branch accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invoice unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Deposit already allocated or conflicting payment activity */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description QPay verification unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branch accounting invoice register */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Requires Mongolia accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Issue a QPay or bank invoice to a student in MNT */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["QPayCreate"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Invalid invoice or student */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Requires Mongolia accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Duplicate invoice reference */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description QPay unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own payment invoices and receipts */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Skip checkout images and links */
+                    summary?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Students only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/{id}/method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose mock checkout for a pending MNT journey invoice */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        method: "bank" | "qpay";
+                    };
+                };
+            };
+            responses: {
+                /** @description Checkout updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not available */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a mock KRW school transfer receipt */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** @enum {string} */
+                        purpose: "tuition" | "dorm";
+                        amount: number;
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Receipt submitted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid upload */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay/proofs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get short-lived receipt link for Seoul accounting */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            url: string;
+                        };
+                    };
+                };
+                /** @description Seoul accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Review a mock school transfer receipt without booking income */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "approved" | "rejected";
+                    };
+                };
+            };
+            responses: {
+                /** @description Review saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Already reviewed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh own invoices and reconcile eligible demo journey fees */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Skip checkout images and links */
+                    summary?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Own invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Students only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/{id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Settle an own invoice in mock mode only */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Mock receipt recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            paid?: boolean;
+                        };
+                    };
+                };
+                /** @description Unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/qpay/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merchant V2 callback triggering server verification */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verified */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown callback */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Verification failed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/finance/payments": {
         parameters: {
             query?: never;
@@ -13742,6 +14695,9 @@ export interface paths {
                 query?: {
                     q?: string;
                     courseId?: string;
+                    mine?: boolean;
+                    limit?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -13757,6 +14713,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["TrainingStudentOption"][];
+                            nextCursor?: string | null;
                         };
                     };
                 };
@@ -13768,6 +14725,175 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Training student overview with all class enrollments, academy Bitrix deal ID, eligibility, progress and attendance summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Training student detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTrainingStudentDetail"];
+                    };
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated attendance history for a training student, optionally scoped to one class */
+        get: {
+            parameters: {
+                query?: {
+                    classId?: string;
+                    status?: "present" | "absent" | "late" | "excused";
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingAttendanceHistory"];
+                    };
+                };
+                /** @description Invalid classId, status, or cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set or clear a training student's eligible course level (admins/managers move freely; teachers set initial level when unplaced) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        courseId: string | null;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated eligibility */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingEligibility"];
+                    };
+                };
+                /** @description Invalid courseId or inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/training/schedule-types": {
@@ -14281,6 +15407,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/training/classes/{id}/attendance-matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Multi-session student x session attendance matrix (last 12 sessions) with consecutive absence counts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance matrix */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassAttendanceMatrix"];
+                    };
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List class sessions across classes for attendance, today home, and calendar */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description RFC3339 timestamp or YYYY-MM-DD (ULAT start of day) */
+                    from?: string;
+                    /** @description RFC3339 timestamp or YYYY-MM-DD (ULAT end of day) */
+                    to?: string;
+                    mine?: boolean;
+                    unmarked?: boolean;
+                    courseId?: string;
+                    teacherId?: string;
+                    classId?: string;
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminTrainingSession"][];
+                            nextCursor?: string | null;
+                        };
+                    };
+                };
+                /** @description invalid filter parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/training/sessions/{id}": {
         parameters: {
             query?: never;
@@ -14435,8 +15664,12 @@ export interface paths {
                         marks: {
                             /** Format: uuid */
                             accountId: string;
-                            /** @enum {string} */
-                            mark: "present" | "absent" | "late" | "excused";
+                            /**
+                             * @description Null deletes the attendance record for this student and session
+                             * @enum {string|null}
+                             */
+                            mark: "present" | "absent" | "late" | "excused" | null;
+                            /** @description Omit to keep any existing note on update; send null or empty string to clear */
                             reason?: string | null;
                         }[];
                     };
@@ -14540,6 +15773,8 @@ export interface paths {
                         /** @enum {string} */
                         status?: "active" | "pending";
                         note?: string;
+                        /** @description When true, places an unplaced student (or, for admins/managers, moves a student from another level) into this class course level in the same transaction */
+                        overrideEligibility?: boolean;
                     };
                 };
             };
@@ -18204,6 +19439,8 @@ export interface paths {
                         bitrixContactId?: number;
                         schoolName?: string;
                         stageId?: string;
+                        /** @description The checklist line a consultant adds the file for (<entityTypeId>:<recordId>:<field>), from the student card's Materials pop-up. Needs bitrixContactId; the uploader's teams can view it; a taken name gets ' (2)' */
+                        requirement?: string;
                         /** Format: binary */
                         file: string;
                     };
@@ -18553,6 +19790,10 @@ export interface paths {
                     studentId?: string;
                     docType?: string;
                     source?: "student_doc" | "staff_file" | "contract";
+                    /** @description Staff files tagged with this student contact (staff files only) */
+                    contactId?: number;
+                    /** @description Staff files added for checklist lines starting with this (1050:12: = every line of record 12; staff files only) */
+                    requirement?: string;
                     assignedBy?: number;
                     q?: string;
                     limit?: number;
@@ -18834,6 +20075,8 @@ export interface components {
             pending?: boolean;
             /** @description Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it */
             kept?: boolean;
+            /** @description The Materials pop-up line (a yes/no field) a consultant added the file for */
+            material?: string;
         };
         Meeting: {
             /** Format: uuid */
@@ -19142,6 +20385,8 @@ export interface components {
             neededFor: string[];
             /** @description Only in some cases; not counted in outstanding */
             optional: boolean;
+            /** @description A consultant asked for it and no file has come since */
+            requested: boolean;
         };
         DocumentFile: {
             verified: boolean;
@@ -19177,6 +20422,20 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        ContractInfo: {
+            /** @description The pipeline's contract stage */
+            stageId: string;
+            /** @description The student's form with the same questions */
+            formKey: string;
+            fields: {
+                key: string;
+                label: string;
+                options: string[];
+                filled: boolean;
+                /** @description This person may not type it */
+                locked: boolean;
+            }[];
+        };
         AdvisorFormSummary: {
             key: string;
             title: string;
@@ -19185,6 +20444,8 @@ export interface components {
             feedback?: string;
             filled: number;
             total: number;
+            /** @description The student's next stage waits for this form */
+            due: boolean;
         };
         AdvisorForm: {
             key: string;
@@ -19249,7 +20510,7 @@ export interface components {
             paragraphs: string[];
         };
         Contract: {
-            /** @description The app's own template version (e.g. draft-2026-12), or bitrix-<document id> for the contract Bitrix24 generated */
+            /** @description The app's own template version (e.g. contract-2026-12-20), or bitrix-<document id> for the contract Bitrix24 generated */
             version: string;
             /** @description Not the approved text yet: the app shows a "Төсөл" tag */
             draft: boolean;
@@ -19276,6 +20537,11 @@ export interface components {
             guardianRequired: boolean;
             /** @description A guardian's co-signature on the signed copy */
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
+            /**
+             * @description What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing
+             * @enum {string}
+             */
+            needs?: "birth_date" | "guardian";
             /** @description The text to sign, or the signed snapshot */
             contract: components["schemas"]["Contract"] | null;
             signature: {
@@ -19285,6 +20551,8 @@ export interface components {
             } | null;
             /** @description The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token */
             signedDocumentUrl?: string;
+            /** @description Linked mock checkout reference */
+            invoiceRef?: string;
             payment?: components["schemas"]["ContractPayment"];
         };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
@@ -19635,6 +20903,8 @@ export interface components {
                     name: string;
                 }[];
                 updatedAt: string;
+                /** @enum {string} */
+                paymentStep?: "registration" | "training";
                 /** @description The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5). */
                 contractOpen: boolean;
                 /** @description Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null. */
@@ -19971,6 +21241,11 @@ export interface components {
         CrmRow: {
             /** @description Open document reviews for editable student records */
             reviewCount?: number;
+            /**
+             * Format: uuid
+             * @description With accounts=1: the student's app account; missing when they have none
+             */
+            accountId?: string;
             /** @description <entityTypeId>:<id> */
             key: string;
             entityTypeId: number;
@@ -19987,8 +21262,18 @@ export interface components {
             opportunity?: unknown;
             /** @description Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none */
             currencyId?: string;
+            /** @description Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none */
+            contractCode?: string;
+            /** @description Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made */
+            contractDocNo?: string;
             values?: {
                 [key: string]: unknown;
+            };
+            /** @description With own=1: the student's deal, where the teams' own columns are kept */
+            dealId?: number;
+            /** @description With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only */
+            own?: {
+                [key: string]: string;
             };
             canEdit: boolean;
             contact?: {
@@ -20294,6 +21579,16 @@ export interface components {
             isMinor: boolean;
             /** @description seed-demo test accounts only, as on Profile */
             demoJourneyStep: number | null;
+            /**
+             * Format: date-time
+             * @description The child opened the step 3 form (as Profile.formStartedAt): the child's journey is at step 3
+             */
+            formStartedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description The child sent the step 3 form (as Profile.formSubmittedAt): step 4
+             */
+            formSubmittedAt?: string | null;
             /** Format: date-time */
             createdAt: string;
             /** @enum {string} */
@@ -20573,11 +21868,14 @@ export interface components {
             levelCode: string | null;
             sessionCount: number;
             upcomingSessionCount: number;
+            pendingCount: number;
+            unmarkedSessionCount: number;
+            isMine: boolean;
+            /** @description Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher). */
+            canOperate: boolean;
         };
         AdminTrainingClassDetail: components["schemas"]["AdminTrainingClass"] & {
             steps: components["schemas"]["CurriculumStep"][];
-            /** @description Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher). */
-            canOperate: boolean;
         };
         ClassSessionItem: {
             /** Format: uuid */
@@ -20596,6 +21894,19 @@ export interface components {
             /** @enum {string} */
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
             attendanceCount: number;
+            canOperate: boolean;
+        };
+        AdminTrainingSession: components["schemas"]["ClassSessionItem"] & {
+            className: string;
+            /** Format: uuid */
+            courseId: string;
+            courseTitle: string;
+            levelCode: string | null;
+            /** @enum {string} */
+            classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            isMine: boolean;
+            activeStudentsCount: number;
+            presentCount: number;
         };
         SessionAttendance: {
             /** Format: uuid */
@@ -20606,6 +21917,34 @@ export interface components {
             date: string;
             items: components["schemas"]["AttendanceDayItem"][];
         };
+        AttendanceMatrixSession: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** @enum {string} */
+            status: "scheduled" | "in_progress" | "completed" | "cancelled";
+            canOperate: boolean;
+        };
+        AttendanceMatrixStudent: {
+            /** Format: uuid */
+            accountId: string;
+            fullName: string;
+            /** @enum {string} */
+            status: "active" | "paused" | "completed" | "failed";
+            rate: number | null;
+            consecutiveAbsences: number;
+            marks: {
+                [key: string]: "present" | "absent" | "late" | "excused";
+            };
+        };
+        ClassAttendanceMatrix: {
+            /** Format: uuid */
+            classId: string;
+            sessions: components["schemas"]["AttendanceMatrixSession"][];
+            students: components["schemas"]["AttendanceMatrixStudent"][];
+        };
         TrainingStudentOption: {
             /** Format: uuid */
             accountId: string;
@@ -20613,12 +21952,42 @@ export interface components {
             phone: string | null;
             /** @enum {string} */
             trainingStatus: "active" | "paused" | "completed" | "withdrawn";
+            graduated: boolean;
             /** Format: uuid */
             eligibleCourseId: string | null;
             eligibleLevelCode: string | null;
+            /** @enum {string|null} */
+            eligibilitySource: "assessment" | "exam_passed" | "repeat_required" | "staff_override" | null;
             /** Format: uuid */
             activeClassId: string | null;
             activeClassName: string | null;
+            /** Format: uuid */
+            activeClassCourseId: string | null;
+            activeClassLevelCode: string | null;
+            /** @enum {string|null} */
+            enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
+            /** @enum {string|null} */
+            contractStatus: "signed" | "pending_guardian" | "unsigned" | null;
+            /** Format: date-time */
+            enrolledAt: string | null;
+            /** Format: date-time */
+            stageSince: string | null;
+            completedCycles: number;
+            /** Format: int64 */
+            academyBitrixDealId: number | null;
+            attendanceRate: number | null;
+            teacherName: string | null;
+            completedSteps: number;
+            totalSteps: number;
+            /** Format: uuid */
+            openAssessmentId: string | null;
+            /** @enum {string|null} */
+            openAssessmentStatus: "requested" | "scheduled" | null;
+            isMyStudent: boolean;
             eligibleForCourse: boolean;
         };
         CourseStepsResult: {
@@ -20778,6 +22147,30 @@ export interface components {
             progress: components["schemas"]["CourseProgress"][];
             attendanceSummary: components["schemas"]["AttendanceSummary"];
         };
+        AdminStudentEnrollment: components["schemas"]["EnrolledClass"] & {
+            curriculumVersion: number;
+            /** Format: uuid */
+            lastCompletedStepId: string | null;
+            canOperate: boolean;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
+            attendanceRate: number | null;
+        };
+        AdminTrainingStudentDetail: {
+            profile: components["schemas"]["TrainingProfile"];
+            phone: string | null;
+            email: string | null;
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            /** Format: int64 */
+            academyBitrixDealId: number | null;
+            graduated: boolean;
+            eligibility: components["schemas"]["TrainingEligibility"];
+            latestAssessment: components["schemas"]["PlacementAssessment"] | null;
+            enrollments: components["schemas"]["AdminStudentEnrollment"][];
+            progress: components["schemas"]["CourseProgress"][];
+            attendanceSummary: components["schemas"]["AttendanceSummary"];
+        };
         TrainingEnrollmentItem: {
             /** Format: uuid */
             accountId: string;
@@ -20801,6 +22194,7 @@ export interface components {
              * @description The student says they transferred the fee: look for it, then mark it paid
              */
             paymentReportedAt: string | null;
+            attendanceRate: number | null;
             /** Format: date-time */
             enrolledAt: string;
         };
@@ -20859,6 +22253,7 @@ export interface components {
             payrollApprover: components["schemas"]["FinBranch"][];
         };
         FinMe: {
+            invoicesEnabled?: boolean;
             access: components["schemas"]["FinAccess"];
             /** @description branches whose money the person sees */
             branches: components["schemas"]["FinBranch"][];
@@ -20869,6 +22264,8 @@ export interface components {
             expenseCategories: string[];
         };
         FinInbox: {
+            unpaidInvoices?: number;
+            pendingProofs?: number;
             toApprove: number;
             toPay: number;
             payrollToApprove: number;
@@ -21276,6 +22673,84 @@ export interface components {
             /** Format: date-time */
             voidedAt: string | null;
         };
+        BankReceipt: {
+            transaction: string;
+            amount: number;
+            /** Format: date */
+            paidOn: string;
+        };
+        QPayInvoice: {
+            /** @enum {string} */
+            currency: "MNT" | "KRW";
+            /** Format: uuid */
+            id: string;
+            reference: string;
+            description: string;
+            amount: number;
+            /** @description Accounting only */
+            email?: string;
+            /** @description Accounting only */
+            ledgerId?: number;
+            /** @description Accounting only */
+            dealId?: number;
+            /** Format: date */
+            bookedOn?: string;
+            voided?: boolean;
+            /**
+             * Format: date
+             * @description Mock only
+             */
+            dueOn?: string;
+            overdue?: boolean;
+            /** @description Payment booked and CRM transition pending */
+            progressPending?: boolean;
+            /** @description Confirm the Seoul contract before payment in mock mode */
+            contractPending?: boolean;
+            /** @description Simulated receipt only */
+            mockReceipt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            paymentId: string | null;
+            transfer?: {
+                bank: string;
+                beneficiary: string;
+                account: string;
+            };
+            /** @description Base64 PNG for pending student invoices */
+            qr?: string;
+            links?: {
+                name: string;
+                link: string;
+            }[];
+        };
+        QPayList: {
+            /** @enum {string} */
+            mode: "off" | "mock" | "sandbox" | "live" | "bank";
+            proofs?: {
+                id: string;
+                email?: string;
+                /** @enum {string} */
+                purpose: "tuition" | "dorm";
+                amount: number;
+                /** @enum {string} */
+                status: "pending" | "approved" | "rejected";
+                /** Format: date-time */
+                createdAt: string;
+            }[] | null;
+            transferEnabled?: boolean;
+            invoices: components["schemas"]["QPayInvoice"][];
+        };
+        QPayCreate: {
+            /** @enum {string} */
+            method?: "qpay" | "bank";
+            /** Format: email */
+            email: string;
+            reference: string;
+            description: string;
+            amount: number;
+        };
         /** @description Money that actually moved, on the day it moved (the cash report) */
         FinPayment: {
             /** Format: int64 */
@@ -21294,6 +22769,7 @@ export interface components {
             description: string;
             /** Format: int64 */
             bitrixDealId: number | null;
+            invoiceRef?: string;
             /** Format: int64 */
             budgetRequestId: number | null;
             /** Format: int64 */
@@ -21506,6 +22982,8 @@ export interface components {
             record: components["schemas"]["FsIndexedRecord"] | null;
             schools: components["schemas"]["FsSchoolRef"][];
             stageId: string | null;
+            /** @description Staff files: the checklist line it was added for (<entityTypeId>:<recordId>:<field>) */
+            requirement?: string | null;
             ownerName: string;
             /** Format: date-time */
             updatedAt: string;

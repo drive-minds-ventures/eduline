@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { colors, fontFamily, palette, radius, size } from '@/theme';
 
@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { Text } from './Text';
 
 export type TextFieldProps = Omit<TextInputProps, 'style'> & {
+  underline?: boolean;
   inputStyle?: TextInputProps['style'];
   label?: string;
   /** Appends "(заавал биш)" to the label. */
@@ -26,6 +27,7 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
 };
 
 export function TextField({
+  underline,
   inputStyle,
   label,
   optional,
@@ -58,13 +60,13 @@ export function TextField({
       )}
       <View style={styles.row}>
         {prefix && (
-          <View style={styles.prefix}>
+          <View style={[styles.prefix, underline && styles.flatPrefix]}>
             <Text variant="bodyLgStrong" color="primary">
               {prefix}
             </Text>
           </View>
         )}
-        <View style={[styles.field, { borderColor, borderWidth: focused ? 1.5 : 1 }]}>
+        <View style={[styles.field, underline ? [styles.line, { borderBottomColor: error ? palette.red : focused ? palette.navy : palette.blueMuted }] : { borderColor, borderWidth: focused ? 2 : 1, paddingHorizontal: focused ? 13 : 14 }]}>
           {left}
           <TextInput
             accessibilityLabel={label}
@@ -78,7 +80,7 @@ export function TextField({
               setFocused(false);
               onBlur?.(e);
             }}
-            style={[styles.input, inputStyle]}
+            style={[styles.input, underline && styles.answer, inputStyle]}
             {...input}
           />
           {password && (
@@ -103,6 +105,9 @@ export function TextField({
 }
 
 const styles = StyleSheet.create({
+  line: { borderRadius: 0, borderBottomWidth: 2, backgroundColor: 'transparent' },
+  flatPrefix: { borderWidth: 0, paddingHorizontal: 0, backgroundColor: 'transparent' },
+  answer: { fontFamily: fontFamily.semibold, fontSize: 22, color: palette.navy },
   wrap: { gap: 8 },
   row: { flexDirection: 'row', gap: 8 },
   prefix: {
@@ -119,12 +124,13 @@ const styles = StyleSheet.create({
     height: size.input,
     borderRadius: radius.lg,
     backgroundColor: palette.white,
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   input: {
+    // The surrounding field already draws focus around the icon and text together.
+    ...(Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineColor: 'transparent', outlineWidth: 0 }),
     flex: 1,
     height: '100%',
     fontFamily: fontFamily.regular,

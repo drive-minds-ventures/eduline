@@ -25,9 +25,13 @@ import { useUniversityUi } from './universities';
 
 /** Details collected on sign-up (M02) before the group is chosen (M07). */
 export type SignUpDraft = {
+  createdAccountId?: string;
+  signupToken: string;
   firstName: string;
   lastName: string;
   email: string;
+  /** YYYY-MM-DD. Under 18, a parent or guardian co-signs the contract (MU-1). */
+  birthDate: string;
   /** Kept in memory only until the account is created on choose-group. */
   password: string;
   country: PhoneCountry;
@@ -63,7 +67,7 @@ type SessionState = {
   ) => Promise<{ error: string; resetAuth?: boolean; accepted?: boolean } | null>;
   startSignUp: (draft: SignUpDraft) => void;
   /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
-  completeSignUp: (choice: { emailCode: string; group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
+  completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
   /** Switches the active UI program view (persisted locally) for dual-enrolled students. */
   switchProgram: (group: Group) => void;
   /** Re-fetches /v1/me (throttled) so staff-added or removed programs appear without restarting. */
@@ -181,10 +185,12 @@ export const useSession = create<SessionState>((set, get) => ({
 
   startSignUp: (draft) => set({ draft }),
 
-  completeSignUp: async ({ group, applyFrom, degree, emailCode }) => {
+  completeSignUp: async ({ group, applyFrom, degree }) => {
     const draft = get().draft;
     if (!draft?.consents?.accepted) return 'Бүртгэлийн мэдээлэл олдсонгүй. Дахин эхэлнэ үү.';
-    const result = await registerStudent({ ...draft, consents: draft.consents, emailCode, group, applyFrom, degree });
+    const result = await registerStudent({ ...draft, consents: draft.consents, group, applyFrom, degree }, createdAccountId => {
+      if (get().draft === draft) set({ draft: { ...draft, createdAccountId, signupToken: '', password: '' } });
+    });
     if (result.error !== undefined) return result.error;
     resetUserScopedState();
     set({ draft: null, user: result.user });
@@ -240,7 +246,7 @@ export const useSession = create<SessionState>((set, get) => ({
     // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
     // A new choice changes some of its answers (eg. the intake), until the form has been sent.
     const next = get().user;
-    if (next) useStep3.getState().start(next, user.journeyStep <= 3);
+    if (next) void useStep3.getState().save(next);
   },
 
   completeStep3: () => {

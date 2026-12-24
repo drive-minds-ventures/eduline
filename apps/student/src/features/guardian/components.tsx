@@ -30,7 +30,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildApplications, useChildTraining } from './api';
+import { relationLabel, useChildApplications, useChildStatus, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -86,7 +86,9 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
   const isAcademy = child.group === 'academy';
   const training = useChildTraining(child.studentId);
   useReloadOn(tick, training.reload);
-  const user = childAsUser(child);
+  const status = useChildStatus(child);
+  useReloadOn(tick, status.reload);
+  const user = childAsUser(child, status.contractOpen);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
   const apps = useChildApplications(child);
   useReloadOn(tick, apps.reload);
@@ -217,7 +219,9 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
   const contractScope: ContractScope | undefined = programs.length > 1 ? (isAcademy ? 'training' : 'deal') : undefined;
   const training = useChildTraining(child.studentId);
   useReloadOn(tick, training.reload);
-  const user = childAsUser(activeChild);
+  const status = useChildStatus(activeChild);
+  useReloadOn(tick, status.reload);
+  const user = childAsUser(activeChild, status.contractOpen);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
   const apps = useChildApplications(activeChild);
   useReloadOn(tick, apps.reload);

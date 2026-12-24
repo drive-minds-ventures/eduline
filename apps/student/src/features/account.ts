@@ -7,16 +7,20 @@ import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types'
 import { demoChoice } from '@/data/mock/users';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
+import { rememberSignup } from '@/features/welcomePreference';
 import { recordConsents } from '@/features/legal';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
 /** What the student enters on sign-up (M02) and choose-group (M07). */
 export type Registration = {
-  emailCode: string;
+  createdAccountId?: string;
+  signupToken: string;
   firstName: string;
   lastName: string;
   email: string;
+  /** YYYY-MM-DD. */
+  birthDate: string;
   password: string;
   country: PhoneCountry;
   /** Digits only, without the country code. May be empty. */
@@ -137,6 +141,8 @@ function authMessage(e: unknown) {
   switch (e.code) {
     case 'invalid_invite':
       return 'Урилгын код буруу, ашиглагдсан эсвэл хугацаа нь дууссан байна. Сурагчаас шинэ код авна уу.';
+    case 'verification_expired':
+      return 'Имэйл баталгаажуулах хугацаа дууссан байна. Бүртгэлээ дахин эхлүүлнэ үү.';
     case 'invalid_code':
       return 'Код буруу эсвэл хугацаа нь дууссан байна. Кодоо шалгах эсвэл дахин авна уу.';
     case 'email_unavailable':
@@ -170,7 +176,18 @@ export async function requestSignupCode(email: string, guardianInvite?: string):
   try {
     await api('/v1/auth/signup/code', { method: 'POST', auth: false, body: { email, guardianInvite } });
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'rate_limited' && !guardianInvite) {
+      return 'Шинэ код илгээгүй. Сүүлийн кодоо оруулна уу. Нэг минутанд нэг, нэг цагт тав хүртэлх код авах боломжтой.';
+    }
     return authMessage(e);
+  }
+}
+
+export async function confirmSignupEmail(email: string, code: string) {
+  try {
+    return await api<{ signupToken: string }>('/v1/auth/signup/confirm', { method: 'POST', auth: false, body: { email, code } });
+  } catch (e) {
+    return { error: authMessage(e) };
   }
 }
 
@@ -181,24 +198,30 @@ export type SignInResult = { account: NonNullable<Account>; error?: undefined } 
  * Creates the account, then the student profile. The API links the profile to a Bitrix24 contact + deal
  * in the background (and retries), so sign-up never waits on Bitrix24.
  */
-export async function registerStudent(reg: Registration): Promise<Result> {
+export async function registerStudent(reg: Registration, onCreated: (id: string) => void): Promise<Result> {
   try {
-    const tokens = await api<Tokens>('/v1/auth/signup/verify', {
-      method: 'POST',
-      auth: false,
-      body: { email: reg.email.trim(), password: reg.password, code: reg.emailCode },
-    });
-    await setTokens(tokens);
-  } catch (e) {
-    return { error: authMessage(e) };
-  }
-  try {
+    if (reg.createdAccountId) {
+      // The one-time proof was consumed. Only resume in the session it created.
+      const me = await api<Profile>('/v1/me');
+      if (me.id !== reg.createdAccountId || me.email?.toLowerCase() !== reg.email.trim().toLowerCase()) {
+        return { error: 'Бүртгэл үүссэн байна. Имэйлээрээ дахин нэвтэрнэ үү.' };
+      }
+    } else {
+      const tokens = await api<Tokens>('/v1/auth/signup/complete', {
+        method: 'POST',
+        auth: false,
+        body: { email: reg.email.trim(), password: reg.password, signupToken: reg.signupToken },
+      });
+      await setTokens(tokens);
+      onCreated(tokens.accountId);
+    }
     const phone = toE164(reg.country, reg.phone);
     await api('/v1/me/profile', {
       method: 'PUT',
       body: {
         firstName: reg.firstName,
         lastName: reg.lastName,
+        birthDate: reg.birthDate,
         ...(phone ? { phone } : {}),
         group: reg.group,
         applyFrom: reg.applyFrom,
@@ -207,6 +230,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
     });
     await recordConsents(reg.consents);
     const user = await loadCurrentStudent();
+    if (user) await rememberSignup().catch(() => undefined);
     return user ? { user } : { error: 'Профайл ачаалж чадсангүй. Дахин нэвтэрнэ үү.' };
   } catch (e) {
     return { error: authMessage(e) };
@@ -306,4 +330,27 @@ export async function signOutStudent() {
 export async function deleteAccount() {
   await api('/v1/me', { method: 'DELETE' });
   await signOutStudent().catch(() => undefined); // the API already revoked the tokens: forget them and this phone
+}
+
+/** "2009.02.21", "2009-02-21" or "20090221" → "2009-02-21"; null for anything that isn't a real past date. */
+export function birthDateISO(typed: string): string | null {
+  const d = typed.replace(/\D/g, '');
+  if (d.length !== 8) return null;
+  const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso) return null;
+  const year = Number(d.slice(0, 4));
+  return year >= 1940 && t.getTime() < Date.now() ? iso : null;
+}
+
+/** Saves the student's birth date (the under-18 rule on the contract, MU-1). Returns an error to show, or undefined. */
+export async function saveBirthDate(group: Group, typed: string): Promise<string | undefined> {
+  const birthDate = birthDateISO(typed);
+  if (!birthDate) return 'Төрсөн он, сар, өдрөө сонгоно уу.';
+  try {
+    await api('/v1/me/profile', { method: 'PUT', body: { group, birthDate } });
+    return undefined;
+  } catch {
+    return 'Хадгалж чадсангүй. Дахин оролдоно уу.';
+  }
 }

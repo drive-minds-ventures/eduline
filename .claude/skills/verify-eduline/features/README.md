@@ -52,11 +52,11 @@ first drive it.
 | Staff + student + parent | After the contract: every stage, papers, dates, pushes | after 5 | `$V walk`, `/admin/r/<type>/<id>`, `/`, `/journey` | [staff/after-contract.md](./staff/after-contract.md) |
 | Staff + student | Robots: e-mails, to-dos, moves and copies a stage makes by itself | after 1 | `$V robots`, `/admin/settings/automation`, `/admin/` | [staff/robots.md](./staff/robots.md) |
 | Student | Choosing schools | 2 | `/choose`, `/my-schools`, `/universities/<id>` | — |
-| Student | Application form | 3–4 | `/step3/form`, `?part=visa`, `/step3/submitted` | [student/application-form.md](./student/application-form.md) |
-| Student | Document box | 3–4 | `/documents`, `/step3/documents` | [student/document-box.md](./student/document-box.md) |
+| Student | Application form | 3–4 | `/documents`, `/step3/submitted` | [student/application-form.md](./student/application-form.md) |
+| Student | Document box | 3–4 | `/documents` | [student/document-box.md](./student/document-box.md) |
 | Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
 | Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
-| Student + staff | Chat requests and shared checklists | any | `/chat`, `/documents`, `/advisor-forms`, `/admin/r/2/<id>` | [student/chat-requests.md](./student/chat-requests.md) |
+| Student + staff | Chat requests and shared checklists | any | `/chat`, `/documents`, `/admin/r/2/<id>` | [student/chat-requests.md](./student/chat-requests.md) |
 | Student | Training (placement, enroll, attendance) | academy | `/choose`, `/training/attendance` | [student/training.md](./student/training.md) |
 | Student + guardian + staff | Multi-program enrollment & switcher | any | `/`, `/profile`, `/guardian`, `/admin/app/users` | [student/program-switcher.md](./student/program-switcher.md) |
 | Student | News and notifications | any | `/news`, `/notifications` | — |
@@ -64,7 +64,7 @@ first drive it.
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
 | Staff | Admin files & student document index | — | `/admin/files` | [staff/admin-files.md](./staff/admin-files.md) |
 | Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
-| Staff | Training classes and attendance | — | `/admin/training/classes` | [student/training.md](./student/training.md) (placement tab by API only) |
+| Staff | Training workspace (classes, attendance, levels, sheet, settings) | — | `/admin/`, `/admin/classes`, `/admin/students`, `/admin/calendar`, `/admin/sheet`, `/admin/settings/training` | [staff/training-admin.md](./staff/training-admin.md) |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
 | Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |
 | Staff | Finance | — | `/admin/finance/…` | — |

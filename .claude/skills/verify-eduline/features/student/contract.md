@@ -26,7 +26,7 @@ Preconditions:
 
 - Baseline. `test.minor@example.com` (under 18, step 5, child of `test.guardian@example.com`) hasn't signed: `GET /v1/contract` gives `ready`.
 
-- **Ready.** `$V api GET /v1/contract --as test.minor@example.com --save contract-before` → `status:"ready"`, `guardianRequired:true`, `contract.version` (e.g. `draft-2026-12`) and `contract.hash`.
+- **Ready.** `$V api GET /v1/contract --as test.minor@example.com --save contract-before` → `status:"ready"`, `guardianRequired:true`, `contract.version` (`contract-2026-12-20`) and `contract.hash`.
 - **Student signs.** `$V api POST /v1/contract/sign '{"version":"<version>","hash":"<hash>","signerName":"test Сарнай","agreed":true,"signature":{"path":"M10 20 L40 30 L80 25","width":300,"height":120}}' --as test.minor@example.com --save contract-sign` → `status:"pending_guardian"`.
 - **Parent sees it.** Before the student signs, the parent's `GET` gives `status:"waiting_child"`. Get the student id from `$V api GET /v1/me --as test.minor@example.com` (`id`). Then `$V api GET /v1/guardian/children/<id>/contract --as test.guardian@example.com` → `status:"ready"`, `guardianRequired:true`.
 - **Parent co-signs.** `$V api POST /v1/guardian/children/<id>/contract/sign '<same body, signerName "test Ээж">' --as test.guardian@example.com --save contract-guardian-sign` → `status:"signed"`. Repeat → HTTP 409 `already_signed`.
@@ -37,8 +37,8 @@ Preconditions:
 
 ## Gotchas
 
-- The signature pad can't be drawn on through the Chrome tools. Sign through the API with the same body the app sends (`signature.path` is SVG moves and lines starting with `M`, width and height 50–2000). Report the drawing itself as not driven.
-- Without Bitrix24 (the demo portal has no contract PDF for these accounts), the contract is the app's draft (`draft-…`). Its text has the date in it, so a `version`/`hash` read on another day → 409 `contract_changed`. Read it again before signing.
+- The signature pad can't be drawn on through the Chrome tools. Playwright can: send touch events (`Input.dispatchTouchEvent`) over the element named `Гарын үсэг зурах талбар`. Otherwise sign through the API with the same body the app sends (`signature.path` is SVG moves and lines starting with `M`, width and height 50–2000). Report the drawing itself as not driven.
+- The demo shows the company's own contract, never a placeholder: the texts in `backend/internal/contractdoc/templates`, filled in with made-up details (`ТЕСТ…`). An account linked to a deal gets it as the deal's PDF (`bitrix-…`); the others, and every class, get it as text (`contract-…`). If you see the tag `Төсөл`, `[_______]` or `Demo contract`, that's a bug. The text has the date in it, so a `version`/`hash` read on another day → 409 `contract_changed`. Read it again before signing.
 - Signing is once per contract: after a test run, `test.minor` stays signed until a fresh `up` (or staff void it, `POST /admin/v1/students/<id>/contract/void`).
 - Without S3 the finalize job builds nothing (`signed_pdf_key` stays empty) and `/contract` has no `Гарын үсэгтэй хувийг нээх`. That's the setup, not a failure.
 - `БАТАЛГААЖСАН` and `ЭЦЭГ ЭХ` are capitals only through CSS: `innerText` shows them so, the accessibility tree shows `Баталгаажсан` and `Эцэг эх`.

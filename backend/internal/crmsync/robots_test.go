@@ -26,6 +26,7 @@ func TestContractMoveDoesNotWaitForBitrix(t *testing.T) {
 	fill.Values["UF_CRM_1785657202"], fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "719", "149", "263"
 	fill.Values["UF_CRM_1795152770637"] = ""
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	s.run(t)
 	s.id = made.ID
 	// The test database is shared and the demo portal's ids start again each run.
@@ -105,6 +106,47 @@ func (s saver) json(t *testing.T, method, path string, body, out any) {
 	}
 }
 
+// contractReady fills in what the deal's contract still needs (crm/contract_info.go) and sends it to Bitrix24.
+func (s saver) contractReady(t *testing.T, deal int64) {
+	t.Helper()
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal)
+	var info struct {
+		StageID string `json:"stageId"`
+		Fields  []struct {
+			Key    string `json:"key"`
+			Filled bool   `json:"filled"`
+		} `json:"fields"`
+	}
+	s.json(t, "GET", path+"/contract-info", nil, &info)
+	var card struct {
+		Values   map[string]any      `json:"values"`
+		Required map[string][]string `json:"required"`
+	}
+	s.json(t, "GET", path, nil, &card)
+	var fill struct {
+		Values map[string]any `json:"values"`
+	}
+	s.json(t, "POST", fmt.Sprintf("/admin/v1/crm/test/fill/2/%d", deal), map[string]any{"stageId": info.StageID}, &fill)
+	fields := map[string]any{}
+	for _, code := range card.Required[info.StageID] {
+		if v, ok := fill.Values[code]; ok && (card.Values[code] == nil || card.Values[code] == "") {
+			fields[code] = v
+		}
+	}
+	if len(fields) > 0 {
+		s.json(t, "PATCH", path, map[string]any{"fields": fields}, nil)
+	}
+	all, answers := map[string]string{"registrationNo": "УБ99112233", "passportNo": "E1234567", "phone2": "88112233", "facebook": "fb.com/test",
+		"address": "УБ, СБД", "parentPhone": "99001122", "parentPhone2": "99001133", "parentFacebook": "fb.com/parent"}, map[string]string{}
+	for _, f := range info.Fields {
+		if v, ok := all[f.Key]; ok && !f.Filled {
+			answers[f.Key] = v
+		}
+	}
+	s.json(t, "PUT", path+"/contract-info", map[string]any{"answers": answers}, nil)
+	s.work(t)
+}
+
 // A move whose school items our app makes (CRM_WON_ITEMS) is saved here at once too. The items are made in Bitrix24
 // once it answers, before the move and its "item made" flags, and only once even when an answer was lost.
 func TestWonMoveDoesNotWaitForBitrix(t *testing.T) {
@@ -122,6 +164,7 @@ func TestWonMoveDoesNotWaitForBitrix(t *testing.T) {
 	fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "3701", "3902"
 	fill.Values["UF_CRM_1789722943"], fill.Values["UF_CRM_1795355741"] = "Computer science", "Duolingo 120"
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	s.run(t)
 	s.id = made.ID
 	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
@@ -174,6 +217,7 @@ func TestInvoiceMoveDoesNotWaitForBitrix(t *testing.T) {
 	}
 	s.json(t, "POST", fmt.Sprintf("/admin/v1/crm/test/fill/2/%d", made.ID), map[string]any{"stageId": "C7:EXECUTING"}, &fill)
 	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.contractReady(t, made.ID)
 	s.id = made.ID
 	// The fee's rows, as the contract step left them at 4.1.
 	if err := s.Deps.Bitrix.Call(t.Context(), "crm.item.productrow.set", map[string]any{"ownerType": "D", "ownerId": s.id,
