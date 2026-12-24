@@ -14,8 +14,9 @@ import type {
 } from '@eduline/api';
 
 export type {
-  AdminStudentEnrollment, AdminTrainingClass, AdminTrainingClassDetail, AdminTrainingSession, AdminTrainingStudentDetail,
-  AttendanceMatrixSession, AttendanceMatrixStudent, AttendanceRecord, BulkProgressResult, ClassAttendanceMatrix, ClassSessionItem, CourseStepsResult, KtLine, PlacementAssessment,
+  AdminPlacementTest, AdminStudentEnrollment, AdminTrainingClass, AdminTrainingClassDetail, AdminTrainingSession, AdminTrainingStudentDetail,
+  AttendanceMatrixSession, AttendanceMatrixStudent, AttendanceRecord, BulkProgressResult, ClassAttendanceMatrix, ClassSessionItem, CourseStepsResult, KtLine,
+  PlacementTestAttemptDetail, PlacementTestBand, PlacementTestDraft, PlacementTestOption, PlacementTestQuestion,
   SessionAttendance, StaffMe, TrainingAttendanceHistory, TrainingClass, TrainingCourse,
   TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';

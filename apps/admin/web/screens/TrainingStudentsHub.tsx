@@ -1,7 +1,6 @@
 // Phase 2 Studying Students (/flow/spa for managers/admins/viewers) and Teacher Students (/students).
 //   - Managers on /flow/spa: strictly studying students (active/paused in class), clean rows with zero level-chip clutter.
-//   - Teachers on /students: two clean sub-tabs — "My students" (active/paused in own classes) and "Placement tests".
-//   - Standalone /training/assessments still renders LevelsBoard directly with optional inlineLevelControls.
+//   - Teachers on /students: studying students (active/paused in own classes).
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -9,14 +8,13 @@ import { FileSpreadsheet, Layers, Search, Users } from 'lucide-react';
 import { api, qs } from '../api';
 import { useTrainingT } from '../trainingText';
 import { usePortal, type Me, type Row } from '../lib';
-import { Avatar, Badge, Callout, EmptyState, PageHeader, Segmented, Skeleton } from '../components/ui';
+import { Avatar, Badge, Callout, EmptyState, PageHeader, Skeleton } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { NewStudentButton } from '../components/NewStudent';
 import { useOpenRecord } from '../components/RecordView';
 import { JourneyTabs } from '../components/Phase';
 import { Fold, TodayRow } from './Homes';
-import { AppointmentsSubTab, useOpenAssessments } from './Training';
 import { attendanceTone, isReadyForAbroadLevel, levelColor } from './trainingColors';
 import {
   crmOnlyStudents, crmStudentName, fetchAllPages, isStudyingTrainingStudent, trainingDealStage, trainingPerms,
@@ -32,11 +30,6 @@ type SortMode = 'name' | 'level' | 'attendance' | 'status';
 
 export function TrainingStudentsHub({ me, team, showPhaseTabs = false }: { me: Me; team?: Team; showPhaseTabs?: boolean }) {
   const tr = useTrainingT();
-  const [params, setParams] = useSearchParams();
-  const { openStudent } = useOpenTraining();
-  const openAssess = useOpenAssessments(!showPhaseTabs);
-  const openCount = openAssess.data?.items.length || 0;
-
   const { canViewAll, readOnly } = trainingPerms(me);
   const d = tr.ws.deals;
   const studentsCountQ = useQuery({
@@ -56,14 +49,6 @@ export function TrainingStudentsHub({ me, team, showPhaseTabs = false }: { me: M
     }
     return { deal, spa };
   }, [showPhaseTabs, studentsCountQ.data]);
-
-  const view = !showPhaseTabs && params.get('view') === 'appointments' ? 'appointments' : 'levels';
-  const setView = (nextView: 'levels' | 'appointments') => {
-    const p = new URLSearchParams(params);
-    if (nextView === 'appointments') p.set('view', 'appointments');
-    else p.delete('view');
-    setParams(p, { replace: true });
-  };
 
   return (
     <div className="page">
@@ -87,23 +72,7 @@ export function TrainingStudentsHub({ me, team, showPhaseTabs = false }: { me: M
           </Link>
         ) : (!showPhaseTabs && !readOnly && team ? <NewStudentButton me={me} team={team} /> : undefined)}
       />
-      {!showPhaseTabs && (
-        <Segmented
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'levels', label: tr.myStudentsTab },
-            { value: 'appointments', label: `${tr.placementTab}${openCount > 0 ? ` (${openCount})` : ''}` },
-          ]}
-        />
-      )}
-      <div style={{ marginTop: showPhaseTabs ? 0 : 14 }}>
-        {view === 'levels' ? (
-          <LevelsBoard canViewAll={canViewAll} showCrmOnly={!showPhaseTabs} />
-        ) : (
-          <AppointmentsSubTab readOnly={readOnly} onOpenStudent={(id) => openStudent(id)} />
-        )}
-      </div>
+      <LevelsBoard canViewAll={canViewAll} showCrmOnly={!showPhaseTabs} />
     </div>
   );
 }

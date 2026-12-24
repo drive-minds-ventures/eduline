@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRightLeft, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, ExternalLink, FileText, History, Mail, Phone, UserPlus, X,
+  ArrowLeft, ArrowRightLeft, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, ExternalLink, FileText, History, Mail, Phone, UserPlus, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
@@ -14,7 +14,7 @@ import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
-import { AssessmentModal } from './Training';
+import { PlacementAttemptModal } from './TrainingPlacementAttemptModal';
 import { CLASS_TONE } from './TrainingClasses';
 import { ENROLL_TONE, TransferStudentPanel } from './TrainingClassRoster';
 import { TrainingContractModal } from './TrainingContractModal';
@@ -33,15 +33,10 @@ import type {
   AttendanceRecord,
   ClassSessionItem,
   Page,
-  PlacementAssessment,
   TrainingAttendanceHistory,
   TrainingEnrollment,
   TrainingOverview,
 } from '../../shared/appapi';
-
-const ASSESS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
-  requested: 'warning', scheduled: 'brand', completed: 'success', cancelled: 'neutral',
-};
 
 const LOW_RATE = 0.8;
 const MARK_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -100,7 +95,10 @@ export function TrainingStudentDrawer({
   const [showEnroll, setShowEnroll] = useState(false);
   const [showDoneFlow, setShowDoneFlow] = useState(false);
   const [openStep, setOpenStep] = useState<TrainingFlowStepKey | 'none' | null>(null);
-  const [assessModal, setAssessModal] = useState<{ item: PlacementAssessment; mode: 'schedule' | 'complete' } | null>(null);
+  const [reviewAttemptId, setReviewAttemptId] = useState<string | null>(null);
+  const [showScheduleLegacy, setShowScheduleLegacy] = useState(false);
+  const [legacyScheduledAt, setLegacyScheduledAt] = useState('');
+  const [legacyTestUrl, setLegacyTestUrl] = useState('');
   const [attFilter, setAttFilter] = useState<'' | AttendanceMark>('');
   const [extraAtt, setExtraAtt] = useState<{ items: AttendanceRecord[]; nextCursor: string | null }>({ items: [], nextCursor: null });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -113,6 +111,11 @@ export function TrainingStudentDrawer({
     setShowEnroll(false);
     setShowDoneFlow(false);
     setOpenStep(null);
+    setReviewAttemptId(null);
+    setShowScheduleLegacy(false);
+    setLegacyScheduledAt('');
+    setLegacyTestUrl('');
+    setConfirmState(null);
     setExtraAtt({ items: [], nextCursor: null });
   }, [studentId, classId]);
 
@@ -183,7 +186,6 @@ export function TrainingStudentDrawer({
     qc.invalidateQueries({ queryKey: ['training', 'student-attendance', studentId] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
-    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
     qc.invalidateQueries({ queryKey: ['training', 'courses'] });
     qc.invalidateQueries({ queryKey: ['training', 'contract', studentId] });
     if (cid) {
@@ -208,18 +210,18 @@ export function TrainingStudentDrawer({
       api.patch(`/api/app/training/students/${studentId}/eligibility`, { courseId }),
     onSuccess: () => {
       invalidateAll(activeClassId || undefined);
-      qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
       toast(tr.levelUpdated);
     },
     onError: (e) => toast(errText(e), 'error'),
   });
 
-  const cancelAssessMut = useMutation({
-    mutationFn: (id: string) => api.patch(`/api/app/training/assessments/${id}`, { status: 'cancelled' }),
+  const patchLegacyAssessment = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.patch(`/api/app/training/assessments/${id}`, body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'student', studentId] });
-      qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
-      toast(tr.assessSaved);
+      setShowScheduleLegacy(false);
+      invalidateAll(activeClassId || undefined);
+      toast(a.saved);
     },
     onError: (e) => toast(errText(e), 'error'),
   });
@@ -257,7 +259,7 @@ export function TrainingStudentDrawer({
   const actions: EnrollmentActionId[] = focused
     ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canManageClass, focusedReadyForGrading)
     : [];
-  const busy = patchEnroll.isPending || setEligibility.isPending || cancelAssessMut.isPending;
+  const busy = patchEnroll.isPending || setEligibility.isPending || patchLegacyAssessment.isPending;
 
   const runAction = (id: EnrollmentActionId) => {
     if (!focused || !detail) return;
@@ -326,7 +328,6 @@ export function TrainingStudentDrawer({
   const activeCourses = (coursesQ.data?.items || []).filter((c) => c.active);
   const completedCourseIds = new Set((detail?.progress || []).filter((p) => p.status === 'completed').map((p) => p.courseId));
   const latestAssess = detail?.latestAssessment ?? null;
-  const assessOpen = latestAssess?.status === 'requested' || latestAssess?.status === 'scheduled';
   const canPickLevel = canManageClass || (!readOnly && !detail?.eligibility.eligibleCourseId);
   const canClearLevel = canManageClass && !!detail?.eligibility.eligibleCourseId;
   const showLevelMismatch = !!(
@@ -465,15 +466,21 @@ export function TrainingStudentDrawer({
               </span>
             );
           })}
-          {canClearLevel && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={busy}
-              onClick={() => setConfirmState({ message: tr.clearLevelConfirm(name), danger: true, run: () => setEligibility.mutate(null) })}>
-              <X size={13} /> {tr.clearLevel}
-            </button>
-          )}
+          {canClearLevel && (() => {
+            const hasOpenEnrollment = enrollments.some((e) => e.enrollmentStatus === 'pending' || e.enrollmentStatus === 'active' || e.enrollmentStatus === 'paused');
+            const isTestPlaced = !hasOpenEnrollment && (latestAssess?.method === 'auto_test' || latestAssess?.method === 'self_beginner');
+            const label = isTestPlaced ? tr.placementTest.retakeBtn : tr.clearLevel;
+            const msg = isTestPlaced ? tr.placementTest.retakeConfirm(name) : tr.clearLevelConfirm(name);
+            return (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setConfirmState({ message: msg, danger: true, run: () => setEligibility.mutate(null) })}>
+                <X size={13} /> {label}
+              </button>
+            );
+          })()}
         </div>
       )}
       {canManageClass ? (
@@ -484,47 +491,134 @@ export function TrainingStudentDrawer({
       {showLevelMismatch && focused && (
         <Callout tone="info">{tr.levelMismatchHint(focused.levelCode || focused.courseTitle)}</Callout>
       )}
-      {latestAssess && (
-        <div className="tr-assess-inline">
-          <div className="tr-progress-head">
-            <span className="tr-badge-row" style={{ marginTop: 0 }}>
-              <b className="small">{tr.latestAssessmentTitle}</b>
-              <Badge tone={ASSESS_TONE[latestAssess.status] || 'neutral'}>{tr.assessStatus[latestAssess.status] || latestAssess.status}</Badge>
-              <span className="xtag">{tr.assessFormat[latestAssess.format] || latestAssess.format}</span>
-              {latestAssess.placedLevelCode && <Badge tone="success">{latestAssess.placedLevelCode}</Badge>}
-            </span>
-            {!readOnly && assessOpen && (
-              <span className="row-actions" style={{ flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'schedule' })}>
-                  <CalendarClock size={13} /> {tr.scheduleAssess}
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'complete' })}>
-                  <Check size={13} /> {tr.placeStudent}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => setConfirmState({ message: tr.cancelAssessConfirm(name), danger: true, run: () => cancelAssessMut.mutate(latestAssess.id) })}>
-                  <X size={13} /> {tr.cancelAssess}
-                </button>
-              </span>
+      {!detail.eligibility.eligibleCourseId && detail.hasExpiredPlacementAttempt && (
+        <Callout tone="warning">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span>{tr.placementTest.expiredAttemptCallout}</span>
+            {canManageClass && !readOnly && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={() => setConfirmState({
+                  message: tr.placementTest.retakeConfirm(name),
+                  run: () => setEligibility.mutate(null),
+                })}
+              >
+                {tr.placementTest.retakeBtn}
+              </button>
             )}
           </div>
-          <small className="muted">
-            {[
-              shortDate(latestAssess.createdAt, lang),
-              latestAssess.scheduledAt && `${tr.scheduledAt}: ${new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
-              latestAssess.note,
-            ].filter(Boolean).join(' · ')}
-          </small>
-          {latestAssess.testUrl && (
-            <a href={latestAssess.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-              <ExternalLink size={12} /> {tr.openTest}
-            </a>
-          )}
-        </div>
+        </Callout>
       )}
+      {latestAssess && (() => {
+        const isEarlier = !detail.eligibility.eligibleCourseId && latestAssess.status === 'completed';
+        const isLegacyOpen = (!latestAssess.method || latestAssess.method === 'manual')
+          && (latestAssess.status === 'requested' || latestAssess.status === 'scheduled');
+        return (
+          <div className="tr-assess-inline" style={isEarlier ? { opacity: 0.72 } : undefined}>
+            <div className="tr-progress-head">
+              <span className="tr-badge-row" style={{ marginTop: 0 }}>
+                <b className="small">{tr.latestAssessmentTitle}</b>
+                {isEarlier && <Badge tone="neutral">{tr.placementTest.earlierAttempt}</Badge>}
+                {isLegacyOpen && <Badge tone="warning">{tr.placementTest.legacyRequestBadge}</Badge>}
+                <Badge tone={isEarlier ? 'neutral' : 'info'}>
+                  {tr.placementTest.methodLabels[latestAssess.method || 'manual'] || tr.placementTest.methodLabels.manual}
+                </Badge>
+                {latestAssess.score != null && latestAssess.maxScore != null && (
+                  <Badge tone={isEarlier ? 'neutral' : 'success'}>{latestAssess.score} / {latestAssess.maxScore}</Badge>
+                )}
+                {latestAssess.placedLevelCode && (
+                  <Badge tone={isEarlier ? 'neutral' : 'success'}>{latestAssess.placedLevelCode}</Badge>
+                )}
+              </span>
+              <span className="row-actions">
+                {latestAssess.attemptId && (
+                  <button type="button" className="btn btn-sm" onClick={() => setReviewAttemptId(latestAssess.attemptId!)}>
+                    <FileText size={13} /> {tr.placementTest.reviewAnswersBtn}
+                  </button>
+                )}
+                {isLegacyOpen && canManageClass && !readOnly && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setShowScheduleLegacy((v) => !v);
+                        setLegacyScheduledAt(latestAssess.scheduledAt ? latestAssess.scheduledAt.slice(0, 16) : '');
+                        setLegacyTestUrl(latestAssess.testUrl || '');
+                      }}
+                    >
+                      {tr.placementTest.legacyScheduleBtn}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy}
+                      onClick={() => setConfirmState({
+                        message: tr.placementTest.legacyCancelConfirm(name),
+                        danger: true,
+                        run: () => patchLegacyAssessment.mutate({ id: latestAssess.id, body: { status: 'cancelled' } }),
+                      })}
+                    >
+                      {tr.placementTest.legacyCancelBtn}
+                    </button>
+                  </>
+                )}
+              </span>
+            </div>
+            {isLegacyOpen && showScheduleLegacy && canManageClass && !readOnly && (
+              <div className="stack-sm" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <div className="tr-grid-2">
+                  <label className="form-row">
+                    <span className="form-label">{tr.placementTest.legacyScheduledAtLabel}</span>
+                    <input
+                      className="input"
+                      type="datetime-local"
+                      value={legacyScheduledAt}
+                      onChange={(e) => setLegacyScheduledAt(e.target.value)}
+                    />
+                  </label>
+                  <label className="form-row">
+                    <span className="form-label">{tr.placementTest.legacyTestUrlLabel}</span>
+                    <input
+                      className="input"
+                      type="url"
+                      value={legacyTestUrl}
+                      placeholder="https://..."
+                      onChange={(e) => setLegacyTestUrl(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !legacyScheduledAt}
+                    onClick={() => {
+                      const iso = new Date(legacyScheduledAt).toISOString();
+                      patchLegacyAssessment.mutate({
+                        id: latestAssess.id,
+                        body: { status: 'scheduled', scheduledAt: iso, testUrl: legacyTestUrl.trim() },
+                      });
+                    }}
+                  >
+                    {tr.placementTest.legacySaveSchedule}
+                  </button>
+                </div>
+              </div>
+            )}
+            <small className="muted">
+              {[
+                latestAssess.scheduledAt ? new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
+                latestAssess.testUrl,
+                latestAssess.note,
+              ].filter(Boolean).join(' · ')}
+            </small>
+          </div>
+        );
+      })()}
     </div>
   );
 
@@ -736,7 +830,7 @@ export function TrainingStudentDrawer({
           <AppError error={detailQ.error} onRetry={() => detailQ.refetch()} />
         ) : detail ? (
           <>
-            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow (or Level card for graduates). Teachers: Level card ONLY when unplaced or open assessment. */}
+            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow (or Level card for graduates). Teachers: Level card when unplaced or when a placement assessment exists. */}
             {canViewAll ? (
               flowState ? (
                 flowState.allDone ? (
@@ -759,7 +853,7 @@ export function TrainingStudentDrawer({
                   {renderLevelBody()}
                 </section>
               )
-            ) : (!detail.eligibility.eligibleCourseId || assessOpen) ? (
+            ) : !detail.eligibility.eligibleCourseId || Boolean(latestAssess) ? (
               <section className="card">
                 <header className="card-head"><h2>{tr.levelSectionTitle}</h2></header>
                 {renderLevelBody()}
@@ -927,16 +1021,8 @@ export function TrainingStudentDrawer({
           }}
         />
       )}
-      {assessModal && (
-        <AssessmentModal
-          item={assessModal.item}
-          mode={assessModal.mode}
-          courses={activeCourses}
-          coursesLoading={coursesQ.isLoading}
-          coursesError={coursesQ.error}
-          onRetryCourses={() => coursesQ.refetch()}
-          onClose={() => setAssessModal(null)}
-        />
+      {reviewAttemptId && (
+        <PlacementAttemptModal attemptId={reviewAttemptId} onClose={() => setReviewAttemptId(null)} />
       )}
       <TrainingConfirmModal
         open={!!confirmState}

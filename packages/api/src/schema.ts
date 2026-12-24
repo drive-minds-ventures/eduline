@@ -5905,6 +5905,300 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/training/placement-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the active automated placement test metadata, beginner entry course, and caller's latest attempt summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Placement test info */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlacementTestStudentInfo"];
+                    };
+                };
+                /** @description Student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/placement-test/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a new automated placement test attempt or resume the caller's open attempt */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Resumed open attempt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlacementTestAttempt"];
+                    };
+                };
+                /** @description Started new attempt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlacementTestAttempt"];
+                    };
+                };
+                /** @description Student accounts only / program_not_enrolled */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description profile_required / student_not_active / already_placed / test_unavailable / retake_limit_reached */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/placement-test/attempts/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save partial answers and audio play counts for the caller's in-progress placement test attempt */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        answers?: {
+                            [key: string]: string;
+                        };
+                        audioPlays?: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved answer count and monotonic audio play counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            savedCount: number;
+                            audioPlays?: {
+                                [key: string]: number;
+                            };
+                        };
+                    };
+                };
+                /** @description Student accounts only / program_not_enrolled */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Attempt not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description attempt_closed / attempt_expired / student_not_active / already_placed / profile_required */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/training/placement-test/attempts/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit and grade an automated placement test attempt, placing the student into the matching course level */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        answers?: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Placement test result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlacementTestResult"];
+                    };
+                };
+                /** @description Student accounts only / program_not_enrolled */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Attempt not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description attempt_closed / attempt_expired_empty / already_placed / student_not_active / profile_required / test_unavailable */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/placement-test/beginner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place an unplaced complete beginner directly into the configured entry level course */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Placed in beginner course */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BeginnerPlacementResult"];
+                    };
+                };
+                /** @description Student accounts only / program_not_enrolled */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description profile_required / student_not_active / already_placed / test_unavailable */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/training/assessments": {
         parameters: {
             query?: never;
@@ -5914,7 +6208,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request a mandatory placement assessment (in-person meeting or online test) */
+        /**
+         * Request a mandatory placement assessment (in-person meeting or online test)
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5973,7 +6270,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Cancel caller's own open placement assessment request */
+        /**
+         * Cancel caller's own open placement assessment request
+         * @deprecated
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -15195,7 +15495,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description course_conflict / course_in_use */
+                /** @description course_conflict / course_in_use / course_in_placement_test */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -16726,7 +17026,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List student placement assessment requests (filterable by status, including open = requested + scheduled) */
+        /**
+         * List student placement assessment requests (filterable by status, including open = requested + scheduled)
+         * @deprecated
+         */
         get: {
             parameters: {
                 query?: {
@@ -16772,7 +17075,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Schedule an assessment (time/link) or complete it by placing the student into a course level */
+        /**
+         * Schedule an assessment (time/link) or complete it by placing the student into a course level
+         * @deprecated
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -16822,6 +17128,286 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/training/placement-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the placement test draft, active published version, and attempt stats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Placement test config */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPlacementTest"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Toggle placement test active state or update beginner entry course */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        active?: boolean;
+                        /** Format: uuid */
+                        beginnerCourseId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated placement test */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPlacementTest"];
+                    };
+                };
+                /** @description invalid input / inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description test_not_published */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/training/placement-test/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the automated placement test draft */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlacementTestDraft"] & {
+                        /** Format: uuid */
+                        beginnerCourseId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved placement test */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPlacementTest"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/placement-test/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and publish a new immutable version of the placement test */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        active?: boolean;
+                        /** Format: uuid */
+                        beginnerCourseId?: string | null;
+                        draft?: components["schemas"]["PlacementTestDraft"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Published placement test */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPlacementTest"];
+                    };
+                };
+                /** @description invalid draft / media / inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description draft_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/placement-test/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request a presigned S3 upload URL for a placement test image or audio file */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        filename: string;
+                        /** @enum {string} */
+                        kind: "image" | "audio";
+                        sizeBytes: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Presigned upload target */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            url: string;
+                        };
+                    };
+                };
+                /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/placement-test/attempts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review a student's graded placement test attempt question by question */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Graded attempt detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlacementTestAttemptDetail"];
+                    };
+                };
+                /** @description Attempt not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/home": {
@@ -22436,8 +23022,10 @@ export interface components {
         StudentActivity: {
             /** @description Stays the same when a later action joins the line (at moves) */
             id: string;
-            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, chat (the bell only) */
+            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only) */
             kind: string;
+            /** @description Account id for training placement events */
+            studentId?: string;
             studentName: string;
             dealId: number | null;
             data: {
@@ -22456,6 +23044,12 @@ export interface components {
                 body?: string;
                 /** @description chat: how many are unread */
                 count?: number;
+                /** @description placement_test / placement_beginner: placed level code or title */
+                level?: string;
+                /** @description placement_test: earned score */
+                score?: number;
+                /** @description placement_test: total possible score */
+                maxScore?: number;
             };
             /** Format: date-time */
             at: string;
@@ -23251,6 +23845,7 @@ export interface components {
             openAssessmentId: string | null;
             /** @enum {string|null} */
             openAssessmentStatus: "requested" | "scheduled" | null;
+            hasExpiredPlacementAttempt: boolean;
             isMyStudent: boolean;
             eligibleForCourse: boolean;
         };
@@ -23317,6 +23912,12 @@ export interface components {
             /** @enum {string} */
             format: "in_person" | "online";
             /** @enum {string} */
+            method?: "manual" | "auto_test" | "self_beginner";
+            /** Format: uuid */
+            attemptId?: string | null;
+            score?: number | null;
+            maxScore?: number | null;
+            /** @enum {string} */
             status: "requested" | "scheduled" | "completed" | "cancelled";
             /** Format: date-time */
             scheduledAt: string | null;
@@ -23330,6 +23931,199 @@ export interface components {
             note: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        PlacementCourseRef: {
+            /** Format: uuid */
+            id: string;
+            levelCode: string | null;
+            title: string;
+        };
+        PlacementTestOption: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            imageKey?: string | null;
+            imageUrl?: string | null;
+            isCorrect: boolean;
+        };
+        PlacementTestQuestion: {
+            /** Format: uuid */
+            id: string;
+            prompt: string;
+            passage?: string;
+            points: number;
+            /** Format: uuid */
+            targetCourseId?: string | null;
+            imageKey?: string | null;
+            imageUrl?: string | null;
+            imageAlt?: string;
+            audioKey?: string | null;
+            audioUrl?: string | null;
+            maxAudioPlays?: number | null;
+            options: components["schemas"]["PlacementTestOption"][];
+        };
+        PlacementTestBand: {
+            minScore: number;
+            maxScore: number;
+            courseId: string;
+        };
+        PlacementTestDraft: {
+            title: string;
+            description: string;
+            timeLimitMinutes: number | null;
+            /** @enum {string} */
+            scoringMode: "score_bands";
+            questions: components["schemas"]["PlacementTestQuestion"][];
+            bands: components["schemas"]["PlacementTestBand"][];
+        };
+        PlacementTestVersionInfo: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            title: string;
+            description: string;
+            timeLimitMinutes: number | null;
+            /** @enum {string} */
+            scoringMode: "score_bands";
+            questions: components["schemas"]["PlacementTestQuestion"][];
+            bands: components["schemas"]["PlacementTestBand"][];
+            maxScore: number;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        PlacementTestStats: {
+            totalAttempts: number;
+            submittedAttempts: number;
+            avgScore: number | null;
+        };
+        AdminPlacementTest: {
+            active: boolean;
+            /** Format: uuid */
+            beginnerCourseId: string | null;
+            publishedVersion: number | null;
+            draft: components["schemas"]["PlacementTestDraft"];
+            published: components["schemas"]["PlacementTestVersionInfo"] | null;
+            stats: components["schemas"]["PlacementTestStats"];
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        StudentPlacementOption: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            imageUrl?: string | null;
+        };
+        StudentPlacementQuestion: {
+            /** Format: uuid */
+            id: string;
+            prompt: string;
+            passage?: string;
+            points: number;
+            imageUrl?: string | null;
+            imageAlt?: string;
+            audioUrl?: string | null;
+            maxAudioPlays?: number | null;
+            options: components["schemas"]["StudentPlacementOption"][];
+        };
+        PlacementTestResult: {
+            /** Format: uuid */
+            attemptId: string;
+            score: number;
+            maxScore: number;
+            /** Format: uuid */
+            placedCourseId: string;
+            placedLevelCode: string | null;
+            placedCourseTitle: string;
+            /** Format: date-time */
+            submittedAt: string;
+        };
+        PlacementTestExpiredAttempt: {
+            /** Format: uuid */
+            attemptId: string;
+            answeredCount: number;
+            questionCount: number;
+            canRetake: boolean;
+        };
+        PlacementTestStudentInfo: {
+            available: boolean;
+            hasAudio: boolean;
+            title: string;
+            description: string;
+            questionCount: number;
+            timeLimitMinutes: number | null;
+            beginnerCourse: components["schemas"]["PlacementCourseRef"] | null;
+            /** Format: uuid */
+            activeAttemptId: string | null;
+            expiredAttempt: components["schemas"]["PlacementTestExpiredAttempt"] | null;
+            retakeBlocked: boolean;
+            latestResult: components["schemas"]["PlacementTestResult"] | null;
+        };
+        PlacementTestAttempt: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            title: string;
+            description: string;
+            timeLimitMinutes: number | null;
+            /** @enum {string} */
+            status: "in_progress" | "submitted" | "expired";
+            answers: {
+                [key: string]: string;
+            };
+            audioPlays: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            serverTime: string;
+            questions: components["schemas"]["StudentPlacementQuestion"][];
+        };
+        BeginnerPlacementResult: {
+            /** Format: uuid */
+            placedCourseId: string;
+            placedLevelCode: string | null;
+            placedCourseTitle: string;
+        };
+        PlacementAttemptReviewItem: {
+            /** Format: uuid */
+            questionId: string;
+            prompt: string;
+            passage?: string;
+            imageUrl?: string | null;
+            imageAlt?: string;
+            audioUrl?: string | null;
+            points: number;
+            earnedPoints: number;
+            /** Format: uuid */
+            selectedOptionId: string | null;
+            /** Format: uuid */
+            correctOptionId: string;
+            isCorrect: boolean;
+            options: components["schemas"]["PlacementTestOption"][];
+        };
+        PlacementTestAttemptDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            version: number;
+            /** @enum {string} */
+            status: "in_progress" | "submitted" | "expired";
+            score: number | null;
+            maxScore: number;
+            /** Format: uuid */
+            placedCourseId: string | null;
+            placedLevelCode: string | null;
+            placedCourseTitle: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            submittedAt: string | null;
+            items: components["schemas"]["PlacementAttemptReviewItem"][];
         };
         EnrolledClass: {
             /** Format: uuid */
@@ -23431,6 +24225,7 @@ export interface components {
             graduated: boolean;
             eligibility: components["schemas"]["TrainingEligibility"];
             latestAssessment: components["schemas"]["PlacementAssessment"] | null;
+            hasExpiredPlacementAttempt: boolean;
             enrollments: components["schemas"]["AdminStudentEnrollment"][];
             progress: components["schemas"]["CourseProgress"][];
             attendanceSummary: components["schemas"]["AttendanceSummary"];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeClassCount,
+  autoFillPlacementBands,
   buildAttendanceMarksPayload,
   buildProgressionChains,
   canManuallyEnrollStudent,
@@ -29,6 +30,8 @@ import {
   trainingDealStage,
   trainingStudentFlowSteps,
   validateGenerateSessions,
+  validatePlacementBands,
+  validatePlacementDraft,
 } from '../web/screens/trainingHelpers';
 import { toLocalInput, type Row } from '../web/lib';
 import { attendanceTone, isReadyForAbroadLevel, levelColor, UNPLACED_COLOR } from '../web/screens/trainingColors';
@@ -484,7 +487,7 @@ describe('trainingHelpers', () => {
     expect(isClassStartOverdue({ status: 'cancelled', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
   });
 
-  it('trainingDealStage classifies all 5 stages, early activation, blocked activation, 6B graduate, and returning students', () => {
+  it('trainingDealStage classifies all 4 stages, early activation, blocked activation, 6B graduate, and returning students', () => {
     const base: TrainingStudentOption = {
       accountId: 's1',
       fullName: 'Test Student',
@@ -516,7 +519,7 @@ describe('trainingHelpers', () => {
       eligibleForCourse: false,
     };
     expect(trainingDealStage(base)).toBe('account');
-    expect(trainingDealStage({ ...base, openAssessmentStatus: 'requested' })).toBe('assessment');
+    expect(trainingDealStage({ ...base, openAssessmentStatus: 'requested' })).toBe('account');
     expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', eligibleLevelCode: '1A' })).toBe('placed');
     expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending', contractStatus: 'unsigned' })).toBe('contract');
     expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending', contractStatus: 'pending_guardian' })).toBe('contract');
@@ -634,5 +637,83 @@ describe('crmOnlyStudents', () => {
   });
   it("leaves out accounts the person's own list doesn't have", () => {
     expect(crmOnlyStudents(rows, [], false).map((r) => r.key)).toEqual(['1038:2']);
+  });
+});
+
+describe('placement test score bands', () => {
+  it('validates contiguous bands covering 0..maxScore and catches gaps/overlaps/missing courses', () => {
+    expect(validatePlacementBands([
+      { minScore: 0, maxScore: 2, courseId: 'c1' },
+      { minScore: 3, maxScore: 5, courseId: 'c2' },
+    ], 5)).toEqual({ ok: true, expectedMax: 5 });
+
+    expect(validatePlacementBands([], 5).reason).toBe('empty');
+    expect(validatePlacementBands([{ minScore: 0, maxScore: 5, courseId: '' }], 5).reason).toBe('missing_course');
+    expect(validatePlacementBands([{ minScore: 3, maxScore: 1, courseId: 'c1' }], 5).reason).toBe('invalid_range');
+    expect(validatePlacementBands([{ minScore: 1, maxScore: 5, courseId: 'c1' }], 5).reason).toBe('must_start_zero');
+    expect(validatePlacementBands([
+      { minScore: 0, maxScore: 2, courseId: 'c1' },
+      { minScore: 4, maxScore: 5, courseId: 'c2' },
+    ], 5).reason).toBe('gap_or_overlap');
+    expect(validatePlacementBands([
+      { minScore: 0, maxScore: 3, courseId: 'c1' },
+      { minScore: 3, maxScore: 5, courseId: 'c2' },
+    ], 5).reason).toBe('gap_or_overlap');
+    expect(validatePlacementBands([{ minScore: 0, maxScore: 4, courseId: 'c1' }], 5).reason).toBe('max_mismatch');
+  });
+
+  it('autoFillPlacementBands distributes 0..maxScore evenly without gaps', () => {
+    const filled = autoFillPlacementBands([
+      { minScore: 0, maxScore: 0, courseId: 'c1' },
+      { minScore: 0, maxScore: 0, courseId: 'c2' },
+      { minScore: 0, maxScore: 0, courseId: 'c3' },
+      { minScore: 0, maxScore: 0, courseId: 'c4' },
+    ], 8);
+    expect(filled).toEqual([
+      { minScore: 0, maxScore: 2, courseId: 'c1' },
+      { minScore: 3, maxScore: 4, courseId: 'c2' },
+      { minScore: 5, maxScore: 6, courseId: 'c3' },
+      { minScore: 7, maxScore: 8, courseId: 'c4' },
+    ]);
+    expect(validatePlacementBands(filled, 8).ok).toBe(true);
+  });
+
+  it('keeps all bands when bands.length exceeds maxScore + 1 and flags inactive courses', () => {
+    const many = [
+      { minScore: 0, maxScore: 0, courseId: 'c1' },
+      { minScore: 1, maxScore: 1, courseId: 'c2' },
+      { minScore: 2, maxScore: 2, courseId: 'c3' },
+      { minScore: 3, maxScore: 3, courseId: 'c4' },
+    ];
+    expect(autoFillPlacementBands(many, 2)).toEqual(many);
+    expect(validatePlacementBands(many, 3, new Set(['c1', 'c2', 'c3'])).reason).toBe('inactive_course');
+  });
+
+  it('validatePlacementDraft returns 0-based question index for blank prompts, options, or correct count', () => {
+    const qOk = {
+      prompt: 'Q1',
+      points: 1,
+      options: [
+        { text: 'A', isCorrect: true },
+        { text: 'B', isCorrect: false },
+      ],
+    };
+    expect(validatePlacementDraft({ title: '', questions: [qOk], bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }] })).toEqual({ code: 'missing_title' });
+    expect(validatePlacementDraft({ title: 'T', questions: [], bands: [] })).toEqual({ code: 'no_questions' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [qOk, { prompt: '   ', points: 1, options: [{ text: 'A', isCorrect: true }, { text: 'B', isCorrect: false }] }],
+      bands: [{ minScore: 0, maxScore: 2, courseId: 'c1' }],
+    })).toEqual({ questionIndex: 1, code: 'question_empty' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [{ prompt: 'Q1', points: 1, options: [{ text: 'A', isCorrect: false }, { text: 'B', isCorrect: false }] }],
+      bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }],
+    })).toEqual({ questionIndex: 0, code: 'correct_count' });
+    expect(validatePlacementDraft({
+      title: 'T',
+      questions: [qOk],
+      bands: [{ minScore: 0, maxScore: 1, courseId: 'c1' }],
+    }, new Set(['c1']))).toBeNull();
   });
 });

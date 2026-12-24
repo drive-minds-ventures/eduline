@@ -17,7 +17,7 @@ import { useOpenRecord } from '../components/RecordView';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { levelColor } from './trainingColors';
 import { fetchAllPages, trainingPerms } from './trainingHelpers';
-import type { AdminTrainingSession, Page, PlacementAssessment, TrainingOverview } from '../../shared/appapi';
+import type { AdminTrainingSession, Page, TrainingOverview } from '../../shared/appapi';
 import { DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
 import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
@@ -128,12 +128,11 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
   const tr = useTrainingT();
   const { mode } = useMode();
   const advanced = mode === 'advanced';
-  const { openClass, openStudent } = useOpenTraining();
+  const { openClass } = useOpenTraining();
   const { canManage, canViewAll } = trainingPerms(me);
 
   const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
   const [showSessions, setShowSessions] = useState(true);
-  const [showTests, setShowTests] = useState(true);
   const [showMeetings, setShowMeetings] = useState(true);
   const [showCrm, setShowCrm] = useState(false);
   const [mineOnly, setMineOnly] = useState(!canViewAll);
@@ -156,10 +155,6 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
         cursor,
       })}`),
     ),
-  });
-  const assessQ = useQuery({
-    queryKey: ['training', 'assessments', 'open'],
-    queryFn: () => api.get<Page<PlacementAssessment>>('/api/app/training/assessments?status=open'),
   });
   const coursesQ = useQuery({
     queryKey: ['training', 'courses'],
@@ -194,26 +189,10 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
         });
       }
     }
-    if (showTests) {
-      for (const a of assessQ.data?.items || []) {
-        if (a.status !== 'scheduled' || !a.scheduledAt) continue;
-        const startMs = Date.parse(a.scheduledAt);
-        out.push({
-          id: `tr-test:${a.id}`,
-          start: a.scheduledAt,
-          end: new Date(startMs + 45 * 60_000).toISOString(),
-          allDay: false,
-          color: '#7c3aed',
-          title: `${tr.ws.calTests} · ${a.studentName || ''}`,
-          editable: false,
-          extendedProps: { trTest: a },
-        });
-      }
-    }
     return out;
-  }, [showSessions, showTests, sessionsQ.data, assessQ.data, tr.ws.calTests]);
+  }, [showSessions, sessionsQ.data]);
 
-  const err = sessionsQ.error || assessQ.error;
+  const err = sessionsQ.error;
 
   return (
     <div className="page home-focus">
@@ -225,9 +204,6 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
         <div className="card-chips" role="group" aria-label={tr.ws.calTitle}>
           <button type="button" className={`chip ${showSessions ? 'chip-on' : ''}`} aria-pressed={showSessions} onClick={() => setShowSessions((v) => !v)}>
             {tr.ws.calSessions}
-          </button>
-          <button type="button" className={`chip ${showTests ? 'chip-on' : ''}`} aria-pressed={showTests} onClick={() => setShowTests((v) => !v)}>
-            <span className="tr-dot" style={{ background: '#7c3aed' }} aria-hidden /> {tr.ws.calTests}
           </button>
           <button type="button" className={`chip ${showMeetings ? 'chip-on' : ''}`} aria-pressed={showMeetings} onClick={() => setShowMeetings((v) => !v)}>
             {tr.ws.calMeetings}
@@ -267,7 +243,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
         </div>
       )}
       {sessionsQ.data?.truncated && <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>}
-      {err && <ErrorBox error={err} onRetry={() => { sessionsQ.refetch(); assessQ.refetch(); }} />}
+      {err && <ErrorBox error={err} onRetry={() => { sessionsQ.refetch(); }} />}
       <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
         <CalendarGrid
           items={showCrm ? crmDates.items : []}
@@ -283,9 +259,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           }}
           onExtraEventClick={(props) => {
             const s = props.trSession as AdminTrainingSession | undefined;
-            const a = props.trTest as PlacementAssessment | undefined;
             if (s) openClass(s.classId, s.id);
-            else if (a) openStudent(a.studentId);
           }}
         />
       </Suspense>
