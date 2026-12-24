@@ -1249,6 +1249,68 @@ components:
         error: { type: string }
         message: { type: string }
         errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    HandoverPerson:
+      type: object
+      required: [id, name]
+      properties: { id: { type: integer, description: Bitrix24 user }, name: { type: string } }
+    Handover:
+      type: object
+      required: [id, kind, status, dealId, categoryId, student, phone, from, to, note, reply, signed, createdAt, decidedAt, decidedBy, canOpen, canAnswer]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [offer, request, direct], description: "offer: from asks to. request: to asks from. direct: a manager changed it" }
+        status: { type: string, enum: [pending, accepted, declined, cancelled, outdated] }
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string, description: "Only the first letter while the reader may not know whose it is" }
+        phone: { type: string, description: "For the one who answers an offer, else empty" }
+        from: { $ref: '#/components/schemas/HandoverPerson' }
+        to: { $ref: '#/components/schemas/HandoverPerson' }
+        note: { type: string }
+        reply: { type: string }
+        signed: { type: boolean, description: "The contract was signed before the handover: its bonus stays with from" }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedBy: { type: string }
+        canOpen: { type: boolean }
+        canAnswer: { type: boolean }
+    HandoverList:
+      type: object
+      required: [incoming, outgoing, answers, history]
+      properties:
+        incoming: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        outgoing: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        answers: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        history: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+    HandoverOptions:
+      type: object
+      required: [colleagues, direct, signed, pending]
+      properties:
+        colleagues: { type: array, items: { $ref: '#/components/schemas/HandoverPerson' } }
+        direct: { type: boolean, description: The person may change the consultant at once }
+        signed: { type: boolean }
+        pending: { oneOf: [{ $ref: '#/components/schemas/Handover' }, { type: 'null' }] }
+    HandoverMatch:
+      type: object
+      required: [dealId, categoryId, student, consultant, signed, pending, canOpen, canRequest]
+      properties:
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string }
+        consultant: { $ref: '#/components/schemas/HandoverPerson' }
+        signed: { type: boolean }
+        pending: { type: boolean, description: A handover already waits for an answer }
+        canOpen: { type: boolean }
+        canRequest: { type: boolean }
+    HandoverInput:
+      type: object
+      required: [kind, dealId]
+      properties:
+        kind: { type: string, enum: [offer, request, direct] }
+        dealId: { type: integer }
+        toUser: { type: integer, description: "offer and direct: the new consultant (Bitrix24 user)" }
+        contact: { type: string, description: "request: the phone or e-mail the student was found by" }
+        note: { type: string }
     NewStudentOptions:
       type: object
       required: [programmes]
@@ -5972,6 +6034,74 @@ paths:
         '403': { description: programme_forbidden }
         '409': { description: "already_open, already_adding or match_changed" }
         '503': { description: copy_not_ready }
+  /admin/v1/crm/handovers:
+    get:
+      summary: "Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handovers, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverList' } } } }
+    post:
+      summary: "Offer a student to a colleague, request one from them, or (managers) change the consultant at once"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverInput' } } } }
+      responses:
+        '201': { description: Asked (or changed), content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
+        '400': { description: "bad_consultant or bad_contact" }
+        '403': { description: "forbidden, or no_bitrix_user" }
+        '404': { description: "not_found: no such deal, or not the student with that phone or e-mail" }
+        '409': { description: "already_pending, no_owner or outdated" }
+  /admin/v1/crm/handovers/find:
+    post:
+      summary: "Which colleague has the student with this whole phone number or e-mail. Only the first letter of the name, unless the person may open the card"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [contact], properties: { contact: { type: string } } } } } }
+      responses:
+        '200': { description: Students, content: { application/json: { schema: { type: object, required: [matches], properties: { matches: { type: array, items: { $ref: '#/components/schemas/HandoverMatch' } } } } } } }
+        '400': { description: bad_contact }
+  /admin/v1/crm/handovers/deal/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: "For the student's card: who the student can go to, and the handover that waits"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverOptions' } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+  /admin/v1/crm/handovers/{id}/accept:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Accept: the deal, its items and the app chat go to the new consultant. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handed over, content: { application/json: { schema: { type: object, required: [ok, dealId], properties: { ok: { type: boolean }, dealId: { type: integer } } } } } }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/decline:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Decline, with a reason if they like. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reply: { type: string } } } } } }
+      responses:
+        '204': { description: Declined }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Take it back. The one who asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Taken back }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/seen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "The one who asked has read the answer. Ignored while viewing as someone else"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Saved }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team

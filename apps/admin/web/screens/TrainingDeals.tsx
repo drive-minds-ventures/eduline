@@ -15,6 +15,7 @@ import { daysSince, shortDate, usePortal, type Me, type Row } from '../lib';
 import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { NewStudentButton } from '../components/NewStudent';
+import { HandoversButton } from '../components/Handover';
 import { JourneyTabs } from '../components/Phase';
 import { useOpenRecord } from '../components/RecordView';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
@@ -311,6 +312,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
             />
             <Link className="btn btn-sm" to="/sheet"><Table2 size={15} /> {tr.ws.hubOpenSheet}</Link>
             <button type="button" className="btn btn-ghost btn-sm" onClick={openLegacy}>{d.legacyToggle}</button>
+            {!readOnly && <HandoversButton me={me} />}
             {!readOnly && <NewStudentButton me={me} team={team} />}
           </>
         }
