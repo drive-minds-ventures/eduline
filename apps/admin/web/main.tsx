@@ -34,6 +34,7 @@ import { TrainingStudentsHub } from './screens/TrainingStudentsHub';
 import { TrainingDealsScreen } from './screens/TrainingDeals';
 import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
+import { TasksScreen } from './screens/Tasks';
 import { FilesScreen } from './screens/Files';
 import { UniversitiesScreen } from './screens/Universities';
 import { seesUni } from './uni';
@@ -113,6 +114,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
+        <Route path="/tasks" element={<TasksScreen key={team?.id || 'all'} me={me} team={team} />} />
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>

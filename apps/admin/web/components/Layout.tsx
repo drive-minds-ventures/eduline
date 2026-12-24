@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, BookOpen, FolderOpen, Building2,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, Building2,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -35,6 +35,8 @@ import { useStaff, needsTeam } from '../staff';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
 import { meetingsWaiting, trainingPerms } from '../screens/trainingHelpers';
 import { useFilesT } from '../filesText';
+import { useTaskAlerts } from '../tasks';
+import { useTaskT } from '../tasksText';
 import { useUni } from '../uniText';
 import { seesUni } from '../uni';
 import { TourHost, tourCtx } from './Tour';
@@ -69,6 +71,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const a = useAppT();
   const tr = useTrainingT();
   const ft = useFilesT();
+  const tt = useTaskT();
+  const taskNews = useTaskAlerts(me.persona.viewAs?.label || me.actual.email, !me.persona.viewAs);
   const unreadChats = useUnreadChats(!!access?.chatInbox);
   const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
   const ux = useUX();
@@ -228,6 +232,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
+            <NavLink to="/tasks" title={tt.nav} data-tour="tasks"><ListChecks size={18} />{tt.nav}{taskNews > 0 && <span className="nav-count" aria-label={`${tt.unread}: ${taskNews}`}>{taskNews}</span>}</NavLink>
             <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}

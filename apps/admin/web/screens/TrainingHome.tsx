@@ -15,7 +15,7 @@ import { Avatar, Badge, Callout, Card, EmptyState, Skeleton, Stat, useToast } fr
 import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
-import { Fold } from './Homes';
+import { Fold, MyTasks } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor } from './trainingColors';
@@ -168,7 +168,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     return `${t1}–${t2}`;
   };
 
-  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
+  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /><MyTasks /></>;
 
   if (err) {
     return (

@@ -11545,6 +11545,409 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff tasks: mine, the ones I gave, a team's board, or those about one student record. Finished ones for 14 days */
+        get: {
+            parameters: {
+                query?: {
+                    view?: "mine" | "given" | "team" | "student";
+                    /** @description With view=team: one of the person's teams. An admin may name any, or none for every task */
+                    team?: string;
+                    /** @description With view=student: entityTypeId:itemId */
+                    record?: string;
+                    /** @description all: every finished task */
+                    done?: "all";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tasks the person may see */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffTask"][];
+                            truncated: boolean;
+                        };
+                    };
+                };
+                /** @description not the person's team */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Give a colleague, a team or myself a task (not viewers). Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffTaskInput"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffTask"];
+                    };
+                };
+                /** @description bad title, day, person or team */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description the person can't open that student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What others changed on the person's tasks since they last opened them, and how many of their teams' tasks nobody has taken */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One line a task, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffTaskNews"][];
+                            waiting: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Colleagues a task can be given to */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description By name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: components["schemas"]["StaffTaskPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One task with its history and comments */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Task */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            task: components["schemas"]["StaffTask"];
+                            events: components["schemas"]["StaffTaskEvent"][];
+                        };
+                    };
+                };
+                /** @description no such task, or not the person's to see */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a task (whoever gave it, the team's managers, admins). Logged */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not theirs to delete */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change, move or hand over a task (its person, whoever gave it, the team's managers, admins), or take one nobody has. Logged */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffTaskInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffTask"];
+                    };
+                };
+                /** @description bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not theirs to change */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task, or not the person's to see */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment on a task the person can see (not viewers). Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description empty or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The person has opened the task, so what is on it is no longer new */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Noted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/form-links": {
         parameters: {
             query?: never;
@@ -23709,6 +24112,94 @@ export interface components {
             dueAt: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        /** @description A task on the staff's own board (dashboard, Даалгавар) */
+        StaffTask: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            note: string;
+            /** @enum {string} */
+            status: "todo" | "doing" | "done";
+            urgent: boolean;
+            /** Format: date */
+            dueOn: string | null;
+            /** @description The team whose board it is on; empty for a person in no team */
+            team: string;
+            /**
+             * Format: uuid
+             * @description null: anyone in the team
+             */
+            assigneeId: string | null;
+            assigneeName: string;
+            /** Format: uuid */
+            createdBy: string | null;
+            creatorName: string;
+            /** @description The student's record in the CRM */
+            entityTypeId: number | null;
+            /** Format: int64 */
+            itemId: number | null;
+            /** @description The record's title when it was linked */
+            student: string;
+            comments: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            doneAt: string | null;
+            /** @description Something new by someone else on a task the person has or gave */
+            unread: boolean;
+            canEdit: boolean;
+            /** @description Nobody has it and the person is in its team */
+            canTake: boolean;
+            canDelete: boolean;
+        };
+        /** @description A field left out stays as it is. A new task needs title, and assigneeId or team */
+        StaffTaskInput: {
+            title?: string;
+            note?: string;
+            /** @enum {string} */
+            status?: "todo" | "doing" | "done";
+            urgent?: boolean;
+            /** @description YYYY-MM-DD, or empty for no day */
+            dueOn?: string;
+            team?: string;
+            /** @description Empty: anyone in the team */
+            assigneeId?: string;
+            entityTypeId?: number;
+            /**
+             * Format: int64
+             * @description 0 takes the student off
+             */
+            itemId?: number;
+        };
+        StaffTaskEvent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            /** @enum {string} */
+            kind: "created" | "assigned" | "status" | "edited" | "comment";
+            /** @description The comment, the new status, or the new person's name */
+            body: string;
+        };
+        StaffTaskNews: {
+            /** Format: int64 */
+            eventId: number;
+            /** Format: uuid */
+            taskId: string;
+            title: string;
+            by: string;
+            /** @enum {string} */
+            kind: "created" | "assigned" | "status" | "comment";
+            body: string;
+        };
+        StaffTaskPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teams: string[];
+            me: boolean;
         };
         StudentActivity: {
             /** @description Stays the same when a later action joins the line (at moves) */

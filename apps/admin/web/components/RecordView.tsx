@@ -1,3 +1,4 @@
+import { StudentTaskButton } from './TaskModal';
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -430,6 +431,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       {contactIcons}
       <div className="record-head-actions">
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
+        {me.actual.appRole !== 'viewer' && <StudentTaskButton student={{ entityTypeId: r.entityTypeId, id: r.id, name }} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
         {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}

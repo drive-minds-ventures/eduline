@@ -43,6 +43,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/tasks"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/training"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -103,11 +104,12 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		contractsMod,
 		staff.New(d, crmMod),
 		calendar.New(d, notif, activity),
-		crmMod,   // the staff dashboard's Bitrix24 side, under /admin/v1/crm
-		fin,      // the staff dashboard's accounting, under /admin/v1/finance
-		ktMod,    // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
-		filesMod, // the staff dashboard's file system, under /admin/v1/files
-		dev,      // registers nothing unless DEV_TOOLS_ENABLED
+		crmMod,               // the staff dashboard's Bitrix24 side, under /admin/v1/crm
+		fin,                  // the staff dashboard's accounting, under /admin/v1/finance
+		ktMod,                // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
+		filesMod,             // the staff dashboard's file system, under /admin/v1/files
+		tasks.New(d, crmMod), // the staff's own task board, under /admin/v1/tasks
+		dev,                  // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
 	chatMod.RegisterJobs(d.Jobs)
