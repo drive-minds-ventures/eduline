@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
@@ -135,5 +136,51 @@ func TestSignedContractTodo(t *testing.T) {
 	e.move(t, ownTok, after, "", 200)
 	if got := e.openTodos(t); len(got) != 0 {
 		t.Fatalf("the deal moved on: %v", got)
+	}
+}
+
+// When someone else is responsible for the student by the time more arrives, the open to-do goes to them.
+func TestOpenTodoFollowsTheResponsiblePerson(t *testing.T) {
+	e := openDemo(t)
+	const source = "papers:test-moves"
+	type todo struct {
+		Who  int64
+		Text string
+		Days int
+	}
+	clean := func() { e.Exec(t, `delete from app.staff_todos where source = $1`, source) }
+	clean()
+	t.Cleanup(clean)
+	put := func(text string, who ...int64) []todo {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error { return crm.PutTodo(t.Context(), tx, 1, who, text, source) }); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := e.Pool.Query(t.Context(), `select bitrix_user_id, text, extract(day from now() - created_at)::int
+			from app.staff_todos where source = $1 and done_at is null order by 1`, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[todo])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	put("1 paper", 9101)
+	e.Exec(t, `update app.staff_todos set created_at = now() - interval '3 days 1 hour' where source = $1`, source)
+	for _, x := range []struct {
+		text string
+		who  []int64
+		want []todo
+	}{
+		{"2 papers", []int64{9101}, []todo{{9101, "2 papers", 3}}},
+		{"3 papers", []int64{9102}, []todo{{9102, "3 papers", 3}}},
+		{"4 papers", []int64{9102, 9103}, []todo{{9102, "4 papers", 3}, {9103, "4 papers", 3}}},
+		{"5 papers", nil, []todo{{9102, "5 papers", 3}, {9103, "5 papers", 3}}}, // nobody found: it stays where it is
+	} {
+		if got := put(x.text, x.who...); !slices.Equal(got, x.want) {
+			t.Fatalf("%s for %v: %v, want %v", x.text, x.who, got, x.want)
+		}
 	}
 }

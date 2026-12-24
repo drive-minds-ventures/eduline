@@ -60,13 +60,25 @@ func addTodo(ctx context.Context, tx pgx.Tx, who []int64, deal int64, title, tex
 	return err
 }
 
-// putTodo gives the deal's people the to-do, or puts the new text on the one that is open.
+// putTodo gives the deal's people the to-do, or puts the new text on the one that is open. When someone else hears
+// about the deal by now (another person is responsible for it), the open one moves to them; it keeps the time it was first given.
 func putTodo(ctx context.Context, tx pgx.Tx, deal studentDeal, text, source string) error {
 	tag, err := tx.Exec(ctx, `update app.staff_todos set text = $2 where source = $1 and done_at is null`, source, text)
-	if err != nil || tag.RowsAffected() > 0 || deal.id == 0 || len(deal.who) == 0 {
+	if err != nil || deal.id == 0 || len(deal.who) == 0 {
 		return err
 	}
-	return addTodo(ctx, tx, deal.who, deal.id, deal.title, text, source)
+	if tag.RowsAffected() == 0 {
+		return addTodo(ctx, tx, deal.who, deal.id, deal.title, text, source)
+	}
+	if _, err := tx.Exec(ctx, `insert into app.staff_todos (bitrix_user_id, entity_type_id, item_id, title, text, source, created_at)
+		select who, 2, $2, $3, $4, $5, (select min(created_at) from app.staff_todos where source = $5 and done_at is null)
+		from unnest($1::bigint[]) as who
+		where not exists (select 1 from app.staff_todos where source = $5 and done_at is null and bitrix_user_id = who)`,
+		deal.who, deal.id, deal.title, text, source); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `delete from app.staff_todos where source = $1 and done_at is null and bitrix_user_id <> all($2::bigint[])`, source, deal.who)
+	return err
 }
 
 // ContractSigned: the step that tells staff a contract is signed by everyone who must, run in the signature's
