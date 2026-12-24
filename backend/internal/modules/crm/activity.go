@@ -293,6 +293,12 @@ func (a *Activity) MeetingSettled(ctx context.Context, tx pgx.Tx, meeting, by st
 
 const activityMax = 50
 
+// bellKinds: what the bell lists. It takes the newest bellPerKind of each, so a tab of the bell with rare lines (a signed
+// contract) isn't emptied by many papers.
+var bellKinds = []string{actChoices, actPapers, actForm, actSigned, actMeetingBooked, actMeetingCancelled}
+
+const bellPerKind = 30
+
 type activityRow struct {
 	ID          string       `json:"id"` // "a…" an action, "c…" a chat's new messages
 	Kind        string       `json:"kind"`
@@ -326,8 +332,9 @@ func (m *Module) activity(w http.ResponseWriter, r *http.Request) error {
 			select s.account_id from app.staff_members s left join app.crm_bitrix_tokens t on t.account_id = s.account_id
 			where s.active and coalesce(s.bitrix_user_id, t.bitrix_user_id) = $1
 		), acts as (
-			select 'a' || x.id as id, x.kind, x.student_id, x.deal_id, x.data, x.at from app.student_activity x
-			where x.staff @> array[$1::bigint] order by x.at desc limit $2
+			select 'a' || x.id as id, x.kind, x.student_id, x.deal_id, x.data, x.at from unnest($3::text[]) as k(kind)
+			cross join lateral (select * from app.student_activity a where a.kind = k.kind and a.staff @> array[$1::bigint]
+			                    order by a.at desc limit $2) x
 		), chats as (
 			select distinct on (c.id) 'c' || c.id as id, 'chat' as kind, c.student_id,
 			       coalesce(c.routing_deal_id, s.bitrix_deal_id) as deal_id,
@@ -341,10 +348,10 @@ func (m *Module) activity(w http.ResponseWriter, r *http.Request) error {
 			order by c.id, msg.id desc
 		)
 		select x.id, x.kind, trim(concat_ws(' ', s.last_name, s.first_name)), x.deal_id, x.data, x.at, x.at > seen.at
-		from (select * from acts union all select * from chats) x
+		from (select * from acts union all (select * from chats order by at desc limit $2)) x
 		cross join seen join app.students s on s.account_id = x.student_id
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null
-		order by x.at desc limit $2`, *p.BitrixUserID, activityMax)
+		order by x.at desc`, *p.BitrixUserID, bellPerKind, bellKinds)
 	if err != nil {
 		return err
 	}

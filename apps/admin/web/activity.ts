@@ -3,7 +3,16 @@ import type { StudentActivity } from '@eduline/api';
 import type { Lang } from './i18n';
 import { shortDate, toLocalInput } from './lib';
 
+/** The bell's tabs, by the kind of work. A kind from a newer server is only under "all". */
+export type BellTab = 'all' | 'schools' | 'papers' | 'meetings' | 'chat';
+export const BELL_TABS: BellTab[] = ['all', 'schools', 'papers', 'meetings', 'chat'];
+const TAB_OF: Record<string, BellTab> = {
+  choices: 'schools', papers: 'papers', form: 'papers', signed: 'papers', meeting_booked: 'meetings', meeting_cancelled: 'meetings', chat: 'chat',
+};
+export const inTab = (x: Pick<StudentActivity, 'kind'>, tab: BellTab) => tab === 'all' || TAB_OF[x.kind] === tab;
+
 interface Words {
+  tabs: Record<BellTab, string>; noneHere: string;
   title: string; open: (unread: number) => string; none: string; student: string;
   chose: string; removed: string; order: string; was: string;
   papers: (n: number) => string; paperRemoved: string;
@@ -13,6 +22,7 @@ interface Words {
 
 const WORDS: Record<Lang, Words> = {
   mn: {
+    tabs: { all: 'Бүгд', schools: 'Сургууль', papers: 'Баримт', meetings: 'Уулзалт', chat: 'Чат' }, noneHere: 'Энд одоохондоо юм алга.',
     title: 'Мэдэгдэл', open: (n) => (n ? `Мэдэгдэл: ${n} шинэ` : 'Мэдэгдэл'), none: 'Таны хариуцсан сурагчид аппаар юм хийхэд энд гарна.', student: 'Сурагч',
     chose: 'Сургууль сонголоо', removed: 'Сургууль хаслаа', order: 'Сургуулийнхаа дарааллыг өөрчиллөө', was: 'өмнө нь',
     papers: (n) => (n > 1 ? `${n} баримт илгээлээ` : 'Баримт илгээлээ'), paperRemoved: 'Илгээсэн баримтаа устгалаа',
@@ -20,6 +30,7 @@ const WORDS: Record<Lang, Words> = {
     chat: (n) => (n > 1 ? `${n} шинэ зурвас` : 'Шинэ зурвас'), file: 'Хавсралт',
   },
   en: {
+    tabs: { all: 'All', schools: 'Schools', papers: 'Papers', meetings: 'Meetings', chat: 'Chat' }, noneHere: 'Nothing here yet.',
     title: 'Notifications', open: (n) => (n ? `Notifications: ${n} new` : 'Notifications'), none: 'What your students do in the app shows here.', student: 'Student',
     chose: 'Chose', removed: 'Removed', order: 'Changed the order of their universities', was: 'was',
     papers: (n) => (n > 1 ? `Sent ${n} papers` : 'Sent a paper'), paperRemoved: 'Took back a paper',
@@ -27,6 +38,7 @@ const WORDS: Record<Lang, Words> = {
     chat: (n) => (n > 1 ? `${n} new messages` : 'New message'), file: 'Attachment',
   },
   ko: {
+    tabs: { all: '전체', schools: '대학', papers: '서류', meetings: '상담', chat: '채팅' }, noneHere: '아직 없습니다.',
     title: '알림', open: (n) => (n ? `알림: 새 알림 ${n}개` : '알림'), none: '담당 학생이 앱에서 한 일이 여기에 표시됩니다.', student: '학생',
     chose: '대학 선택', removed: '대학 삭제', order: '대학 순서를 바꿨습니다', was: '이전',
     papers: (n) => (n > 1 ? `서류 ${n}개 제출` : '서류 제출'), paperRemoved: '제출한 서류 삭제',

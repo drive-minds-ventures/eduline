@@ -5835,7 +5835,7 @@ paths:
         '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
   /admin/v1/crm/activity:
     get:
-      summary: "The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 50"
+      summary: "The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 30 of each kind"
       tags: [admin, crm]
       responses:
         '200': { description: Activity, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StudentActivity' } } } } }

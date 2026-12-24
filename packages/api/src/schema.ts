@@ -10283,7 +10283,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 50 */
+        /** The bell: what the person's students did in the app (as viewed), and chats with new messages for them, newest first, at most 30 of each kind */
         get: {
             parameters: {
                 query?: never;

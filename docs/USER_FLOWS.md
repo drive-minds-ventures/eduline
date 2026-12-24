@@ -92,7 +92,8 @@ needs an answer is also a to-do on the home page.
 | Signs the contract | Yes | Yes | See above |
 | Writes in the chat | One line per chat until it is read | No | |
 
-- Anyone can also tick a to-do off. Opening the bell marks its lines read.
+- The bell's tabs: Бүгд, Сургууль (universities), Баримт (papers, forms, signed contracts), Уулзалт, Чат, each with how many are new.
+- Anyone can also tick a to-do off. Opening the bell marks all its lines read, whatever the tab.
 - The card's "Тэмдэглэл, түүх" shows the student's actions between staff's notes and changes, papers taken back too.
   It starts from the day this was released: earlier actions weren't recorded.
 - Not in the bell: tuition receipts (Finance), level tests and KT requests (their own menu counts).

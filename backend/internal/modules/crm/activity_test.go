@@ -130,6 +130,14 @@ func TestStudentActivity(t *testing.T) {
 		t.Fatalf("all accepted: %v", x)
 	}
 
+	// Many papers don't push the universities out of the bell.
+	e.Exec(t, `insert into app.student_activity (student_id, kind, data, deal_id, staff, at) select $1, 'papers', '{"labels":["x"]}', $2, '{1}', now()
+		from generate_series(1, 60)`, e.sid, e.deal)
+	if got := bell(tok); len(got) != 31 || got[30].Kind != "choices" {
+		t.Fatalf("%d lines, the last a %s", len(got), got[len(got)-1].Kind)
+	}
+	e.Exec(t, `delete from app.student_activity where student_id = $1 and data = '{"labels":["x"]}'`, e.sid)
+
 	// The card's history has it all, what the bell leaves out too.
 	card := decode[struct{ Activity []actRow }](t, e.do(t, "GET", e.record, tok, nil), 200)
 	var kinds []string
