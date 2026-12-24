@@ -21,7 +21,7 @@ import { entryRule } from '../../shared/process';
 import { KR } from '../../shared/krflow';
 import { pipelineOf, nextStage, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
-import type { Team } from '../../shared/teams';
+import { SP, type Team } from '../../shared/teams';
 import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
 import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
@@ -61,10 +61,19 @@ const TOP = 5;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 864e5));
 
+type Rec = { entityTypeId: number; id: number };
+
 /** One thing to do: a student (with the row to open) or a Bitrix24 task (with its link). */
 export interface Item { key: string; name: string; text: string; when?: string; late?: boolean; row?: Row; href?: string; rank: number; urgency: number;
   /** A robot's to-do: opens its record, and can be ticked off. */
-  open?: () => void; done?: { label: string; run: () => void } }
+  open?: () => void; rec?: Rec; done?: { label: string; run: () => void } }
+
+/** What «Эхлэх» opens one by one: exactly the records on the visible list, each once (a Bitrix24 task has no card). */
+export function focusQueue(shown: Item[]): Rec[] {
+  const by = new Map<string, Rec>();
+  for (const x of shown) { const r = x.row || x.rec; if (r) by.set(`${r.entityTypeId}:${r.id}`, r); }
+  return [...by.values()];
+}
 
 interface Student { key: string; head: Row; also: Row[]; kind: Kind }
 
@@ -161,7 +170,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   // What robots asked of the person (Settings → Automation): due ones on the list, the rest folded below.
   for (const x of dueTodos) {
     const d = x.dueAt ? daysLate(x.dueAt.slice(0, 10)) : 0;
-    items.push({ key: `todo:${x.id}`, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: d > 0 ? ux.whenLate(d) : ux.whenToday, late: d > 0, rank: 1, urgency: d,
+    items.push({ key: `todo:${x.id}`, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: d > 0 ? ux.whenLate(d) : ux.whenToday, late: d > 0, rank: 1, urgency: d, rec: { entityTypeId: x.entityTypeId, id: x.itemId },
       open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } });
   }
   const tasks = q.data?.tasks || [];
@@ -187,7 +196,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   items.sort((a, b) => a.rank - b.rank || b.urgency - a.urgency);
   const top = items.slice(0, TOP);
   const rest = items.slice(TOP);
-  const focusRows = items.filter((x) => x.row).map((x) => x.row!);
+  const focusRows = focusQueue(top);
   const plain = (s: Student): Item => ({ key: s.key, name: nameOf(s.head), text: describe(s.head, portal, ux).text, row: s.head, rank: 9, urgency: 0 });
   const laterSoon = later.filter((x) => !x.date || x.date > todayIso());
   const otherTasks = tasks.filter((x) => !dueTasks.includes(x));
@@ -479,6 +488,9 @@ const INTAKE_ROUTES = [
   { stage: 'C1:UC_FIUPZ1', label: 'D2' }, { stage: 'C1:UC_Z57UA5', label: 'D4' }, { stage: 'C1:UC_VYB9IX', label: 'KR' },
 ];
 
+/** "4. Нягтлан буцаах": the money goes back to the student, so nothing here was "paid" by them. */
+export const isRefund = (r: Pick<Row, 'entityTypeId'>) => r.entityTypeId === SP.REFUND;
+
 /** Checkbox fields in the card sections of a pipeline (the document checklist). */
 function checklistFields(portal: Portal | undefined, et: number, categoryId: number) {
   const defs = portal?.fields[String(et)] || {};
@@ -649,7 +661,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       : undefined;
     if (ws === 'payments') {
       // The accountant sees the amount and fee type before confirming: the robots e-mail the student right after
-      return <StepMove r={r} stageId={next.id} submit={submit} label={ux.check} confirmLabel={ux.sheetPaidYes} summary={paySummary(r)} />;
+      return <StepMove r={r} stageId={next.id} submit={submit} label={ux.check} confirmLabel={isRefund(r) ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
     }
     return <StepMove r={r} stageId={next.id} submit={submit} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
   };

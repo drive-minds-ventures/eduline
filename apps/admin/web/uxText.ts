@@ -37,7 +37,7 @@ const mn = {
   // confirm sheet
   sheetTitle: (s: string) => `«${s}» руу шилжүүлэх үү?`,
   sheetAfter: 'Үүний дараа:',
-  sheetYes: 'Тийм, шилжүүлэх', sheetPaidYes: 'Тийм, төлсөн гэж тэмдэглэх',
+  sheetYes: 'Тийм, шилжүүлэх', sheetPaidYes: 'Тийм, төлсөн гэж тэмдэглэх', sheetRefundedYes: 'Тийм, мөнгийг буцаасан гэж тэмдэглэх',
   sheetNote: 'Илгээсэн имэйлийг буцааж болохгүй тул энд нэг удаа асууна.',
   sheetAmount: 'Дүн', sheetFee: 'Төлбөрийн төрөл', sheetCheckCard: 'Сурагчийн картыг нээж харах',
   openCard: 'Карт нээх', whatIsThis: 'Энэ юу вэ?', sheetFile: 'Энэ алхамд файл хавсаргана. Картаас хийнэ үү.',
@@ -133,7 +133,7 @@ const en: UX = {
   whenToday: 'Today', whenLate: (d) => `${d} day${d === 1 ? '' : 's'} late`, whenIdle: (d) => `${d} days`, whenNew: 'New', whenDecide: 'Decision',
   sheetTitle: (s) => `Move to “${s}”?`,
   sheetAfter: 'What happens next:',
-  sheetYes: 'Yes, move', sheetPaidYes: 'Yes, mark as paid',
+  sheetYes: 'Yes, move', sheetPaidYes: 'Yes, mark as paid', sheetRefundedYes: 'Yes, mark as refunded',
   sheetNote: "E-mails can't be taken back, so this asks once, here.",
   sheetAmount: 'Amount', sheetFee: 'Fee type', sheetCheckCard: "Open the student's card",
   openCard: 'Open card', whatIsThis: 'What is this?', sheetFile: 'This step needs a file. Please do it from the card.',
