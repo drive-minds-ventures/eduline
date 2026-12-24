@@ -9037,6 +9037,406 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Handovers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HandoverList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Offer a student to a colleague, request one from them, or (managers) change the consultant at once */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HandoverInput"];
+                };
+            };
+            responses: {
+                /** @description Asked (or changed) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                /** @description bad_consultant or bad_contact */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden, or no_bitrix_user */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such deal, or not the student with that phone or e-mail */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_pending, no_owner or outdated */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which colleague has the student with this whole phone number or e-mail. Only the first letter of the name, unless the person may open the card */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        contact: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            matches: components["schemas"]["HandoverMatch"][];
+                        };
+                    };
+                };
+                /** @description bad_contact */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/deal/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** For the student's card: who the student can go to, and the handover that waits */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HandoverOptions"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept: the deal, its items and the app chat go to the new consultant. The one asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Handed over */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            dealId: number;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline, with a reason if they like. The one asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        reply?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Declined */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take it back. The one who asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Taken back */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The one who asked has read the answer. Ignored while viewing as someone else */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saved */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/search": {
         parameters: {
             query?: never;
@@ -23761,6 +24161,74 @@ export interface components {
             errors?: {
                 [key: string]: string;
             };
+        };
+        HandoverPerson: {
+            /** @description Bitrix24 user */
+            id: number;
+            name: string;
+        };
+        Handover: {
+            id: string;
+            /**
+             * @description offer: from asks to. request: to asks from. direct: a manager changed it
+             * @enum {string}
+             */
+            kind: "offer" | "request" | "direct";
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "cancelled" | "outdated";
+            dealId: number;
+            categoryId: number;
+            /** @description Only the first letter while the reader may not know whose it is */
+            student: string;
+            /** @description For the one who answers an offer, else empty */
+            phone: string;
+            from: components["schemas"]["HandoverPerson"];
+            to: components["schemas"]["HandoverPerson"];
+            note: string;
+            reply: string;
+            /** @description The contract was signed before the handover: its bonus stays with from */
+            signed: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedBy: string;
+            canOpen: boolean;
+            canAnswer: boolean;
+        };
+        HandoverList: {
+            incoming: components["schemas"]["Handover"][];
+            outgoing: components["schemas"]["Handover"][];
+            answers: components["schemas"]["Handover"][];
+            history: components["schemas"]["Handover"][];
+        };
+        HandoverOptions: {
+            colleagues: components["schemas"]["HandoverPerson"][];
+            /** @description The person may change the consultant at once */
+            direct: boolean;
+            signed: boolean;
+            pending: components["schemas"]["Handover"] | null;
+        };
+        HandoverMatch: {
+            dealId: number;
+            categoryId: number;
+            student: string;
+            consultant: components["schemas"]["HandoverPerson"];
+            signed: boolean;
+            /** @description A handover already waits for an answer */
+            pending: boolean;
+            canOpen: boolean;
+            canRequest: boolean;
+        };
+        HandoverInput: {
+            /** @enum {string} */
+            kind: "offer" | "request" | "direct";
+            dealId: number;
+            /** @description offer and direct: the new consultant (Bitrix24 user) */
+            toUser?: number;
+            /** @description request: the phone or e-mail the student was found by */
+            contact?: string;
+            note?: string;
         };
         NewStudentOptions: {
             programmes: {

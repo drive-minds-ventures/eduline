@@ -12,6 +12,7 @@ package crm
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -91,6 +92,7 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 	}
 
 	var out []finance.DealSignal
+	moved := map[int64]time.Time{} // when each deal reached its stage
 	seen := map[int64]bool{}
 	add := func(items []item, state string) {
 		for _, it := range items {
@@ -107,6 +109,7 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 			if err != nil {
 				continue
 			}
+			moved[num(it["id"])] = at
 			amount := 0.0
 			fmt.Sscan(jsString(it["opportunity"]), &amount) //nolint:errcheck
 			st := state
@@ -142,6 +145,17 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 	}
 	if out == nil {
 		out = []finance.DealSignal{}
+	}
+	// A student handed over after signing (handovers.go): the contract counts for whoever had them when it was signed,
+	// whether finance reads the deal before or after the handover. The accountant can credit it to someone else.
+	owners, err := m.signedOwners(ctx, slices.Collect(maps.Keys(moved)))
+	if err != nil {
+		return nil, err
+	}
+	for i, d := range out {
+		if j := slices.IndexFunc(owners, func(o signedOwner) bool { return o.deal == d.DealID && o.until.After(moved[d.DealID]) }); j >= 0 {
+			out[i].AssignedTo = owners[j].user
+		}
 	}
 	return out, nil
 }

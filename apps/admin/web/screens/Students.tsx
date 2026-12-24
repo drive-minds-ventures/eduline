@@ -13,6 +13,7 @@ import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '..
 import { useOpenRecord } from '../components/RecordView';
 import { studentKey } from '../components/WorkList';
 import { NewStudentButton } from '../components/NewStudent';
+import { HandoversButton } from '../components/Handover';
 import { UniversityFilter } from '../components/UniversityFilter';
 import { SortControl } from '../components/SortControl';
 import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
@@ -101,6 +102,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
       <PageHeader title={who ? `${ux.students} · ${who}` : ux.students} subtitle={ux.studentsSub} help={ux.tips.students}
         actions={<>
           {assigned && <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button>}
+          {team.kind === 'consultant' && team.id !== 'cc' && <HandoversButton me={me} />}
           <NewStudentButton me={me} team={team} />
         </>} />
       <div className="students-tools">
