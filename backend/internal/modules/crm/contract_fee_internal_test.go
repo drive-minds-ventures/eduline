@@ -47,6 +47,9 @@ func TestKoreaFee(t *testing.T) {
 				t.Fatalf("%s: rows %v, want %v", c.name, got, c.amounts)
 			}
 		}
+		if unpriced := len(fee.Unpriced) > 0; unpriced != (c.name == "no price for the program") {
+			t.Fatalf("%s: unpriced %v", c.name, fee.Unpriced)
+		}
 		if fee.Currency != "KRW" || fee.Fields[fFeeTypeKR] != c.feeType {
 			t.Fatalf("%s: %s %v", c.name, fee.Currency, fee.Fields)
 		}
@@ -64,6 +67,9 @@ func TestMongoliaFee(t *testing.T) {
 		if len(fee.Rows) != 1 || fee.Rows[0].amount() != want || fee.Rows[0].ProductID != 25 || fee.Currency != "MNT" {
 			t.Fatalf("fee type %s: %+v", typ, fee)
 		}
+	}
+	if fee := feeFor(7, item{fFeeTypeMN: "9999"}, rules); len(fee.Rows) != 0 || len(fee.Unpriced) != 1 {
+		t.Fatalf("a fee type without a price: %+v", fee)
 	}
 	if fee := feeFor(7, item{}, rules); len(fee.Rows) != 0 {
 		t.Fatalf("no fee type: %+v", fee)

@@ -341,7 +341,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
           <Callout tone="info" icon={<Shuffle size={18} />} title={`${ft.replanned[ex.replan.kind]} · ${ex.replan.at || ''}`}>{ex.replan.reason || ft.appliedAgain}</Callout>
         )}
         <ContractInfo id={r.id} state={info} />
-        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
+        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
         <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
         {missing.length > 0 && <div className="sflow-missing">{missing.map((c) => <span key={c} className="badge badge-warning">{fieldDef(portal, 2, c)?.label || c}</span>)}</div>}
       </div>

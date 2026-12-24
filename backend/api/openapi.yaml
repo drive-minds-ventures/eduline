@@ -322,10 +322,11 @@ components:
       properties:
         revision: { type: integer }
         submit: { type: boolean }
+        strict: { type: boolean, description: "Check the anket's required questions and formats when it is submitted. App builds from before these checks leave it out, and their answers are taken as they are" }
         answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
     ContractInfo:
       type: object
-      required: [stageId, formKey, fields]
+      required: [stageId, formKey, fields, stops, canOverride]
       properties:
         stageId: { type: string, description: The pipeline's contract stage }
         formKey: { type: string, description: The student's form with the same questions }
@@ -333,13 +334,25 @@ components:
           type: array
           items:
             type: object
-            required: [key, label, options, filled, locked]
+            required: [key, label, options, filled, locked, value, hidden]
             properties:
               key: { type: string }
               label: { type: string }
               options: { type: array, items: { type: string } }
               filled: { type: boolean }
               locked: { type: boolean, description: This person may not type it }
+              value: { type: string, description: 'As the contract prints it, "" when hidden' }
+              hidden: { type: boolean, description: 'Filled in, but not shown: a register or passport number, or a detail this person may not see' }
+        stops:
+          type: array
+          description: What stops the contract although every detail is filled in
+          items:
+            type: object
+            required: [code, about]
+            properties:
+              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk, no_price] }
+              about: { type: array, items: { type: string }, description: 'The schools, questions or answers it is about' }
+        canOverride: { type: boolean, description: 'This person may go on in spite of a visa risk, with a reason' }
     AdvisorFormSummary:
       type: object
       required: [key, title, status, filled, total, due]
@@ -3519,13 +3532,13 @@ paths:
       - { name: et, in: path, required: true, schema: { type: integer, enum: [2] } }
       - { name: id, in: path, required: true, schema: { type: integer } }
     get:
-      summary: Which of the student's and parents' details the contract needs are filled in (never the values)
+      summary: The student's and parents' details as the contract will print them (never the register or passport number), and what stops the contract
       tags: [admin, crm]
       responses:
         '200': { description: The details, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
         '403': { description: No edit permission }
     put:
-      summary: Fill in contract details on the student's contact and their parents' company
+      summary: Fill in or correct contract details on the student's contact and their parents' company
       tags: [admin, crm]
       requestBody:
         required: true
@@ -4746,7 +4759,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -5141,6 +5154,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
+        '409': { description: "Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or no_price", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:

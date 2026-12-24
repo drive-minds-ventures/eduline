@@ -16,7 +16,7 @@ import { SP, teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
-import { canChangeFee, isSeoulDeal } from '../../shared/perms';
+import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
@@ -28,7 +28,7 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { useFT } from '../flowText';
 import { AdvisorForms } from './AdvisorForms';
-import { ContractInfo, useContractInfo } from './ContractInfo';
+import { ContractInfo, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
@@ -132,6 +132,7 @@ export function useRefresh(r: { entityTypeId: number; id: number }) {
     qc.invalidateQueries({ queryKey: ['record'] });
     qc.invalidateQueries({ queryKey: ['records'] });
     qc.invalidateQueries({ queryKey: ['mywork'] });
+    qc.invalidateQueries({ queryKey: ['contract-info'] });
   };
 }
 
@@ -515,7 +516,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const req = next ? r.required[next.id] || [] : [];
   // Intake year and season are filled in with the season everyone is applying for, unless someone changes them
   const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
-  useEffect(() => { setDraft({}); setTarget(null); setStep(0); }, [r.stageId, r.id]);
+  useEffect(() => { setDraft({}); setTarget(null); setStep(0); setRisk(undefined); }, [r.stageId, r.id]);
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
   const contract = useContractInfo(r.entityTypeId, r.id, next?.id);
   const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
@@ -531,10 +532,12 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
   const broken = guardsBroken(rule, { ...r.values, ...draft });
 
+  // A visa risk the server found in answers not saved yet; the saved ones come with the contract's details
+  const [risk, setRisk] = useState<string[]>();
   const move = useMutation({
-    mutationFn: (b: { stageId: string; fields: Record<string, unknown> }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
+    mutationFn: (b: { stageId: string; fields: Record<string, unknown>; reason?: string }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
     onSuccess: (_d, b) => { toast(t.moved(stageInfo(portal, b.stageId).name)); setTarget(null); refresh(); },
-    onError: (e) => toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
+    onError: (e) => e instanceof ApiError && e.code === 'visa_risk' ? setRisk(e.data.about) : toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
   });
   const save = useMutation({
     mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
@@ -592,12 +595,13 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
-                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
             </div>
           </div>
         )}
         {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
-          onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+          onCancel={() => { setTarget(null); setRisk(undefined); }} risk={risk ?? (target === next?.id ? contract.risk : undefined)}
+          onConfirm={(fields, reason) => move.mutate({ stageId: target, fields, reason })} fillTest={r.isTest ? fillTest : undefined} />}
       </section>
     );
   }
@@ -682,7 +686,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             </dl>
           )}
           <div className="nextstep-actions">
-            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0} onClick={() => setTarget(next.id)}
+            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}
               title={stillMissing.length + (contract.left ?? 0) ? t.fillBeforeMove(stillMissing.length + (contract.left ?? 0)) : undefined}>
               {Object.keys(draft).length ? t.saveAndMove : t.moveTo(nice(next.name))} <ArrowRight size={16} />
             </button>
@@ -694,14 +698,17 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
       )}
 
       {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
-        onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+        onCancel={() => { setTarget(null); setRisk(undefined); }} risk={risk ?? (target === next?.id ? contract.risk : undefined)}
+          onConfirm={(fields, reason) => move.mutate({ stageId: target, fields, reason })} fillTest={r.isTest ? fillTest : undefined} />}
     </section>
   );
 }
 
-function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, fillTest }: {
+function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, fillTest, risk }: {
   r: Rec; stageId: string; draft: Record<string, unknown>; setDraft: (d: Record<string, unknown>) => void;
-  onCancel: () => void; onConfirm: (f: Record<string, unknown>) => void; busy: boolean; fillTest?: (s: string) => Promise<void>;
+  onCancel: () => void; onConfirm: (f: Record<string, unknown>, reason?: string) => void; busy: boolean; fillTest?: (s: string) => Promise<void>;
+  /** Visa answers that need a manager's reason before the contract. */
+  risk?: string[];
 }) {
   const { t } = useT();
   const portal = usePortal().data;
@@ -712,12 +719,15 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
   const still = missing.filter((c) => isEmpty(c in draft ? draft[c] : r.values[c], typeOf(c)));
   const danger = info.stage?.semantics === 'failure';
   const ux = useUX();
+  const me = useMe().data;
+  const manager = !!me && isManager(me.persona);
+  const [reason, setReason] = useState('');
   return (
     <Modal title={ux.sheetTitle(info.name)} onClose={onCancel} size="md"
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0} onClick={() => onConfirm(draft)}>{ux.sheetYes}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>
@@ -726,6 +736,8 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
           <ul>{effectsOf(stageId, info.stage?.semantics, ux).map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="muted small">{ux.sheetNote}</p>
         </div>
+        {risk && <RiskCallout about={risk} manager={manager} />}
+        {risk && manager && <RiskReason value={reason} onChange={setReason} />}
         {missing.length > 0 && (
           <div className="req-list">
             {missing.map((code) => {

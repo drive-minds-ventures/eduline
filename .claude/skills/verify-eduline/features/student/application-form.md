@@ -35,4 +35,11 @@ contract: `GET /v1/advisor-forms` lists their `contract_*` form with `due: true`
 - `POST /admin/v1/crm/record/2/{deal}/stage` into the contract stage answers 422 `missing_fields` with what is left.
 - Fill in from either side: the student submits and staff approve, or `PUT …/record/2/{deal}/contract-info`. Then the
   panel says `Гэрээний мэдээлэл бүрэн` and, once the deal's own fields are filled too, the move answers 200.
+- `GET …/contract-info` also lists `stops`: why the contract waits although everything is filled in. The move answers 409
+  with the same code: `choices_pending` (`test.university-*.3` and `.4` have two unanswered choices), `form_unread`,
+  `form_correction`, `two_numbers`, `visa_risk` (a manager or admin passes it with `reason`) and `no_price`.
+- A corrected phone or e-mail is the one printed: approve or save it, move the deal, then read the PDF of `GET /v1/contract`.
+- The new app sends `strict: true`; then a blank required question or a badly written phone, e-mail, register or
+  passport number answers 422. Without it (older builds) the shared forms are accepted as before.
+- A sent form adds a to-do for the deal's responsible person (`GET /admin/v1/crm/todos`); approving or sending it back closes it.
 - The demo's students have made-up passport numbers, so Seoul asks only for Facebook.

@@ -210,7 +210,7 @@ func TestAdvisorTemplateRoundTrips(t *testing.T) {
 					v = "https://example.com"
 				case "string":
 					if q.Format != "" {
-						v = map[string]string{"arc": "990101-5123456", "passport": "E1234567", "phone": "+976 99112233", "postal_code": "02841", "bank_account": "110-123-456789"}[q.Format]
+						v = map[string]string{"arc": "990101-5123456", "passport": "E1234567", "phone": "+976 99112233", "postal_code": "02841", "bank_account": "110-123-456789", "register": "УБ99112233", "email": "info@example.com"}[q.Format]
 					}
 				}
 				answers[q.Code] = []string{v}

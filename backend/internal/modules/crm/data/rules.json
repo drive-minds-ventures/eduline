@@ -1528,7 +1528,8 @@
       "options": [],
       "key": "lastNameLatin",
       "type": "text",
-      "label": "Овог (латинаар)"
+      "label": "Овог (латинаар)",
+      "required": true
     },
     {
       "section": "personal",
@@ -1536,7 +1537,8 @@
       "options": [],
       "key": "firstNameLatin",
       "type": "text",
-      "label": "Нэр (латинаар)"
+      "label": "Нэр (латинаар)",
+      "required": true
     },
     {
       "section": "personal",
@@ -1555,7 +1557,8 @@
       ],
       "key": "gender",
       "type": "select",
-      "label": "Хүйс"
+      "label": "Хүйс",
+      "required": true
     },
     {
       "section": "personal",
@@ -1563,7 +1566,8 @@
       "options": [],
       "key": "birthDate",
       "type": "date",
-      "label": "Төрсөн огноо"
+      "label": "Төрсөн огноо",
+      "required": true
     },
     {
       "section": "personal",
@@ -1571,7 +1575,8 @@
       "options": [],
       "key": "nationality",
       "type": "text",
-      "label": "Иргэншил"
+      "label": "Иргэншил",
+      "required": true
     },
     {
       "section": "personal",
@@ -1580,7 +1585,8 @@
       "key": "passportNo",
       "type": "text",
       "label": "Гадаад пасспортын дугаар",
-      "sensitive": "identity"
+      "sensitive": "identity",
+      "required": true
     },
     {
       "section": "personal",
@@ -1589,7 +1595,8 @@
       "key": "passportExpiry",
       "type": "date",
       "label": "Пасспорт дуусах огноо",
-      "sensitive": "identity"
+      "sensitive": "identity",
+      "required": true
     },
     {
       "section": "personal",
@@ -1623,7 +1630,8 @@
       "options": [],
       "key": "email",
       "type": "email",
-      "label": "И-мэйл"
+      "label": "И-мэйл",
+      "required": true
     },
     {
       "section": "personal",
@@ -1639,7 +1647,8 @@
       "options": [],
       "key": "addressMn",
       "type": "textarea",
-      "label": "Монгол дахь хаяг"
+      "label": "Монгол дахь хаяг",
+      "required": true
     },
     {
       "section": "education",
@@ -1647,7 +1656,8 @@
       "options": [],
       "key": "highSchool",
       "type": "text",
-      "label": "Төгссөн ахлах сургууль"
+      "label": "Төгссөн ахлах сургууль",
+      "required": true
     },
     {
       "section": "education",
@@ -1655,7 +1665,8 @@
       "options": [],
       "key": "highSchoolYear",
       "type": "text",
-      "label": "Төгссөн он"
+      "label": "Төгссөн он",
+      "required": true
     },
     {
       "section": "education",
@@ -1783,7 +1794,8 @@
       "options": [],
       "key": "emergencyName",
       "type": "text",
-      "label": "Яаралтай үед холбоо барих хүн"
+      "label": "Яаралтай үед холбоо барих хүн",
+      "required": true
     },
     {
       "section": "family",
@@ -1791,7 +1803,8 @@
       "options": [],
       "key": "emergencyRelation",
       "type": "text",
-      "label": "Таны хэн болох"
+      "label": "Таны хэн болох",
+      "required": true
     },
     {
       "section": "family",
@@ -1799,7 +1812,8 @@
       "options": [],
       "key": "emergencyPhone",
       "type": "phone",
-      "label": "Яаралтай үеийн утас"
+      "label": "Яаралтай үеийн утас",
+      "required": true
     },
     {
       "section": "language",
@@ -1854,7 +1868,8 @@
       "options": [],
       "key": "sponsorName",
       "type": "text",
-      "label": "Батлан даагчийн овог нэр"
+      "label": "Батлан даагчийн овог нэр",
+      "required": true
     },
     {
       "section": "finance",
@@ -1862,7 +1877,8 @@
       "options": [],
       "key": "sponsorRelation",
       "type": "text",
-      "label": "Таны хэн болох"
+      "label": "Таны хэн болох",
+      "required": true
     },
     {
       "section": "finance",
@@ -1870,7 +1886,8 @@
       "options": [],
       "key": "sponsorJob",
       "type": "text",
-      "label": "Батлан даагчийн ажил, албан тушаал"
+      "label": "Батлан даагчийн ажил, албан тушаал",
+      "required": true
     },
     {
       "section": "finance",
@@ -1918,7 +1935,8 @@
       "key": "visaRefused",
       "type": "yesno",
       "label": "Солонгосын виз татгалзуулж байсан эсэх",
-      "sensitive": "immigration"
+      "sensitive": "immigration",
+      "required": true
     },
     {
       "section": "history",
@@ -1930,7 +1948,8 @@
       "key": "illegalStay",
       "type": "yesno",
       "label": "Хууль бусаар оршин сууж байсан эсэх",
-      "sensitive": "immigration"
+      "sensitive": "immigration",
+      "required": true
     },
     {
       "section": "portal",

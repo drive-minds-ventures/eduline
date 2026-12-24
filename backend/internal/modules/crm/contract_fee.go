@@ -98,6 +98,7 @@ type contractFee struct {
 	Rows     []feeRow
 	Currency string
 	Fields   map[string]any // written with the move
+	Unpriced []string       // deal fields whose choice (fee type, class, school) has no price row
 }
 
 // priceRules are a pipeline's prices, a program's own price before the "any program" one: feeFor takes the first that fits.
@@ -143,6 +144,8 @@ var feeTypeField = map[int]string{3: fClassType, 5: fFeeTypeD4, 7: fFeeTypeMN}
 //   - C9: one row per chosen school (slot order) that has a price for the deal's program. The first paid school costs
 //     its price, every later paid school half. The deal's discount % applies to every row. The KR fee type follows
 //     from the result.
+//
+// A price of 0 is a row; a choice without a row is Unpriced and no contract is made for it.
 func feeFor(cat int, deal item, rules []priceRule) contractFee {
 	fee := contractFee{Fields: map[string]any{}}
 	switch cat {
@@ -159,6 +162,9 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 				fee.Rows = append(fee.Rows, row)
 				break
 			}
+		}
+		if len(fee.Rows) == 0 && !bxEmpty(t) {
+			fee.Unpriced = append(fee.Unpriced, feeTypeField[cat])
 		}
 		if cat == 5 {
 			fee.Fields[fFeeAddedD4] = 1 // a yes/no field: Bitrix24 takes 1 (Cyberio, 19 Dec)
@@ -178,10 +184,12 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 			if err != nil {
 				continue
 			}
+			priced := false
 			for _, r := range rules {
 				if (r.Program != "*" && r.Program != program) || !slices.Contains(r.SchoolIDs, int32(id)) {
 					continue
 				}
+				priced = true
 				if used[r.ID] {
 					break // the school is chosen twice: it pays once, not its "any program" price too
 				}
@@ -195,6 +203,9 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 				}
 				fee.Rows = append(fee.Rows, row)
 				break
+			}
+			if !priced {
+				fee.Unpriced = append(fee.Unpriced, s.school)
 			}
 		}
 		total := 0.0
@@ -274,6 +285,9 @@ func (m *Module) prepareContract(ctx context.Context, p *Portal, deal item, fiel
 	fee, err := m.planContractFee(ctx, p, deal)
 	if err != nil {
 		return fee, err
+	}
+	if stop := m.unpriced(ctx, p, deal, fee); stop != nil {
+		return fee, stop.err()
 	}
 	link, err := m.makeContractPDF(ctx, p, merged(deal, fee.Fields), fee, actualFrom(ctx).Email)
 	if err != nil {
