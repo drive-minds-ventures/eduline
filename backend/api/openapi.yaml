@@ -1233,6 +1233,72 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+    StaffTask:
+      type: object
+      description: "A task on the staff's own board (dashboard, Даалгавар)"
+      required: [id, title, note, status, urgent, dueOn, team, assigneeId, assigneeName, createdBy, creatorName, entityTypeId, itemId, student, comments, createdAt, doneAt, unread, canEdit, canTake, canDelete]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        status: { type: string, enum: [todo, doing, done] }
+        urgent: { type: boolean }
+        dueOn: { type: [string, 'null'], format: date }
+        team: { type: string, description: "The team whose board it is on; empty for a person in no team" }
+        assigneeId: { type: [string, 'null'], format: uuid, description: "null: anyone in the team" }
+        assigneeName: { type: string }
+        createdBy: { type: [string, 'null'], format: uuid }
+        creatorName: { type: string }
+        entityTypeId: { type: [integer, 'null'], description: "The student's record in the CRM" }
+        itemId: { type: [integer, 'null'], format: int64 }
+        student: { type: string, description: "The record's title when it was linked" }
+        comments: { type: integer }
+        createdAt: { type: string, format: date-time }
+        doneAt: { type: [string, 'null'], format: date-time }
+        unread: { type: boolean, description: "Something new by someone else on a task the person has or gave" }
+        canEdit: { type: boolean }
+        canTake: { type: boolean, description: Nobody has it and the person is in its team }
+        canDelete: { type: boolean }
+    StaffTaskInput:
+      type: object
+      description: "A field left out stays as it is. A new task needs title, and assigneeId or team"
+      properties:
+        title: { type: string, maxLength: 200 }
+        note: { type: string, maxLength: 4000 }
+        status: { type: string, enum: [todo, doing, done] }
+        urgent: { type: boolean }
+        dueOn: { type: string, description: "YYYY-MM-DD, or empty for no day" }
+        team: { type: string }
+        assigneeId: { type: string, description: "Empty: anyone in the team" }
+        entityTypeId: { type: integer }
+        itemId: { type: integer, format: int64, description: "0 takes the student off" }
+    StaffTaskEvent:
+      type: object
+      required: [id, at, by, kind, body]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        kind: { type: string, enum: [created, assigned, status, edited, comment] }
+        body: { type: string, description: "The comment, the new status, or the new person's name" }
+    StaffTaskNews:
+      type: object
+      required: [eventId, taskId, title, by, kind, body]
+      properties:
+        eventId: { type: integer, format: int64 }
+        taskId: { type: string, format: uuid }
+        title: { type: string }
+        by: { type: string }
+        kind: { type: string, enum: [created, assigned, status, comment] }
+        body: { type: string }
+    StaffTaskPerson:
+      type: object
+      required: [id, name, teams, me]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        me: { type: boolean }
     StudentActivity:
       type: object
       required: [id, kind, studentName, dealId, data, at, unread]
@@ -6798,6 +6864,76 @@ paths:
       responses:
         '204': { description: Done }
         '404': { description: not the person's open to-do }
+  /admin/v1/tasks:
+    get:
+      summary: "Staff tasks: mine, the ones I gave, a team's board, or those about one student record. Finished ones for 14 days"
+      tags: [admin]
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [mine, given, team, student], default: mine } }
+        - { name: team, in: query, description: "With view=team: one of the person's teams. An admin may name any, or none for every task", schema: { type: string } }
+        - { name: record, in: query, description: "With view=student: entityTypeId:itemId", schema: { type: string } }
+        - { name: done, in: query, description: "all: every finished task", schema: { type: string, enum: [all] } }
+      responses:
+        '200':
+          description: Tasks the person may see
+          content: { application/json: { schema: { type: object, required: [items, truncated], properties: { items: { type: array, items: { $ref: '#/components/schemas/StaffTask' } }, truncated: { type: boolean } } } } }
+        '403': { description: "not the person's team" }
+    post:
+      summary: Give a colleague, a team or myself a task (not viewers). Logged
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTaskInput' } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTask' } } } }
+        '400': { description: "bad title, day, person or team" }
+        '404': { description: "the person can't open that student" }
+  /admin/v1/tasks/news:
+    get:
+      summary: "What others changed on the person's tasks since they last opened them, and how many of their teams' tasks nobody has taken"
+      tags: [admin]
+      responses:
+        '200':
+          description: One line a task, newest first
+          content: { application/json: { schema: { type: object, required: [items, waiting], properties: { items: { type: array, items: { $ref: '#/components/schemas/StaffTaskNews' } }, waiting: { type: integer } } } } }
+  /admin/v1/tasks/people:
+    get:
+      summary: Colleagues a task can be given to
+      tags: [admin]
+      responses:
+        '200': { description: By name, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { $ref: '#/components/schemas/StaffTaskPerson' } } } } } } }
+  /admin/v1/tasks/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One task with its history and comments
+      tags: [admin]
+      responses:
+        '200': { description: Task, content: { application/json: { schema: { type: object, required: [task, events], properties: { task: { $ref: '#/components/schemas/StaffTask' }, events: { type: array, items: { $ref: '#/components/schemas/StaffTaskEvent' } } } } } } }
+        '404': { description: "no such task, or not the person's to see" }
+    patch:
+      summary: "Change, move or hand over a task (its person, whoever gave it, the team's managers, admins), or take one nobody has. Logged"
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTaskInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTask' } } } }
+        '400': { description: bad value }
+        '403': { description: not theirs to change }
+        '404': { description: "no such task, or not the person's to see" }
+    delete:
+      summary: "Delete a task (whoever gave it, the team's managers, admins). Logged"
+      tags: [admin]
+      responses: { '204': { description: Deleted }, '403': { description: not theirs to delete }, '404': { description: no such task } }
+  /admin/v1/tasks/{id}/comments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Comment on a task the person can see (not viewers). Logged
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } } } } }
+      responses: { '204': { description: Added }, '400': { description: empty or too long }, '404': { description: no such task } }
+  /admin/v1/tasks/{id}/seen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: The person has opened the task, so what is on it is no longer new
+      tags: [admin]
+      responses: { '204': { description: Noted }, '404': { description: no such task } }
   /admin/v1/crm/form-links:
     get:
       summary: "Consultants' own registration-form links, and each form's general link (dashboard admin)"

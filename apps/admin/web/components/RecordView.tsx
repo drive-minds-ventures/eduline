@@ -1,3 +1,4 @@
+import { StudentTaskButton } from './TaskModal';
 import { GiveStudentButton } from './Handover';
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
@@ -432,6 +433,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       <div className="record-head-actions">
         {r.canEdit && <GiveStudentButton dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} categoryId={r.entityTypeId === 2 ? r.categoryId : undefined} name={name} />}
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
+        {me.actual.appRole !== 'viewer' && <StudentTaskButton student={{ entityTypeId: r.entityTypeId, id: r.id, name }} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
         {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}
@@ -461,7 +463,7 @@ function SyncButton({ r }: { r: Rec }) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(r.syncedAt!).getTime()) / 60_000));
   const ago = t.syncedAgo(minutes);
   return (
-    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={t.syncNow} aria-label={`${ago}. ${t.syncNow}`}>
+    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={`${ago}. ${t.syncNow}`} aria-label={`${ago}. ${t.syncNow}`}>
       <span>{ago}</span><RefreshCw size={15} className={pull.isPending ? 'spin' : undefined} />
     </button>
   );
