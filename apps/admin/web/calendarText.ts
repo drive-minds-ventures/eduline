@@ -22,6 +22,7 @@ interface CalText {
   hours: string; hoursTitle: (range: string) => string; hoursHint: string; hoursDefault: string; changed: string; resetWeek: string; weekdays: string[]; closed: string; meetingLocation: string; meetingLocationHint: string;
   addTitle: string; editTitle: string; kindsMine: { meeting: string; busy: string; note: string };
   fTitle: string; fNote: string; fLocation: string; fStudentNote: string; save: string; cancel: string; remove: string;
+  removeAsk: (name: string) => string; removeYes: string; keep: string; removeNote: string; removeMeetingNote: string;
   meetingWith: (name: string) => string; removeMeetingHint: string; readOnly: string;
 }
 
@@ -54,6 +55,7 @@ const mn: CalText = {
   weekdays: ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'], closed: 'Амарна',
   addTitle: 'Хуанлид нэмэх', editTitle: 'Засах', kindsMine: { meeting: 'Уулзалт', busy: 'Завгүй', note: 'Тэмдэглэл' },
   fTitle: 'Гарчиг', fNote: 'Тайлбар', fLocation: 'Хаана (өрөө эсвэл видео холбоос)', fStudentNote: 'Сурагчийн бичсэн', save: 'Хадгалах', cancel: 'Болих', remove: 'Цуцлах',
+  removeAsk: (n) => `«${n}» цуцлах уу?`, removeYes: 'Тийм, цуцлах', keep: 'Үгүй, үлдээх', removeNote: 'Хуваариас устна. Буцаах боломжгүй.', removeMeetingNote: 'Хуваариас устаж, сурагчид мэдэгдэл очно. Буцаах боломжгүй.',
   meetingWith: (n) => `Уулзалт: ${n}`, removeMeetingHint: 'Цуцлах эсвэл цагийг өөрчлөхөд сурагчид мэдэгдэл очно.', readOnly: 'Та зөвхөн харах эрхтэй.',
 };
 
@@ -86,6 +88,7 @@ const en: CalText = {
   weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], closed: 'Off',
   addTitle: 'Add to calendar', editTitle: 'Edit', kindsMine: { meeting: 'Meeting', busy: 'Busy', note: 'Note' },
   fTitle: 'Title', fNote: 'Note', fLocation: 'Where (room or video link)', fStudentNote: 'From the student', save: 'Save', cancel: 'Cancel', remove: 'Cancel event',
+  removeAsk: (n) => `Cancel “${n}”?`, removeYes: 'Yes, cancel it', keep: 'No, keep it', removeNote: 'It leaves the calendar. This can’t be undone.', removeMeetingNote: 'It leaves the calendar and the student is notified. This can’t be undone.',
   meetingWith: (n) => `Meeting: ${n}`, removeMeetingHint: 'The student is notified when you cancel or move it.', readOnly: 'You can only view.',
 };
 
@@ -118,6 +121,7 @@ const ko: CalText = {
   weekdays: ['일', '월', '화', '수', '목', '금', '토'], closed: '휴무',
   addTitle: '일정 추가', editTitle: '수정', kindsMine: { meeting: '상담', busy: '바쁨', note: '메모' },
   fTitle: '제목', fNote: '메모', fLocation: '장소 (방 또는 화상 링크)', fStudentNote: '학생 메모', save: '저장', cancel: '닫기', remove: '일정 취소',
+  removeAsk: (n) => `“${n}” 일정을 취소할까요?`, removeYes: '네, 취소합니다', keep: '아니요, 유지', removeNote: '캘린더에서 삭제되며 되돌릴 수 없습니다.', removeMeetingNote: '캘린더에서 삭제되고 학생에게 알림이 갑니다. 되돌릴 수 없습니다.',
   meetingWith: (n) => `상담: ${n}`, removeMeetingHint: '취소하거나 옮기면 학생에게 알림이 갑니다.', readOnly: '보기 전용입니다.',
 };
 
