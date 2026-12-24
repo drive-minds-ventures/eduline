@@ -136,10 +136,10 @@ export function AssessmentStatusCard({
 
   return (
     <Card style={styles.assessmentCard}>
-      <View style={styles.rowBetween}>
-        <View style={styles.metaRow}>
+      <View style={styles.enrollHead}>
+        <View style={[styles.metaRow, { flex: 1, minWidth: 0 }]}>
           <Icon icon={ClipboardCheck} size={16} color="primary" />
-          <Text variant="title" color="primary">
+          <Text variant="title" color="primary" style={{ flex: 1 }}>
             Түвшин тогтоох шалгалт
           </Text>
         </View>

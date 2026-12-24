@@ -239,85 +239,93 @@ export function TrainingCatalogView({
             title="1. Түвшин тогтоох"
             subtitle="Өөрийн түвшинг тогтоож тохирох ангиа нээгээрэй"
           />
-          {openAssessment ? (
-            <AssessmentStatusCard
-              assessment={openAssessment}
-              cancelling={busyAction === 'assessment:cancel'}
-              disabled={isBusy}
-              onCancel={() => void handleCancelAssessment(openAssessment.id)}
-            />
-          ) : (
-            <View style={{ gap: 10 }}>
-              <Card style={{ gap: 10 }}>
-                <View style={styles.metaRow}>
-                  <Icon icon={ClipboardCheck} size={18} color="primary" />
-                  <Text variant="title" color="primary" style={{ flex: 1 }}>
-                    {placementTestQ.data?.title || 'Автомат түвшин тогтоох шалгалт'}
-                  </Text>
-                </View>
-                {placementTestQ.data?.available || placementTestQ.data?.activeAttemptId ? (
-                  <>
-                    <Text variant="caption" color="textMuted">
-                      {placementTestQ.data.description ||
-                        'Унших, дүрэм, сонсголын даалгаварт хариулж өөрт тохирох түвшнээ шууд тогтоолгоорой.'}
-                    </Text>
-                    <View style={styles.chipWrap}>
-                      <Tag label={`${placementTestQ.data.questionCount} асуулт`} tone="info" size="sm" />
-                      {placementTestQ.data.timeLimitMinutes && (
-                        <Tag label={`${placementTestQ.data.timeLimitMinutes} минут`} tone="neutral" size="sm" />
-                      )}
-                    </View>
-                    <Button
-                      label={
-                        placementTestQ.data.activeAttemptId
-                          ? 'Шалгалт үргэлжлүүлэх'
-                          : 'Түвшин тогтоох шалгалт өгөх'
-                      }
-                      disabled={isBusy}
-                      onPress={() => router.push('/training/placement-test')}
-                    />
-                  </>
-                ) : placementTestQ.error && !placementTestQ.data ? (
-                  <View style={{ gap: 8 }}>
-                    <Text variant="caption" color={palette.redDeep}>
-                      {placementTestQ.error}
-                    </Text>
-                    <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={placementTestQ.reload} />
-                  </View>
-                ) : placementTestQ.loading ? (
-                  <ActivityIndicator color={palette.navy} />
-                ) : (
-                  <InfoBanner
-                    title="Шалгалт түр хаалттай"
-                    body="Онлайн түвшин тогтоох шалгалт одоогоор идэвхгүй байна. Зөвлөхтэй холбогдоно уу эсвэл доорх анхан шатны сонголтыг ашиглаарай."
-                    tint={palette.amberSoft}
-                    fg={palette.amberText}
-                  />
-                )}
-              </Card>
-
-              <Card variant="soft" tint={palette.blueSoft} style={{ gap: 10 }}>
-                <View style={styles.metaRow}>
-                  <Icon icon={Sparkles} size={18} color="primary" />
-                  <Text variant="bodyStrong" color="primary" style={{ flex: 1 }}>
-                    Солонгос хэл анх удаа сурч байна уу?
-                  </Text>
-                </View>
-                <Text variant="caption" color="text">
-                  Шалгалт өгөлгүй шууд{' '}
-                  {placementTestQ.data?.beginnerCourse?.levelCode || '1A'} анхан шатны түвшнээс эхлэн анги сонгох боломжтой.
-                </Text>
-                <Button
-                  label={`${placementTestQ.data?.beginnerCourse?.levelCode || '1A'} (Анхан шат)-аас шууд эхлэх`}
-                  variant="outline"
-                  size="sm"
-                  loading={busyAction === 'beginner'}
+          <View style={{ gap: 10 }}>
+            {openAssessment && (
+              <>
+                <AssessmentStatusCard
+                  assessment={openAssessment}
+                  cancelling={busyAction === 'assessment:cancel'}
                   disabled={isBusy}
-                  onPress={handleSelectBeginner}
+                  onCancel={() => void handleCancelAssessment(openAssessment.id)}
                 />
-              </Card>
-            </View>
-          )}
+                <Text variant="caption" color="textMuted">
+                  Та хүлээлгүйгээр доорх онлайн шалгалтыг өгөх эсвэл анхан шатнаас шууд эхлэх боломжтой — өмнөх хүсэлт автоматаар цуцлагдана.
+                </Text>
+              </>
+            )}
+            <Card style={{ gap: 10 }}>
+              <View style={styles.metaRow}>
+                <Icon icon={ClipboardCheck} size={18} color="primary" />
+                <Text variant="title" color="primary" style={{ flex: 1 }}>
+                  {placementTestQ.data?.title || 'Автомат түвшин тогтоох шалгалт'}
+                </Text>
+              </View>
+              {placementTestQ.data?.available || placementTestQ.data?.activeAttemptId || placementTestQ.data?.expiredAttempt ? (
+                <>
+                  <Text variant="caption" color="textMuted">
+                    {placementTestQ.data.description ||
+                      'Унших, дүрэм, сонсголын даалгаварт хариулж өөрт тохирох түвшнээ шууд тогтоолгоорой.'}
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    <Tag label={`${placementTestQ.data.questionCount} асуулт`} tone="info" size="sm" />
+                    {placementTestQ.data.timeLimitMinutes && (
+                      <Tag label={`${placementTestQ.data.timeLimitMinutes} минут`} tone="neutral" size="sm" />
+                    )}
+                  </View>
+                  <Button
+                    label={
+                      placementTestQ.data.activeAttemptId
+                        ? 'Шалгалт үргэлжлүүлэх'
+                        : placementTestQ.data.retakeBlocked
+                          ? 'Шалгалтын төлөв харах'
+                          : placementTestQ.data.expiredAttempt?.canRetake
+                            ? 'Дахин шалгалт өгөх'
+                            : 'Түвшин тогтоох шалгалт өгөх'
+                    }
+                    disabled={isBusy}
+                    onPress={() => router.push('/training/placement-test')}
+                  />
+                </>
+              ) : placementTestQ.error && !placementTestQ.data ? (
+                <View style={{ gap: 8 }}>
+                  <Text variant="caption" color={palette.redDeep}>
+                    {placementTestQ.error}
+                  </Text>
+                  <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={placementTestQ.reload} />
+                </View>
+              ) : placementTestQ.loading ? (
+                <ActivityIndicator color={palette.navy} />
+              ) : (
+                <InfoBanner
+                  title="Шалгалт түр хаалттай"
+                  body="Онлайн түвшин тогтоох шалгалт одоогоор идэвхгүй байна. Зөвлөхтэй холбогдоно уу эсвэл доорх анхан шатны сонголтыг ашиглаарай."
+                  tint={palette.amberSoft}
+                  fg={palette.amberText}
+                />
+              )}
+            </Card>
+
+            <Card variant="soft" tint={palette.blueSoft} style={{ gap: 10 }}>
+              <View style={styles.metaRow}>
+                <Icon icon={Sparkles} size={18} color="primary" />
+                <Text variant="bodyStrong" color="primary" style={{ flex: 1 }}>
+                  Солонгос хэл анх удаа сурч байна уу?
+                </Text>
+              </View>
+              <Text variant="caption" color="text">
+                Шалгалт өгөлгүй шууд{' '}
+                {placementTestQ.data?.beginnerCourse?.levelCode || '1A'} анхан шатны түвшнээс эхлэн анги сонгох боломжтой.
+              </Text>
+              <Button
+                label={`${placementTestQ.data?.beginnerCourse?.levelCode || '1A'} (Анхан шат)-аас шууд эхлэх`}
+                variant="outline"
+                size="sm"
+                loading={busyAction === 'beginner'}
+                disabled={isBusy}
+                onPress={handleSelectBeginner}
+              />
+            </Card>
+          </View>
         </View>
       )}
 

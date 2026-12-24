@@ -18,31 +18,24 @@ export function AudioQuestionPlayer({
   uri,
   maxPlays,
   playsUsed,
-  onPlayCompleted,
+  onPlayStarted,
 }: {
   uri: string;
   maxPlays?: number | null;
   playsUsed: number;
-  onPlayCompleted: () => void;
+  onPlayStarted: () => void;
 }) {
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
   const [playError, setPlayError] = useState(false);
-  const lastFinishRef = useRef(false);
+  const [cycleActive, setCycleActive] = useState(false);
+  const hasStartedCycleRef = useRef(false);
   const seekingRef = useRef(false);
   const focusedRef = useRef(true);
-  const onPlayCompletedRef = useRef(onPlayCompleted);
 
   useEffect(() => {
-    onPlayCompletedRef.current = onPlayCompleted;
-  });
-
-  useEffect(() => {
-    if (status.didJustFinish && !lastFinishRef.current) {
-      lastFinishRef.current = true;
-      onPlayCompletedRef.current();
-    } else if (!status.didJustFinish) {
-      lastFinishRef.current = false;
+    if (status.didJustFinish) {
+      hasStartedCycleRef.current = false;
     }
   }, [status.didJustFinish]);
 
@@ -61,7 +54,8 @@ export function AudioQuestionPlayer({
   );
 
   const hasError = playError || Boolean(status.error);
-  const limitReached = maxPlays != null && maxPlays > 0 && playsUsed >= maxPlays && !status.playing;
+  const inActiveCycle = cycleActive && !status.didJustFinish;
+  const limitReached = maxPlays != null && maxPlays > 0 && playsUsed >= maxPlays && !status.playing && !inActiveCycle;
   const duration = status.duration ?? 0;
   const current = status.currentTime ?? 0;
   const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
@@ -73,7 +67,8 @@ export function AudioQuestionPlayer({
       if (status.playing) {
         player.pause();
       } else {
-        if (status.didJustFinish || (duration > 0 && current >= duration - 0.25)) {
+        const atEnd = status.didJustFinish || (duration > 0 && current >= duration - 0.25);
+        if (atEnd) {
           seekingRef.current = true;
           try {
             await player.seekTo(0);
@@ -81,6 +76,13 @@ export function AudioQuestionPlayer({
             seekingRef.current = false;
           }
           if (!focusedRef.current) return;
+          hasStartedCycleRef.current = false;
+          setCycleActive(false);
+        }
+        if (!hasStartedCycleRef.current) {
+          hasStartedCycleRef.current = true;
+          setCycleActive(true);
+          onPlayStarted();
         }
         player.play();
       }
@@ -90,10 +92,15 @@ export function AudioQuestionPlayer({
   };
 
   const retry = () => {
-    if (limitReached) return;
+    if (maxPlays != null && maxPlays > 0 && playsUsed >= maxPlays && !hasStartedCycleRef.current) return;
     setPlayError(false);
     try {
       player.replace(uri);
+      if (!hasStartedCycleRef.current) {
+        hasStartedCycleRef.current = true;
+        setCycleActive(true);
+        onPlayStarted();
+      }
       player.play();
     } catch {
       setPlayError(true);

@@ -48,10 +48,10 @@ function fmtCountdown(msLeft: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function isPastDeadline(expiresAt: string | null | undefined): boolean {
+function isPastDeadline(expiresAt: string | null | undefined, clockOffsetMs = 0): boolean {
   if (!expiresAt) return false;
   const ms = Date.parse(expiresAt);
-  return !Number.isNaN(ms) && Date.now() >= ms;
+  return !Number.isNaN(ms) && Date.now() + clockOffsetMs >= ms;
 }
 
 function confirmAction(
@@ -86,6 +86,9 @@ export default function PlacementTestScreen() {
   const [err, setErr] = useState<string | null>(null);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [serverExpired, setServerExpired] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [allowLeave, setAllowLeave] = useState(false);
 
   const { reload: reloadInfo } = infoQ;
@@ -102,11 +105,17 @@ export default function PlacementTestScreen() {
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveInFlightRef = useRef(false);
-  const pendingSaveRef = useRef<{ attemptId: string; answers: Record<string, string> } | null>(null);
+  const pendingSaveRef = useRef<{
+    attemptId: string;
+    answers: Record<string, string>;
+    audioPlays: Record<string, number>;
+  } | null>(null);
   const dirtySaveRef = useRef(false);
   const submittingRef = useRef(false);
   const autoSubmittedRef = useRef(false);
   const answersRef = useRef(answers);
+  const audioPlaysRef = useRef(audioPlays);
+  const clockOffsetRef = useRef(0);
   const attemptRef = useRef<PlacementTestAttempt | null>(null);
   const resultRef = useRef<PlacementTestResult | null>(null);
 
@@ -143,12 +152,14 @@ export default function PlacementTestScreen() {
       }
       const job = pendingSaveRef.current;
       pendingSaveRef.current = null;
-      if (attemptRef.current?.id !== job.attemptId || Object.keys(job.answers).length === 0) continue;
+      if (attemptRef.current?.id !== job.attemptId) continue;
+      if (Object.keys(job.answers).length === 0 && Object.keys(job.audioPlays).length === 0) continue;
       saveInFlightRef.current = true;
       try {
-        await savePlacementTestAnswers(job.attemptId, job.answers);
+        await savePlacementTestAnswers(job.attemptId, job.answers, job.audioPlays);
         if (pendingSaveRef.current === null && attemptRef.current?.id === job.attemptId) {
           dirtySaveRef.current = false;
+          setSaveFailed(false);
         }
       } catch (e) {
         if (submittingRef.current || resultRef.current || attemptRef.current?.id !== job.attemptId) {
@@ -158,16 +169,19 @@ export default function PlacementTestScreen() {
         if (e instanceof ApiError && (e.code === 'attempt_expired' || e.code === 'attempt_closed')) {
           pendingSaveRef.current = null;
           dirtySaveRef.current = false;
+          setSaveFailed(false);
           setErr(errorText(e));
           if (e.code === 'attempt_closed') {
             setAttempt(null);
             reloadAll();
           } else {
+            setServerExpired(true);
             setNowMs(Date.now());
           }
           break;
         }
         dirtySaveRef.current = true;
+        setSaveFailed(true);
       } finally {
         saveInFlightRef.current = false;
       }
@@ -175,13 +189,14 @@ export default function PlacementTestScreen() {
   }, [reloadAll]);
 
   const flushSave = useCallback(
-    (attemptId: string, nextAnswers: Record<string, string>) => {
+    (attemptId: string, nextAnswers: Record<string, string>, nextPlays: Record<string, number> = audioPlaysRef.current) => {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      if (Object.keys(nextAnswers).length === 0 || submittingRef.current || resultRef.current) return;
-      pendingSaveRef.current = { attemptId, answers: nextAnswers };
+      if (Object.keys(nextAnswers).length === 0 && Object.keys(nextPlays).length === 0) return;
+      if (submittingRef.current || resultRef.current) return;
+      pendingSaveRef.current = { attemptId, answers: nextAnswers, audioPlays: nextPlays };
       void drainSaveQueue();
     },
     [drainSaveQueue],
@@ -195,8 +210,9 @@ export default function PlacementTestScreen() {
         saveTimerRef.current = null;
       }
       const active = attemptRef.current;
-      if (active && !resultRef.current && dirtySaveRef.current && Object.keys(answersRef.current).length > 0) {
-        void savePlacementTestAnswers(active.id, answersRef.current).catch(() => {});
+      const hasData = Object.keys(answersRef.current).length > 0 || Object.keys(audioPlaysRef.current).length > 0;
+      if (active && !resultRef.current && dirtySaveRef.current && hasData) {
+        void savePlacementTestAnswers(active.id, answersRef.current, audioPlaysRef.current).catch(() => {});
       }
     };
   }, []);
@@ -221,6 +237,14 @@ export default function PlacementTestScreen() {
         reloadMe();
         reloadInfo();
       } catch (e) {
+        if (e instanceof ApiError && e.code === 'attempt_expired_empty') {
+          setAttempt(null);
+          setServerExpired(false);
+          setSaveFailed(false);
+          setErr(errorText(e));
+          reloadAll();
+          return;
+        }
         if (e instanceof ApiError && (e.code === 'already_placed' || e.code === 'attempt_closed')) {
           setAttempt(null);
           reloadAll();
@@ -255,7 +279,8 @@ export default function PlacementTestScreen() {
     );
   });
 
-  // Countdown tick synced to server expiresAt + AppState foreground resync; auto-submit once time runs out.
+  // Countdown tick synced to serverTime offset + AppState foreground resync.
+  // Auto-submit only when at least one answer is saved; on 0-answer timeout return to intro for retake (Option A).
   useEffect(() => {
     if (!attempt || !attempt.expiresAt || result) return;
     const deadline = Date.parse(attempt.expiresAt);
@@ -264,9 +289,15 @@ export default function PlacementTestScreen() {
     const syncClock = () => {
       const now = Date.now();
       setNowMs(now);
-      if (now >= deadline && !autoSubmittedRef.current) {
+      if (now + clockOffsetRef.current >= deadline && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
-        void doSubmit(attempt.id, answersRef.current);
+        if (Object.keys(answersRef.current).length === 0) {
+          setAttempt(null);
+          setErr(errorText(new ApiError(409, 'attempt_expired_empty', 'time expired with no saved answers')));
+          reloadAll();
+        } else {
+          void doSubmit(attempt.id, answersRef.current);
+        }
       }
     };
 
@@ -279,22 +310,30 @@ export default function PlacementTestScreen() {
       clearInterval(id);
       appSub.remove();
     };
-  }, [attempt, result, doSubmit]);
+  }, [attempt, result, doSubmit, reloadAll]);
 
   const handleStart = async () => {
     setBusy('start');
     setErr(null);
     autoSubmittedRef.current = false;
     setAllowLeave(false);
+    setServerExpired(false);
+    setSaveFailed(false);
     try {
       const started = await startPlacementTestAttempt();
       const restored = started.answers ?? {};
+      const restoredPlays = started.audioPlays ?? {};
+      const serverMs = started.serverTime ? Date.parse(started.serverTime) : NaN;
+      const offset = Number.isNaN(serverMs) ? 0 : serverMs - Date.now();
+      clockOffsetRef.current = offset;
+      setClockOffsetMs(offset);
       answersRef.current = restored;
+      audioPlaysRef.current = restoredPlays;
       dirtySaveRef.current = false;
       setNowMs(Date.now());
       setAttempt(started);
       setAnswers(restored);
-      setAudioPlays({});
+      setAudioPlays(restoredPlays);
       setIndex(0);
     } catch (e) {
       setErr(errorText(e));
@@ -305,23 +344,35 @@ export default function PlacementTestScreen() {
   };
 
   const handlePick = (questionId: string, optionId: string) => {
-    if (!attempt || busy === 'submit' || submittingRef.current) return;
-    if (isPastDeadline(attempt.expiresAt)) return;
+    if (!attempt || busy === 'submit' || submittingRef.current || serverExpired) return;
+    if (isPastDeadline(attempt.expiresAt, clockOffsetRef.current)) return;
     const next = { ...answersRef.current, [questionId]: optionId };
     answersRef.current = next;
     dirtySaveRef.current = true;
     setAnswers(next);
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
-      flushSave(attempt.id, answersRef.current);
+      flushSave(attempt.id, answersRef.current, audioPlaysRef.current);
     }, 500);
+  };
+
+  const handleAudioPlayStarted = (questionId: string) => {
+    if (!attempt || busy === 'submit' || submittingRef.current) return;
+    const nextPlays = {
+      ...audioPlaysRef.current,
+      [questionId]: (audioPlaysRef.current[questionId] ?? 0) + 1,
+    };
+    audioPlaysRef.current = nextPlays;
+    dirtySaveRef.current = true;
+    setAudioPlays(nextPlays);
+    flushSave(attempt.id, answersRef.current, nextPlays);
   };
 
   const goIndex = (nextIdx: number) => {
     if (!attempt || busy === 'submit' || submittingRef.current) return;
     if (nextIdx < 0 || nextIdx >= attempt.questions.length) return;
-    if (dirtySaveRef.current && !isPastDeadline(attempt.expiresAt)) {
-      flushSave(attempt.id, answersRef.current);
+    if (dirtySaveRef.current && !serverExpired && !isPastDeadline(attempt.expiresAt, clockOffsetRef.current)) {
+      flushSave(attempt.id, answersRef.current, audioPlaysRef.current);
     }
     setIndex(nextIdx);
   };
@@ -406,8 +457,8 @@ export default function PlacementTestScreen() {
     const safeIndex = total > 0 ? Math.max(0, Math.min(index, total - 1)) : 0;
     const q = attempt.questions[safeIndex];
     const answeredCount = attempt.questions.filter((it) => Boolean(answers[it.id])).length;
-    const msLeft = attempt.expiresAt ? Date.parse(attempt.expiresAt) - nowMs : null;
-    const isExpired = msLeft !== null && msLeft <= 0;
+    const msLeft = attempt.expiresAt ? Date.parse(attempt.expiresAt) - (nowMs + clockOffsetMs) : null;
+    const isExpired = serverExpired || (msLeft !== null && msLeft <= 0);
     const isUrgent = msLeft !== null && msLeft <= 120_000;
 
     if (!q) {
@@ -469,6 +520,20 @@ export default function PlacementTestScreen() {
           })}
         </ScrollView>
 
+        {saveFailed && (
+          <View style={styles.saveWarnRow}>
+            <Text variant="caption" color={palette.amberText} style={{ flex: 1 }}>
+              Хариулт хадгалагдаагүй байна. Интернэт холболтоо шалгана уу.
+            </Text>
+            <Button
+              label="Дахин хадгалах"
+              variant="outline"
+              size="xs"
+              onPress={() => flushSave(attempt.id, answersRef.current, audioPlaysRef.current)}
+            />
+          </View>
+        )}
+
         {err && <InfoBanner title="Анхаар" body={err} tint={palette.redSoft} fg={palette.redDeep} />}
 
         <Card style={styles.questionCard}>
@@ -507,9 +572,7 @@ export default function PlacementTestScreen() {
               uri={q.audioUrl}
               maxPlays={q.maxAudioPlays}
               playsUsed={audioPlays[q.id] ?? 0}
-              onPlayCompleted={() =>
-                setAudioPlays((prev) => ({ ...prev, [q.id]: (prev[q.id] ?? 0) + 1 }))
-              }
+              onPlayStarted={() => handleAudioPlayStarted(q.id)}
             />
           ) : null}
 
@@ -718,7 +781,7 @@ export default function PlacementTestScreen() {
           </Text>
           <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={reloadAll} />
         </Card>
-      ) : info && !info.available && !info.activeAttemptId ? (
+      ) : info && !info.available && !info.activeAttemptId && !info.expiredAttempt && !info.retakeBlocked ? (
         <InfoBanner
           title="Шалгалт одоогоор хаалттай"
           body="Түвшин тогтоох шалгалт түр идэвхгүй байна. Зөвлөхтэй холбогдоно уу эсвэл анхан шатнаас эхлэх сонголтыг ашиглаарай."
@@ -745,21 +808,79 @@ export default function PlacementTestScreen() {
           </View>
 
           <InfoBanner
-            icon={Headphones}
-            title="Сонсголын даалгавар"
-            body="Чихэвч зүүх эсвэл утасныхаа дууг нээж бэлдээрэй. Таны хариултууд автоматаар хадгалагдана."
+            icon={Clock}
+            title="Шалгалтын дүрэм"
+            body="Энэ шалгалтыг нэг удаа өгнө. Эхлүүлсний дараа хугацаа зогсохгүй бөгөөд илгээсний дараа түвшинг зөвхөн сургалтын менежер өөрчилж чадна. Таны хариултууд автоматаар хадгалагдана."
             tint={palette.blueSoft}
             fg={palette.navy}
           />
 
+          {info.hasAudio && (
+            <InfoBanner
+              icon={Headphones}
+              title="Сонсголын даалгавар"
+              body="Чихэвч зүүх эсвэл утасныхаа дууг нээж бэлдээрэй. Зарим бичлэг тоглуулах тооны хязгаартай байж болно."
+              tint={palette.blueSoft}
+              fg={palette.navy}
+            />
+          )}
+
+          {info.retakeBlocked ? (
+            <InfoBanner
+              title="Дахин шалгалт өгөх эрх дууссан"
+              body="Өмнөх оролдлогууд хугацаандаа илгээгдээгүй байна. Сургалтын менежертэй холбогдож дахин өгөх эрх нээлгэнэ үү."
+              tint={palette.amberSoft}
+              fg={palette.amberText}
+            />
+          ) : info.expiredAttempt?.canRetake ? (
+            <InfoBanner
+              title="Өмнөх оролдлогын хугацаа дууссан"
+              body={
+                info.expiredAttempt.answeredCount > 0
+                  ? `Өмнөх оролдлогоос ${info.expiredAttempt.answeredCount}/${info.expiredAttempt.questionCount} хариулт хадгалагдсан байна. Та нэг удаа дахин өгөх эсвэл хадгалагдсан хариултаараа дүгнүүлэх боломжтой.`
+                  : 'Өмнөх оролдлогод хадгалагдсан хариулт байхгүй тул түвшин тогтоогдоогүй. Та нэг удаа дахин өгөх боломжтой.'
+              }
+              tint={palette.amberSoft}
+              fg={palette.amberText}
+            />
+          ) : null}
+
           {err && <InfoBanner title="Анхаар" body={err} tint={palette.redSoft} fg={palette.redDeep} />}
 
-          <Button
-            label={info.activeAttemptId ? 'Шалгалт үргэлжлүүлэх' : 'Шалгалт эхлүүлэх'}
-            loading={busy === 'start'}
-            disabled={busy !== null}
-            onPress={() => void handleStart()}
-          />
+          {!info.retakeBlocked && (info.available || info.activeAttemptId) && (
+            <Button
+              label={
+                info.activeAttemptId
+                  ? 'Шалгалт үргэлжлүүлэх'
+                  : info.expiredAttempt?.canRetake
+                    ? 'Дахин шалгалт өгөх (1 удаа)'
+                    : 'Шалгалт эхлүүлэх'
+              }
+              loading={busy === 'start'}
+              disabled={busy !== null}
+              onPress={() => void handleStart()}
+            />
+          )}
+
+          {info.expiredAttempt && info.expiredAttempt.answeredCount > 0 && (
+            <Button
+              label={`Хадгалагдсан ${info.expiredAttempt.answeredCount} хариултаар дүгнүүлэх`}
+              variant="outline"
+              size="sm"
+              loading={busy === 'submit'}
+              disabled={busy !== null}
+              onPress={() => {
+                const expId = info.expiredAttempt!.attemptId;
+                confirmAction(
+                  'Хадгалагдсан хариултаар дүгнүүлэх үү?',
+                  `${info.expiredAttempt!.answeredCount}/${info.expiredAttempt!.questionCount} хариултаар таны түвшинг тогтооно. Илгээсний дараа өөрчлөх боломжгүй.`,
+                  'Дүгнүүлэх',
+                  'Буцах',
+                  () => void doSubmit(expId, {}),
+                );
+              }}
+            />
+          )}
         </Card>
       ) : null}
     </Screen>
@@ -784,6 +905,15 @@ const styles = StyleSheet.create({
   },
   timerUrgent: {
     backgroundColor: palette.redSoft,
+  },
+  saveWarnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: palette.amberSoft,
   },
   pillStrip: {
     gap: 6,

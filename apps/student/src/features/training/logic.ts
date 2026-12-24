@@ -39,6 +39,10 @@ export function mapTrainingErrorCode(code: string): string {
       return 'Түвшин тогтоох шалгалт одоогоор идэвхгүй байна. Зөвлөхтэй холбогдоно уу.';
     case 'attempt_expired':
       return 'Шалгалтын хугацаа дууссан байна.';
+    case 'attempt_expired_empty':
+      return 'Шалгалтын хугацаа дууссан бөгөөд хадгалагдсан хариулт алга. Дахин шалгалт өгнө үү.';
+    case 'retake_limit_reached':
+      return 'Дахин шалгалт өгөх эрх дууссан байна. Сургалтын менежертэй холбогдоно уу.';
     case 'attempt_closed':
       return 'Энэ шалгалтын оролдлого хаагдсан байна.';
     case 'rate_limited':

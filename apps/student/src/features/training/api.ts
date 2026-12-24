@@ -190,11 +190,15 @@ export function startPlacementTestAttempt(): Promise<PlacementTestAttempt> {
 export function savePlacementTestAnswers(
   attemptId: string,
   answers: Record<string, string>,
-): Promise<{ savedCount: number }> {
-  return api<{ savedCount: number }>(`/v1/training/placement-test/attempts/${attemptId}/answers`, {
-    method: 'PATCH',
-    body: { answers },
-  });
+  audioPlays?: Record<string, number>,
+): Promise<{ savedCount: number; audioPlays?: Record<string, number> }> {
+  return api<{ savedCount: number; audioPlays?: Record<string, number> }>(
+    `/v1/training/placement-test/attempts/${attemptId}/answers`,
+    {
+      method: 'PATCH',
+      body: audioPlays ? { answers, audioPlays } : { answers },
+    },
+  );
 }
 
 export function submitPlacementTestAttempt(
