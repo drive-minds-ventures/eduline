@@ -33,20 +33,23 @@ type Notifier interface {
 func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(KindNotify, m.notifyJob) }
 
 // audienceOf lists the accounts that see post p in their feed: students in its groups (with a signed contract for
-// KT content) and the active guardians of those students, as far as its show_to lets them. Staff aren't in it. Used for the push and for the
+// KT content) and the active guardians of those students, as far as its show_to lets them, without those who
+// registered after a news post (sinceJoined). Staff aren't in it. Used for the push and for the
 // dashboard's "N of M opened". It refers to the post as p.
 const audienceOf = `
 	select s.account_id from app.students s join app.accounts a on a.id = s.account_id
 	where a.kind = 'student' and a.deleted_at is null and p.show_to <> 'guardians'
 	  and (cardinality(p.group_ids) = 0 or s.group_id = any(p.group_ids))
 	  and (not p.requires_contract or s.contract_signed_at is not null)
+	  and ` + sinceJoined + `
 	union
 	select g.guardian_id from app.guardian_links g
 	  join app.students s on s.account_id = g.student_id
 	  join app.accounts a on a.id = g.guardian_id
 	where g.status = 'active' and a.deleted_at is null and p.show_to <> 'students'
 	  and (cardinality(p.group_ids) = 0 or s.group_id = any(p.group_ids))
-	  and (not p.requires_contract or s.contract_signed_at is not null)`
+	  and (not p.requires_contract or s.contract_signed_at is not null)
+	  and ` + sinceJoined
 
 // scheduleNotify books the push for when the post goes live. A post planned for later and then moved has more
 // than one job; each checks the post when it runs, so only the one at the right time sends.

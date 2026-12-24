@@ -4,7 +4,7 @@ import { useGet } from '@/lib/useGet';
 
 export type PostKind = FeedItem['kind'];
 
-/** M40: published posts the student may see (their group, KT only with a signed contract), newest first. */
+/** M40: published posts the student may see (their group, KT only with a signed contract), newest first; no news from before they registered. */
 export function useFeed(kind: PostKind | '' = '', limit = 50) {
   const q = new URLSearchParams({ limit: String(limit) });
   if (kind) q.set('kind', kind);
