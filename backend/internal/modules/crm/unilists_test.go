@@ -139,7 +139,7 @@ func TestUniListsFromBitrix(t *testing.T) {
 		if r.EntityTypeID == 1050 && r.Values["examNo"] == "" && r.Values["note"] == "" {
 			open = r
 		}
-		if slices.Contains(r.Locked, "result") {
+		if r.EntityTypeID == 1050 && slices.Contains(r.Locked, "result") { // of the Seoul consultant's own team
 			locked = r
 		}
 	}
