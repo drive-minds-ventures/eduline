@@ -110,9 +110,17 @@ export function missingFor(p: Portal, entityTypeId: number, item: Record<string,
  *  Eduline classes start. Next-step guidance skips them. */
 export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY']);
 
+/** 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД (D4): "Анхаарах шаардлагатай", a student someone has to contact. */
+export const NEEDS_ATTENTION = 'DT1042_43:UC_95DQXS';
+/** Stages with no next step of their own, though the pipeline lists one after them: after "Анхаарах шаардлагатай" comes
+ *  "ҮЛ ХӨДЛӨХ ХӨРӨНГӨ СУЛЛАСАН" (the collateral is released), and after 8-р улирал comes "Анхаарах шаардлагатай".
+ *  A person decides there: the card offers every stage, and nothing suggests one. */
+export const NO_NEXT_STAGES = new Set(['DT1042_43:UC_ZRMNIE', NEEDS_ATTENTION]);
+
 /** The next process stage after the current one, by sort order. `skip` holds stages that don't apply to this item
  *  (shared/schoolOnly.ts); the item's own stage always counts. */
 export function nextStage(pipe: Pipeline, stageId: string, skip?: Set<string>): Stage | undefined {
+  if (NO_NEXT_STAGES.has(stageId)) return undefined;
   const order = pipe.stages.filter((s) => s.semantics !== 'failure' && ((!SIDE_STAGES.has(s.id) && !skip?.has(s.id)) || s.id === stageId));
   const i = order.findIndex((s) => s.id === stageId);
   return i >= 0 ? order[i + 1] : undefined;

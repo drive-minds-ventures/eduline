@@ -50,6 +50,9 @@ const mn = {
   // record
   nextStep: 'Дараагийн алхам', filledOf: (a: number, b: number) => `${a}/${b} бөглөсөн`,
   fillBeforeMove: (n: number) => `Шилжүүлэхийн өмнө ${n} талбар бөглөнө үү`,
+  stageChanged: (stage: string) => `Сурагч аль хэдийн ${stage ? `«${stage}»` : 'өөр'} шатанд шилжсэн байна. Таны үйлдэл хийгдээгүй: одоогийн шатыг нь хараад дахин шийднэ үү.`,
+  hiddenMissing: (n: number, names: string, who: string) => `Одоохондоо шилжүүлэх боломжгүй. Танд харагдахгүй ${n} талбар дутуу: ${names}. Сурагчийн зөвлөх${who ? ` (${who})` : ''} картад нь бөглөнө.`,
+  noAutoNext: 'Энэ шатны дараагийн алхмыг хүн шийднэ. «Өөр шат руу» дарж сонгоно уу.',
   missingFields: (names: string) => `Одоохондоо шилжүүлэх боломжгүй. Дутуу: ${names}.`, contractDetails: 'гэрээнд хэрэгтэй мэдээлэл',
   whoFills: (name: string) => `Хариуцсан ажилтан${name ? ` (${name})` : ''} сурагчийн картад бөглөнө.`, youFill: 'Та сурагчийн картад бөглөнө үү.', checkingFields: 'Мэдээлэл бүрэн эсэхийг шалгаж байна…',
   pickTeam: 'Баг сонгоно уу. Баггүй хүн хоосон хуудас харна.', badEmail: 'И-мэйл хаягаа зөв бичнэ үү. Жишээ: bat@eduline.mn',
@@ -328,6 +331,9 @@ const en: Dict = {
   save: 'Save', cancel: 'Cancel', edit: 'Edit', close: 'Close', retry: 'Try again', copy: 'Copy', copied: 'Copied', call: 'Call', back: 'Back', done: 'Done', yes: 'Yes', no: 'No', saveOnly: 'Save only', saveAndMove: 'Save and move',
   filled: 'Filled', closeStages: 'Close as', moveStages: 'Move to',
   nextStep: 'Next step', filledOf: (a: number, b: number) => `${a} of ${b} filled`, fillBeforeMove: (n: number) => `Fill ${n} field${n === 1 ? '' : 's'} before moving`,
+  stageChanged: (stage: string) => `This student has already been moved to ${stage ? `“${stage}”` : 'another stage'}. Your move was not made: look at the current stage and decide again.`,
+  hiddenMissing: (n: number, names: string, who: string) => `Can’t move yet. ${n} field${n === 1 ? '' : 's'} you can’t see ${n === 1 ? 'is' : 'are'} empty: ${names}. The student’s consultant${who ? ` (${who})` : ''} has to fill ${n === 1 ? 'it' : 'them'} in on the card.`,
+  noAutoNext: 'A person decides what comes after this stage. Choose it with “Move to another stage”.',
   missingFields: (names: string) => `Can’t move yet. Missing: ${names}.`, contractDetails: 'details the contract needs',
   whoFills: (name: string) => `The responsible person${name ? ` (${name})` : ''} fills this in on the student’s card.`, youFill: 'Fill this in on the student’s card.', checkingFields: 'Checking that nothing is missing…',
   pickTeam: 'Choose a team. A person without one sees an empty page.', badEmail: 'Enter a valid e-mail, for example bat@eduline.mn',
@@ -426,6 +432,9 @@ const en: Dict = {
 
 const ko: Dict = {
   ...en,
+  stageChanged: (stage: string) => `이 학생은 이미 ${stage ? `“${stage}”` : '다른'} 단계로 이동했습니다. 이동하지 않았으니 현재 단계를 확인하고 다시 결정하세요.`,
+  hiddenMissing: (n: number, names: string, who: string) => `아직 이동할 수 없습니다. 볼 수 없는 항목 ${n}개가 비어 있습니다: ${names}. 담당 상담사${who ? `(${who})` : ''}가 카드에서 입력해야 합니다.`,
+  noAutoNext: '이 단계 다음은 담당자가 정합니다. 다른 단계로 이동에서 선택하세요.',
   cols: { ...en.cols, LANG: 'ko' }, groupTeam: '팀 시트 열', contractDocNo: (n: string) => `Bitrix24 문서 번호: ${n}`,
   fileStays: '이 대시보드에만 보관되고 Bitrix24로 보내지 않아요',
   appRole: 'API 권한', appRoleHint: '학생 정보를 바꾸려면 상담사 또는 편집자 권한이 필요해요. 열람자는 보기만 해요.', appRoles: { viewer: '열람자', consultant: '상담사', editor: '편집자', admin: '관리자' },

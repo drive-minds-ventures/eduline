@@ -89,8 +89,10 @@ type Record struct {
 	Siblings     []related           `json:"siblings"`
 	Chat         *chatLink           `json:"chat"`
 	Required     map[string][]string `json:"required"`
-	Card         any                 `json:"card"`
-	CanEdit      bool                `json:"canEdit"`
+	// HiddenMissing: by stage, the names of required fields that are empty and that this person may not see (process.go).
+	HiddenMissing map[string][]string `json:"hiddenMissing"`
+	Card          any                 `json:"card"`
+	CanEdit       bool                `json:"canEdit"`
 	// SyncedAt: when our copy last read this record from Bitrix24; nil when the card came from Bitrix24 itself.
 	SyncedAt *time.Time `json:"syncedAt"`
 	// BitrixID: Bitrix24's number for the record, for "Open in Bitrix24". It differs from Id for a record made in our
@@ -220,7 +222,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	rec := &Record{contact: contactID, EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
 		AssignedByID: ref.AssignedByID, CreatedTime: it["createdTime"], UpdatedTime: it["updatedTime"], MovedTime: movedOr(it),
 		Comments: []comment{}, TypeTitle: portal.entityTitle(et), Values: map[string]any{}, Hidden: []string{}, Children: []child{},
-		Siblings: []related{}, Required: map[string][]string{}, Card: portal.card(fmt.Sprintf("%d:%d", et, ref.CategoryID)), CanEdit: CanEdit(p, ref)}
+		Siblings: []related{}, Required: map[string][]string{}, HiddenMissing: map[string][]string{}, Card: portal.card(fmt.Sprintf("%d:%d", et, ref.CategoryID)), CanEdit: CanEdit(p, ref)}
 
 	if et == 2 {
 		for _, t := range childTypes {
@@ -287,6 +289,9 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 			}
 			rec.Required[s.ID] = req
 		}
+	}
+	if rec.CanEdit {
+		rec.HiddenMissing = hiddenGaps(portal, et, it, hidden)
 	}
 	for code := range portal.Fields[strconv.Itoa(et)] {
 		if !hidden[code] {

@@ -7341,7 +7341,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it) */
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read ••• */
         get: {
             parameters: {
                 query?: never;
@@ -8748,6 +8748,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         stageId: string;
+                        /** @description The stage the person saw. When the record is at another one by now, nothing changes (409 stage_changed) */
+                        fromStageId?: string;
                         /** @description field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…) */
                         fields?: {
                             [key: string]: unknown;
@@ -8783,7 +8785,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
+                /** @description stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11447,7 +11449,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** With entityTypeId and itemId: one record's history. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's */
+        /** With entityTypeId and itemId: one record's history, for those who may open the record. Values of fields hidden from the person read •••. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's */
         get: {
             parameters: {
                 query?: {
@@ -11471,8 +11473,15 @@ export interface paths {
                         "application/json": components["schemas"]["CrmLogRow"][];
                     };
                 };
-                /** @description not a manager */
+                /** @description not a manager, or (one record) not this persona's to open */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record (admins still get its history) */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };

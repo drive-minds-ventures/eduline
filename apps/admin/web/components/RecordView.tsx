@@ -7,6 +7,7 @@ import {
   ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload, Smartphone, Route, Info, NotebookPen, FileText,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { isStageChanged, moveProblem, moveRecord } from '../moves';
 import { goPath } from '../backend';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, toLocalInput, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
@@ -24,7 +25,7 @@ import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
 import { fileStaysHere } from '../../shared/sensitive';
-import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
+import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
@@ -46,6 +47,8 @@ export interface Rec {
   children: { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; typeTitle: string; movedTime?: string }[];
   siblings: { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; canRead: boolean }[];
   chat: { url: string } | null;
+  /** By stage: the names of empty required fields this person may not see, so the consultant has to fill them in. */
+  hiddenMissing?: Record<string, string[]>;
   required: Record<string, string[]>; card: { title: string; fields: string[] }[];
   canEdit: boolean; isTest: boolean;
   /** When our copy last read the record from Bitrix24; null when the card came from Bitrix24 itself. */
@@ -539,9 +542,13 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   // A visa risk the server found in answers not saved yet; the saved ones come with the contract's details
   const [risk, setRisk] = useState<string[]>();
   const move = useMutation({
-    mutationFn: (b: { stageId: string; fields: Record<string, unknown>; reason?: string }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
+    mutationFn: (b: { stageId: string; fields: Record<string, unknown>; reason?: string }) => moveRecord(r, r.stageId, b.stageId, b.fields, b.reason),
     onSuccess: (_d, b) => { toast(t.moved(stageInfo(portal, b.stageId).name)); setTarget(null); refresh(); },
-    onError: (e) => e instanceof ApiError && e.code === 'visa_risk' ? setRisk(e.data.about) : toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'visa_risk') return setRisk(e.data.about);
+      toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : moveProblem(e, portal, t), 'error');
+      if (isStageChanged(e)) { setTarget(null); refresh(); }
+    },
   });
   const save = useMutation({
     mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
@@ -563,7 +570,9 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   // The fee or the documents are another team's turn: say so plainly instead of offering a move
   const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
   if (waiting && simple) return waitingCallout;
-  if (guided) {
+  // Where a person decides what follows there are no questions to ask, only the list of stages: the full view has it
+  const decide = NO_NEXT_STAGES.has(r.stageId);
+  if (guided && !decide) {
     // One question at a time, like a paper form: choices go on by themselves, typed answers with "Next"
     const questions = next ? [...missingNow.filter(canFill), ...autoNeeds.map((n) => n.code)] : [];
     const qi = Math.min(step, questions.length);
@@ -620,7 +629,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
-          {next ? <h2 className="nextstep-target">{task(next.id) || <><ArrowRight size={18} /> {nice(next.name)}</>}</h2> : <h2>{t.lastStage}</h2>}
+          {next ? <h2 className="nextstep-target">{task(next.id) || <><ArrowRight size={18} /> {nice(next.name)}</>}</h2> : <h2>{decide ? t.noAutoNext : t.lastStage}</h2>}
           {next && task(next.id) && <div className="nextstep-to muted small"><ArrowRight size={13} /> {nice(next.name)}</div>}
         </div>
         <Popover open={menu} setOpen={setMenu} align="right" width={300}
@@ -725,6 +734,8 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
   const still = missing.filter((c) => isEmpty(c in draft ? draft[c] : r.values[c], typeOf(c)));
   const danger = info.stage?.semantics === 'failure';
   const ux = useUX();
+  const unseen = r.hiddenMissing?.[stageId] || [];
+  const owner = useUsers().data?.find((u) => u.id === r.assignedById)?.name || '';
   const me = useMe().data;
   const manager = !!me && isManager(me.persona);
   const [reason, setReason] = useState('');
@@ -733,7 +744,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || unseen.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>
@@ -742,6 +753,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
           <ul>{effectsOf(stageId, info.stage?.semantics, ux).map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="muted small">{ux.sheetNote}</p>
         </div>
+        {unseen.length > 0 && <Callout tone="warning">{t.hiddenMissing(unseen.length, unseen.map(nice).join(', '), owner)}</Callout>}
         {risk && <RiskCallout about={risk} manager={manager} />}
         {risk && manager && <RiskReason value={reason} onChange={setReason} />}
         {missing.length > 0 && (

@@ -19,7 +19,7 @@ import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NA
 import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
 import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
 import { ADMISSIONS } from '../shared/admissions';
-import { requiredAt, nextStage, SIDE_STAGES, CONTRACT_FIELDS } from '../shared/portal';
+import { requiredAt, nextStage, SIDE_STAGES, NO_NEXT_STAGES, CONTRACT_FIELDS } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
 import { SCHOOL_ONLY, MAIN_SCHOOL_FIELD, skipsFor, schoolText } from '../shared/schoolOnly';
@@ -48,6 +48,7 @@ function rules() {
       itemSets: HIDDEN_ITEM_SETS.map((set) => set.map(re)),
     },
     sideStages: [...SIDE_STAGES],
+    noNextStages: [...NO_NEXT_STAGES],
     contractFields: CONTRACT_FIELDS,
     formsOwned: [...FORMS_OWNED],
     schools: { fields: SCHOOL_FIELDS, otherName: OTHER_SCHOOL_NAME, otherOption: re(OTHER_OPTION) },

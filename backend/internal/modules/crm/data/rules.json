@@ -712,6 +712,10 @@
     "C7:UC_CRYD6T",
     "C9:UC_GUHVWY"
   ],
+  "noNextStages": [
+    "DT1042_43:UC_ZRMNIE",
+    "DT1042_43:UC_95DQXS"
+  ],
   "contractFields": {
     "C3:UC_OQQN2T": [
       "UF_CRM_1791775656",

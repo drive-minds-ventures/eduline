@@ -205,6 +205,44 @@ func fieldValue(it item, code string) any {
 	return it[code]
 }
 
+// stageGaps: the required fields still empty for moving the item to stageID: its own, and the contract stage's when the
+// move passes it (contract_info.go). after is the item with what goes along with the move.
+func stageGaps(p *Portal, et int, it, after item, stageID string) []string {
+	out := missingFor(p, et, after, stageID)
+	if entersContract(p, et, it, stageID) {
+		for _, code := range missingFor(p, et, after, contractStages[int(num(it["categoryId"]))]) {
+			if !slices.Contains(out, code) {
+				out = append(out, code)
+			}
+		}
+	}
+	return out
+}
+
+// hiddenGaps: by stage, the names of the empty required fields this person may not see. They can't fill them in, so the
+// move sheet says who must before the move is tried. Names only: never a value, and never a field that is filled in.
+func hiddenGaps(p *Portal, et int, it item, hidden map[string]bool) map[string][]string {
+	out := map[string][]string{}
+	pipe := p.PipelineOf(et, int(num(it["categoryId"])))
+	if pipe == nil {
+		return out
+	}
+	for _, s := range pipe.Stages {
+		for _, code := range stageGaps(p, et, it, it, s.ID) {
+			if !hidden[code] {
+				continue
+			}
+			label := code
+			if d := p.Fields[strconv.Itoa(et)][code]; d != nil && d.Label != "" {
+				label = d.Label
+			}
+			out[s.ID] = append(out[s.ID], label)
+		}
+		slices.Sort(out[s.ID])
+	}
+	return out
+}
+
 // missingFor: empty fields that must be filled before moving the item to stageID.
 func missingFor(p *Portal, et int, it item, stageID string) []string {
 	defs := p.Fields[strconv.Itoa(et)]

@@ -18,6 +18,7 @@ import {
   FlaskConical, Undo2, RotateCcw, Shuffle, Ban, CalendarClock, PackageCheck, Split, Paperclip, Smartphone, Upload, FolderOpen,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
+import { isStageChanged, moveProblem, moveRecord } from '../moves';
 import { Link } from 'react-router';
 import type { FsIndexListing } from '@eduline/api';
 import { goPath } from '../backend';
@@ -147,6 +148,7 @@ export function KrDealFlow({ r, me }: { r: Rec; me: Me }) {
 
 function ConsultCard({ r, phase, ex }: { r: Rec; phase: ReturnType<typeof dealPhase>; ex?: Extras }) {
   const ft = useFT();
+  const { t } = useT();
   const portal = usePortal().data;
   const toast = useToast();
   const refresh = useRefresh(r);
@@ -161,8 +163,8 @@ function ConsultCard({ r, phase, ex }: { r: Rec; phase: ReturnType<typeof dealPh
     .filter((c) => c in r.values && !r.hidden.includes(c) && !isHiddenField(defs[c]) && c !== F.COMMENT && c !== 'ASSIGNED_BY_ID' && defs[c]?.type !== 'file'), [r, defs]);
   const move = async (stageId: string) => {
     setBusy(true);
-    try { await api.post(`/api/record/2/${r.id}/stage`, { stageId, fields: {} }); toast(stageInfo(portal, stageId).name); refresh(); }
-    catch (e) { toast(errText(e), 'error'); }
+    try { await moveRecord(r, r.stageId, stageId); toast(stageInfo(portal, stageId).name); refresh(); }
+    catch (e) { toast(moveProblem(e, portal, t), 'error'); if (isStageChanged(e)) refresh(); }
     setBusy(false);
   };
 
@@ -308,6 +310,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const [open, setOpen] = useState(phase === 'contract');
   useEffect(() => setOpen(phase === 'contract'), [phase]);
   const [ask, setAsk] = useState<null | 'send' | 'defer' | 'paid'>(null);
+  const [askedAt, setAskedAt] = useState(r.stageId); // the stage when "send" was asked; the card may reload under the question
   const [pay, setPay] = useState({ amount: '', method: 'bank', reference: '' });
   const [busy, setBusy] = useState(false);
   const layout = useMemo(() => choiceLayout(r, portal), [r, portal]);
@@ -329,7 +332,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try { await fn(); if (ok) toast(ok); setAsk(null); refresh(); invalidate(['extras', 2, r.id]); }
-    catch (e) { toast(errText(e), 'error'); }
+    catch (e) { toast(moveProblem(e, portal, t), 'error'); if (isStageChanged(e)) { setAsk(null); refresh(); } }
     setBusy(false);
   };
   const copy = (v: string) => navigator.clipboard?.writeText(v).then(() => toast(t.copied));
@@ -343,7 +346,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
           <Callout tone="info" icon={<Shuffle size={18} />} title={`${ft.replanned[ex.replan.kind]} · ${ex.replan.at || ''}`}>{ex.replan.reason || ft.appliedAgain}</Callout>
         )}
         <ContractInfo id={r.id} state={info} />
-        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
+        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => { setAskedAt(r.stageId); setAsk('send'); }}><Send size={16} /> {ft.sendContract}</button>
         <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
         {missing.length > 0 && <div className="sflow-missing">{missing.map((c) => <span key={c} className="badge badge-warning">{fieldDef(portal, 2, c)?.label || c}</span>)}</div>}
       </div>
@@ -357,9 +360,8 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
             <button className="btn btn-sm btn-ghost" onClick={() => copy(link)}><Copy size={14} /> {ft.copyLink}</button></>}
           {file && <a className="btn btn-sm" href={file} target="_blank" rel="noreferrer noopener"><FileCheck2 size={14} /> {ft.contractFile}</a>}
           {(me.config.demo || r.isTest) && r.canEdit && (
-            <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => run(() => api.post(`/api/record/2/${r.id}/stage`, {
-              stageId: KR.FEE, fields: { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() },
-            }))}><FlaskConical size={14} /> {ft.demoConfirm}</button>
+            <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => run(() => moveRecord(r, r.stageId, KR.FEE,
+              { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() }))}><FlaskConical size={14} /> {ft.demoConfirm}</button>
           )}
         </div>
       </div>
@@ -399,7 +401,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       </StageCard>
       {ask === 'send' && (
         <Confirm title={ft.sendContract} okLabel={ft.sendContract} busy={busy || !email} onCancel={() => setAsk(null)}
-          onOk={() => run(() => api.post(`/api/record/2/${r.id}/stage`, { stageId: KR.CONTRACT, fields: {} }), ft.waitStudent)}>
+          onOk={() => run(() => moveRecord(r, askedAt, KR.CONTRACT), ft.waitStudent)}>
           <div className="stack">
             <p>{email ? ft.sendContractTo(email) : ft.noEmail}</p>
             <Callout tone="warning">{t.robotsWarn}</Callout>
@@ -706,7 +708,9 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const here = steps.findIndex((s) => s.key === cur);
   const failed = pipe?.stages.find((s) => s.id === rec.stageId && s.semantics === 'failure');
   const next = here >= 0 && here < steps.length - 1 ? steps[here + 1] : undefined;
-  const [target, setTarget] = useState<FlowStep | null>(null);
+  const [target, setTargetStep] = useState<FlowStep | null>(null);
+  const [askedAt, setAskedAt] = useState(rec.stageId); // the stage when the step was picked; the card may reload under the question
+  const setTarget = (s: FlowStep | null) => { setAskedAt(rec.stageId); setTargetStep(s); };
   const [busy, setBusy] = useState(false);
   const [reorder, setReorder] = useState(false);
   const [modal, setModal] = useState<null | 'materials' | 'admissions'>(null);
@@ -722,12 +726,15 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
     try {
       // "Chosen" also turns the student's other offers into "Not chosen"
       if (isKr && s.stage === ITEM.CHOSEN) await api.post(`/api/flow/item/${rec.id}/choose`, {});
-      else if (s.stage && s.stage !== rec.stageId) await api.post(`/api/record/${KR_SPA.ET}/${rec.id}/stage`, { stageId: s.stage, fields: {} });
+      else if (s.stage && s.stage !== rec.stageId) await moveRecord(rec, askedAt, s.stage);
       // An exam step noted before Bitrix24 had the stage is over once the item moves
       if (ex?.exam) await api.put(`/api/flow/extras/${KR_SPA.ET}/${rec.id}/exam`, { value: null });
       toast(s.label); setTarget(null);
       invalidate(['record', KR_SPA.ET, rec.id], ['extras', KR_SPA.ET, rec.id], ['record', 2], ['record', KR_SPA.ET]);
-    } catch (e) { toast(errText(e), 'error'); }
+    } catch (e) {
+      toast(moveProblem(e, portal, t), 'error');
+      if (isStageChanged(e)) { setTarget(null); invalidate(['record']); }
+    }
     setBusy(false);
   };
 

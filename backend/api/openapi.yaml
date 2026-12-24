@@ -5343,7 +5343,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it)"
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read •••"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5776,12 +5776,12 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fromStageId: { type: string, description: 'The stage the person saw. When the record is at another one by now, nothing changes (409 stage_changed)' }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
-        '409': { description: "Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: "stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:
@@ -6342,7 +6342,7 @@ paths:
         '403': { description: not theirs to delete (or no such view) }
   /admin/v1/crm/log:
     get:
-      summary: "With entityTypeId and itemId: one record's history. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's"
+      summary: "With entityTypeId and itemId: one record's history, for those who may open the record. Values of fields hidden from the person read •••. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's"
       tags: [admin, crm]
       parameters:
         - { name: entityTypeId, in: query, schema: { type: integer } }
@@ -6350,7 +6350,8 @@ paths:
         - { name: actor, in: query, description: e-mail, schema: { type: string } }
       responses:
         '200': { description: "Rows, newest first", content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmLogRow' } } } } }
-        '403': { description: not a manager }
+        '403': { description: "not a manager, or (one record) not this persona's to open" }
+        '404': { description: no such record (admins still get its history) }
   /admin/v1/crm/admin/view-as:
     post:
       summary: Look at the dashboard as another team and role for 8 hours (dashboard admin). Sets the eduline_view_as cookie

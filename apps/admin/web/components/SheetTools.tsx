@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { X, PenLine, ArrowRight, Copy, FileSpreadsheet, Download, Check } from 'lucide-react';
-import { api, ApiError } from '../api';
+import { ApiError } from '../api';
+import { moveProblem, moveRecord } from '../moves';
 import { useT } from '../i18n';
 import { stageInfo, type Row } from '../lib';
 import { Modal, Progress, StageBadge, useToast, Callout } from './ui';
@@ -81,6 +82,7 @@ function BulkStage({ rows, portal, onClose }: { rows: Row[]; portal?: Portal; on
     const [et, cat] = k.split(':').map(Number);
     return { et, cat, pipe: portal && pipelineOf(portal, et, cat) };
   }).filter((x) => x.pipe), [rows, portal]);
+  const [seen] = useState(() => new Map(rows.map((r) => [r.key, r.stageId]))); // as ticked; the sheet may reload behind this window
   const [stageId, setStageId] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
@@ -91,9 +93,9 @@ function BulkStage({ rows, portal, onClose }: { rows: Row[]; portal?: Portal; on
     const bad: { name: string; why: string }[] = [];
     let ok = 0;
     for (const [i, r] of targets.entries()) {
-      try { await api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, { stageId, fields: {} }); ok++; } catch (e) {
+      try { await moveRecord(r, seen.get(r.key) ?? r.stageId, stageId); ok++; } catch (e) {
         const miss = e instanceof ApiError ? (e.data?.missing as string[] | undefined) : undefined;
-        bad.push({ name: r.contact?.name || r.title, why: miss ? t.fillBeforeMove(miss.length) : (e as Error).message });
+        bad.push({ name: r.contact?.name || r.title, why: miss ? t.fillBeforeMove(miss.length) : moveProblem(e, portal, t) });
       }
       setProgress(i + 1);
     }

@@ -84,8 +84,10 @@ var rules struct {
 		ItemSets    [][]jsRegex `json:"itemSets"`
 	} `json:"hidden"`
 	SideStages []string `json:"sideStages"`
-	FormsOwned []string `json:"formsOwned"`
-	Schools    struct {
+	// NoNextStages: stages whose next one a person picks on the card (apps/admin/shared/portal.ts).
+	NoNextStages []string `json:"noNextStages"`
+	FormsOwned   []string `json:"formsOwned"`
+	Schools      struct {
 		Fields      map[string][]string          `json:"fields"`
 		OtherName   map[string]map[string]string `json:"otherName"`
 		OtherOption jsRegex                      `json:"otherOption"`
@@ -165,6 +167,7 @@ var (
 	robotLabelRes     []*regexp.Regexp
 	hiddenItemSets    [][]*regexp.Regexp
 	sideStages        = map[string]bool{}
+	noNextStages      = map[string]bool{}
 	otherOptionRe     *regexp.Regexp
 	milestoneByStage  = map[string]string{}
 	// whereFields: every field a team scope filters on, per entity type (perms.ts WHERE_FIELDS).
@@ -202,6 +205,9 @@ func init() {
 	}
 	for _, s := range rules.SideStages {
 		sideStages[s] = true
+	}
+	for _, s := range rules.NoNextStages {
+		noNextStages[s] = true
 	}
 	otherOptionRe = mustJS(rules.Schools.OtherOption)
 	for m, stages := range rules.Milestones {

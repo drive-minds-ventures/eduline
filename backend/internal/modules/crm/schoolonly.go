@@ -177,6 +177,9 @@ func ResolveSchoolsFromFields(et int, fields map[string]any, fieldItems map[stri
 
 // nextStageSkipping is NextStage with stages that don't apply to this item passed over (its own stage counts).
 func nextStageSkipping(pipe *Pipeline, stageID string, skip map[string]bool) *Stage {
+	if noNextStages[stageID] {
+		return nil
+	}
 	var order []Stage
 	for _, s := range pipe.Stages {
 		if s.Semantics != "failure" && ((!sideStages[s.ID] && !skip[s.ID]) || s.ID == stageID) {

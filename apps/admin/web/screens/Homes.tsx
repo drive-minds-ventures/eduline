@@ -19,7 +19,7 @@ import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
 import { entryRule } from '../../shared/process';
 import { KR } from '../../shared/krflow';
-import { pipelineOf, nextStage, type Portal } from '../../shared/portal';
+import { pipelineOf, nextStage, NO_NEXT_STAGES, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import { SP, type Team } from '../../shared/teams';
 import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
@@ -645,6 +645,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       return released ? <StepMove r={r} stageId={released.id} label={t.releaseCollateral} /> : undefined;
     }
     const next = nextStage(pipe, r.stageId);
+    // "Анхаарах шаардлагатай": the person decides on the card, no stage is offered in one click
+    if (!next && NO_NEXT_STAGES.has(r.stageId)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}>{ux.openCard}</button>;
     if (!next) return undefined;
     if (ws === 'documents') {
       // Only where a trigger says what "done" means, and once the document checklist is complete

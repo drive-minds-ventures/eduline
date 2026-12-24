@@ -9,6 +9,7 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -45,9 +46,15 @@ var (
 	errFeeReason = httpx.NewError(http.StatusBadRequest, "reason_required", "Say why the contract amount changes.")
 )
 
+// errStageChanged: the record is not at the stage the person was looking at; stageId says where it is now.
+func errStageChanged(now string) error {
+	return httpx.NewError(http.StatusConflict, "stage_changed", "This student has already been moved to another stage. Nothing was changed. Check the current stage.").With("stageId", now)
+}
+
 type writeOpts struct {
 	saveFirst   bool   // a plain edit or move: saved in our database first where CRM_SAVE_FIRST says so
 	allowUnpaid bool   // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
+	fromStage   string // the stage the person saw when they moved the record; "" = not said. Elsewhere by now: 409, nothing changes
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
 }
 
@@ -242,6 +249,9 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	if err != nil {
 		return nil, err
 	}
+	if o.fromStage != "" && ref.StageID != o.fromStage && CanRead(persona, ref) {
+		return nil, errStageChanged(ref.StageID)
+	}
 	if !CanEdit(persona, ref) {
 		return nil, errCantEdit
 	}
@@ -308,7 +318,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			return nil, httpx.NewError(http.StatusBadRequest, "bad_stage", "That stage is not in this pipeline.")
 		}
 		after := merged(it, fields)
-		missing := missingFor(portal, et, after, stageID)
+		missing := stageGaps(portal, et, it, after, stageID)
 		isOther := m.otherChecker(ctx, portal, []int{et})
 		for _, code := range otherNamesMissing(et, after, isOther) {
 			if defs[code] != nil && !slices.Contains(missing, code) {
@@ -317,11 +327,6 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		}
 		// The contract's details, also when a move skips past the contract stage (contract_info.go).
 		if entersContract(portal, et, it, stageID) {
-			for _, code := range missingFor(portal, et, after, contractStages[ref.CategoryID]) {
-				if !slices.Contains(missing, code) {
-					missing = append(missing, code)
-				}
-			}
 			details, err := m.contractMissing(ctx, portal, after)
 			if err != nil {
 				return nil, err
@@ -451,6 +456,8 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
 			list = append(list, change)
 		}
+		// Checked again with the record locked: someone may have moved it since it was read above.
+		list[0].IfStage = o.fromStage
 		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error {
 			if err := m.keepLogins(ctx, tx, et, id, logins); err != nil {
 				return err
@@ -460,6 +467,13 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 			return m.logTx(ctx, tx, action, et, id, data)
 		})
+		if errors.Is(err, ErrLeftStage) {
+			now := ""
+			if _, ref, err := m.pageItem(ctx, et, id); err == nil {
+				now = ref.StageID
+			}
+			return nil, errStageChanged(now)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -789,16 +803,17 @@ func (m *Module) patchContact(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, writeOut{OK: true, Changes: changes, Via: via})
 }
 
-// POST /admin/v1/crm/record/{et}/{id}/stage  {stageId, fields?}
+// POST /admin/v1/crm/record/{et}/{id}/stage  {stageId, fromStageId?, fields?}
 func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
 		return err
 	}
 	var in struct {
-		StageID string         `json:"stageId"`
-		Fields  map[string]any `json:"fields"`
-		Reason  string         `json:"reason"`
+		StageID     string         `json:"stageId"`
+		FromStageID string         `json:"fromStageId"` // where the person saw the record
+		Fields      map[string]any `json:"fields"`
+		Reason      string         `json:"reason"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
@@ -809,7 +824,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
 	chosen := et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"]
-	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, saveFirst: true})
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, fromStage: in.FromStageID, saveFirst: true})
 	if err != nil {
 		return err
 	}

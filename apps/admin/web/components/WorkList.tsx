@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { isStageChanged, moveProblem, moveRecord } from '../moves';
 import { useT } from '../i18n';
 import { usePortal, useMe, useUsers, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
 import { Avatar, Callout, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
@@ -10,7 +11,7 @@ import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './F
 import { nice } from '../../shared/text';
 import { phaseOf } from '../../shared/flows';
 import { PhaseTag } from './Phase';
-import { isEmpty, nextStage, pipelineOf, requiredAt } from '../../shared/portal';
+import { isEmpty, nextStage, NO_NEXT_STAGES, pipelineOf, requiredAt } from '../../shared/portal';
 import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
 import { useUX } from '../uxText';
 import { effectsOf, fieldNames, moveGaps } from '../nextStep';
@@ -154,15 +155,17 @@ function useMoveRow(r: Row) {
   const open = useOpenRecord();
   const [busy, setBusy] = useState(false);
   const refused = (missing: string[]) => `${t.missingFields(fieldNames(portal, r.entityTypeId, missing, t.contractDetails))} ${whoFills(r)}`;
-  const move = async (stageId: string, fields: Record<string, unknown> = {}) => {
+  const reload = () => { qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] }); };
+  const move = async (stageId: string, fields: Record<string, unknown> = {}, from = r.stageId) => {
     setBusy(true);
     try {
-      await api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, { stageId, fields });
+      await moveRecord(r, from, stageId, fields);
       toast(t.moved(stageInfo(portal, stageId).name));
-      qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+      reload();
     } catch (e) {
       if (e instanceof ApiError && e.data?.missing) { toast(refused(e.data.missing), 'error'); open(r); }
-      else toast((e as Error).message, 'error');
+      else toast(moveProblem(e, portal, t), 'error');
+      if (isStageChanged(e)) reload();
     }
     setBusy(false);
   };
@@ -196,7 +199,9 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   const portal = usePortal().data;
   const { move, busy, refused } = useMoveRow(r);
   const whoFills = useWhoFills();
+  const users = useUsers().data;
   const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(r.stageId); // where the student was when the sheet opened; the list may reload under it
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [sending, setSending] = useState(false);
   const toast = useToast();
@@ -221,7 +226,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   }
   const optional = blocked ? [] : (ASK_ALSO[stageId] || []).filter((c) => editable(def(c)) && !ask.includes(c));
   const go = async (fields: Record<string, unknown>) => {
-    if (!submit) return move(stageId, fields);
+    if (!submit) return move(stageId, fields, from);
     setSending(true);
     try {
       await submit(fields);
@@ -239,6 +244,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
       const have = r.values?.[c];
       return [c, !isEmpty(have, def(c)?.type) ? have : startValue({ code: c }, def(c)?.type)];
     })));
+    setFrom(r.stageId);
     setOpen(true);
   };
   const left = ask.filter((c) => isEmpty(draft[c], def(c)?.type));
@@ -251,7 +257,9 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
     ...(rec.data ? moveGaps(portal, rec.data, stageId, { ...preset, ...draft }, ask).map((c) => fieldNames(portal, r.entityTypeId, [c], t.contractDetails)) : []),
     ...(contract.info?.fields || []).filter((f) => !f.filled).map((f) => f.label),
   ];
-  const stuck = blocked || gaps.length > 0;
+  // Required, empty and not this person's to see (the accountant and the visa questions): said before the move is tried
+  const unseen = (!blocked && rec.data?.hiddenMissing?.[stageId]) || [];
+  const stuck = blocked || gaps.length > 0 || unseen.length > 0;
   const info = stageInfo(portal, stageId);
   const effects = effectsOf(stageId, info.stage?.semantics, ux);
   return (
@@ -273,6 +281,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
             <p className="sheet-who"><b>{r.contact?.name || r.title}</b></p>
             {summary}
             {gaps.length > 0 && <Callout tone="warning">{t.missingFields([...new Set(gaps)].join(', '))} {whoFills(r)}</Callout>}
+            {unseen.length > 0 && <Callout tone="warning">{t.hiddenMissing(unseen.length, unseen.map(nice).join(', '), users?.find((u) => u.id === r.assignedById)?.name || '')}</Callout>}
             {checking && <p className="muted small" role="status">{t.checkingFields}</p>}
             {fieldsToAsk.map((c) => {
               const d = def(c)!;
@@ -317,11 +326,14 @@ export function useNext(r: Row) {
  *  or "fill N fields" which opens the side panel. */
 export function NextAction({ r, compact, strong }: { r: Row; compact?: boolean; strong?: boolean }) {
   const { t } = useT();
+  const ux = useUX();
   const { mode } = useMode();
   const open = useOpenRecord();
   const { next, missing, left, suggestions } = useNext(r);
   // Simple view: lists only open the card; moving a student happens there
   if (mode === 'simple' && !strong) return null;
+  // A person decides what follows: the button only opens the card
+  if (r.canEdit && NO_NEXT_STAGES.has(r.stageId)) return <button className={strong ? 'btn btn-primary' : 'btn btn-sm btn-ghost'} onClick={(e) => { e.stopPropagation(); open(r); }}>{ux.openCard}</button>;
   if (!r.canEdit || !next) return null;
   if (missing === undefined) return null;
   // The verb says it moves the student; the stage name alone read like a link

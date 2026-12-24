@@ -4,7 +4,7 @@
 import { TEAMS } from '../shared/teams';
 import { nice } from '../shared/text';
 import { daysSince, fieldDef, type Row } from './lib';
-import { isEmpty, type Portal } from '../shared/portal';
+import { isEmpty, NEEDS_ATTENTION, type Portal } from '../shared/portal';
 import type { UXText } from './uxText';
 
 export type Waiting = 'fee' | 'docs';
@@ -26,11 +26,14 @@ const isDeal = (r: Row) => r.entityTypeId === 2;
 export const isNew = (r: Row) => isDeal(r) && daysSince(r.createdTime) <= NEW_DAYS;
 const idle = (r: Row) => daysSince(r.movedTime || r.updatedTime);
 
+/** Someone has to contact this student and decide; no stage is suggested, so the line opens the card. */
+const needsAttention = (r: Row) => r.canEdit && r.stageId === NEEDS_ATTENTION;
+
 export function kindOf(r: Row): Kind {
   if (waitingOn(r)) return 'waiting';
   if (isDeal(r) && (isNew(r) || idle(r) >= STALE_DAYS)) return 'reach';
   if (r.next && r.missing?.length) return 'fill';
-  if (r.next) return 'move';
+  if (r.next || needsAttention(r)) return 'move';
   return 'quiet';
 }
 
@@ -51,6 +54,7 @@ export function describe(r: Row, portal: Portal | undefined, ux: UXText): Step {
     const shown = labels.slice(0, 2).join(', ');
     return { kind, text: ux.doFill(shown, Math.max(0, labels.length - 2)), when: isDeal(r) ? ux.whenIdle(idle(r)) : undefined };
   }
+  if (kind === 'move' && !r.next) return { kind, text: ux.doAttention, when: ux.whenIdle(idle(r)) };
   if (kind === 'move') return { kind, text: ux.doMove(nice(r.next!.name)), when: isDeal(r) ? ux.whenIdle(idle(r)) : undefined };
   return { kind, text: ux.doQuiet };
 }
