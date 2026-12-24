@@ -31,8 +31,7 @@ body {
 }
 .topbar { background: #fff; border-bottom: 1px solid var(--line); }
 .topbar-in { max-width: 640px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; }
-.logo { height: 32px; width: auto; }
-.wordmark { font-weight: 700; font-size: 20px; color: var(--green-700); letter-spacing: 0.2px; }
+.topbar svg { height: 34px; width: auto; }
 .wrap { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
 .intro h1 { font-size: 24px; line-height: 1.25; margin: 6px 0 4px; color: var(--green-900); }
 .intro p { margin: 0 0 16px; color: var(--ink-2); }
