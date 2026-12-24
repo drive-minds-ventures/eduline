@@ -60,7 +60,7 @@ function rules() {
     },
     // The student's key dates (GET /v1/key-dates) read the same date fields as the dashboard's Хуваарь
     dates: DATE_FIELDS,
-    ownFields: OWN_FIELDS.map((f) => ({ code: f.code, type: f.type, label: f.name.mn, options: f.options?.map((o) => ({ id: o.id, name: o.name.mn })) ?? [], manager: !!f.manager, pay: !!f.pay })),
+    ownFields: OWN_FIELDS.map((f) => ({ code: f.code, type: f.type, label: f.name.mn, options: f.options?.map((o) => ({ id: o.id, name: o.name.mn })) ?? [], manager: !!f.manager, check: f.check ?? '' })),
     admissions: ADMISSIONS.flatMap(s => s.fields.map((x) => ({ section: s.id, title: s.title.mn, options: x.options?.map(o => o.mn) ?? [], key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.required ? { required: true } : {}), ...(x.perItem ? { perItem: true } : {}) }))),
   };
 }

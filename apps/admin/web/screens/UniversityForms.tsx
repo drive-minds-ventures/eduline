@@ -6,6 +6,7 @@ import { Download, IdCard, Plus, Trash2 } from 'lucide-react';
 import type { UniImport, UniLists, UniRow, UniStudent } from '@eduline/api';
 import { api } from '../api';
 import type { Me } from '../lib';
+import { editsAll } from '../../shared/perms';
 import { useT } from '../i18n';
 import { saveUniversityXlsx, same, U } from '../uni';
 import { readPaste } from '../uniPaste';
@@ -23,11 +24,11 @@ function useUniSave<T, R = unknown>(run: (v: T) => Promise<R>, after?: (r: R) =>
 }
 
 /** One answer: a list of choices or a line of text; an answer from the student's card is shown locked. */
-function Field({ field, values, set, locked, autoFocus }: { field: string; values: Values; set: (v: Values) => void; locked?: boolean; autoFocus?: boolean }) {
+function Field({ field, values, set, locked, mark, autoFocus }: { field: string; values: Values; set: (v: Values) => void; locked?: boolean; /** Where the answer came from */ mark?: string; autoFocus?: boolean }) {
   const x = useUni();
   const options = x.o[field];
   const v = values[field] || '';
-  const label = <span className="form-label">{x.f[field]}{locked && <LockMark text={x.fromCard} />}</span>;
+  const label = <span className="form-label">{x.f[field]}{(mark || locked) && <LockMark text={mark || x.fromCard} />}</span>;
   if (locked) return <div className="form-row">{label}<div className="uni-locked">{options?.[v] || v || '—'}</div></div>;
   return (
     <label className="form-row">{label}
@@ -54,7 +55,7 @@ function SchoolPicker({ school, setSchool, schools }: { school: string; setSchoo
 }
 
 const MAIN = ['examNo', 'result', 'enrol', 'reason', 'visa', 'final'];
-const MORE = ['degree', 'round', 'major', 'major2', 'entry', 'visaType', 'topik', 'ielts', 'cert', 'nameKo', 'note'];
+const MORE = ['degree', 'round', 'major', 'major2', 'entry', 'visaType', 'topik', 'ielts', 'cert', 'ownTest', 'scholarship', 'enrolMajor', 'nameKo', 'note'];
 
 /* ───────────── One row ───────────── */
 
@@ -67,7 +68,9 @@ export function EditRow({ row, me, staff, schools, all, onClose }: { row: UniRow
   const [more, setMore] = useState(false);
   const [view, setView] = useState<'answers' | 'student' | 'school' | 'remove'>('answers');
   const [school, setSchool] = useState('');
-  const isLocked = (f: string) => !row.canEdit || row.locked.includes(f);
+  const corrects = editsAll(me.persona);
+  const isLocked = (f: string) => !row.canEdit || (row.locked.includes(f) && !corrects);
+  const markOf = (f: string) => (row.corrected.includes(f) ? x.corrected : row.locked.includes(f) ? x.fromCard : undefined);
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== (row.values[k] || '')));
   const save = useUniSave(() => api.patch(`${U}/rows/${row.key}`, { fields: changed }), () => { toast(x.saved); onClose(); });
   const add = useUniSave(() => api.post(`${U}/students/${row.studentId}/applications`, { school, intake: row.intake }), () => { toast(x.added(school)); onClose(); });
@@ -91,7 +94,7 @@ export function EditRow({ row, me, staff, schools, all, onClose }: { row: UniRow
     );
   }
   const main = MAIN.filter((f) => f !== 'reason' || values.enrol === 'no');
-  const grid = (list: string[]) => <div className="form-grid">{list.map((f) => <Field key={f} field={f} values={values} set={setValues} locked={isLocked(f)} />)}</div>;
+  const grid = (list: string[]) => <div className="form-grid">{list.map((f) => <Field key={f} field={f} values={values} set={setValues} locked={isLocked(f)} mark={markOf(f)} />)}</div>;
   return (
     <Modal title={title} onClose={onClose} size="lg" footer={row.canEdit ? <>
       <button className="btn" onClick={onClose}>{x.cancel}</button>
@@ -112,7 +115,7 @@ export function EditRow({ row, me, staff, schools, all, onClose }: { row: UniRow
         {grid(main)}
         <button type="button" className="link-btn" aria-expanded={more} onClick={() => setMore(!more)}>{x.details}</button>
         {more && grid(MORE)}
-        {row.canEdit && row.studentId === 0 && row.locked.length > 0 && <p className="muted small">{x.fromCardHint}</p>}
+        {row.canEdit && row.studentId === 0 && row.locked.length > 0 && <p className="muted small">{corrects ? x.correctHint : x.fromCardHint}</p>}
         {!!save.error && <ErrorBox error={save.error} />}
       </div>
     </Modal>

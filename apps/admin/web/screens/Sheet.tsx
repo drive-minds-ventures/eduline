@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   X, ListFilter, Columns3, Rows3, Search, ChevronDown, ChevronRight, Save, RotateCcw, Undo2, FileSpreadsheet, Rows4, Rows2, Keyboard,
-  Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive, ChevronsDownUp, ChevronsUpDown,
+  Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive, ChevronsDownUp, ChevronsUpDown, Scale, Banknote,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
@@ -29,9 +29,12 @@ import type { SheetTab } from '../../shared/sheetTabs';
 import { SheetSummary } from '../components/SheetSummary';
 import { nice, phoneMatches } from '../../shared/text';
 import { TEAMS, type Team } from '../../shared/teams';
-import { isManager, ownOnly } from '../../shared/perms';
+import { editsAll, isManager, ownOnly } from '../../shared/perms';
 import { PhaseTag } from '../components/Phase';
 import { FieldLabel } from '../components/Field';
+import { useLines, withLines } from '../sheetLines';
+import { PriceListDialog } from '../components/SheetPrices';
+import { CompareDialog } from '../components/SheetCompare';
 import { UNIVERSITY_TYPES, universityColumns, universityOptions, useUniversityOf } from '../university';
 import {
   QUICK, STAGES, UNIVERSITY, quickCond, setQuick, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
@@ -175,6 +178,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   // While closed deals load, the panel's copy of that table (if it has one) stands in for the last table
   const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`),
     placeholderData: (prev) => (cfg.closed ? qc.getQueryData<{ rows: Row[]; truncated: boolean }>([COUNT_KEY, query]) : undefined) ?? prev });
+  // The Seoul team's rows with what the sheet works out for them, one per school on the tab that asks for it
+  const lines = useLines(portal, et === 2 && !!dataset?.categoryIds.includes(9));
+  const allRows = useMemo(() => { const list = data.data?.rows || []; return lines ? withLines(list, lines, !!tab?.perSchool) : list; }, [data.data, lines, tab?.perSchool]);
   const writer = useSheetWriter(queryKey);
   // For the counts of items that bring closed deals in ("Contact again"), the same table with those deals, while the panel shows
   // Loaded after the table itself, kept for 5 minutes and not reloaded when the window gets focus again: these only
@@ -225,7 +231,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     return needle ? list.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, r.contractDocNo, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle))) : list;
   };
   const rows = useMemo(() => {
-    let out = data.data?.rows || [];
+    let out = allRows;
     const conds = rowConds(cfg.filters);
     out = out.filter((r) => conds.every((f) => condOk(r, f)));
     out = searched(out);
@@ -234,19 +240,19 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });
     }
     return out;
-  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allRows, cfg, search, ctx.users, ctx.options, portal, cols, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each quick choice counts what the list would hold with it picked (rows, given every other filter that's on, the
   // search box aside), like the numbers beside the panel's items. The choices themselves come from the whole table, so
   // none drops out of its list.
   const facetRows = (field: string) => {
     const conds = rowConds(cfg.filters.filter((f) => !(f.from === QUICK && f.field === field)));
-    return (data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f)));
+    return allRows.filter((r) => conds.every((f) => condOk(r, f)));
   };
   // ---------- filtering from a column's header: the values its rows have, given every other filter and the search
   const filterOf = (key: string) => cfg.filters.find((f) => f.field === key && ownCol(f));
   const picksFor = (col: Col, picked: string[]) => {
     const conds = rowConds(cfg.filters.filter((f) => !(f.field === col.key && ownCol(f))));
-    return pickList(searched((data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f)))), col, ctx, picked);
+    return pickList(searched(allRows.filter((r) => conds.every((f) => condOk(r, f)))), col, ctx, picked);
   };
   /** Sets the column's own filter (one added by hand or a quick filter). A panel item's filter on the same field stays,
    *  so the item stays on; so does the "only mine" of a consultant who only ever sees their own students. */
@@ -262,7 +268,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   useEffect(() => { setClosedGroups(new Set()); }, [cfg.dataset, cfg.groupBy, cfg.groupMonth]);
 
   // The universities in this table, for the quick filter and the chip's name
-  const allUnis = useMemo(() => (uniCols.length ? universityOptions(data.data?.rows || [], universityOf, studentKey) : []), [data.data, universityOf, uniCols.length]);
+  const allUnis = useMemo(() => (uniCols.length ? universityOptions(allRows, universityOf, studentKey) : []), [allRows, universityOf, uniCols.length]);
   const unis = useMemo(() => {
     if (!allUnis.length) return allUnis;
     const n = new Map(universityOptions(facetRows(UNIVERSITY), universityOf, (r) => r.key).map((u) => [u.key, u.n]));
@@ -272,9 +278,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   // Whose students a manager can narrow to: the people who own rows in this table
   const people = useMemo(() => {
     if (ownOnly(me.persona, team)) return [];
-    const ids = [...new Set((data.data?.rows || []).map((r) => r.assignedById).filter((x): x is number => !!x))];
+    const ids = [...new Set(allRows.map((r) => r.assignedById).filter((x): x is number => !!x))];
     return ids.map((id) => ({ id: String(id), name: users?.find((u) => u.id === id)?.name || `#${id}` })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [data.data, users, me.persona, team]);
+  }, [allRows, users, me.persona, team]);
   const personName = (id: string) => people.find((p) => p.id === id)?.name || users?.find((u) => String(u.id) === id)?.name || `#${id}`;
   // The tab's two choices: one month, and for managers one consultant (the spreadsheet had a page for each)
   const monthCol = tab?.month;
@@ -287,7 +293,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     for (const r of facetRows(monthCol)) { const m = monthOf(raw(r, monthCol)); if (m) n.set(m, (n.get(m) || 0) + 1); }
     if (monthPick && !n.has(monthPick)) n.set(monthPick, 0);
     return [...n.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, k]) => ({ key, name: key.replace('-', '.'), n: k }));
-  }, [data.data, cfg.filters, monthCol, monthPick, filterCols, portal, ctx.users, ctx.options, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allRows, cfg.filters, monthCol, monthPick, filterCols, portal, ctx.users, ctx.options, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const personPicks = (quickCond(cfg, 'ASSIGNED')?.value as string[] | undefined) || [];
   const personPick = personPicks.length === 1 ? personPicks[0] : '';
   // Intake, degree and payments: the choices this table has, named from the lists
@@ -306,8 +312,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const f = INTAKE_FIELDS[et];
     if (!f || !quickCols.includes(f.year) || !quickCols.includes(f.season)) return [];
     const n = new Map(intakeOptions(facetRows(INTAKE), (id) => nameIn(f.year, id)).map((o) => [o.key, o.n]));
-    return intakeOptions(data.data?.rows || [], (id) => nameIn(f.year, id)).map((o) => ({ key: o.key, name: intakeName(o.key), n: n.get(o.key) ?? 0 }));
-  }, [data.data, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+    return intakeOptions(allRows, (id) => nameIn(f.year, id)).map((o) => ({ key: o.key, name: intakeName(o.key), n: n.get(o.key) ?? 0 }));
+  }, [allRows, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const degree = useMemo(() => {
     const code = PROGRAM_FIELD[et];
     if (!code || !quickCols.includes(code)) return undefined;
@@ -317,9 +323,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       return n;
     };
     const here = tally(facetRows(code));
-    const options = [...tally(data.data?.rows || []).keys()].map((key) => ({ key, name: nameIn(code, key), n: here.get(key) ?? 0 })).sort((a, b) => Number(a.key) - Number(b.key));
+    const options = [...tally(allRows).keys()].map((key) => ({ key, name: nameIn(code, key), n: here.get(key) ?? 0 })).sort((a, b) => Number(a.key) - Number(b.key));
     return { field: code, label: colInfo(portal, et, code, t.cols).label, options };
-  }, [data.data, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allRows, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const dueName = (id: string) => { const d = DUES.find((x) => x.id === id); return d ? t.dueKind[d.kind] : id; };
   const dues = useMemo(() => (dataset ? DUES.filter((d) => d.entityTypeId === dataset.entityTypeId && dataset.categoryIds.includes(d.categoryId) && dueRules[d.id] && allowed.has(d.paid)) : [])
     .map((d) => ({ key: d.id, name: dueName(d.id) })), [dataset, dueRules, allowed, t]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -357,7 +363,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   }, [data.dataUpdatedAt, qc]);
   const counts = useMemo(() => {
     const out: Record<string, number | undefined> = {};
-    const here = data.data && !(uniOn && !uniReady) ? data.data.rows : undefined;
+    const here = data.data && !(uniOn && !uniReady) ? allRows : undefined;
     for (const p of presets) {
       if (p.dataset === cfg.dataset) {
         const closedRows = tab && !p.closed ? here?.filter(isOpenRow) : p.closed && !cfg.closed ? (closedCounted && !(uniOn && !uniReady) ? withClosed.data?.rows : undefined) : here;
@@ -435,6 +441,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   // Bitrix24 gives the Export permission to supervisors and administrators, not to consultant roles
   const canExport = isManager(me.persona) || team.kind === 'queue';
   const [exporting, setExporting] = useState(false);
+  const [tool, setTool] = useState<'prices' | 'compare' | null>(null);
   const [filterFor, setFilterFor] = useState<Col | null>(null);
   // A tab's own filters are what the tab is, and its month and consultant show in their choices, so none of them is a chip
   const inTab = (f: Cond) => !!tab && (f.from === tab.id || (f.from === QUICK && (f.field === 'ASSIGNED' || f.op === 'month')));
@@ -479,7 +486,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             {/* 1. Which rows: search, filters, whose */}
             <div className="tb-group tb-find">
               <div className="toolbar-search"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchInTable} aria-label={t.searchInTable} />{search && <button className="icon-btn icon-btn-xs" onClick={() => setSearch('')} aria-label={t.clear}><X size={13} /></button>}</div>
-              <FilterAdd count={userFilters.length} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []} onAdd={(f) => setCfg({ filters: [...cfg.filters, f] })} />
+              <FilterAdd count={userFilters.length} portal={portal} me={me} dataset={dataset} rows={allRows} onAdd={(f) => setCfg({ filters: [...cfg.filters, f] })} />
               {tab?.month && <TabPick label={t.month} all={t.allMonths} value={monthPick} many={monthPicks.length > 1 || monthPicks[0] === '' ? monthPicks.length > 1 ? t.pickedN(monthPicks.length) : t.blankValue : undefined} options={months}
                 onChange={(v) => setState((s) => ({ ...s, cfg: setQuick(s.cfg, tab.month!, v ? { op: 'month', value: v } : null) }))} />}
               {tab && people.length > 1 && <TabPick label={t.consultantOne} all={t.allStaff} value={personPick} many={personPicks.length > 1 ? t.pickedN(personPicks.length) : personPicks[0] === '' ? t.unassigned : undefined} options={people.map((p) => ({ key: p.id, name: p.name }))}
@@ -511,6 +518,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
               <button className="icon-btn icon-btn-sm" disabled={!writer.undoCount} onClick={() => writer.undo()} title={`${t.undo} (Ctrl+Z)`} aria-label={t.undo}><Undo2 size={16} /></button>
               {!plain && <KeyboardHelp />}
               <button className="icon-btn icon-btn-sm" onClick={() => setFocus(!focus)} title={focus ? t.focusOff : t.focusOn} aria-label={focus ? t.focusOff : t.focusOn} aria-pressed={focus}>{focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+              {lines && tab?.id === 'kr-t-all' && editsAll(me.persona) && <button className="btn btn-sm" onClick={() => setTool('compare')}><Scale size={15} /> {t.sheetCompare}</button>}
+              {lines && tab?.perSchool && editsAll(me.persona) && <button className="btn btn-sm" onClick={() => setTool('prices')}><Banknote size={15} /> {t.sheetPrices}</button>}
               {canExport && <button className="btn btn-sm tb-download" onClick={() => setExporting(true)}><Download size={15} /> {t.download}</button>}
             </div>
           </div>
@@ -524,7 +533,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
                   <button className="fchip-x" onClick={() => dropFilter(i)} aria-label={t.remove}><X size={13} /></button>
                 </span>
               ) : (
-                <FilterChip key={i} f={f} col={named(cols).find((c) => c.key === f.field) || filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={data.data?.rows || []} picksFor={picksFor} onMore={() => setFilterFor(filterCols[f.field])}
+                <FilterChip key={i} f={f} col={named(cols).find((c) => c.key === f.field) || filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={allRows} picksFor={picksFor} onMore={() => setFilterFor(filterCols[f.field])}
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
                   onRemove={() => dropFilter(i)} />
               ))}
@@ -558,10 +567,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       </section>
       {filterFor && (
         <Modal title={t.filterThis} onClose={() => setFilterFor(null)} size="sm">
-          <CondEditor col={filterFor} initial={[filterOf(filterFor.key)].find((f) => f && opsFor(filterFor.type).includes(f.op)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
+          <CondEditor col={filterFor} initial={[filterOf(filterFor.key)].find((f) => f && opsFor(filterFor.type).includes(f.op)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={allRows}
             onApply={(f) => { setHead(filterFor, f); setFilterFor(null); }} />
         </Modal>
       )}
+      {tool === 'prices' && <PriceListDialog onClose={() => setTool(null)} />}
+      {tool === 'compare' && <CompareDialog rows={data.data?.rows || []} truncated={!!data.data?.truncated} portal={portal} query={queryKey} onClose={() => setTool(null)} />}
       {exporting && <ExportDialog title={viewName || 'Eduline'} rows={rows} selected={selectedRows} cols={cols} ctx={ctx} groupCol={groupCol} onClose={() => setExporting(false)} />}
       {saving && <SaveViewModal me={me} team={team} cfg={cfg} defaultName={combined.length > 1 ? viewName || '' : modified ? `${viewName} (2)` : ''} onClose={() => setSaving(false)}
         onSaved={(id, name) => { setSaving(false); toast(`${t.saved}: ${name}`); qc.invalidateQueries({ queryKey: ['views', team.id] }); setState({ active: { kind: 'view', id: String(id) }, cfg }); }} />}

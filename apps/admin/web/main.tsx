@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from '
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { I18nProvider, useT } from './i18n';
+import { OverrideHost } from './components/Override';
 import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
 import { Layout } from './components/Layout';
 import { NoTeam } from './components/NoTeam';
@@ -69,7 +70,7 @@ function Gate() {
       </div>
     );
   }
-  return <App me={me.data!} />;
+  return <><App me={me.data!} /><OverrideHost /></>;
 }
 
 function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {

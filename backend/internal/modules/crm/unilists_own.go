@@ -126,12 +126,13 @@ var (
 		"미얀마": "MM", "myanmar": "MM", "мьянмар": "MM", "우즈베키스탄": "UZ", "uzbekistan": "UZ", "중국": "CN", "china": "CN", "카자흐스탄": "KZ", "네팔": "NP", "인도네시아": "ID", "필리핀": "PH", "캄보디아": "KH"}
 	// The words of the spreadsheet, without spaces, in small letters.
 	uniWords = map[string]map[string]string{
-		"degree": {"학부": "bachelor", "학사": "bachelor", "대학원": "master", "석사": "master", "박사": "doctor", "전문대": "college", "전문학사": "college", "어학원": "language", "어학당": "language"},
-		"entry":  {"신입학": "new", "신입생": "new", "신입": "new", "편입학": "transfer", "편입": "transfer", "편입(3학년)": "transfer"},
-		"result": {"합격": "accepted", "최종합격": "accepted", "불합격": "rejected"},
-		"enrol":  {"입학": "yes", "최종입학": "yes", "입학포기": "no", "포기": "no"},
-		"visa":   {"허가": "approved", "불허": "refused", "비자변경중": "pending", "심사중": "pending"},
-		"final":  {"최종입학": "yes", "입학": "yes", "입학포기": "no", "포기": "no", "자퇴": "left", "자퇴신청함": "left"},
+		"degree":  {"학부": "bachelor", "학사": "bachelor", "대학원": "master", "석사": "master", "박사": "doctor", "전문대": "college", "전문학사": "college", "어학원": "language", "어학당": "language"},
+		"entry":   {"신입학": "new", "신입생": "new", "신입": "new", "편입학": "transfer", "편입": "transfer", "편입(3학년)": "transfer"},
+		"result":  {"합격": "accepted", "최종합격": "accepted", "불합격": "rejected"},
+		"enrol":   {"입학": "yes", "최종입학": "yes", "입학포기": "no", "포기": "no"},
+		"visa":    {"허가": "approved", "불허": "refused", "비자변경중": "pending", "심사중": "pending"},
+		"ownTest": {"합격": "passed", "불합격": "failed"},
+		"final":   {"최종입학": "yes", "입학": "yes", "입학포기": "no", "포기": "no", "자퇴": "left", "자퇴신청함": "left"},
 	}
 	uniDateRe   = regexp.MustCompile(`^(\d{4})[-./년 ]{1,2}(\d{1,2})[-./월 ]{1,2}(\d{1,2})\D*$`)
 	uniDate8Re  = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`)
@@ -209,13 +210,14 @@ func uniPlace(school, intake string) (string, string, error) {
 
 /* ───────────── one row ───────────── */
 
-func setUniAnswer(ctx context.Context, tx pgx.Tx, subject, field, value, by string) error {
+// setUniAnswer keeps one answer; over marks a manager's correction, which goes before what the student's card says.
+func setUniAnswer(ctx context.Context, tx pgx.Tx, subject, field, value, by string, over bool) error {
 	if value == "" {
 		_, err := tx.Exec(ctx, `delete from app.uni_answers where subject = $1 and field = $2`, subject, field)
 		return err
 	}
-	_, err := tx.Exec(ctx, `insert into app.uni_answers (subject, field, value, updated_by) values ($1, $2, $3, $4::uuid)
-		on conflict (subject, field) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`, subject, field, value, by)
+	_, err := tx.Exec(ctx, `insert into app.uni_answers (subject, field, value, updated_by, over) values ($1, $2, $3, $4::uuid, $5)
+		on conflict (subject, field) do update set value = excluded.value, updated_by = excluded.updated_by, over = excluded.over, updated_at = now()`, subject, field, value, by, over)
 	return err
 }
 
@@ -257,7 +259,8 @@ func (m *Module) uniPatchRow(w http.ResponseWriter, r *http.Request) error {
 		if c == row.Values[f] {
 			continue
 		}
-		if slices.Contains(row.Locked, f) {
+		// A manager may correct what the card says; clearing the correction brings the card's answer back.
+		if slices.Contains(row.Locked, f) && !EditsAll(personaFrom(ctx)) {
 			return httpx.NewError(http.StatusConflict, "from_card", "This comes from the student’s card. Change it there.")
 		}
 		next[f] = c
@@ -281,7 +284,7 @@ func (m *Module) uniSaveRow(ctx context.Context, tx pgx.Tx, row uniRow, next map
 	for _, f := range sortedKeys(next) {
 		changes = append(changes, Change{Code: "uni." + f, Label: f, Before: nilIfBlank(row.Values[f]), After: nilIfBlank(next[f])})
 		if row.StudentID != 0 {
-			if err := setUniAnswer(ctx, tx, strings.Replace(row.Key, "-", ":", 1), f, next[f], by); err != nil {
+			if err := setUniAnswer(ctx, tx, strings.Replace(row.Key, "-", ":", 1), f, next[f], by, slices.Contains(row.Locked, f)); err != nil {
 				return err
 			}
 			continue
@@ -294,11 +297,11 @@ func (m *Module) uniSaveRow(ctx context.Context, tx pgx.Tx, row uniRow, next map
 		}
 		// Whichever of the application's items an earlier answer was given on, one answer stays.
 		for _, id := range row.items {
-			if err := setUniAnswer(ctx, tx, fmt.Sprintf("crm:%d:%d", row.EntityTypeID, id), f, "", by); err != nil {
+			if err := setUniAnswer(ctx, tx, fmt.Sprintf("crm:%d:%d", row.EntityTypeID, id), f, "", by, false); err != nil {
 				return err
 			}
 		}
-		if err := setUniAnswer(ctx, tx, fmt.Sprintf("crm:%d:%d", row.EntityTypeID, row.items[0]), f, next[f], by); err != nil {
+		if err := setUniAnswer(ctx, tx, fmt.Sprintf("crm:%d:%d", row.EntityTypeID, row.items[0]), f, next[f], by, slices.Contains(row.Locked, f)); err != nil {
 			return err
 		}
 	}
@@ -555,7 +558,7 @@ func (m *Module) uniCreate(ctx context.Context, tx pgx.Tx, in uniStudentIn, cons
 		return 0, 0, err
 	}
 	for _, f := range sortedKeys(fields) {
-		if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], by); err != nil {
+		if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], by, false); err != nil {
 			return 0, 0, err
 		}
 	}
@@ -981,7 +984,7 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 							return err
 						}
 						for _, f := range sortedKeys(fields) {
-							if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], actualFrom(ctx).AccountID); err != nil {
+							if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], actualFrom(ctx).AccountID, false); err != nil {
 								return err
 							}
 						}

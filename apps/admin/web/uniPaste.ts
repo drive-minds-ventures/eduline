@@ -15,9 +15,9 @@ const HEADINGS: [RegExp, string][] = [
   [/^(№|no\.?|번호|순번)$/, 'skip'],
   [/한국어이름|한글이름|한글성명/, 'nameKo'], [/^(이름|성명|영문이름|name)|이름\/영어/, 'name'],
   [/성별|gender/, 'gender'], [/생년월일|birth/, 'birthDate'], [/여권|passport/, 'passport'], [/국가|국적|nationality/, 'nationality'], [/담당자/, 'consultant'],
-  [/수험번호|접수번호/, 'f:examNo'], [/입학하는학과/, 'skip'], [/2지망/, 'f:major2'], [/지원학과|학과|전공|major/, 'f:major'], [/신입학|편입/, 'f:entry'],
+  [/수험번호|접수번호/, 'f:examNo'], [/입학하는학과/, 'f:enrolMajor'], [/2지망/, 'f:major2'], [/지원학과|학과|전공|major/, 'f:major'], [/신입학|편입/, 'f:entry'],
   [/비자종류/, 'f:visaType'], [/비자(변경|여부)/, 'f:visa'], [/topik/, 'f:topik'], [/ielts/, 'f:ielts'], [/수료증/, 'f:cert'],
-  [/합격여부/, 'f:result'], [/최종입학/, 'f:final'], [/입학여부/, 'f:enrol'], [/포기사유/, 'f:reason'], [/대학명|대학교이름|자체시험|장학금/, 'skip'],
+  [/합격여부/, 'f:result'], [/최종입학/, 'f:final'], [/입학여부/, 'f:enrol'], [/포기사유/, 'f:reason'], [/자체시험/, 'f:ownTest'], [/장학금/, 'f:scholarship'], [/대학명|대학교이름/, 'skip'],
 ];
 const columnOf = (heading: string) => HEADINGS.find(([re]) => re.test(squash(heading)))?.[1];
 

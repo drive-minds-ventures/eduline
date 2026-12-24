@@ -9,6 +9,7 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -34,6 +35,13 @@ var systemWritable = []string{"TITLE", "ASSIGNED_BY_ID", "COMMENTS", "OPPORTUNIT
 // contactWritable: the student's own (contact) fields besides UF ones.
 var contactWritable = []string{"LAST_NAME", "NAME", "SECOND_NAME", "BIRTHDATE"}
 
+// contactWays: the phone and e-mail, which Bitrix24 keeps as lists. The one the dashboard shows is changed, the rest stay
+// (putWays), and a wrong one can only be replaced here, not emptied.
+var contactWays = map[string]struct {
+	kind, label string
+	same        func(string) func(string) bool
+}{"PHONE": {"MOBILE", "Утас", samePhone}, "EMAIL": {"HOME", "И-мэйл", sameText}}
+
 var (
 	errCantEdit   = httpx.NewError(http.StatusForbidden, "forbidden", "You can view this record but not change it.")
 	errCantOpen   = httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
@@ -42,6 +50,8 @@ var (
 		"Only accounting or a manager can confirm the fee, and never for their own student. In Seoul, use “Continue unpaid” to go ahead before the student pays.")
 	errFeeLocked = httpx.NewError(http.StatusForbidden, "fee_locked",
 		"Only accounting or a manager can change the contract amount of a Seoul deal. Bitrix24 works it out from the program and discount.")
+	errFormsOwned = httpx.NewError(http.StatusConflict, "forms_owned",
+		"The student gives this answer themselves when they confirm the contract. Say why you correct it.")
 	errFeeReason = httpx.NewError(http.StatusBadRequest, "reason_required", "Say why the contract amount changes.")
 )
 
@@ -49,6 +59,23 @@ type writeOpts struct {
 	saveFirst   bool   // a plain edit or move: saved in our database first where CRM_SAVE_FIRST says so
 	allowUnpaid bool   // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
+	force       bool   // a manager goes past a check that would refuse (missing fields, contract stops), with a reason; logged
+}
+
+// overrides: whether a manager's written reason lets this change past a check. The checks are there to catch mistakes, not
+// to stop the work: a manager always has the last word (Cyberio, 24 Dec 2026).
+func (o writeOpts) overrides(p Persona) bool {
+	return o.force && IsManager(p) && strings.TrimSpace(o.reason) != ""
+}
+
+// overridable tells the dashboard that this person may go on in spite of the refusal, by sending the change again with
+// force and a reason. Anyone else gets the refusal as it is.
+func overridable(p Persona, err error) error {
+	var e *httpx.Error
+	if IsManager(p) && errors.As(err, &e) {
+		return e.With("override", true)
+	}
+	return err
 }
 
 type writeResult struct {
@@ -288,20 +315,32 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	}
 
 	fields, bad := toItemFields(portal, persona, et, input)
-	// The contract confirmation belongs to eduline-forms; only demo mode and [ТЕСТ] students may fake it here.
+	defs := portal.Fields[strconv.Itoa(et)]
+	passed := []string{} // the checks a manager went past, for the change log
+	// The contract confirmation is the student's own answer, so nobody types it in by accident: outside demo mode and
+	// [ТЕСТ] students only a manager corrects it, saying why. Robots act on these fields like on the student's answer.
 	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {
+		var forms []string
 		for _, code := range sortedKeys(input) {
 			if isFormsOwned(code) && !slices.Contains(bad, code) {
-				bad = append(bad, code)
+				forms = append(forms, code)
 			}
+		}
+		switch {
+		case len(forms) == 0:
+		case o.overrides(persona):
+			passed = append(passed, "Сурагчийн гэрээний баталгаажуулалтыг гараар засав")
+		case IsManager(persona) && len(bad) == 0:
+			return nil, overridable(persona, errFormsOwned)
+		default:
+			bad = append(bad, forms...)
 		}
 	}
 	if len(bad) > 0 {
 		return nil, httpx.NewError(http.StatusBadRequest, "bad_fields", "These fields can't be changed here: "+strings.Join(bad, ", "))
 	}
 
-	defs := portal.Fields[strconv.Itoa(et)]
-	riskReason := "" // why a manager made the contract in spite of a visa risk (contract_stops.go)
+	riskReason := "" // why a manager went on in spite of a check (contract_stops.go)
 	if stageID != "" {
 		pipe := portal.PipelineOf(et, ref.CategoryID)
 		if pipe == nil || pipe.stage(stageID) == nil {
@@ -329,12 +368,29 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			missing = append(missing, details...)
 		}
 		if len(missing) > 0 {
-			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
+			refusal := httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
+			// A contract we make here prints these, so they are filled in first whoever asks; a manager may on the same card.
+			if contractMove && m.makesContract(ctx, et, it, stageID) {
+				return nil, refusal
+			}
+			if !o.overrides(persona) {
+				return nil, overridable(persona, refusal)
+			}
+			names := make([]string, len(missing))
+			for i, code := range missing {
+				names[i] = code
+				if d := defs[code]; d != nil && d.Label != "" {
+					names[i] = d.Label
+				}
+			}
+			passed = append(passed, "Дутуу: "+strings.Join(names, ", "))
 		}
 		if entersContract(portal, et, it, stageID) {
-			if riskReason, err = m.checkContractStops(ctx, portal, after, persona, o.reason); err != nil {
+			var over []string
+			if riskReason, over, err = m.checkContractStops(ctx, portal, after, persona, o); err != nil {
 				return nil, err
 			}
+			passed = append(passed, over...)
 		}
 		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
 		// in Korea illegally). A manager can still decide to.
@@ -369,6 +425,10 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	}
 	if stageID != "" {
 		changes = append(changes, Change{Code: "STAGE", Label: "Үе шат", Before: stageName(portal, str(it["stageId"])), After: stageName(portal, stageID)})
+	}
+	if len(passed) > 0 {
+		changes = append(changes, Change{Code: "OVERRIDE", Label: "Менежер шалгалтыг алгасав", After: strings.Join(passed, "; ")})
+		riskReason = strings.TrimSpace(o.reason)
 	}
 	action := "update"
 	if stageID != "" {
@@ -687,8 +747,17 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 	defs := portal.Fields["3"]
 	hidden := HiddenFor(portal, persona, 3)
 	fields := map[string]any{}
+	ways := map[string]string{}
 	for _, k := range sortedKeys(input) {
 		d := defs[k]
+		if _, ok := contactWays[k]; ok {
+			v := strings.TrimSpace(jsString(input[k]))
+			if v == "" || len(v) > 200 || (k == "EMAIL" && !strings.Contains(v, "@")) || (k == "PHONE" && len(nonDigits.ReplaceAllString(v, "")) < 6) {
+				return nil, "", httpx.NewError(http.StatusBadRequest, "bad_value", contactWays[k].label+": check what you typed.")
+			}
+			ways[k] = v
+			continue
+		}
 		if slices.Contains(contactWritable, k) || (strings.HasPrefix(k, "UF_") && d != nil && (d.Readonly == nil || !*d.Readonly) && !hidden[k]) {
 			fields[k] = input[k]
 			continue
@@ -711,6 +780,20 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 			label = d.Label
 		}
 		changes = append(changes, Change{Code: "CONTACT." + k, Label: label, Before: before[k], After: fields[k]})
+	}
+	for _, k := range sortedKeys(ways) {
+		way := contactWays[k]
+		old := ""
+		if list := allValues(before[k]); len(list) > 0 {
+			old = list[0]
+		}
+		putWays(fields, before, k, way.kind, way.same, ways[k])
+		if _, changed := fields[k]; changed {
+			changes = append(changes, Change{Code: "CONTACT." + k, Label: way.label, Before: nilIfBlank(old), After: ways[k]})
+		}
+	}
+	if len(fields) == 0 {
+		return changes, via, nil
 	}
 	if first {
 		d := LogData{Title: str(it["title"]), Changes: changes, Via: via}
@@ -750,7 +833,7 @@ type writeOut struct {
 	Via     string   `json:"via"`
 }
 
-// PATCH /admin/v1/crm/record/{et}/{id}  {fields}
+// PATCH /admin/v1/crm/record/{et}/{id}  {fields, reason?, force?}
 func (m *Module) patchRecord(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
@@ -759,11 +842,12 @@ func (m *Module) patchRecord(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Fields map[string]any `json:"fields"`
 		Reason string         `json:"reason"`
+		Force  bool           `json:"force"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
 	}
-	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{reason: in.Reason, saveFirst: true})
+	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{reason: in.Reason, force: in.Force, saveFirst: true})
 	if err != nil {
 		return err
 	}
@@ -789,7 +873,7 @@ func (m *Module) patchContact(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, writeOut{OK: true, Changes: changes, Via: via})
 }
 
-// POST /admin/v1/crm/record/{et}/{id}/stage  {stageId, fields?}
+// POST /admin/v1/crm/record/{et}/{id}/stage  {stageId, fields?, reason?, force?}
 func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
@@ -799,6 +883,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 		StageID string         `json:"stageId"`
 		Fields  map[string]any `json:"fields"`
 		Reason  string         `json:"reason"`
+		Force   bool           `json:"force"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
@@ -809,7 +894,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
 	chosen := et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"]
-	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, saveFirst: true})
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, force: in.Force, saveFirst: true})
 	if err != nil {
 		return err
 	}

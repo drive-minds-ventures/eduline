@@ -14,6 +14,9 @@ import (
 /* ───────────── per university: step order and extra materials ───────────── */
 
 func canWorkOnItems(p Persona) bool {
+	if EditsAll(p) {
+		return true
+	}
 	for _, s := range ScopesFor(p) {
 		if s.Access == "edit" && (s.EntityTypeID == -1 || (s.EntityTypeID == spa() && (s.CategoryID == rules.KR.SPA["KR"] || s.CategoryID == rules.KR.SPA["MN"]))) {
 			return true

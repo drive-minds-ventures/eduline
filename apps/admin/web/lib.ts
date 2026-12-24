@@ -31,6 +31,9 @@ export interface Row {
   contractDocNo?: string;
   /** The student's deal and the teams' own columns kept on it (shared/ownFields.ts); in lists that ask for them */
   dealId?: number; own?: Record<string, string>;
+  /** Seoul deals (sheetLines.ts): what the own columns say while nobody typed them, the chosen schools' names, and which
+   *  school's line this row is on the tab with a row per school */
+  auto?: Record<string, string>; schools?: string[]; line?: number;
   values?: Record<string, unknown>; canEdit: boolean;
   next?: { id: string; name: string } | null; missing?: string[]; stale?: boolean;
 }

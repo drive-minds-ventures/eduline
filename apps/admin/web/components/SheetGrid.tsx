@@ -16,8 +16,9 @@ import { FieldInput, useWidget, EssentialMark } from './Field';
 import { useOpenRecord } from './RecordView';
 import { NextAction } from './WorkList';
 import { signedOn } from '../../shared/sheetTabs';
-import { PAY_OK, isOwn, ownOption } from '../../shared/ownFields';
-import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, ownCode, writableCol, groupOf, groupOn, groupable, isDateCol, sortValue, type Col, type Ctx, type PickItem } from '../sheet';
+import { CANCEL, CODE, LINES, PAY_OK, isOwn, lineCode, ownOption } from '../../shared/ownFields';
+import { isAuto, recordKey } from '../sheetLines';
+import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, ownCode, writableCol, WRITES_TO, groupOf, groupOn, groupable, isDateCol, sortValue, type Col, type Ctx, type PickItem } from '../sheet';
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import { ColumnFilter, ColumnMenu } from './ColumnMenu';
@@ -42,7 +43,12 @@ export function useSheetWriter(queryKey: unknown[]) {
         const code = ownCode(at, col.key);
         return code && x.dealId === at.dealId ? { ...x, own: { ...x.own, [code]: v === null || v === undefined ? '' : String(v) } } : x;
       }
-      if (x.key !== at.key) return x;
+      const to = WRITES_TO[col.key];
+      if (col.parent) return x.dealId === at.dealId && x.parent ? { ...x, parent: { ...x.parent, values: { ...x.parent.values, [col.key.slice(7)]: v } } } : x;
+      // The student's phone shows on every record of theirs
+      if (to?.contact) return x.contact && x.contactId === at.contactId ? { ...x, contact: { ...x.contact, [col.key.toLowerCase()]: String(v ?? '') } } : x;
+      if (x.key !== recordKey(at)) return x;
+      if (to) return { ...x, assignedById: Number(v) || null };
       if (col.contact) return { ...x, contact: x.contact && { ...x.contact, values: { ...x.contact.values, [col.key.slice(8)]: v } } };
       return { ...x, values: { ...x.values, [col.key]: v } };
     }),
@@ -51,12 +57,15 @@ export function useSheetWriter(queryKey: unknown[]) {
   const send = async (r: Row, col: Col, v: unknown) => {
     if (isOwn(col.key)) {
       const { own } = await api.patch<{ own: Record<string, string> }>(`/api/own/${r.dealId}`, { fields: { [ownCode(r, col.key)!]: v } });
-      // A changed payment figure takes the manager's check off
-      if (!own[PAY_OK]) qc.setQueryData(queryKey, (old: { rows: Row[] } | undefined) => old && { ...old, rows: old.rows.map((x) => (x.dealId === r.dealId && x.own?.[PAY_OK] ? { ...x, own } : x)) });
+      // A changed payment figure takes the manager's check off, and a new code is only known now
+      const off = Object.fromEntries(LINES.map((n) => lineCode(PAY_OK, n)).filter((c) => !own[c]).map((c) => [c, '']));
+      qc.setQueryData(queryKey, (old: { rows: Row[] } | undefined) => old && { ...old, rows: old.rows.map((x) => (x.dealId === r.dealId ? { ...x, own: { ...x.own, ...own, ...off } } : x)) });
       return;
     }
-    const code = col.contact ? col.key.slice(8) : col.key;
-    const path = col.contact ? `/api/record/${r.entityTypeId}/${r.id}/contact` : `/api/record/${r.entityTypeId}/${r.id}`;
+    if (col.parent) { await api.patch(`/api/record/2/${r.dealId}`, { fields: { [col.key.slice(7)]: v } }); return; }
+    const to = WRITES_TO[col.key];
+    const code = to ? to.code : col.contact ? col.key.slice(8) : col.key;
+    const path = col.contact || to?.contact ? `/api/record/${r.entityTypeId}/${r.id}/contact` : `/api/record/${r.entityTypeId}/${r.id}`;
     await api.patch(path, { fields: { [code]: v } });
   };
 
@@ -64,10 +73,12 @@ export function useSheetWriter(queryKey: unknown[]) {
   const writeMany = async (changes: { r: Row; col: Col; value: unknown }[], opts: { undo?: boolean; quiet?: boolean; onProgress?: (done: number) => void } = {}) => {
     const done: Change[] = [];
     const failed: string[] = [];
+    // What was typed before, not what the sheet worked out: undoing brings the worked-out value back
+    const was = (r: Row, col: Col) => { const code = isOwn(col.key) ? ownCode(r, col.key) : null; return code ? r.own?.[code] ?? '' : raw(r, col.key); };
     for (const c of changes) patchCache(c.r, c.col, c.value);
     let i = 0;
     for (const c of changes) {
-      const before = raw(c.r, c.col.key);
+      const before = was(c.r, c.col);
       try {
         await send(c.r, c.col, c.value);
         done.push({ r: c.r, col: c.col, before, after: c.value });
@@ -197,7 +208,7 @@ export function SheetGrid(p: GridProps) {
     wrap.current?.querySelector(`[data-cell="${active.r}:${active.c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
 
-  const canEditCell = (r: Row, col: Col) => r.canEdit && writableCol(col, ctx) && !(col.contact && !r.contact) && (!isOwn(col.key) || (!!r.dealId && !!ownCode(r, col.key)));
+  const canEditCell = (r: Row, col: Col) => r.canEdit && writableCol(col, ctx) && !((col.contact || WRITES_TO[col.key]?.contact) && !r.contact) && !(col.parent && !r.dealId) && (!isOwn(col.key) || (!!r.dealId && !!ownCode(r, col.key)));
   const move = (dr: number, dc: number) => setActive((a) => {
     if (!a) return { r: 0, c: 0 };
     return { r: Math.max(0, Math.min(flat.length - 1, a.r + dr)), c: Math.max(-1, Math.min(cols.length - 1, a.c + dc)) };
@@ -239,7 +250,7 @@ export function SheetGrid(p: GridProps) {
         else if (canEditCell(r, col)) setEditing({});
         return;
       case 'Delete': case 'Backspace':
-        if (r && col && canEditCell(r, col) && !isEmpty(raw(r, col.key))) { e.preventDefault(); writer.write(r, col, col.type === 'boolean' ? 'N' : col.def?.multiple ? [] : ''); }
+        if (r && col && canEditCell(r, col) && !WRITES_TO[col.key] && !isEmpty(raw(r, col.key))) { e.preventDefault(); writer.write(r, col, col.type === 'boolean' ? 'N' : col.def?.multiple ? [] : ''); }
         return;
       default:
         // Typing replaces the value, like in a spreadsheet
@@ -344,6 +355,9 @@ export function SheetGrid(p: GridProps) {
   const nameW = widths.NAME ?? (p.full ? 196 : 230);
   const totalW = 40 + 48 + nameW + cols.reduce((s, c) => s + widthOf(c, widths, p.full), 0) + (p.showNext ? 220 : 0);
   let rowIdx = -1;
+  // Cancelled contracts are crossed out and not counted, as in the team's own sheet
+  const struck = (r: Row) => !!p.strike?.includes(r.stageId) || (!!p.strike && raw(r, 'CANCELLED') === 'Y' && (!!r.line || (r.own?.[CANCEL] || r.auto?.[CANCEL]) === 'all'));
+  let count = 0;
 
   return (
     <div className={`grid-shell ${moreRight ? 'more-right' : ''} ${p.showNext ? 'with-next' : ''}`}>
@@ -406,12 +420,14 @@ export function SheetGrid(p: GridProps) {
               const idx = rowIdx;
               const sem = stageInfo(ctx.portal, r.stageId).stage?.semantics;
               const sel = selected.has(r.key);
+              const out = struck(r);
+              const no = p.strike ? (out ? '' : ++count) : idx + 1;
               return (
-                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${p.strike?.includes(r.stageId) ? 'row-struck' : ''} ${sem === 'failure' ? (p.strike ? 'row-ended' : 'row-lost') : sem === 'success' ? 'row-won' : ''}`}>
+                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${out ? 'row-struck' : ''} ${sem === 'failure' ? (p.strike ? 'row-ended' : 'row-lost') : sem === 'success' ? 'row-won' : ''}`}>
                   <td className="col-check" onClick={(e) => { e.stopPropagation(); toggleRow(r, idx, e.shiftKey); }}>
                     <input type="checkbox" checked={sel} readOnly tabIndex={-1} aria-label={t.selectRow} />
                   </td>
-                  <td className="col-num tnum">{idx + 1}</td>
+                  <td className="col-num tnum">{no}</td>
                   <td className={`col-name ${active?.r === idx && active.c === -1 ? 'cell-active' : ''}`} data-cell={`${idx}:-1`} onClick={() => { setActive({ r: idx, c: -1 }); open(r); }}>
                     <span className="cell-name"><Avatar name={r.contact?.name || r.title} size={22} /><span><b>{r.contact?.name || r.title}</b>{r.entityTypeId !== 2 && !p.full && <small>{pipelineShort(ctx.portal, r.entityTypeId, r.categoryId)}</small>}</span></span>
                   </td>
@@ -531,12 +547,15 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
     const tone = toneOf(txt, col.type);
     content = txt ? <span className={`tone tone-${tone}`}>{col.type === 'boolean' ? (full ? t.yes : <Check size={13} strokeWidth={3} />) : txt}</span> : null;
   } else if (/%/.test(col.label) && value !== null && value !== '') content = <span className="tnum">{String(value)}%</span>;
+  else if (col.key === CODE && !txt && canEdit) content = <button className="link-btn code-new" onClick={(e) => { e.stopPropagation(); onDone('new'); }}>{t.codeNew}</button>;
   else if (col.key === 'CONTRACT_NO') content = <span className="tnum" title={r.contractDocNo ? t.contractDocNo(r.contractDocNo) : undefined}>{txt}</span>;
   else content = txt;
 
+  // Worked out here, not typed: shown lighter, and typing over it corrects it
+  const auto = isAuto(r, col.key, ownCode(r, col.key));
   return (
-    <td data-cell={pos} className={`${isNum(col) ? 'num' : ''} ${canEdit ? 'cell-editable' : ''} ${active ? 'cell-active' : ''} ${col.type === 'text' ? 'cell-text' : ''}`}
-      title={txt.length > 18 ? txt : canEdit ? t.editHint : undefined}
+    <td data-cell={pos} className={`${auto ? 'cell-auto' : ''} ${isNum(col) ? 'num' : ''} ${canEdit ? 'cell-editable' : ''} ${active ? 'cell-active' : ''} ${col.type === 'text' ? 'cell-text' : ''}`}
+      title={auto ? t.autoValue : txt.length > 18 ? txt : canEdit ? t.editHint : undefined}
       onClick={() => onActivate(canEdit)} onDoubleClick={() => { if (!canEdit) onOpen(); }}>
       {content}
     </td>

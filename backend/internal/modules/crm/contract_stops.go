@@ -39,12 +39,16 @@ var contractStopText = map[string]string{
 	stopVisaRisk:   "Визний эрсдэлтэй хариулт байна. Менежер шалтгаан бичиж зөвшөөрнө",
 }
 
-func (s contractStop) err() error {
+func (s contractStop) text() string {
 	msg := contractStopText[s.Code]
 	if len(s.About) > 0 {
 		msg += ": " + strings.Join(s.About, ", ")
 	}
-	return httpx.NewError(http.StatusConflict, s.Code, msg).With("about", s.About)
+	return msg
+}
+
+func (s contractStop) err() error {
+	return httpx.NewError(http.StatusConflict, s.Code, s.text()).With("about", s.About)
 }
 
 // contractRisks: the deal's stay and visa answers that need a manager's yes, as "question: answer".
@@ -146,22 +150,26 @@ func (m *Module) numbersDiffer(ctx context.Context, p *Portal, student string, d
 	return out, nil
 }
 
-// checkContractStops refuses a move into the contract stage that a stop applies to. Only the visa risk can be passed:
-// by a manager who writes why. The reason is returned for the change log.
-func (m *Module) checkContractStops(ctx context.Context, p *Portal, deal item, persona Persona, reason string) (string, error) {
+// checkContractStops refuses a move into the contract stage that a stop applies to. A manager who writes why passes the
+// visa risk, and with force the other stops too. The reason and the stops passed by force are for the change log.
+func (m *Module) checkContractStops(ctx context.Context, p *Portal, deal item, persona Persona, o writeOpts) (string, []string, error) {
 	stops, err := m.contractStops(ctx, p, deal)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	why := ""
+	var passed []string
 	for _, s := range stops {
-		if s.Code == stopVisaRisk && IsManager(persona) && strings.TrimSpace(reason) != "" {
-			why = strings.TrimSpace(reason)
-			continue
+		switch {
+		case s.Code == stopVisaRisk && IsManager(persona) && strings.TrimSpace(o.reason) != "":
+			why = strings.TrimSpace(o.reason)
+		case o.overrides(persona):
+			passed = append(passed, s.text())
+		default:
+			return "", nil, overridable(persona, s.err())
 		}
-		return "", s.err()
 	}
-	return why, nil
+	return why, passed, nil
 }
 
 /* ───────────── one answer, two forms ───────────── */

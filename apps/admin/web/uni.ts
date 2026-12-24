@@ -53,6 +53,7 @@ const KO: Record<string, Record<string, string>> = {
   entry: { new: '신입학', transfer: '편입학' },
   result: { accepted: '합격', rejected: '불합격' },
   enrol: { yes: '입학', no: '입학 포기' },
+  ownTest: { passed: '합격', failed: '불합격' },
   nation: { MN: '몽골', VN: '베트남', MM: '미얀마', UZ: '우즈베키스탄', CN: '중국', KZ: '카자흐스탄', NP: '네팔', ID: '인도네시아', PH: '필리핀', KH: '캄보디아' },
 };
 export const intakeKo = (intake: string) => {
@@ -62,12 +63,14 @@ export const intakeKo = (intake: string) => {
 
 export function universityTable(rows: (UniRow & { passport: string })[]): string[][] {
   const head = ['№', '이름', '한국어 이름', '성별', '생년월일', '국적', '여권번호', '수험번호', '과정', '차수', '지원학과', '신입학/편입', '비자 종류', 'TOPIK', 'IELTS', '수료증', '합격 여부', '입학 여부'];
+  // Only some universities have these, as in the spreadsheet: a column appears when somebody has an answer in it
+  const extra = ([['ownTest', '자체시험'], ['scholarship', '장학금'], ['enrolMajor', '입학하는 학과']] as const).filter(([k]) => rows.some((r) => r.values[k]));
   const ordered = sectionsOf(rows).flatMap((s) => s.rows as (UniRow & { passport: string })[]);
-  return [head, ...ordered.map((r, i) => {
+  return [[...head, ...extra.map(([, label]) => label)], ...ordered.map((r, i) => {
     const v = r.values;
     return [String(i + 1), r.name, v.nameKo || '', { m: 'M', f: 'F' }[r.gender] || '', r.birthDate, KO.nation[r.nationality] || r.nationality, r.passport, v.examNo || '',
       KO.degree[v.degree] || '', v.round ? `${v.round}차` : '', [v.major, v.major2].filter(Boolean).join(' / '), KO.entry[v.entry] || '', v.visaType || '', v.topik || '', v.ielts || '', v.cert || '',
-      KO.result[v.result] || '', KO.enrol[v.enrol] || ''];
+      KO.result[v.result] || '', KO.enrol[v.enrol] || '', ...extra.map(([k]) => KO[k]?.[v[k]] || v[k] || '')];
   })];
 }
 

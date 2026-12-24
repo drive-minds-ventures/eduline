@@ -27,6 +27,31 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    SheetPriceList:
+      type: object
+      required: [prices, rules]
+      properties:
+        prices:
+          type: array
+          items:
+            type: object
+            required: [key, name, nameKo, examUg, examGrad, serviceUg, serviceGrad]
+            properties:
+              key: { type: string, description: The university's name without spaces and signs }
+              name: { type: string }
+              nameKo: { type: string }
+              examUg: { type: [number, 'null'] }
+              examGrad: { type: [number, 'null'] }
+              serviceUg: { type: [number, 'null'] }
+              serviceGrad: { type: [number, 'null'] }
+        rules:
+          type: [object, 'null']
+          required: [free, full, fullAgain, cancelled]
+          properties:
+            free: { type: array, items: { type: number } }
+            full: { type: number }
+            fullAgain: { type: number }
+            cancelled: { type: number }
     AppVersionStatus:
       type: object
       required: [updateRequired, updateAvailable, minVersion, latestVersion, storeUrl]
@@ -2623,7 +2648,7 @@ components:
     UniRow:
       type: object
       description: One student's application to one university
-      required: [key, entityTypeId, itemId, stageId, studentId, name, gender, birthDate, nationality, hasPassport, school, intake, consultant, values, locked, missing, mine, canEdit]
+      required: [key, entityTypeId, itemId, stageId, studentId, name, gender, birthDate, nationality, hasPassport, school, intake, consultant, values, locked, corrected, missing, mine, canEdit]
       properties:
         key: { type: string, description: '1050-123 (the first Bitrix24 item) or own-7' }
         entityTypeId: { type: integer, description: 1046 or 1050; 0 for a student kept only here }
@@ -2638,8 +2663,9 @@ components:
         school: { type: string }
         intake: { type: string }
         consultant: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
-        values: { type: object, additionalProperties: { type: string }, description: 'nameKo, degree, round, major, major2, entry, visaType, topik, ielts, cert, examNo, result, enrol, reason, visa, final, note' }
+        values: { type: object, additionalProperties: { type: string }, description: 'nameKo, degree, round, major, major2, entry, visaType, topik, ielts, cert, ownTest, examNo, result, scholarship, enrol, enrolMajor, reason, visa, final, note' }
         locked: { type: array, items: { type: string }, description: "columns the student's card answers" }
+        corrected: { type: array, items: { type: string }, description: "of those, the ones a manager answered differently here" }
         missing: { type: array, items: { type: string } }
         mine: { type: boolean }
         canEdit: { type: boolean }
@@ -5439,7 +5465,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' }, force: { type: boolean, description: 'A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -5838,7 +5864,7 @@ paths:
         '403': { description: Forbidden }
   /admin/v1/crm/record/{et}/{id}/contact:
     patch:
-      summary: Change the record's student (contact) fields
+      summary: Change the record's student (contact) fields; PHONE and EMAIL replace the first number or address
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5857,7 +5883,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' }, force: { type: boolean, description: 'A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -6014,7 +6040,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/uni-lists/rows/{key}:
     patch:
-      summary: "Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card)"
+      summary: "Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card), except from a manager: the correction goes before the card until it is cleared"
       tags: [admin, crm]
       parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: { type: string } } } } } } }
@@ -6089,9 +6115,23 @@ paths:
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
         '404': { description: not_found }
+  /admin/v1/crm/sheet-prices:
+    get:
+      summary: "The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+    put:
+      summary: "Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+      responses:
+        '200': { description: The list as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
   /admin/v1/crm/own/{id}:
     patch:
-      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off"
+      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check of that line off. OWN_CODE \"new\" gives the student the next free code"
       tags: [admin, crm]
       parameters:
         - { name: id, in: path, required: true, description: The deal, schema: { type: integer } }

@@ -1,8 +1,8 @@
 package crm
 
 // Who may see and change what: a port of apps/admin/shared/perms.ts. It mirrors the Bitrix24 CRM roles:
-// consultants (staff) see only records assigned to them, managers the whole team plus the other consultant
-// teams read-only, admins everything. Queue teams (accounting, documents, KT) work on other people's
+// consultants (staff) see only records assigned to them, managers and admins every student (a manager's lists open on
+// their own team). Queue teams (accounting, documents, KT) work on other people's
 // students, so their stage queues are not limited to their own records.
 // testdata/rule-cases.json holds the TypeScript's answers; perms_test.go checks these functions agree.
 
@@ -41,6 +41,16 @@ func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
 
 func IsManager(p Persona) bool { return p.Role == RoleManager || p.Role == RoleAdmin }
 func IsAdmin(p Persona) bool   { return p.Role == RoleAdmin }
+
+// EditsAll: a manager of a consultant team, or a director. No field or stage of a student is closed to them, whichever
+// team's the student is (Cyberio, 24 Dec 2026: a mistake in the dashboard or the app must never stop the work). Mirrors
+// editsAll in apps/admin/shared/perms.ts. Customer Center only takes in leads, so its managers keep to those.
+func EditsAll(p Persona) bool {
+	return p.Role == RoleAdmin || (p.Role == RoleManager && slices.ContainsFunc(p.Teams, func(id string) bool {
+		t := teamByID[id]
+		return t != nil && (t.Workspace == "consultant" || t.ID == "mgmt")
+	}))
+}
 
 // CanConfirmFee: who may confirm that a student paid their fee, which moves a consultant pipeline's deal to its
 // success stage (the signed contract that finance counts for bonus and income). Accounting and managers only: the
@@ -87,7 +97,8 @@ func teamScopes(p Persona, t *Team) []Scope {
 	return out
 }
 
-// peekScopes: managers of consultant teams may look at the other consultant teams' pipelines, read-only.
+// peekScopes: the other consultant teams' pipelines, for their managers: listed as tables of their own ("read"), edited
+// like their own students' (EditsAll).
 func peekScopes(p Persona) []Scope {
 	mine := map[[2]int]bool{}
 	for _, t := range rules.Teams {
@@ -201,8 +212,11 @@ func ownOK(s Scope, p Persona, r RecordRef) bool {
 }
 
 // CanRead: queue teams may read the whole pipeline (to see where a student went next), but list and
-// edit only their stages.
+// edit only their stages; their managers edit at every stage of those pipelines.
 func CanRead(p Persona, r RecordRef) bool {
+	if EditsAll(p) {
+		return true
+	}
 	for _, s := range ScopesFor(p) {
 		if scopeMatches(s, r) && ownOK(s, p, r) {
 			return true
@@ -212,9 +226,12 @@ func CanRead(p Persona, r RecordRef) bool {
 }
 
 func CanEdit(p Persona, r RecordRef) bool {
+	if EditsAll(p) {
+		return true
+	}
 	for _, s := range ScopesFor(p) {
 		if scopeMatches(s, r) && ownOK(s, p, r) && s.Access == "edit" &&
-			(s.Stages == nil || (r.StageID != "" && slices.Contains(s.Stages, r.StageID))) {
+			(s.Stages == nil || p.Role == RoleManager || (r.StageID != "" && slices.Contains(s.Stages, r.StageID))) {
 			return true
 		}
 	}
@@ -223,7 +240,7 @@ func CanEdit(p Persona, r RecordRef) bool {
 
 // SensitiveGroupsFor: which groups of sensitive fields the persona may see.
 func SensitiveGroupsFor(p Persona) []string {
-	if p.Role == RoleAdmin {
+	if EditsAll(p) {
 		return slices.Clone(allGroups)
 	}
 	out := []string{}

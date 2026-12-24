@@ -115,6 +115,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Patch("/record/{et}/{id}", httpx.H(m.patchRecord))
 		r.With(write).Patch("/record/{et}/{id}/contact", httpx.H(m.patchContact))
 		r.With(write).Patch("/own/{id}", httpx.H(m.patchOwn))
+		r.Get("/sheet-prices", httpx.H(m.sheetPrices))
+		r.With(write).Put("/sheet-prices", httpx.H(m.putSheetPrices))
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))

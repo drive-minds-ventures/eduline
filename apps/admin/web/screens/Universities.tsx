@@ -125,7 +125,7 @@ function Groups({ groups, by, x, sheets, onOpen }: {
 const Zero = () => <span className="muted">0</span>;
 
 const SIMPLE = ['examNo', 'result', 'enrol', 'visa', 'final'];
-const ADVANCED = ['major', 'entry', 'visaType', 'topik', 'ielts', 'cert', ...SIMPLE, 'reason', 'note'];
+const ADVANCED = ['major', 'entry', 'visaType', 'topik', 'ielts', 'cert', 'ownTest', ...SIMPLE, 'scholarship', 'enrolMajor', 'reason', 'note'];
 
 function List({ rows, me, all, staff, schools, intake, by, x }: {
   rows: UniRow[]; me: Me; all: boolean; staff: { id: string; name: string }[]; schools: string[]; intake: string; by: 'school' | 'person'; x: UniText;

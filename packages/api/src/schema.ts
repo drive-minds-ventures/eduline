@@ -7406,6 +7406,8 @@ export interface paths {
                         };
                         /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only */
                         reason?: string;
+                        /** @description A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged */
+                        force?: boolean;
                     };
                 };
             };
@@ -8657,7 +8659,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the record's student (contact) fields */
+        /** Change the record's student (contact) fields; PHONE and EMAIL replace the first number or address */
         patch: {
             parameters: {
                 query?: never;
@@ -8754,6 +8756,8 @@ export interface paths {
                         };
                         /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
                         reason?: string;
+                        /** @description A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged */
+                        force?: boolean;
                     };
                 };
             };
@@ -9411,7 +9415,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card) */
+        /** Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card), except from a manager: the correction goes before the card until it is cleared */
         patch: {
             parameters: {
                 query?: never;
@@ -9778,6 +9782,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/sheet-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SheetPriceList"];
+                    };
+                };
+            };
+        };
+        /** Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SheetPriceList"];
+                };
+            };
+            responses: {
+                /** @description The list as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SheetPriceList"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/own/{id}": {
         parameters: {
             query?: never;
@@ -9791,7 +9869,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off */
+        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check of that line off. OWN_CODE "new" gives the student the next free code */
         patch: {
             parameters: {
                 query?: never;
@@ -22338,6 +22416,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SheetPriceList: {
+            prices: {
+                /** @description The university's name without spaces and signs */
+                key: string;
+                name: string;
+                nameKo: string;
+                examUg: number | null;
+                examGrad: number | null;
+                serviceUg: number | null;
+                serviceGrad: number | null;
+            }[];
+            rules: {
+                free: number[];
+                full: number;
+                fullAgain: number;
+                cancelled: number;
+            } | null;
+        };
         AppVersionStatus: {
             /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
             updateRequired: boolean;
@@ -25370,6 +25466,8 @@ export interface components {
             };
             /** @description columns the student's card answers */
             locked: string[];
+            /** @description of those, the ones a manager answered differently here */
+            corrected: string[];
             missing: string[];
             mine: boolean;
             canEdit: boolean;

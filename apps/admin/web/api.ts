@@ -42,13 +42,28 @@ export async function fetchAuthed(path: string, init: RequestInit = {}, retried 
   return res;
 }
 
-async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+/** Asks a manager whether to go on in spite of a refusal: resolves to their reason, or null to leave it (Override.tsx). */
+type AskOverride = (refusal: ApiError) => Promise<string | null>;
+let askOverride: AskOverride | null = null;
+export const onOverride = (f: AskOverride | null) => { askOverride = f; };
+
+/** A change the server refuses but this manager may still make is sent again with their written reason. */
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try { return await send<T>(method, path, body); } catch (e) {
+    if (!(e instanceof ApiError) || !e.data?.override || !askOverride || !body || body instanceof FormData) throw e;
+    const reason = await askOverride(e);
+    if (!reason) throw e;
+    return send<T>(method, path, { ...body, force: true, reason });
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const multipart = body instanceof FormData;
   const res = await fetchAuthed(path, {
     method,
     headers: body !== undefined && !multipart ? { 'content-type': 'application/json' } : undefined,
     body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  }, retried);
+  });
   const text = await res.text();
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { error: 'bad_response', message: text.slice(0, 200) }; }

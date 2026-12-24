@@ -517,6 +517,8 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const [menu, setMenu] = useState(false);
   const [showFilled, setShowFilled] = useState(false);
   const [step, setStep] = useState(0);
+  const who = useMe().data;
+  const manager = !!who && isManager(who.persona);
   const task = useTask();
   const question = useQuestion();
   const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
@@ -605,6 +607,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
                 : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+              {manager && !onlyRobot && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
             </div>
           </div>
         )}
@@ -703,6 +706,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
             {stillMissing.length + (contract.left ?? 0) > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length + (contract.left ?? 0))}</span>}
+            {manager && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
           </div>
         </>
       )}
@@ -737,7 +741,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || (still.length > 0 && !manager) || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{still.length > 0 && manager ? t.goOnAnyway : ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>

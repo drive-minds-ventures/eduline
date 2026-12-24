@@ -22,8 +22,8 @@ import (
 // uniFields are the columns a row can carry, with their choices (nil = free text).
 var uniFields = map[string][]string{
 	"nameKo": nil, "degree": {"bachelor", "master", "doctor", "college", "language"}, "round": {"1", "2", "3", "4", "5"},
-	"major": nil, "major2": nil, "entry": {"new", "transfer"}, "visaType": nil, "topik": nil, "ielts": nil, "cert": nil, "examNo": nil,
-	"result": {"accepted", "rejected"}, "enrol": {"yes", "no"}, "reason": nil,
+	"major": nil, "major2": nil, "entry": {"new", "transfer"}, "visaType": nil, "topik": nil, "ielts": nil, "cert": nil, "ownTest": {"passed", "failed"}, "examNo": nil,
+	"result": {"accepted", "rejected"}, "scholarship": nil, "enrol": {"yes", "no"}, "enrolMajor": nil, "reason": nil,
 	"visa": {"approved", "refused", "pending"}, "final": {"yes", "no", "left"}, "note": nil,
 }
 
@@ -47,8 +47,9 @@ type uniRow struct {
 	Intake       string            `json:"intake"` // "2027-spring", "" when nobody filled it in
 	Consultant   uniConsultant     `json:"consultant"`
 	Values       map[string]string `json:"values"`
-	Locked       []string          `json:"locked"`  // columns Bitrix24 answers
-	Missing      []string          `json:"missing"` // columns someone still has to fill in
+	Locked       []string          `json:"locked"`    // columns Bitrix24 answers
+	Corrected    []string          `json:"corrected"` // of those, the ones a manager answered differently here
+	Missing      []string          `json:"missing"`   // columns someone still has to fill in
 	Mine         bool              `json:"mine"`
 	CanEdit      bool              `json:"canEdit"`
 
@@ -636,10 +637,11 @@ func uniPassportNo(s string) string {
 type uniAnswer struct {
 	value string
 	at    time.Time
+	over  bool // a manager's correction of what the card says
 }
 
 func uniAnswers(ctx context.Context, q rowsQuery) (map[string]map[string]uniAnswer, error) {
-	rows, err := q.Query(ctx, `select subject, field, value, updated_at from app.uni_answers`)
+	rows, err := q.Query(ctx, `select subject, field, value, updated_at, over from app.uni_answers`)
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +650,7 @@ func uniAnswers(ctx context.Context, q rowsQuery) (map[string]map[string]uniAnsw
 	for rows.Next() {
 		var s, f string
 		var v uniAnswer
-		if err := rows.Scan(&s, &f, &v.value, &v.at); err != nil {
+		if err := rows.Scan(&s, &f, &v.value, &v.at, &v.over); err != nil {
 			return nil, err
 		}
 		if out[s] == nil {
@@ -685,6 +687,10 @@ func (m *Module) uniAll(ctx context.Context) ([]uniRow, error) {
 		}
 		for _, s := range subjects {
 			for f, v := range answers[s] {
+				if v.over && !slices.Contains(r.Corrected, f) {
+					r.Corrected = append(r.Corrected, f)
+					r.Values[f] = ""
+				}
 				if r.Values[f] == "" {
 					r.Values[f] = v.value
 					if v.at.After(r.at) && slices.Contains([]string{"result", "enrol", "visa"}, f) {
@@ -788,6 +794,9 @@ func (m *Module) uniRows(ctx context.Context) ([]uniRow, uniAccess, error) {
 		r.CanEdit = r.CanEdit && actual.AppRole != auth.RoleViewer
 		if r.Locked == nil {
 			r.Locked = []string{}
+		}
+		if r.Corrected == nil {
+			r.Corrected = []string{}
 		}
 		out = append(out, r)
 	}
