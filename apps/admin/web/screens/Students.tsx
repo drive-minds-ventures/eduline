@@ -25,6 +25,13 @@ import type { Team } from '../../shared/teams';
 
 const groupOf = (r: Row) => (r.entityTypeId === 2 ? 'deal' : `${r.entityTypeId}:${r.categoryId}`);
 
+/** How many different students are in each part of the journey: one with three applications counts once. */
+export function studentsPerGroup(rows: Row[]) {
+  const m = new Map<string, Set<string>>();
+  for (const r of rows) m.set(groupOf(r), (m.get(groupOf(r)) || new Set<string>()).add(studentKey(r)));
+  return new Map([...m].map(([id, who]) => [id, who.size]));
+}
+
 export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const ux = useUX();
   const { lang } = useT();
@@ -60,10 +67,8 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const journey = useMemo(() => team.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`)), [team]);
   // The buttons: All, before the contract (deals), then each smart process in journey order
   const groups = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of rows) m.set(groupOf(r), (m.get(groupOf(r)) || 0) + 1);
     const order = journey;
-    return [...m.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+    return [...studentsPerGroup(rows)].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
       .map(([id, n]) => ({ id, n, label: id === 'deal' ? ux.beforeContract : plainStage(pipelineShort(portal, Number(id.split(':')[0]), Number(id.split(':')[1]))) }));
   }, [rows, journey, portal, ux]);
 
