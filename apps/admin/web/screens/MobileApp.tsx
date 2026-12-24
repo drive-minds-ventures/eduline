@@ -21,6 +21,7 @@ import { MatchQuestion } from '../components/MatchQuestion';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
+import { blanksIn } from './postTemplates';
 import { StudentGuardians } from './appGuardians';
 import { AddSchool } from './appSchools';
 import { SchoolEditor } from './SchoolEditor';
@@ -600,13 +601,18 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   const names = d.groupIds.length ? d.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allGroups;
   // A draft, or a post planned for later (its time can still change), can be published from here.
   const canPublish = !post || post.status === 'draft' || post.scheduled;
+  // Students never see a template's blank: neither by publishing, nor by saving a post that is live or planned.
+  const blanks = blanksIn(d);
+  const visible = post?.status === 'published';
+  const ready = () => { if (blanks.length) toast(a.x.post.blanksLeft(blanks.join(', ')), 'error'); return !blanks.length; };
+  const keep = () => { if (!visible || ready()) save.mutate(false); };
   // Closing by Esc, the backdrop or Cancel asks first when something was typed and not saved.
   const [start] = useState(() => JSON.stringify(d));
   const dirty = JSON.stringify(d) !== start;
   const close = () => { if (!dirty || save.isPending || confirm(a.x.md.discardQ)) onClose(); };
   // ⌘/Ctrl+S saves (as a draft when the post is one), like any editor.
   const saveRef = useRef(() => {});
-  saveRef.current = () => { if (d.title.trim() && !save.isPending) save.mutate(false); };
+  saveRef.current = () => { if (d.title.trim() && !save.isPending) keep(); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current(); }
@@ -619,8 +625,8 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
       footer={<>
         <span className="muted small" style={{ marginRight: 'auto' }}>{a.x.md.saveHint}</span>
         <button className="btn" onClick={close}>{a.cancel}</button>
-        <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(false)}>{canPublish ? a.x.saveDraft : a.save}</button>
-        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending || !validAt(choice.at)} onClick={() => setAsking(true)}>
+        <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={keep}>{canPublish ? a.x.saveDraft : a.save}</button>
+        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending || !validAt(choice.at)} onClick={() => { if (ready()) setAsking(true); }}>
           {choice.at ? <><CalendarClock size={15} /> {a.x.post.schedule}</> : <><Send size={15} /> {a.x.saveAndPublish}</>}</button>}
       </>}>
       <div className="xeditor">
@@ -652,6 +658,7 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
             <label className="app-check"><input type="checkbox" checked={d.requiresContract} onChange={(e) => set('requiresContract', e.target.checked)} /> {a.contractOnly}</label>
           </Step>
           <Step n={4} title={a.x.post.stepPublish} done={!!post && post.status === 'published'}>
+            {blanks.length > 0 && <Callout tone="warning">{a.x.post.blanksLeft(blanks.join(', '))}</Callout>}
             <PublishOptions value={choice} onChange={setChoice} audience={post?.audience} notifiedAt={post?.notifiedAt} canSchedule={canPublish} fmt={fmt} />
           </Step>
         </div>
@@ -711,7 +718,7 @@ function Posts() {
         </span>
       </button>
       <div className="xrow-act">
-        {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => setPublishing(p)}><Send size={14} /> {a.publish}</button>}
+        {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => { const left = blanksIn(p); if (left.length) toast(a.x.post.blanksLeft(left.join(', ')), 'error'); else setPublishing(p); }}><Send size={14} /> {a.publish}</button>}
         <button className="btn btn-sm btn-ghost" onClick={() => setEditing(p)}><Pencil size={14} /> {a.edit}</button>
         {p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'unschedule' })}><Undo2 size={14} /> {a.x.post.unschedule}</button>}
         {p.status === 'published' && !p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending}

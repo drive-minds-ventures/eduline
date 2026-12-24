@@ -2,8 +2,8 @@ import type { PostKind } from '../../shared/appapi';
 
 /**
  * Example posts staff can start from (the post editor's «Загвар» menu). Each shows the formatting the app
- * draws: headings, bold, lists, a table, a quote, a link. Sample text only: staff replace it with the real
- * facts. Mongolian is what students read; English is for staff working in English (Korean falls back to it).
+ * draws: headings, bold, lists, a table, a quote, a link. A fact only staff know (a date, a place, a price, a document) is
+ * a blank like [огноо], never an example that looks real: a post can't be published while one is left (blanksIn). Mongolian is what students read; English is for staff working in English (Korean falls back to it).
  */
 export type PostTemplate = { id: string; kind: PostKind; name: string; hint: string; title: string; summary: string; body: string };
 
@@ -13,23 +13,22 @@ const mn: PostTemplate[] = [
     kind: 'news',
     name: 'Мэдээ, зарлал',
     hint: 'Шинэ мэдээ, хугацаа, хийх алхмууд',
-    title: 'Өвлийн ээлжийн бүртгэл эхэллээ',
-    summary: 'Бүртгэл 1-р сарын 10 хүртэл үргэлжилнэ.',
-    body: `Хамгийн чухал мэдээллээ **эхний өгүүлбэрт** бичнэ: юу болж байгаа, хэнд хамаатай вэ.
+    title: '[юуны] бүртгэл эхэллээ',
+    summary: 'Бүртгэл [дуусах огноо] хүртэл үргэлжилнэ.',
+    body: `**[Хамгийн чухал мэдээлэл: юу болж байгаа, хэнд хамаатай]**
 
 ## Гол мэдээлэл
 
-- **Огноо:** 2027.01.15
-- **Байршил:** Eduline оффис, Улаанбаатар
-- **Хэнд:** Хэлний бэлтгэлийн оюутнууд
+- **Огноо:** [огноо]
+- **Байршил:** [байршил]
+- **Хэнд:** [хэнд]
 
 ## Юу хийх вэ
 
-1. Аппын **Сургалт** хэсгийг нээнэ.
-2. Ангиа сонгоно.
-3. Бүртгүүлэх хүсэлт илгээнэ.
+1. [эхний алхам]
+2. [дараагийн алхам]
 
-> Анхаар: бүртгэл 1-р сарын 10-нд хаагдана.
+> Анхаар: бүртгэл [дуусах огноо]-нд хаагдана.
 
 Дэлгэрэнгүйг [Eduline-ийн сайтаас](https://eduline.mn) уншаарай.`,
   },
@@ -38,57 +37,52 @@ const mn: PostTemplate[] = [
     kind: 'blog',
     name: 'Заавар, зөвлөгөө',
     hint: 'Алхам алхмаар тайлбар, хүснэгт',
-    title: 'D-2 визийн бичиг баримтаа хэрхэн бэлдэх вэ?',
-    summary: 'Ямар баримт хэрэгтэй, хаанаас авах, юуг анхаарах вэ.',
-    body: `Энэ зааварт визийн бичиг баримтаа **алхам алхмаар** бэлдэхийг тайлбарлана.
+    title: '[юуг] хэрхэн бэлдэх вэ?',
+    summary: 'Юу хэрэгтэй, хаанаас авах, юуг анхаарах вэ.',
+    body: `Энэ зааварт [юуг] **алхам алхмаар** бэлдэхийг тайлбарлана.
 
 ## Танд хэрэгтэй зүйлс
 
 | Бичиг баримт | Хаанаас авах |
 | --- | --- |
-| Гадаад паспорт | Иргэний бүртгэлийн газар |
-| Дүнгийн хуулбар | Төгссөн сургууль |
-| Санхүүгийн баталгаа | Банк |
+| [бичиг баримт] | [хаанаас] |
+| [бичиг баримт] | [хаанаас] |
 
 ## Алхмууд
 
-1. **Баримтаа цуглуулна.** Хуулбарыг нотариатаар баталгаажуулна.
-2. **Өргөдлөө бөглөнө.** Паспорт дээрх шигээ латинаар бичнэ.
-3. **Зөвлөхтэйгөө шалгуулна.** Аппын **Чат**-аар илгээнэ.
+1. **[эхний алхам]** [тайлбар]
+2. **[дараагийн алхам]** [тайлбар]
 
 ## Зөвлөгөө
 
-- _Эрт эхлээрэй:_ баримт бүрдүүлэхэд 2–3 долоо хоног болно.
-- Бүх баримтаа нэг хавтсанд хадгална.
+- _Эрт эхлээрэй:_ бэлдэхэд [хэдэн хоног] болно.
+- [зөвлөгөө]
 
-> Шаардлага элчин сайдын яамнаас хамаарч өөрчлөгдөж болно.`,
+> Асуух зүйл байвал аппын **Чат**-аар зөвлөхөөсөө асуугаарай.`,
   },
   {
     id: 'event',
     kind: 'news',
     name: 'Арга хэмжээ',
     hint: 'Огноо, хөтөлбөр, бүртгүүлэх',
-    title: 'EDU POP-UP: сургуулиа сонгох семинар',
-    summary: 'Үнэгүй семинар · 1-р сарын 20 · Улаанбаатар',
-    body: `**Огноо:** 2027.01.20
-**Цаг:** 14:00–16:00
-**Байршил:** Eduline оффис, Улаанбаатар
-**Оролцох:** үнэгүй, урьдчилан бүртгүүлнэ
+    title: '[арга хэмжээний нэр]',
+    summary: '[огноо] · [байршил]',
+    body: `**Огноо:** [огноо]
+**Цаг:** [цаг]
+**Байршил:** [байршил]
+**Оролцох:** [үнэтэй эсэх, хэрхэн бүртгүүлэх]
 
 ## Хөтөлбөр
 
 | Цаг | Сэдэв |
 | --- | --- |
-| 14:00 | Танилцуулга |
-| 14:30 | Сургуулиудын ялгаа, тэтгэлэг |
-| 15:30 | Асуулт, хариулт |
+| [цаг] | [сэдэв] |
+| [цаг] | [сэдэв] |
 
 ## Хэрхэн бүртгүүлэх вэ
 
-1. Аппын **Чат**-аар зөвлөхдөө «Семинар» гэж бичнэ.
-2. Зөвлөх тань суудлыг баталгаажуулна.
-
-> Суудал хязгаартай тул эрт бүртгүүлээрэй.`,
+1. [эхний алхам]
+2. [дараагийн алхам]`,
   },
 ];
 
@@ -98,23 +92,22 @@ const en: PostTemplate[] = [
     kind: 'news',
     name: 'News, announcement',
     hint: 'What happened, the dates, what to do',
-    title: 'Winter term registration is open',
-    summary: 'Registration is open until 10 January.',
-    body: `Put the most important fact in **the first sentence**: what is happening, and who it is for.
+    title: 'Registration is open for [what]',
+    summary: 'Registration is open until [closing date].',
+    body: `**[The most important fact: what is happening, and who it is for]**
 
 ## Key facts
 
-- **Date:** 2027.01.15
-- **Where:** Eduline office, Ulaanbaatar
-- **For:** language preparation students
+- **Date:** [date]
+- **Where:** [place]
+- **For:** [who]
 
 ## What to do
 
-1. Open **Training** in the app.
-2. Pick your class.
-3. Send the registration request.
+1. [first step]
+2. [next step]
 
-> Note: registration closes on 10 January.
+> Note: registration closes on [closing date].
 
 Read more on [Eduline's website](https://eduline.mn).`,
   },
@@ -123,57 +116,52 @@ Read more on [Eduline's website](https://eduline.mn).`,
     kind: 'blog',
     name: 'Guide, how-to',
     hint: 'Step by step, with a table',
-    title: 'How to prepare your D-2 visa documents',
-    summary: 'Which documents you need, where to get them, what to watch for.',
-    body: `This guide walks through your visa documents **step by step**.
+    title: 'How to prepare [what]',
+    summary: 'What you need, where to get it, what to watch for.',
+    body: `This guide walks through [what] **step by step**.
 
 ## What you need
 
 | Document | Where to get it |
 | --- | --- |
-| Passport | Civil registration office |
-| Transcript copy | Your school |
-| Proof of funds | Your bank |
+| [document] | [where] |
+| [document] | [where] |
 
 ## Steps
 
-1. **Collect the documents.** Have the copies notarised.
-2. **Fill in the application.** Write your name as in your passport.
-3. **Have your consultant check it.** Send it through **Chat** in the app.
+1. **[first step]** [details]
+2. **[next step]** [details]
 
 ## Tips
 
-- _Start early:_ gathering documents takes 2–3 weeks.
-- Keep everything in one folder.
+- _Start early:_ this takes [how long].
+- [tip]
 
-> Requirements can change; the embassy decides.`,
+> Questions? Ask your consultant through **Chat** in the app.`,
   },
   {
     id: 'event',
     kind: 'news',
     name: 'Event',
     hint: 'Date, programme, how to join',
-    title: 'EDU POP-UP: choosing your school',
-    summary: 'Free seminar · 20 January · Ulaanbaatar',
-    body: `**Date:** 2027.01.20
-**Time:** 14:00–16:00
-**Where:** Eduline office, Ulaanbaatar
-**Joining:** free, register first
+    title: '[event name]',
+    summary: '[date] · [place]',
+    body: `**Date:** [date]
+**Time:** [time]
+**Where:** [place]
+**Joining:** [free or paid, how to register]
 
 ## Programme
 
 | Time | Topic |
 | --- | --- |
-| 14:00 | Welcome |
-| 14:30 | How schools differ, scholarships |
-| 15:30 | Questions |
+| [time] | [topic] |
+| [time] | [topic] |
 
 ## How to register
 
-1. Write «Seminar» to your consultant in **Chat**.
-2. Your consultant confirms your seat.
-
-> Seats are limited: register early.`,
+1. [first step]
+2. [next step]`,
   },
 ];
 
@@ -202,11 +190,11 @@ export type PostBlock = { id: string; name: string; hint: string; md?: string; u
 const blocksMn: PostBlock[] = [
   { id: 'heading', name: 'Гарчиг', hint: 'Шинэ хэсэг эхлүүлэх', md: '## Гарчиг' },
   { id: 'text', name: 'Догол мөр', hint: 'Энгийн текст', md: 'Энд текстээ бичнэ. **Чухал үгийг** тодруулж болно.' },
-  { id: 'facts', name: 'Гол мэдээлэл', hint: 'Огноо, байршил, хэнд', md: '- **Огноо:** 2027.01.15\n- **Байршил:** Eduline оффис\n- **Хэнд:** Бүх оюутан' },
+  { id: 'facts', name: 'Гол мэдээлэл', hint: 'Огноо, байршил, хэнд', md: '- **Огноо:** [огноо]\n- **Байршил:** [байршил]\n- **Хэнд:** [хэнд]' },
   { id: 'steps', name: 'Алхмууд', hint: 'Дугаартай заавар', md: '1. **Эхний алхам.** Тайлбар.\n2. **Хоёр дахь алхам.** Тайлбар.\n3. **Гурав дахь алхам.** Тайлбар.' },
   { id: 'list', name: 'Жагсаалт', hint: 'Цэгтэй мөрүүд', md: '- Нэг\n- Хоёр\n- Гурав' },
-  { id: 'note', name: 'Анхааруулга', hint: 'Ногоон хүрээтэй тэмдэглэл', md: '> **Анхаар:** бүртгэл 1-р сарын 10-нд хаагдана.' },
-  { id: 'schedule', name: 'Хөтөлбөр', hint: 'Цаг ба сэдэв', md: '| Цаг | Сэдэв |\n| --- | --- |\n| 14:00 | Танилцуулга |\n| 15:00 | Асуулт, хариулт |' },
+  { id: 'note', name: 'Анхааруулга', hint: 'Ногоон хүрээтэй тэмдэглэл', md: '> **Анхаар:** бүртгэл [дуусах огноо]-нд хаагдана.' },
+  { id: 'schedule', name: 'Хөтөлбөр', hint: 'Цаг ба сэдэв', md: '| Цаг | Сэдэв |\n| --- | --- |\n| [цаг] | [сэдэв] |\n| [цаг] | [сэдэв] |' },
   { id: 'table', name: 'Хүснэгт', hint: '2 багана', md: '| Гарчиг | Гарчиг |\n| --- | --- |\n| Мөр | Мөр |' },
   { id: 'link', name: 'Холбоос', hint: 'Дэлгэрэнгүй унших', md: 'Дэлгэрэнгүйг [эндээс](https://eduline.mn) уншаарай.' },
   { id: 'rule', name: 'Зураас', hint: 'Хэсгүүдийг тусгаарлах', md: '---' },
@@ -217,11 +205,11 @@ const blocksMn: PostBlock[] = [
 const blocksEn: PostBlock[] = [
   { id: 'heading', name: 'Heading', hint: 'Start a new section', md: '## Heading' },
   { id: 'text', name: 'Paragraph', hint: 'Plain text', md: 'Write your text here. You can make **key words** bold.' },
-  { id: 'facts', name: 'Key facts', hint: 'Date, place, who', md: '- **Date:** 2027.01.15\n- **Where:** Eduline office\n- **For:** all students' },
+  { id: 'facts', name: 'Key facts', hint: 'Date, place, who', md: '- **Date:** [date]\n- **Where:** [place]\n- **For:** [who]' },
   { id: 'steps', name: 'Steps', hint: 'Numbered instructions', md: '1. **First step.** Details.\n2. **Second step.** Details.\n3. **Third step.** Details.' },
   { id: 'list', name: 'List', hint: 'Bulleted lines', md: '- One\n- Two\n- Three' },
-  { id: 'note', name: 'Note', hint: 'Green boxed note', md: '> **Note:** registration closes on 10 January.' },
-  { id: 'schedule', name: 'Programme', hint: 'Time and topic', md: '| Time | Topic |\n| --- | --- |\n| 14:00 | Welcome |\n| 15:00 | Questions |' },
+  { id: 'note', name: 'Note', hint: 'Green boxed note', md: '> **Note:** registration closes on [closing date].' },
+  { id: 'schedule', name: 'Programme', hint: 'Time and topic', md: '| Time | Topic |\n| --- | --- |\n| [time] | [topic] |\n| [time] | [topic] |' },
   { id: 'table', name: 'Table', hint: '2 columns', md: '| Heading | Heading |\n| --- | --- |\n| Row | Row |' },
   { id: 'link', name: 'Link', hint: 'Read more', md: 'Read more [here](https://eduline.mn).' },
   { id: 'rule', name: 'Divider', hint: 'Separate sections', md: '---' },
@@ -232,3 +220,12 @@ const blocksEn: PostBlock[] = [
 export function postBlocks(lang: string): PostBlock[] {
   return lang === 'mn' ? blocksMn : blocksEn;
 }
+
+// [огноо], but not a link's text: [эндээс](https://…)
+const BLANK = /\[[^\][\n]+\](?!\()/g;
+const BLANKS = new Set([...mn, ...en].flatMap((x) => [x.title, x.summary, x.body]).concat([...blocksMn, ...blocksEn].map((x) => x.md || ''))
+  .flatMap((x) => x.match(BLANK) || []));
+
+/** The template blanks nobody has filled in yet, each once. Other text in brackets is the writer's own. */
+export const blanksIn = (post: { title: string; summary: string; body: string }): string[] =>
+  [...new Set([post.title, post.summary, post.body].flatMap((x) => x.match(BLANK) || []))].filter((x) => BLANKS.has(x));

@@ -170,6 +170,7 @@ const mn = {
       pastTime: 'Ирээдүйн цаг сонгоно уу (90 хоног хүртэл).',
       scheduled: 'Товлосон', scheduledHint: 'Тавьсан цагт нь өөрөө нийтлэгдэнэ. Push сонгосон бол тэр үед илгээнэ.', unschedule: 'Товлолт цуцлах', unscheduled: 'Товлолт цуцлагдлаа',
       reads: (r: number, a: number) => `${r}/${a} уншсан`, push: 'Push',
+      blanksLeft: (list: string) => `Загварын хоосон зай үлдсэн байна: ${list}. Бодит мэдээллээр сольж байж нийтэлнэ.`,
     },
     md: {
       toolbar: 'Текстийн хэрэгсэл', h2: 'Гарчиг', h3: 'Дэд гарчиг', bold: 'Тод', italic: 'Налуу', strike: 'Дарсан', code: 'Код',
@@ -180,7 +181,7 @@ const mn = {
       stats: (words: number, min: number) => `${words} үг · ${min} мин унших`, images: (n: number) => `${n} зураг`, pdfs: (n: number) => `${n} PDF`,
       pdfTooBig: 'PDF 20 MB-аас том байна.',
       blocks: 'Блок', blocksHint: 'Блокийг текст рүү чирж хүссэн газраа оруулна, эсвэл дарж курсорын байрлалд нэмнэ. Компьютерээсээ зураг, PDF-ийг ч чирч болно.',
-      templates: 'Загвар', help: 'Тусламж', templatesHint: 'Жишээ нийтлэлээс эхэлж, текстийг нь өөрийн мэдээллээр солино. Гарчиг, товч тайлбар хоосон бол тэдгээрийг ч бөглөнө.',
+      templates: 'Загвар', help: 'Тусламж', templatesHint: 'Загвараас эхэлж, [огноо] мэт хоосон зайг бодит мэдээллээр солино: бүгдийг нь бөглөж байж нийтэлнэ. Гарчиг, товч тайлбар хоосон бол тэдгээрийг ч бөглөнө.',
       replaceQ: 'Одоогийн текстийг загвараар солих уу?', discardQ: 'Хадгалаагүй өөрчлөлт байна. Хаах уу?', saveHint: '⌘/Ctrl+S: ноорог хадгална', cheatWhat: 'Юу', cheatType: 'Ингэж бичнэ', cheatSee: 'Аппад',
       cheatFiles: 'Toolbar-ын товчоор оруулна, эсвэл энд буулгана (Ctrl+V). Тусдаа мөрөнд байгаа PDF аппад файлын карт болж харагдана.',
     },
@@ -356,6 +357,7 @@ const en: AppDict = {
       pastTime: 'Pick a time in the future (up to 90 days).',
       scheduled: 'Scheduled', scheduledHint: 'They go live at their time, with a push if one was ticked.', unschedule: 'Unschedule', unscheduled: 'Unscheduled',
       reads: (r: number, a: number) => `${r}/${a} opened`, push: 'Push',
+      blanksLeft: (list: string) => `Blanks from the template are still in the text: ${list}. Replace them with the real facts before publishing.`,
     },
     md: {
       toolbar: 'Formatting', h2: 'Heading', h3: 'Subheading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code',
@@ -366,7 +368,7 @@ const en: AppDict = {
       stats: (words: number, min: number) => `${words} words · ${min} min read`, images: (n: number) => `${n} image${n === 1 ? '' : 's'}`, pdfs: (n: number) => `${n} PDF${n === 1 ? '' : 's'}`,
       pdfTooBig: 'The PDF is larger than 20 MB.',
       blocks: 'Blocks', blocksHint: 'Drag a block into the text where you want it, or click to add it at the cursor. You can drag images and PDFs from your computer too.',
-      templates: 'Templates', help: 'Help', templatesHint: 'Start from an example post and replace its text with your own. An empty title or summary is filled in too.',
+      templates: 'Templates', help: 'Help', templatesHint: 'Start from a template and replace blanks like [date] with the real facts: a post can be published once all are filled. An empty title or summary is filled in too.',
       replaceQ: 'Replace the current text with the template?', discardQ: 'You have unsaved changes. Close anyway?', saveHint: '⌘/Ctrl+S saves a draft', cheatWhat: 'What', cheatType: 'Type', cheatSee: 'In the app',
       cheatFiles: 'Use the toolbar buttons, or paste here (Ctrl+V). A PDF on its own line shows as a file card in the app.',
     },
