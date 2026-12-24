@@ -1,3 +1,4 @@
+import { GiveStudentButton } from './Handover';
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -429,6 +430,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       </div>
       {contactIcons}
       <div className="record-head-actions">
+        {r.canEdit && <GiveStudentButton dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} categoryId={r.entityTypeId === 2 ? r.categoryId : undefined} name={name} />}
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
