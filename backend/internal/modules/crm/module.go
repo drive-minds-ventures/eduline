@@ -84,12 +84,15 @@ func New(d *deps.Deps, copy Bitrix, chat Chat, notify Notifier, docs DocumentBox
 // chose (school_choices.go).
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
+	r.Get("/language-schools", httpx.H(m.languageSchools))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/checklists", httpx.H(m.studentChecklists))
 		r.Get("/advisor-forms", httpx.H(m.studentFormList))
 		r.Get("/advisor-forms/{key}", httpx.H(m.studentAdvisorForm))
 		r.Put("/advisor-forms/{key}", httpx.H(m.studentAdvisorForm))
+		r.Get("/language-school-choice", httpx.H(m.studentLanguageChoice))
+		r.Put("/language-school-choice", httpx.H(m.putStudentLanguageChoice))
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
 		r.Get("/key-dates", httpx.H(m.studentKeyDates))
@@ -125,6 +128,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Get("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.With(write).Post("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.Get("/record/{et}/{id}/form", httpx.H(m.studentForm))
+		r.Get("/record/{et}/{id}/language-school", httpx.H(m.recordLanguageChoice))
 		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/decline", httpx.H(m.declineSchoolChoice))
@@ -200,6 +204,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Put("/automation/{pipeline}", httpx.H(m.switchAutomation))
 		// The person's to-dos from robots (home page).
 		r.Get("/todos", httpx.H(m.todos))
+		r.Get("/activity", httpx.H(m.activity))
+		r.With(write).Post("/activity/seen", httpx.H(m.activitySeen))
 		r.With(write).Post("/todos/{id}/done", httpx.H(m.todoDone))
 
 		// Admin → Test students (the person's own role, as above).

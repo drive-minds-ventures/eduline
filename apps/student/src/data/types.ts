@@ -122,7 +122,8 @@ export type LanguageSchool = {
   /** Home (M10) tags. */
   tags: { label: string; tone: 'success' | 'info' | 'warning' }[];
   tint: string;
-  hasDorm: boolean;
+  /** null: not known yet (ask the consultant). */
+  hasDorm: boolean | null;
   dormNote?: string;
   installments: boolean;
   terms: SchoolTerm[];
@@ -236,6 +237,8 @@ export type UniProgram = {
   tuition: number | null;
   tuitionText?: string;
   notes?: string;
+  /** No longer offered: kept for the students who chose it. */
+  removed?: boolean;
 };
 
 export type TuitionGroup = { group: string; appliesTo?: string; perSemester: number | null; oneTime: number | null; basis?: string; notes?: string };

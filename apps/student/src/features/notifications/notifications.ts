@@ -35,12 +35,16 @@ type State = {
   /** The chat screen showed everything: clear the badge here and on the server. */
   chatRead: () => void;
   setChatOpen: (open: boolean) => void;
+  /** The same for the KT agent's chat. Its messages are inbox messages, so reading it clears them from the bell. */
+  ktChatOpen: boolean;
+  ktChatRead: () => void;
+  setKtChatOpen: (open: boolean) => void;
   markRead: (id: number) => void;
   markAllRead: () => void;
   reset: () => void;
 };
 
-const empty = { userId: null, items: [], nextCursor: '', unread: 0, chat: 0, chatOpen: false, loading: false, error: false };
+const empty = { userId: null, items: [], nextCursor: '', unread: 0, chat: 0, chatOpen: false, ktChatOpen: false, loading: false, error: false };
 
 /** The app icon's number, like any messaging app: unread notifications plus unread chat messages. */
 const setAppBadge = (n: number) => Notifications.setBadgeCountAsync(n).catch(() => undefined);
@@ -106,6 +110,17 @@ export const useNotifications = create<State>((set, get) => ({
 
   setChatOpen: (open) => set({ chatOpen: open }),
 
+  ktChatRead: () => {
+    api('/v1/chat/read?program=kt', { method: 'POST' })
+      .then(() => {
+        const { userId, refreshUnread } = get();
+        if (userId) return refreshUnread(userId);
+      })
+      .catch(() => undefined);
+  },
+
+  setKtChatOpen: (open) => set({ ktChatOpen: open }),
+
   markRead: (id) => {
     const item = get().items.find((n) => n.id === id);
     if (item?.read) return;
@@ -131,6 +146,8 @@ export const useNotifications = create<State>((set, get) => ({
 const ROUTES = ['/payments', '/journey', '/chat', '/contract', '/documents', '/news', '/partners', '/training', '/profile', '/notifications', '/my-schools', '/meetings', '/guardian'];
 
 export function routeOf(data: NotificationData | Record<string, unknown> | undefined): Href {
+  // The KT agent wrote. The route itself is the KT screen, for builds from before the KT chat.
+  if (data && 'ktChat' in data && data.ktChat === true) return '/partners/kt/chat';
   const route = typeof data?.route === 'string' ? data.route : '';
   // A screen, one under it, or one with a query (a training contract: /contract?classId=…).
   const known = ROUTES.some((r) => route === r || route.startsWith(`${r}/`) || route.startsWith(`${r}?`));
@@ -168,7 +185,9 @@ export function openNotification(n: Pick<Notification, 'id' | 'data'>) {
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
-      const inChat = n.request.content.data?.route === '/chat' && useNotifications.getState().chatOpen;
+      const { chatOpen, ktChatOpen } = useNotifications.getState();
+      const data = n.request.content.data;
+      const inChat = (data?.route === '/chat' && chatOpen) || (data?.ktChat === true && ktChatOpen);
       return { shouldShowBanner: !inChat, shouldShowList: !inChat, shouldPlaySound: !inChat, shouldSetBadge: !inChat };
     },
   });

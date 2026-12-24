@@ -61,11 +61,15 @@ function setList(copy: ListCopy) {
 
 let listRequest: Promise<void> | null = null;
 let listFailedAt = 0;
+let listLoadedAt = 0;
+/** Staff edit schools in the dashboard (MU-6): a screen that asks after this long reads the backend's copy again. */
+const REFRESH_AFTER_MS = 15 * 60_000;
 /** After a failure, screens ask again only after this long (or on retry), so an offline phone doesn't loop. */
 const RETRY_AFTER_MS = 30_000;
 
-/** Reads the saved copy, then the backend's (once per launch; again after a failure). force: retry now. */
+/** Reads the saved copy, then the backend's (once per launch, then again after 15 minutes or a failure). force: retry now. */
 export function loadUniversities(force = false): Promise<void> {
+  if (listRequest && listLoadedAt && Date.now() - listLoadedAt > REFRESH_AFTER_MS) listRequest = null;
   if (listRequest) return listRequest;
   if (!force && Date.now() - listFailedAt < RETRY_AFTER_MS) return Promise.resolve();
   listRequest = (async () => {
@@ -88,6 +92,7 @@ export function loadUniversities(force = false): Promise<void> {
       ]);
       const copy: ListCopy = { universities: list.universities, fields: fields.fields, updated: list.updated };
       setList(copy);
+      listLoadedAt = Date.now();
       AsyncStorage.setItem(LIST_KEY, JSON.stringify(copy)).catch(() => undefined);
     } catch (e) {
       listRequest = null; // try again when a screen asks after RETRY_AFTER_MS
@@ -106,9 +111,11 @@ export function loadUniversities(force = false): Promise<void> {
 
 const detailRequests = new Map<string, Promise<void>>();
 const detailFailedAt = new Map<string, number>();
+const detailLoadedAt = new Map<string, number>();
 
-/** Reads one page's saved copy, then the backend's (once per launch). */
+/** Reads one page's saved copy, then the backend's (once per launch, then again after 15 minutes). */
 export function loadDetail(id: string): Promise<void> {
+  if (Date.now() - (detailLoadedAt.get(id) ?? Date.now()) > REFRESH_AFTER_MS) detailRequests.delete(id);
   const pending = detailRequests.get(id);
   if (pending) return pending;
   if (Date.now() - (detailFailedAt.get(id) ?? 0) < RETRY_AFTER_MS) return Promise.resolve();
@@ -133,6 +140,7 @@ export function loadDetail(id: string): Promise<void> {
     try {
       const d = await api<UniversityDetail>(`/v1/universities/${encodeURIComponent(id)}`);
       set(d);
+      detailLoadedAt.set(id, Date.now());
       AsyncStorage.setItem(detailKey(id), JSON.stringify(d)).catch(() => undefined);
     } catch (e) {
       detailRequests.delete(id);

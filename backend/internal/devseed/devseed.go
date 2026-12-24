@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 )
 
@@ -18,6 +19,12 @@ import (
 // dashboard@example.com staff account the dashboard signs in with in docker compose (all with password demo1234).
 // Safe to re-run. Bitrix linking follows the normal job (skipped unless BITRIX_WRITE_ENABLED).
 func Demo(ctx context.Context, d *deps.Deps) error {
+	if d.Config.BitrixDemo {
+		// Copies of the demo portal's old placeholder text: the contracts' own files (contractdoc) count instead.
+		if _, err := d.DB.Exec(ctx, `delete from app.contract_templates where template_id = any('{53,55,61,63}')`); err != nil {
+			return err
+		}
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
 	if err != nil {
 		return err
@@ -792,10 +799,10 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 			on conflict (class_id, student_id) do nothing`, class1A3Day, s3ID); err != nil {
 			return err
 		}
-		if _, err := d.DB.Exec(ctx, `
-			insert into app.student_contracts (id, student_id, training_class_id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, payment_reported_at)
-			values ('81000000-0000-4000-8000-000000000001', $1, $2, 'draft-2026-12-training', 'Сургалтын гэрээ · 1A', '[]'::jsonb, repeat('a', 64), 'test Тэмүүлэн Алхам3', '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><path d="M10 25 Q40 5 110 25" stroke="#111" fill="none"/></svg>', now() - interval '1 day', now() - interval '2 hours')
-			on conflict (id) do nothing`, s3ID, class1A3Day); err != nil {
+		class := class1A3Day
+		if err := seedSignedContract(ctx, d, signedContract{id: "81000000-0000-4000-8000-000000000001", studentID: s3ID, signer: "test Тэмүүлэн Алхам3",
+			classID: &class, paidReported: true, ago: 24 * time.Hour, party: contracts.Party{FirstName: "test Тэмүүлэн", LastName: "Алхам3", Group: "academy",
+				Training: &contracts.TrainingTerms{LevelCode: "1A", ClassName: "1A · 3 өдрийн анги", ScheduleDays: "Да, Лх, Ба", ScheduleTime: "10:00–12:00"}}}); err != nil {
 			return err
 		}
 	}

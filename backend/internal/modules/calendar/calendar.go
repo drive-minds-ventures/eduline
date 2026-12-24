@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -34,9 +35,12 @@ const (
 type Module struct {
 	d     *deps.Deps
 	notif *notifications.Module
+	tell  *crm.Activity // tells the consultant a meeting was booked or cancelled
 }
 
-func New(d *deps.Deps, notif *notifications.Module) *Module { return &Module{d: d, notif: notif} }
+func New(d *deps.Deps, notif *notifications.Module, tell *crm.Activity) *Module {
+	return &Module{d: d, notif: notif, tell: tell}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
@@ -286,6 +290,7 @@ func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
 	if !contains(slots, in.StartsAt) {
 		return httpx.NewError(http.StatusConflict, "slot_taken", "that time is not free")
 	}
+	tellStaff := m.tell.Meeting(ctx, me, c.ID, false)
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -315,6 +320,9 @@ func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := tellStaff(tx, x.ID, x.StartsAt); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -332,15 +340,29 @@ func contains(slots []time.Time, t time.Time) bool {
 }
 
 func (m *Module) cancelMine(w http.ResponseWriter, r *http.Request) error {
-	tag, err := m.d.DB.Exec(r.Context(), `
-		update app.calendar_events set status = 'cancelled'
-		where id::text = $1 and student_id = $2 and kind = 'meeting' and status = 'active' and starts_at > now()`,
-		chi.URLParam(r, "id"), auth.MustFrom(r.Context()).AccountID)
+	ctx, id, me := r.Context(), chi.URLParam(r, "id"), auth.MustFrom(r.Context()).AccountID
+	const mine = `id::text = $1 and student_id = $2 and kind = 'meeting' and status = 'active' and starts_at > now()`
+	var staff string
+	err := m.d.DB.QueryRow(ctx, `select staff_id::text from app.calendar_events where `+mine, id, me).Scan(&staff)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	tellStaff := m.tell.Meeting(ctx, me, staff, true)
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		var startsAt time.Time
+		if err := tx.QueryRow(ctx, `update app.calendar_events set status = 'cancelled' where `+mine+` returning starts_at`, id, me).Scan(&startsAt); err != nil {
+			return err
+		}
+		return tellStaff(tx, id, startsAt)
+	})
+	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -506,6 +528,9 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 		if err := m.tellStudent(ctx, tx, me, "calendar.meeting_moved", x, "Уулзалт шинэчлэгдлээ"); err != nil {
 			return err
 		}
+		if err := m.tell.MeetingSettled(ctx, tx, x.ID, me); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
@@ -533,6 +558,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) error {
 	}
 	if x.Student != nil && x.EndsAt.After(time.Now()) {
 		if err := m.tellStudent(ctx, tx, me, "calendar.meeting_cancelled", x, "Уулзалт цуцлагдлаа"); err != nil {
+			return err
+		}
+		if err := m.tell.MeetingSettled(ctx, tx, x.ID, me); err != nil {
 			return err
 		}
 	}

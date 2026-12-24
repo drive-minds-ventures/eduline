@@ -51,6 +51,9 @@ type Config struct {
 	// the contract on it instead of Bitrix24's robots 349 and 413 (crm/contract_fee.go). "" = off; test = students
 	// with an @example.com contact e-mail; all = everyone. Needs the robots' "made by app" condition in Bitrix24 before it goes past test.
 	CRMContracts string
+	// ToPDFURL: the service that turns our filled-in Word contracts into PDFs (cmd/topdf), e.g. http://topdf:8070. Empty =
+	// a simple layout of our own, with the contract's wording but not its columns, tables and numbering.
+	ToPDFURL string
 	// CRMEmails: when a dashboard move takes a deal or a 1042/1046/1050 item to a stage where Bitrix24's robots
 	// e-mail the student, our app sends that e-mail instead (crm/emails.go), through MAIL_DRIVER. "" = off; test =
 	// students with an @example.com contact e-mail (logged, not sent); all = everyone. Needs each robot step's "…EMAIL_BY_APP" condition in Bitrix24 first.
@@ -147,6 +150,7 @@ func Load() (Config, error) {
 		CRMSaveFirst:        os.Getenv("CRM_SAVE_FIRST"),
 		CRMWonItems:         os.Getenv("CRM_WON_ITEMS"),
 		CRMContracts:        os.Getenv("CRM_CONTRACTS"),
+		ToPDFURL:            os.Getenv("TOPDF_URL"),
 		CRMEmails:           os.Getenv("CRM_EMAILS"),
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		CRMRules:            os.Getenv("CRM_RULES"),

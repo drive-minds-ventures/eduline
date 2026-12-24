@@ -5,22 +5,27 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
 	"strings"
 	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 )
 
-// TemplateVersion names the text below. Bump it whenever the wording changes: a signature records the version
-// and the exact text it was given, and the app must send back the hash of what it showed.
+// TemplateVersion names the contract text the app sets itself, from the company's own contracts (contractdoc/templates,
+// the 20 Dec 2026 texts, laid out again on the 24th), for demo and test students and where there is no Bitrix24. Bump it when a template changes: a
+// signature records the version and the exact text, and the app must send back the hash of what it showed.
+const TemplateVersion = "contract-2026-12-24"
+
+// TrainingTemplateVersion is TemplateVersion for a class's contract (template 63).
+const TrainingTemplateVersion = "contract-2026-12-24-training"
+
+// TrainingDraftVersion names the text below that a real student's class contract still has.
 //
-// DRAFT: this is a working draft written by the dev team, not reviewed by a lawyer. Replace it with the
-// approved contract (and the company's registration details) before the feature is turned on for students.
-const TemplateVersion = "draft-2026-12"
-
-// TrainingTemplateVersion names the enriched draft template for Module 9 training enrollments.
-const TrainingTemplateVersion = "draft-2026-12-training"
-
-// Draft is true while the text above is not the approved contract; the app shows a "Төсөл" tag.
-const Draft = true
+// DRAFT: written by the dev team, not reviewed by a lawyer. The company's own contract (template 63) needs the class
+// fee, the register number and the parent's phone, which are in Bitrix24 and not in the training tables.
+const TrainingDraftVersion = "draft-2026-12-training"
 
 type Section struct {
 	Heading    string   `json:"heading"`
@@ -60,6 +65,8 @@ type Party struct {
 	Group               string // academy | language | higher
 	ApplyFrom           string // mn | kr
 	Training            *TrainingTerms
+	// Known: what else we know, by the contract's placeholder ({ContactPhone}).
+	Known map[string]string
 }
 
 func (p Party) fullName() string {
@@ -73,126 +80,92 @@ func (p Party) fullName() string {
 	return n
 }
 
-type service struct {
-	title, subject string
-	scope          []string
+// contractTemplateFor: the company's contract for the student's programme: the class (63), the language course (55),
+// a university from Korea (53) or from Mongolia (61).
+func contractTemplateFor(p Party) string {
+	switch {
+	case p.Training != nil || p.Group == "academy":
+		return "63"
+	case p.Group == "language":
+		return "55"
+	case p.ApplyFrom == "kr":
+		return "53"
+	}
+	return "61"
 }
 
-func serviceFor(p Party) service {
-	switch p.Group {
-	case "academy":
-		return service{
-			title:   "Сургалтын гэрээ",
-			subject: "Солонгос хэлний сургалтад хамруулах",
-			scope: []string{
-				"Сонгосон анги, цагийн хуваарийн дагуу солонгос хэлний хичээл заах.",
-				"Сургалтын материал, явцын шалгалт, ирцийн мэдээллийг аппаар хүргэх.",
-				"Түвшин ахих, TOPIK шалгалтад бэлтгэхэд зөвлөгөө өгөх.",
-			},
-		}
-	case "language":
-		return service{
-			title:   "Элсэлтийн үйлчилгээний гэрээ",
-			subject: "БНСУ-ын хэлний бэлтгэлийн сургуульд элсүүлэх (D-4 виз)",
-			scope: []string{
-				"Хэлний сургууль сонгох, элсэлтийн нөхцөлийг тайлбарлах зөвлөгөө өгөх.",
-				"Элсэлтийн материалыг бүрдүүлэх, шалгах, сургуульд илгээх.",
-				"D-4 визийн бичиг баримтыг бүрдүүлэхэд туслах, ярилцлагад бэлтгэх.",
-				"Солонгост очих, байрлах хүртэлх алхмуудыг аппаар мэдээлэх.",
-			},
-		}
-	default: // higher
-		s := service{
-			title:   "Элсэлтийн үйлчилгээний гэрээ",
-			subject: "БНСУ-ын их, дээд сургуульд элсүүлэх",
-			scope: []string{
-				"Их сургууль, хөтөлбөр сонгох зөвлөгөө өгөх.",
-				"Өргөдлийн материал, сургалтын төлөвлөгөө, эссэ бэлтгэх, засварлахад туслах.",
-				"Өргөдлийг сургуульд илгээх, хариуг хянах.",
-			},
-		}
-		if p.ApplyFrom != "kr" {
-			s.subject += " (D-2 виз)"
-			s.scope = append(s.scope, "D-2 визийн бичиг баримтыг бүрдүүлэхэд туслах.")
-		}
-		return s
-	}
+// Render sets the company's own contract as sections, filled in for a demo or test student: made-up values where we
+// know none (contractdoc.Sample). `today` is the date printed on it.
+func Render(p Party, today time.Time) (Document, error) {
+	doc, _, err := render(p, today)
+	return doc, err
 }
 
-// Render fills the draft for one student. `today` is the date printed on the contract.
-func Render(p Party, today time.Time) Document {
-	if p.Training != nil {
-		return renderTraining(p, p.Training, today)
-	}
-	svc := serviceFor(p)
-	birth := "[төрсөн огноо]"
-	if p.BirthDate != nil {
-		birth = p.BirthDate.Format("2006.01.02")
-	}
-	name := p.fullName()
-	return Document{
-		Title: svc.title,
-		Sections: []Section{
-			{
-				Heading: "1. Гэрээний талууд",
-				Paragraphs: []string{
-					fmt.Sprintf("Энэхүү гэрээг %s-ны өдөр Улаанбаатар хотод дараах талууд байгуулав.", today.Format("2006.01.02")),
-					"Үйлчилгээ үзүүлэгч: «Эдүлайн» ХХК (регистрийн дугаар [_______], хаяг [_______]), цаашид «Эдүлайн» гэх.",
-					fmt.Sprintf("Үйлчлүүлэгч: %s (төрсөн огноо %s), цаашид «Суралцагч» гэх.", name, birth),
-				},
-			},
-			{
-				Heading: "2. Гэрээний зүйл",
-				Paragraphs: []string{
-					fmt.Sprintf("«Эдүлайн» нь Суралцагчийг %s үйлчилгээг энэ гэрээнд заасан нөхцөлөөр үзүүлж, Суралцагч үйлчилгээний төлбөрийг тохирсон хугацаанд төлнө.", svc.subject),
-				},
-			},
-			{
-				Heading:    "3. Үйлчилгээний хүрээ",
-				Paragraphs: svc.scope,
-			},
-			{
-				Heading: "4. Үйлчилгээний төлбөр",
-				Paragraphs: []string{
-					"Үйлчилгээний төлбөрийн хэмжээ, төлөх хуваарийг гэрээний хавсралт болох төлбөрийн төлөвлөгөөгөөр тогтооно. Төлбөрийг бүрэн, эсвэл хуваан төлж болно.",
-					"Сургуулийн бүртгэлийн хураамж, сургалтын төлбөр, визийн хураамж, орчуулга, нотариат зэрэг гуравдагч этгээдэд төлөх зардал үйлчилгээний төлбөрт ороогүй бөгөөд Суралцагч өөрөө хариуцна.",
-				},
-			},
-			{
-				Heading: "5. «Эдүлайн»-ий үүрэг",
-				Paragraphs: []string{
-					"Гэрээний 3-т заасан үйлчилгээг мэргэжлийн түвшинд, цаг хугацаанд нь үзүүлэх.",
-					"Суралцагчийн өргөдөл, бичиг баримтын явцыг аппаар тогтмол мэдээлэх.",
-					"Суралцагчийн хувийн мэдээллийг зөвхөн энэ гэрээний зорилгоор ашиглаж, хадгалах.",
-				},
-			},
-			{
-				Heading: "6. Суралцагчийн үүрэг",
-				Paragraphs: []string{
-					"Үнэн зөв мэдээлэл, бичиг баримтыг тохирсон хугацаанд гаргаж өгөх.",
-					"Үйлчилгээний төлбөрийг төлбөрийн төлөвлөгөөний дагуу төлөх.",
-					"Сургууль, элчин сайдын яамны шийдвэр «Эдүлайн»-аас хамаарахгүй гэдгийг ойлгож хүлээн зөвшөөрөх.",
-				},
-			},
-			{
-				Heading: "7. Гэрээг цуцлах, төлбөр буцаах",
-				Paragraphs: []string{
-					"Аль нэг тал гэрээг цуцлах бол нөгөө талдаа бичгээр (апп, и-мэйлээр) мэдэгдэнэ.",
-					"Төлбөр буцаах нөхцөлийг төлбөрийн төлөвлөгөөнд заана. Аль хэдийн үзүүлсэн үйлчилгээ, гуравдагч этгээдэд төлсөн зардлыг буцаахгүй.",
-				},
-			},
-			{
-				Heading: "8. Бусад",
-				Paragraphs: []string{
-					"Суралцагч 18 нас хүрээгүй бол гэрээг эцэг, эх эсвэл хууль ёсны асран хамгаалагч нь хамт баталгаажуулна.",
-					"Талууд энэ гэрээг цахимаар байгуулж болох бөгөөд Суралцагч аппад нэрээ бичиж, гарын үсэг зурснаар цаасан гэрээтэй адил хүчинтэй байна.",
-					"Гэрээтэй холбоотой маргааныг талууд эхлээд зөвшилцөж, шийдэгдээгүй бол Монгол Улсын хууль тогтоомжийн дагуу шүүхээр шийдвэрлүүлнэ.",
-				},
-			},
-		},
-	}
+// wordFill is what a contract the app set itself was filled in with, so its signed copy can be the Word file.
+type wordFill struct {
+	Template string            `json:"template"`
+	Values   map[string]string `json:"values"`
 }
 
+func render(p Party, today time.Time) (Document, *wordFill, error) {
+	id := contractTemplateFor(p)
+	paras, ok, err := contractdoc.Template(id)
+	if err != nil || !ok {
+		return Document{}, nil, fmt.Errorf("contract template %s: found %v: %w", id, ok, err)
+	}
+	known := maps.Clone(p.Known)
+	if known == nil {
+		known = map[string]string{}
+	}
+	known["ContactLastName"], known["ContactName"] = p.LastName, p.FirstName
+	if tr := p.Training; tr != nil {
+		known["UfCrm1781515601"] = strings.TrimSpace(tr.LevelCode)
+		known["UfCrm1791775656"] = strings.TrimSpace(tr.ClassName)
+		known["UfCrm1791776987"] = joined(tr.ScheduleLabel, tr.ScheduleDays, tr.ScheduleTime)
+		known["UfCrm1791776373"] = strings.TrimSpace(tr.Location)
+		known["UfCrm1782108767Name"] = strings.TrimSpace(tr.TeacherName)
+		if tr.StartsOn != nil {
+			known["UfCrm1782108610"] = tr.StartsOn.Format("2006.01.02")
+		}
+	}
+	values := contractdoc.Sample(id, today, known)
+	return document(contractdoc.Fill(paras, values)), &wordFill{Template: id, Values: values}, nil
+}
+
+// joined puts the parts that say something together: "7 хоногт 3 удаа · Да, Лх, Ба · 10:00".
+func joined(parts ...string) string {
+	var out []string
+	for _, s := range parts {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
+var spaces = regexp.MustCompile(`[ \t]+`)
+
+// document groups a contract's paragraphs under its headings: the bold, centred ones. The first are its title.
+func document(paras []contractdoc.Para) Document {
+	var d Document
+	text := func(p contractdoc.Para) string { return strings.TrimSpace(spaces.ReplaceAllString(p.Text, " ")) }
+	i := 0
+	for ; i < len(paras) && paras[i].Bold && paras[i].Align == "C"; i++ {
+		d.Title = strings.TrimSpace(d.Title + " " + text(paras[i]))
+	}
+	d.Sections = []Section{{Heading: "Гэрээний талууд", Paragraphs: []string{}}}
+	for _, p := range paras[i:] {
+		if p.Bold && p.Align == "C" {
+			d.Sections = append(d.Sections, Section{Heading: text(p), Paragraphs: []string{}})
+			continue
+		}
+		last := &d.Sections[len(d.Sections)-1]
+		last.Paragraphs = append(last.Paragraphs, text(p))
+	}
+	return d
+}
+
+// renderTraining is the draft a real student's class contract still has (TrainingDraftVersion).
 func renderTraining(p Party, tr *TrainingTerms, today time.Time) Document {
 	birth := "[төрсөн огноо]"
 	if p.BirthDate != nil {
@@ -209,14 +182,8 @@ func renderTraining(p Party, tr *TrainingTerms, today time.Time) Document {
 	}
 
 	classDetails := []string{fmt.Sprintf("Сонгосон түвшин, анги: %s, %s.", courseLabel, tr.ClassName)}
-	var schedParts []string
-	for _, s := range []string{tr.ScheduleLabel, tr.ScheduleDays, tr.ScheduleTime} {
-		if v := strings.TrimSpace(s); v != "" {
-			schedParts = append(schedParts, v)
-		}
-	}
-	if len(schedParts) > 0 {
-		classDetails = append(classDetails, "Хичээлийн хуваарь: "+strings.Join(schedParts, " · ")+".")
+	if sched := joined(tr.ScheduleLabel, tr.ScheduleDays, tr.ScheduleTime); sched != "" {
+		classDetails = append(classDetails, "Хичээлийн хуваарь: "+sched+".")
 	}
 	if loc := strings.TrimSpace(tr.Location); loc != "" {
 		classDetails = append(classDetails, "Хичээллэх хэлбэр / байршил: "+loc+".")

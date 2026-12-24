@@ -142,7 +142,7 @@ func (m *Module) withSealedAdmissions(ctx context.Context, et int, id int64, adm
 func formGroup(q formQuestion) string {
 	group := SensitiveGroup(q.Code, q.Label, q.Type)
 	switch q.Format {
-	case "passport", "arc":
+	case "passport", "arc", "register":
 		group = "identity"
 	case "bank_account":
 		group = "financial"

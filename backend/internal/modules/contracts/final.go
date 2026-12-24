@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
@@ -22,6 +23,8 @@ import (
 
 type finalizeJob struct {
 	ContractID string `json:"contractId"`
+	// Fill: a contract the app set itself (only a demo or test student's, ownContract), to make its Word file into a PDF.
+	Fill *wordFill `json:"fill,omitempty"`
 }
 
 func (m *Module) RegisterJobs(q *jobs.Queue) {
@@ -30,7 +33,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		if err := json.Unmarshal(p, &in); err != nil {
 			return err
 		}
-		return m.finalize(ctx, in.ContractID)
+		return m.finalize(ctx, in.ContractID, in.Fill)
 	})
 }
 
@@ -38,7 +41,7 @@ var errNoOriginal = errors.New("signed contract: the PDF the student signed isn'
 
 // finalize builds and stores the signed copy of one contract row as it is now. Safe to run twice: a copy already
 // stored for the same signatures is left as it is.
-func (m *Module) finalize(ctx context.Context, contractID string) error {
+func (m *Module) finalize(ctx context.Context, contractID string, fill *wordFill) error {
 	if !storage.Configured(m.d.Storage) {
 		slog.WarnContext(ctx, "contract: no storage, signed copy not built", "contract", contractID)
 		return nil
@@ -100,6 +103,8 @@ func (m *Module) finalize(ctx context.Context, contractID string) error {
 		if original, err = m.originalPDF(ctx, studentID, contractID, f.Hash, pdfKey); err != nil {
 			return err
 		}
+	} else if original, err = m.ownPDF(ctx, studentID, contractID, f.Title, pdfKey, fill); err != nil {
+		return err
 	}
 	out, err := BuildSignedPDF(ctx, f, original)
 	if err != nil {
@@ -115,6 +120,27 @@ func (m *Module) finalize(ctx context.Context, contractID string) error {
 		where id = $1 and $4 = (select count(*) from app.guardian_contract_signatures where contract_id = $1)`,
 		contractID, key, hex.EncodeToString(sum[:]), guardians)
 	return err
+}
+
+// ownPDF is a contract the app set itself as its Word file's PDF, made at the student's signature and kept for the
+// parent's. nil = its text is set as pages instead (textPages): the class draft has no Word file, or no converter here.
+func (m *Module) ownPDF(ctx context.Context, studentID, contractID, title string, pdfKey *string, fill *wordFill) ([]byte, error) {
+	if pdfKey != nil && *pdfKey != "" {
+		return m.d.Storage.Get(ctx, *pdfKey, maxPDF)
+	}
+	if fill == nil || m.d.ToPDF == nil {
+		return nil, nil
+	}
+	pdf, ok, err := contractdoc.PDF(ctx, m.d.ToPDF, fill.Template, title, fill.Values)
+	if err != nil || !ok {
+		return nil, err
+	}
+	key := fmt.Sprintf("contracts/%s/%s.pdf", studentID, contractID)
+	if err := m.d.Storage.Put(ctx, key, bytes.NewReader(pdf), int64(len(pdf)), "application/pdf"); err != nil {
+		return nil, err
+	}
+	_, err = m.d.DB.Exec(ctx, `update app.student_contracts set pdf_key = $2 where id = $1`, contractID, key)
+	return pdf, err
 }
 
 // originalPDF is the PDF the student signed: the copy kept in storage, else (if keeping it failed) the deal's

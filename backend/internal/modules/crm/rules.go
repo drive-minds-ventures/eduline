@@ -149,7 +149,8 @@ type admissionsField struct {
 	Type      string   `json:"type"`
 	Label     string   `json:"label"` // Mongolian, for the change log
 	Sensitive string   `json:"sensitive"`
-	PerItem   bool     `json:"perItem"` // differs per university: not copied to the student's other items
+	Required  bool     `json:"required"` // the student's anket can't be sent without it
+	PerItem   bool     `json:"perItem"`  // differs per university: not copied to the student's other items
 }
 
 type groupPattern struct {

@@ -67,11 +67,13 @@ export default function UniversityScreen() {
 
   const { nextDeadline } = admission(uni);
   const related = uni.related.map(findUniversity).filter((r) => r != null);
-  const programs = filterPrograms(detail.programs, query, track);
-  const tracks = (['ko', 'en', 'zh'] as const).filter((t) => detail.programs.some((p) => p.langs.includes(t)));
+  // Removed programmes stay in the data (choices point at them by place) but aren't listed.
+  const offered = detail.programs.filter((p) => !p.removed);
+  const programs = filterPrograms(offered, query, track);
+  const tracks = (['ko', 'en', 'zh'] as const).filter((t) => offered.some((p) => p.langs.includes(t)));
 
   const tabs: { value: Tab; label: string }[] = [
-    { value: 'programs', label: `Хөтөлбөр · ${detail.programs.length}` },
+    { value: 'programs', label: `Хөтөлбөр · ${offered.length}` },
     { value: 'overview', label: 'Тойм' },
     // Shown once the university has a list (or when a link opened this tab).
     ...(documents.status === 'ready' || tab === 'documents'

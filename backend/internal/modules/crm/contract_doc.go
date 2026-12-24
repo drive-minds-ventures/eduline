@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"mime"
 	"net/http"
@@ -23,15 +24,14 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-// The contract our app makes at 4.1 (CRM_CONTRACTS): the text of the pipeline's Bitrix24 template, filled in and set
-// as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
+// The contract our app makes at 4.1 (CRM_CONTRACTS): the pipeline's Bitrix24 template (a Word file), filled in and made
+// into a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
 // contractTemplate: the Bitrix24 template each pipeline's robot generates (555: 63, 261: 55, 349: 61, 413: 53). Their
-// files are in data/documents (the 20 Dec 2026 texts), so a contract never needs Bitrix24. The repository is public:
-// never commit one with the company stamp or a signature in it (TestRobotDocumentTemplates checks). To change the
-// wording, replace the file.
+// files are in contractdoc/templates, so a contract never needs Bitrix24.
 var contractTemplate = map[int]string{3: "63", 5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
@@ -48,23 +48,19 @@ const contractFilePath = "/v1/contract/file/"
 // Payload: {}.
 const KindContractTemplates = "crm.contract.templates"
 
-// templateText is the template's paragraphs from our database, else from our own file (data/documents). Only a
-// template we have neither of is read from Bitrix24, once (the job below does it at start, so a move doesn't have to).
+// templateText is the template's paragraphs: from our own file (contractdoc/templates), else from our database. Only a
+// template we have in neither is read from Bitrix24, once (the job below does it at start, so a move doesn't have to).
 func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Para, error) {
-	var paras []contractdoc.Para
-	err := m.d.DB.QueryRow(ctx, `select paras from app.contract_templates where template_id = $1`, id).Scan(&paras)
+	paras, ours, err := contractdoc.Template(id)
+	if ours || err != nil {
+		return paras, err
+	}
+	err = m.d.DB.QueryRow(ctx, `select paras from app.contract_templates where template_id = $1`, id).Scan(&paras)
 	if err == nil {
 		return paras, nil
 	}
 	if !db.IsNoRows(err) {
 		return nil, err
-	}
-	paras, ours, err := embeddedTemplate(id)
-	if err != nil {
-		return nil, err
-	}
-	if ours {
-		return paras, nil
 	}
 	if paras, err = m.bitrixTemplate(ctx, id); err != nil {
 		return nil, fmt.Errorf("contract template %s isn't in our database yet and Bitrix24 didn't give it: %w", id, err)
@@ -73,6 +69,30 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 		return nil, err
 	}
 	return paras, nil
+}
+
+// errNoPDF: the move isn't saved and no contract is made; staff try again.
+var errNoPDF = httpx.NewError(http.StatusServiceUnavailable, "contract_pdf_unavailable",
+	"Гэрээний PDF үүсгэж чадсангүй. Хэдэн минутын дараа дахин оролдоно уу.")
+
+// templatePDF is a template filled in with the values, as a PDF: our Word file in its own layout (deps.ToPDF), or the
+// text in our simple one for a template we have no file for (33) or without the converter.
+func (m *Module) templatePDF(ctx context.Context, id, title string, values map[string]string, at time.Time) ([]byte, error) {
+	if m.d.ToPDF != nil {
+		pdf, ours, err := contractdoc.PDF(ctx, m.d.ToPDF, id, title, values)
+		if errors.Is(err, contractdoc.ErrConvert) {
+			slog.ErrorContext(ctx, "contract: Word file not converted", "template", id, "err", err)
+			return nil, errNoPDF
+		}
+		if ours || err != nil {
+			return pdf, err
+		}
+	}
+	paras, err := m.templateText(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return contractdoc.Render(title, contractdoc.Fill(paras, values), at)
 }
 
 // loadTemplates is the KindContractTemplates job: every pipeline's template we don't have yet.
@@ -323,10 +343,6 @@ func (m *Module) contractPrefix(ctx context.Context, p *Portal, deal item, at ti
 func (m *Module) makeContractPDF(ctx context.Context, p *Portal, deal item, fee contractFee, by string) (string, error) {
 	cat := int(num(deal["categoryId"]))
 	tpl := contractTemplate[cat]
-	paras, err := m.templateText(ctx, tpl)
-	if err != nil {
-		return "", err
-	}
 	dealID := num(deal["id"])
 	tok := make([]byte, 24)
 	if _, err := rand.Read(tok); err != nil {
@@ -337,7 +353,7 @@ func (m *Module) makeContractPDF(ctx context.Context, p *Portal, deal item, fee 
 	prefix := m.contractPrefix(ctx, p, deal, at)
 	// The code is taken in the same transaction that keeps the contract: a contract that fails to be made leaves no
 	// gap in its series, and two made at once wait for each other.
-	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		var number, seq int64
 		if err := tx.QueryRow(ctx, `select nextval(pg_get_serial_sequence('app.contract_app_documents', 'id'))`).Scan(&number); err != nil {
 			return err
@@ -348,7 +364,7 @@ func (m *Module) makeContractPDF(ctx context.Context, p *Portal, deal item, fee 
 		}
 		code := fmt.Sprintf("%s-%06d", prefix, seq)
 		title := "Гэрээ " + code
-		pdf, err := contractdoc.Render(title, contractdoc.Fill(paras, m.contractValues(ctx, p, deal, fee, code, at)), at)
+		pdf, err := m.templatePDF(ctx, tpl, title, m.contractValues(ctx, p, deal, fee, code, at), at)
 		if err != nil {
 			return err
 		}

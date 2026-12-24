@@ -10,6 +10,7 @@ import { Layout } from './components/Layout';
 import { NoTeam } from './components/NoTeam';
 import { useMe, useTeam, homeFor } from './lib';
 import { ApiError } from './api';
+import logo from './logo.svg';
 import { BASE } from './backend';
 import { SignIn } from './screens/SignIn';
 import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
@@ -22,7 +23,8 @@ import { MobileAppScreen } from './screens/MobileApp';
 import { StudentsScreen } from './screens/Students';
 import { OverviewScreen } from './screens/Overview';
 import { CalendarScreen } from './screens/Calendar';
-import { HelpScreen, FirstVisitTour } from './screens/Help';
+import { HelpScreen } from './screens/Help';
+import { tourCtx } from './components/Tour';
 import { FinanceScreen } from './screens/Finance';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
@@ -57,7 +59,7 @@ function Gate() {
     return (
       <div className="center">
         <div className="signin-box">
-          <span className="brand-mark brand-mark-lg">E</span>
+          <img className="brand-mark brand-mark-lg" src={logo} alt="" />
           <h1>{t.appName}</h1>
           <p>{e.message}</p>
           {e.data?.email && <p className="muted small">{e.data.email}</p>}
@@ -95,7 +97,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
-        <Route path="/help" element={<HelpScreen />} />
+        <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={team.id} me={me} team={team} />} />}
@@ -111,7 +113,6 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
-      <FirstVisitTour />
     </Layout>
     </ActiveTeam.Provider>
   );

@@ -134,6 +134,12 @@ func (m *Module) studentDeal(ctx context.Context, q querier, studentID string, s
 		d.Plan = nil
 	}
 	d.CanCancel = d.Status == "requested"
+	// Requests cancelled before the staff note had its own place have it after the reason: "reason: note".
+	for _, r := range s.Requests.CancelReasons {
+		if strings.HasPrefix(d.CancelReason, r+": ") {
+			d.CancelReason = r
+		}
+	}
 	d.FlightSoon = m.flightSoon(d.Status, flight, s)
 	return &d, nil
 }

@@ -32,7 +32,7 @@ documents, without optional lines. A line moves from `Дутуу` to `Шалга
 Preconditions:
 
 - Baseline with the web app up, and `S3 on` in `$V doctor`.
-- `test.university-mn.3@example.com` has no school choices (`GET /v1/school-choices`). If it has some, reset with `PUT /v1/school-choices '{"choices":[]}'`.
+- `test.university-mn.3@example.com` starts with two seeded school choices, which add 5 required lines (`outstanding:10`). The numbers below are without them, so clear them first: `$V api PUT /v1/school-choices '{"choices":[]}' --as test.university-mn.3@example.com`.
 - A small PDF: `printf '%%PDF-1.4\n' > /tmp/passport.pdf`.
 
 - **API list.** `$V api GET /v1/documents --as test.university-mn.3@example.com --save box-before` → `linked:true`, `outstanding:5`. Groups `app` (`app:passport`, `app:diploma`, `app:topik`) and `app-sponsor` (`app:bank`, `app:sponsorWork`). Every line has `files:[]`.
@@ -61,4 +61,4 @@ Preconditions:
 - `box-accepted` can't be driven in demo mode. App lines (`app:*`) and university lines (`school:*`) are never received: only Bitrix24 checklist lines can be ticked, and the seeded step-3 accounts have none. Report it as not verified unless a linked student has an open checklist item.
 - `S3 off` makes every upload answer 503. That's the setup, not the feature.
 - The box reloads on focus only if its data is more than 15 s old. After an API change, reload the page.
-- `test.university-kr.3@example.com` (applying from Korea) gets a different app list: `app` (`app:passport`, `app:diploma`, `app:topik`, `app:langSchool`) and `app-sponsor` (`app:bank`), hint `Их сургуулийн өргөдөлд`, `outstanding:5`. No seeded account has a school choice on the server; the Sungshin the app shows comes from the app itself.
+- `test.university-kr.3@example.com` (applying from Korea) gets a different app list: `app` (`app:passport`, `app:diploma`, `app:topik`, `app:langSchool`) and `app-sponsor` (`app:bank`), hint `Их сургуулийн өргөдөлд`, `outstanding:5` once its seeded school choices are cleared (9 with them: a paper the schools also ask for, such as the passport or TOPIK, is one line, under the schools; both ids still take uploads).

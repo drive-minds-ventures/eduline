@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -16,41 +15,18 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
 // Documents the robots make (x.Document): a Bitrix24 document template filled in from the item and its contact, set
 // as a PDF, kept in storage and listed in app.crm_documents. Staff open them from the card, and a robot can put the
-// link in a to-do. The templates are ours: data/documents/<id>-<name>.docx (the files Cyberio uploaded), or, for one
+// link in a to-do. The templates are ours: contractdoc/templates/<id>-<name>.docx (the files Cyberio uploaded), or, for one
 // we don't have a file for, read from Bitrix24 once and kept in app.contract_templates.
-
-//go:embed data/documents/*.docx
-var documentFiles embed.FS
 
 // robotDocuments: every Bitrix24 document template a robot here makes (a template with no file here is read from
 // Bitrix24 into our database at start, once).
 var robotDocuments = []string{"21", "33", "35"}
-
-// embeddedTemplate: the template's paragraphs from data/documents, when we have its file.
-func embeddedTemplate(id string) ([]contractdoc.Para, bool, error) {
-	names, err := documentFiles.ReadDir("data/documents")
-	if err != nil {
-		return nil, false, err
-	}
-	for _, n := range names {
-		if strings.HasPrefix(n.Name(), id+"-") {
-			raw, err := documentFiles.ReadFile(path.Join("data/documents", n.Name()))
-			if err != nil {
-				return nil, false, err
-			}
-			paras, err := contractdoc.Parse(raw)
-			return paras, err == nil, err
-		}
-	}
-	return nil, false, nil
-}
 
 // madeDocument is one document a robot made.
 type madeDocument struct {
@@ -110,8 +86,7 @@ func (m *Module) addItemFields(ctx context.Context, p *Portal, et int, it item, 
 // document is the robots' "make a document" step: the PDF kept and listed with the step's row, in one transaction.
 // The step's note is the document's id, so later steps can link to it.
 func (r *bpRun) document(n bpNode) error {
-	paras, err := r.m.templateText(r.ctx, n.Key)
-	if err != nil {
+	if _, err := r.m.templateText(r.ctx, n.Key); err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}
 	if r.e.Preview {
@@ -129,7 +104,10 @@ func (r *bpRun) document(n bpNode) error {
 	}
 	at := time.Now()
 	title := n.Name
-	pdf, err := contractdoc.Render(title, contractdoc.Fill(paras, r.m.itemDocValues(r.ctx, r.portal, r.e.ET, r.e.Item, contact, at)), at)
+	pdf, err := r.m.templatePDF(r.ctx, n.Key, title, r.m.itemDocValues(r.ctx, r.portal, r.e.ET, r.e.Item, contact, at), at)
+	if errors.Is(err, errNoPDF) {
+		return err // the job tries again
+	}
 	if err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}

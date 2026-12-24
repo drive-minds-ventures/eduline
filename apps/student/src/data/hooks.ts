@@ -4,17 +4,34 @@
  */
 import { useEffect } from 'react';
 
-import { languageSchools } from './mock/languageSchools';
+import { findLanguageSchool, useLanguageSchoolData } from './languageSchools';
 import type { University } from './types';
 import { findProgram, loadDetail, loadUniversities, useUniversityData } from './universityData';
 
 type Query<T> = { data: T; isLoading: boolean };
-const ok = <T>(data: T): Query<T> => ({ data, isLoading: false });
 
-/* Language schools (M10, M14, M15) */
-export const useLanguageSchools = (city?: string) =>
-  ok(city ? languageSchools.filter((s) => s.city === city) : languageSchools);
-export const useLanguageSchool = (id: string | undefined) => ok(languageSchools.find((s) => s.id === id) ?? null);
+/* Language schools (M10, M14, M15), from the backend: see ./languageSchools.ts */
+function useLanguageList() {
+  const load = useLanguageSchoolData((s) => s.load);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const status = useLanguageSchoolData((s) => s.status);
+  return { schools: useLanguageSchoolData((s) => s.schools), isLoading: status === 'idle' || status === 'loading', error: status === 'error' };
+}
+
+/** error: the list couldn't be read (offline on first launch); retry() tries again. */
+export function useLanguageSchools(city?: string) {
+  const { schools, isLoading, error } = useLanguageList();
+  const data = city ? schools.filter((s) => s.city === city) : schools;
+  return { data, isLoading, error, retry: () => void useLanguageSchoolData.getState().load(true) };
+}
+
+export function useLanguageSchool(id: string | undefined) {
+  const { isLoading, error } = useLanguageList();
+  const school = useLanguageSchoolData((s) => findLanguageSchool(s, id));
+  return { data: school, isLoading: isLoading && !school, error: error && !school, retry: () => void useLanguageSchoolData.getState().load(true) };
+}
 
 /* Universities (University Finder data, from the backend: see ./universityData.ts) — filtering/sorting for the
    student happens in src/features/universities/logic.ts so the backend can later take over with query params. */

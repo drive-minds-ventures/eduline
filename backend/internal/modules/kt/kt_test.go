@@ -250,7 +250,7 @@ func TestKTAccess(t *testing.T) {
 	f.call(t, f.agent, "PUT", "/admin/v1/kt/settings", map[string]any{"help": map[string]any{"agentName": "x"}}, 403)
 	set := f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"help": map[string]any{"agentName": "Сараа", "phone": "010-1111-2222"},
 		"reminders": map[string]any{"daysBefore": 3, "onDueDay": true, "hour": 9}}, 200)
-	if set["help"].(map[string]any)["agentName"] != "Сараа" || set["bills"].(map[string]any)["earlierUnpaid"] != "hide" {
+	if set["help"].(map[string]any)["agentName"] != "Сараа" || set["bills"].(map[string]any)["earlierUnpaid"] != "show" {
 		t.Fatalf("settings = %v", set)
 	}
 	f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"reminders": map[string]any{"daysBefore": 3, "onDueDay": true, "hour": 23}}, 400)
@@ -526,7 +526,7 @@ func TestMonthlySheetFlow(t *testing.T) {
 		t.Fatal("publishing the same sheet again messaged someone")
 	}
 
-	// Withdrawn: bills hidden, nothing more is sent.
+	// Withdrawn: bills hidden, and the students told.
 	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+id3+"/withdraw", map[string]any{}, 400)
 	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+id3+"/withdraw", map[string]any{"reason": "KT sent the wrong month"}, 200)
 	if h := f.call(t, anu, "GET", "/v1/kt", nil, 200); h["bill"] != nil {
@@ -534,7 +534,7 @@ func TestMonthlySheetFlow(t *testing.T) {
 	}
 	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+id3+"/withdraw", map[string]any{"reason": "again"}, 409)
 
-	// The corrected sheet, same amounts: Батбаяр's paid mark comes back and he hears nothing; Ану hadn't paid.
+	// The corrected sheet, same amounts: Батбаяр's paid mark comes back and he hears he needn't pay again; Ану hadn't paid.
 	file4 := sheet(t,
 		[]any{"BATBAYAR", "010-1111-1111", 45000, "2026-12-28"},
 		[]any{"ANU", "010-2222-2222", 60000, "2026-12-28"},
@@ -547,8 +547,8 @@ func TestMonthlySheetFlow(t *testing.T) {
 	if s := billOf(t, f.call(t, anu, "GET", "/v1/kt", nil, 200)); s["state"] != "due" {
 		t.Fatalf("Ану's bill after the corrected sheet = %v", s)
 	}
-	if f.ktMessages(t, bat) != 1 || f.ktMessages(t, anu) != 3 {
-		t.Fatal("only Ану, who still has to pay, is told about the corrected sheet")
+	if f.ktMessages(t, bat) != 3 || f.ktMessages(t, anu) != 4 {
+		t.Fatal("both are told the bill was withdrawn, then that it is back")
 	}
 }
 

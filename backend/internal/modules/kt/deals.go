@@ -244,7 +244,7 @@ func (m *Module) createDeal(w http.ResponseWriter, r *http.Request) error {
 	if strings.TrimSpace(in.KoreanNumber) != "" {
 		n := NormalizePhone(in.KoreanNumber)
 		if n == "" {
-			return httpx.BadRequest("koreanNumber must be a Korean mobile number (010-1234-5678)")
+			return httpx.NewError(http.StatusBadRequest, "bad_number", "koreanNumber must be a Korean mobile number (010-1234-5678)")
 		}
 		number = &n
 	}
@@ -412,7 +412,7 @@ func parseDealChanges(in map[string]json.RawMessage, before deal) (dealChanges, 
 			}
 			n := NormalizePhone(*s)
 			if n == "" {
-				return ch, httpx.BadRequest("koreanNumber must be a Korean mobile number (010-1234-5678)")
+				return ch, httpx.NewError(http.StatusBadRequest, "bad_number", "koreanNumber must be a Korean mobile number (010-1234-5678)")
 			}
 			if before.KoreanNumber != nil && *before.KoreanNumber == n {
 				continue

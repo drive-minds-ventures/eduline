@@ -7,8 +7,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, postMeta } from '@/features/news/components';
-import { dayLabel, hasNumber, isOpen, monthLabel, useKtHome, whenLabel, won } from '@/features/partners/kt';
-import { koreanCities } from '@/data/mock/languageSchools';
+import { dayLabel, hasNumber, isOpen, koreanNumber, monthLabel, toPay, unpaidBills, useKtHome, visitLabel, won } from '@/features/partners/kt';
+import { citiesOf } from '@/data/languageSchools';
 import type { User } from '@/data/types';
 import { trackStep, type ApplicationTrack } from '@/features/applications/applications';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
@@ -149,25 +149,25 @@ function KtBanner() {
   useReloadOnFocus(reload);
   if (!data && !error) return null;
   const deal = data?.deal ?? null;
-  const bill = data?.bill && data.bill.state === 'due' && !data.bill.nothingToPay ? data.bill : null;
+  const bill = data ? (unpaidBills(data)[0] ?? null) : null; // the oldest: it is the most urgent
   if (data && !deal && !bill && data.request.reason === 'no_contract') return null;
 
   let title = 'Солонгос дугаар, утас түрээс';
   let body = 'Ирэхээсээ өмнө бэлдчихээрэй';
   if (bill) {
     title = `KT-ийн ${monthLabel(bill.billMonth)}ын төлбөр`;
-    body = bill.overdue ? `${won(bill.amountKrw)} · хугацаа хэтэрсэн` : `${won(bill.amountKrw)}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
+    body = bill.overdue ? `${won(toPay(bill))} · хугацаа хэтэрсэн` : `${won(toPay(bill))}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
   } else if (isOpen(deal)) {
     title = 'KT дугаарын хүсэлт';
     body =
       deal.status === 'requested'
         ? 'Агент уулзалт товлохыг хүлээж байна'
         : deal.status === 'visit_booked'
-          ? `Уулзалт: ${whenLabel(deal.visitAt)}`
+          ? `Уулзалт: ${visitLabel(deal.visitAt)}`
           : 'SIM гардуулахыг хүлээж байна';
   } else if (hasNumber(deal) && deal.koreanNumber) {
     title = 'Миний KT дугаар';
-    body = deal.koreanNumber;
+    body = koreanNumber(deal.koreanNumber);
   }
 
   return (
@@ -301,8 +301,11 @@ export function AcademySections({ user: _user, trainingMe: me }: { user: User; t
 /* ───────────── Language school (M10) ───────────── */
 
 export function LanguageSections({ user }: { user: User }) {
-  const [city, setCity] = useState<string>(koreanCities[0]);
-  const { data: schools } = useLanguageSchools(city);
+  const { data: all } = useLanguageSchools();
+  const cities = citiesOf(all);
+  const [picked, setCity] = useState<string | null>(null);
+  const city = picked && cities.includes(picked) ? picked : (cities[0] ?? '');
+  const schools = all.filter((s) => s.city === city);
 
   return (
     <>
@@ -313,7 +316,7 @@ export function LanguageSections({ user }: { user: User }) {
           showsHorizontalScrollIndicator={false}
           style={{ marginHorizontal: -screen.paddingX }}
           contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
-          {koreanCities.map((c) => (
+          {cities.map((c) => (
             <Chip key={c} label={c} selected={city === c} onPress={() => setCity(c)} />
           ))}
         </ScrollView>
@@ -327,7 +330,7 @@ export function LanguageSections({ user }: { user: User }) {
                 {s.name}
               </Text>
               <Text variant="caption" color="textMuted">
-                {s.city} · {s.district}
+                {[s.city, s.district].filter(Boolean).join(' · ')}
               </Text>
               <View style={styles.tags}>
                 {s.tags.map((t) => (
