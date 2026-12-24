@@ -350,7 +350,7 @@ components:
             type: object
             required: [code, about]
             properties:
-              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk, no_price] }
+              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk] }
               about: { type: array, items: { type: string }, description: 'The schools, questions or answers it is about' }
         canOverride: { type: boolean, description: 'This person may go on in spite of a visa risk, with a reason' }
     AdvisorFormSummary:
@@ -5154,7 +5154,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
-        '409': { description: "Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or no_price", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: "Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:

@@ -20,7 +20,6 @@ const words = {
       form_correction: 'Сурагчаас засвар хүссэн. Хариуг хүлээх эсвэл доор өөрөө засаж хадгална уу',
       two_numbers: 'Анкет болон гэрээний дугаар зөрж байна. Паспорт, иргэний үнэмлэхтэй тулгаад зөвийг нь доор бичнэ үү',
       visa_risk: 'Визний эрсдэлтэй хариулт байна',
-      no_price: 'Үнэ тохируулаагүй тул гэрээ 0 дүнтэй гарах байсан. Тохиргооны Үнэ хэсэгт үнийг оруулна уу',
     } },
   en: { title: 'Details the contract needs', left: (n: number) => `${n} missing`, done: 'Contract details complete', save: 'Save details', saved: 'Saved',
     ask: 'Ask the student', again: 'Remind the student', asked: 'Request sent to the student', review: 'Review the student’s answers', answers: 'See the student’s answers',
@@ -32,7 +31,6 @@ const words = {
       form_correction: 'The student was asked for a correction. Wait for it, or correct it below yourself',
       two_numbers: 'The anket and the contract have different numbers. Compare with the passport or ID card and type the right one below',
       visa_risk: 'An answer is a visa risk',
-      no_price: 'There is no price, so the contract would say 0. Add it in Settings, Prices',
     } },
   ko: { title: '계약에 필요한 정보', left: (n: number) => `${n}개 누락`, done: '계약 정보 완료', save: '정보 저장', saved: '저장했습니다',
     ask: '학생에게 요청', again: '학생에게 다시 알림', asked: '학생에게 요청을 보냈습니다', review: '학생 답변 검토', answers: '학생 답변 보기',
@@ -44,7 +42,6 @@ const words = {
       form_correction: '학생에게 수정을 요청했습니다. 기다리거나 아래에서 직접 수정하세요',
       two_numbers: '신청서와 계약의 번호가 다릅니다. 여권이나 신분증과 비교해 올바른 번호를 아래에 입력하세요',
       visa_risk: '비자 위험이 있는 답변입니다',
-      no_price: '가격이 없어 계약 금액이 0이 됩니다. 설정의 가격에서 추가하세요',
     } },
 };
 

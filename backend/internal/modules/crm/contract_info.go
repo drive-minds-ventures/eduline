@@ -624,11 +624,6 @@ func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if stop, err := m.priceStop(ctx, p, deal); err != nil {
-		return err
-	} else if stop != nil {
-		stops = append(stops, *stop)
-	}
 	out := struct {
 		StageID     string              `json:"stageId"` // the pipeline's contract stage, "" when it has none
 		FormKey     string              `json:"formKey"`

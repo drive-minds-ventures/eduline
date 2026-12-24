@@ -8281,7 +8281,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or no_price */
+                /** @description Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -20316,7 +20316,7 @@ export interface components {
             /** @description What stops the contract although every detail is filled in */
             stops: {
                 /** @enum {string} */
-                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk" | "no_price";
+                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk";
                 /** @description The schools, questions or answers it is about */
                 about: string[];
             }[];
