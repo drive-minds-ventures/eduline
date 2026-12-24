@@ -32,8 +32,8 @@ import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
 import { useStaff, needsTeam } from '../staff';
-import { trainingPerms } from '../screens/trainingHelpers';
-import { useUnmarkedSessions } from '../screens/Training';
+import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
+import { meetingsWaiting, trainingPerms } from '../screens/trainingHelpers';
 import { useFilesT } from '../filesText';
 import { useUni } from '../uniText';
 import { seesUni } from '../uni';
@@ -80,6 +80,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
   const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
   const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
+  const meetings = meetingsWaiting(useOpenAssessments(isTrainingWs && trainingMenu && canViewAll).data?.items || []);
+  const meetingsCount = meetings.toSchedule.length + meetings.toPlace.length;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
   const fin = useFin();
   const finMe = useFinMe().data;
@@ -160,6 +162,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle} data-tour="phase-deal">
                       <span className="nav-phase phase-deal">1</span>
                       <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
+                      {meetingsCount > 0 && <span className="nav-count" title={tr.placementTest.meetingsWaiting(meetingsCount)}>{meetingsCount}</span>}
                     </NavLink>
                     <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle} data-tour="phase-spa">
                       <span className="nav-phase phase-spa">2</span>
@@ -344,7 +347,7 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 function ActivityBellHost({ list, fallback }: { list: StudentActivity[]; fallback: (x: StudentActivity) => void }) {
   const { openStudent } = useOpenTraining();
   const handleOpen = (x: StudentActivity) => {
-    if ((x.kind === 'placement_test' || x.kind === 'placement_beginner') && x.studentId) {
+    if (x.kind.startsWith('placement_') && x.studentId) {
       openStudent(x.studentId);
       return;
     }

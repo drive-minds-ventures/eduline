@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowRight, CalendarCheck, ChevronRight, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarCheck, CalendarClock, ChevronRight, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
@@ -16,10 +16,10 @@ import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { Fold } from './Homes';
-import { useUnmarkedSessions } from './Training';
+import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor } from './trainingColors';
-import { activeClassCount, computeLevelCapacity, fetchAllPages, isClassStartOverdue, isStudyingTrainingStudent, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { activeClassCount, computeLevelCapacity, fetchAllPages, isClassStartOverdue, isStudyingTrainingStudent, localeFor, meetingsWaiting, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
 import type { Team } from '../../shared/teams';
 import type {
   AdminTrainingClass, AdminTrainingSession, Page, TrainingClass, TrainingOverview, TrainingStudentOption,
@@ -70,6 +70,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     ),
   });
   const unmarkedQ = useUnmarkedSessions(true, !canViewAll);
+  const meetings = meetingsWaiting(useOpenAssessments(canViewAll).data?.items || []);
   const todaySessQ = useQuery({
     queryKey: ['training', 'sessions', 'today', todayYmd, canViewAll ? 'all' : 'mine'],
     queryFn: () => fetchAllPages<AdminTrainingSession>(
@@ -355,6 +356,19 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         actionPrimary: true,
         actionBusy: startClassMut.isPending,
       } : {}),
+    });
+  }
+  // Placement meetings: one opens the student straight away, more open the list of them.
+  for (const [key, text, list] of [
+    ['meet', tr.placementTest.meetingsToSchedule, meetings.toSchedule], ['meetDone', tr.placementTest.meetingsToPlace, meetings.toPlace],
+  ] as const) {
+    if (!list.length) continue;
+    inboxItems.push({
+      key,
+      text: list.length === 1 ? `${text}: ${list[0].studentName || 1}` : `${text}: ${list.length}`,
+      tone: 'warning',
+      icon: <CalendarClock size={18} />,
+      onClick: () => (list.length === 1 ? openStudent(list[0].studentId) : nav('/flow/deal?meeting=1')),
     });
   }
   const reportedTotal = students.filter((s) => !s.paidAt && !!s.paymentReportedAt).length;

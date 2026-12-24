@@ -842,6 +842,27 @@ func TestPlacementTestOptionAExpiryAudioShuffleAndActivityBell(t *testing.T) {
 		t.Fatalf("submit after reset: %d %s", res.Code, res.Body.String())
 	}
 
+	// An app before 1.4.0 asks for a meeting instead: the bell says so, and that it was taken back.
+	oldID, oldEmail := e.seedStudent(t, "Old", "Student")
+	tokOld := e.token(t, oldID, oldEmail)
+	req := e.do(t, http.MethodPost, "/v1/training/assessments", tokOld, map[string]any{"format": "online"})
+	if req.Code != http.StatusCreated {
+		t.Fatalf("meeting request: %d %s", req.Code, req.Body.String())
+	}
+	asked := mustDecodeJSON[training.PlacementAssessment](t, req.Body.Bytes())
+	for range 2 { // the second time there is nothing to take back, and nothing to say
+		e.do(t, http.MethodDelete, "/v1/training/assessments/"+asked.ID, tokOld, nil)
+	}
+	for _, kind := range []string{"placement_meeting", "placement_meeting_cancelled"} {
+		var n int
+		if err := e.pool.QueryRow(ctx, `select count(*)::int from app.student_activity where kind = $1 and student_id = $2 and staff @> array[9102::bigint]`, kind, oldID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Fatalf("%s: want 1 bell row for manager 9102, got %d", kind, n)
+		}
+	}
+
 	// Beginner shortcut also records activity bell event.
 	if rec := e.do(t, http.MethodPost, "/v1/training/placement-test/beginner", tokBeg, nil); rec.Code != http.StatusOK {
 		t.Fatalf("beginner shortcut: %d %s", rec.Code, rec.Body.String())

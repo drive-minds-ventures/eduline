@@ -23713,7 +23713,7 @@ export interface components {
         StudentActivity: {
             /** @description Stays the same when a later action joins the line (at moves) */
             id: string;
-            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only) */
+            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, placement_meeting, placement_meeting_cancelled, chat (the bell only) */
             kind: string;
             /** @description Account id for training placement events */
             studentId?: string;

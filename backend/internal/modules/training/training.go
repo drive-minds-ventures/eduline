@@ -31,6 +31,8 @@ type GuardianChecker interface {
 
 // ActivityTeller records student placement actions in the staff activity bell (implemented by modules/crm.Activity).
 type ActivityTeller interface {
+	// The recorder takes how the student was placed: a test's method, self_beginner, or (no level yet) meeting and
+	// meeting_cancelled.
 	PrepareTrainingActivity(ctx context.Context, student string) func(pgx.Tx, string, string, *int, *int) error
 }
 
