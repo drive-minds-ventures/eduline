@@ -3,6 +3,7 @@ package journey_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -548,5 +549,38 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	}
 	if n := allBitrixPushes(); n != 4 {
 		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 4", n)
+	}
+}
+
+// A move made in Bitrix24 ends the deal's signed-contract to-do, but a read older than the signature doesn't: Bitrix24
+// may not know yet that the deal reached its contract stage.
+func TestMoveEndsSignedContractTodo(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	e.student(t, deal, contact)
+	now := time.Now()
+	e.Exec(t, `insert into app.staff_todos (bitrix_user_id, entity_type_id, item_id, title, text, source, created_at)
+		values (7, 2, $1, 'Bat', 'signed', $3, $2)`, deal, now.Add(-time.Hour), fmt.Sprintf("signed:test-%d", deal))
+	open := func() (n int) {
+		t.Helper()
+		if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.staff_todos where item_id = $1 and done_at is null`, deal).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, x := range []struct {
+		stage string
+		moved time.Time
+		want  int
+	}{
+		{"C5:UC_ACIQ3T", now.Add(-2 * time.Hour), 1},
+		{"C5:PREPARATION", now.Add(-90 * time.Minute), 1},
+		{"C5:PREPAYMENT_INVOICE", now, 0},
+	} {
+		e.f.set(deal, contact, x.stage, now.Add(-48*time.Hour), x.moved)
+		e.event(t, "ONCRMDEALUPDATE", deal)
+		if got := open(); got != x.want {
+			t.Fatalf("at %s: %d open, want %d", x.stage, got, x.want)
+		}
 	}
 }

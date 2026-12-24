@@ -65,6 +65,18 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 - The lists: `backend/internal/modules/crm/contract_stops.go` (what stops it), `contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
   `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
 
+### When the contract is signed in the app
+
+- **Who hears:** the person responsible for the deal gets a to-do on their dashboard home page, and a pop-up within about
+  30 seconds while the dashboard is open (a desktop notification when they are looking at something else and have alerts
+  on). If nobody is responsible, or that person has no active dashboard account, the managers of that deal's team get
+  it; without any, the admins. One of them doing it is enough. A student's form tells staff the same way.
+- **When:** as the student signs. Under 18, once the parent has signed too; until then the card says it waits for them.
+- **Until:** the deal leaves the contract stage, someone ticks it off, or the signature is voided.
+- The deal's card shows that it was signed, when, and what comes next. In D2 Seoul (C9) that is still the student's
+  confirmation with the link in the e-mail: the app's signature doesn't set `Гэрээ баталгаажсан эсэх`.
+- Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
+
 ## 2. After the contract
 
 One card per school. "Whose turn" is what the tag on the card says. 📄 = the record has a document list, 📅 = staff
@@ -129,6 +141,17 @@ Two records per school run side by side: "1. МОНГОЛ" (papers from Mongolia
 
 Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the pushes but **not
 the levels on screen** (gap 3).
+
+### Which papers are asked for, and when
+
+- `Одоо хэрэгтэй` holds only what the current stage needs (`backend/internal/modules/documents/phase.go`). Once papers have gone to
+  the school or the embassy, the ones never sent leave the student's list; staff still see them, marked "Энэ шатанд
+  хэрэггүй", and can ask for one. Papers for after admission are due once the student is admitted.
+- The same paper in several lists (passport, ARC, photo, language score, study plan, portfolio, birth record, the bank
+  guarantee for after admission) is asked for once, and one upload counts everywhere (`documents/twins.go`). Parents' papers are
+  separate.
+- At "Онлайн бүртгэлийн мэдээлэл өгөх" (D2, 1.2.1 and 2.2.1) the personal, education, family, language and school registration
+  forms are due, and the step opens that page.
 
 ## 3. Key dates (Чухал огноо)
 

@@ -461,11 +461,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       </section>}
       {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
       {box.groups.map((g) => (
-        <div key={g.id} className={`box-group${g.later ? ' is-later' : ''}`}>
-          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.later ? a.box.later : g.hint || g.stage}</small></div>
+        <div key={g.id} className={`box-group${g.later || g.past ? ' is-later' : ''}`}>
+          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.past ? a.box.past : g.later ? a.box.later : g.hint || g.stage}</small></div>
           <ul className="doc-list">
             {g.items.map((l) => {
-              const status = l.received ? 'received' : l.files.length ? 'reviewing' : l.optional ? 'optional' : g.later ? 'later' : 'due';
+              const status = l.received ? 'received' : l.files.length ? 'reviewing' : g.past ? 'past' : l.optional ? 'optional' : g.later ? 'later' : 'due';
               const tone = status === 'received' ? 'success' : status === 'reviewing' ? 'warning' : status === 'due' ? 'danger' : 'neutral';
               return (
                 <li key={l.id} className="box-line">

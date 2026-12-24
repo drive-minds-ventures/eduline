@@ -2,6 +2,7 @@ package crm_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -384,5 +385,51 @@ func TestStudentFormList(t *testing.T) {
 	}](t, res, 200)
 	if len(rows) != 7 || rows[1].Key != "admission_education" || rows[1].Feedback != "Check year" || rows[1].Filled != 1 || rows[1].Total != 9 || rows[6].Feedback != "" || rows[6].Total != 5 || rows[6].Key != "admission_portal" || rows[6].Filled != 0 {
 		t.Fatalf("summaries: %+v", rows)
+	}
+}
+
+// At the online registration the forms staff register with are due; at the stage before they aren't.
+func TestFormsDueAtRegistration(t *testing.T) {
+	e := openDemo(t)
+	sid, _ := e.SeedStudent(t, "test", "Registering")
+	var list struct {
+		Items []struct{ ID, ContactID, ParentID2 int64 }
+	}
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.list", map[string]any{"entityTypeId": 1046, "filter": map[string]any{"categoryId": 25}}, &list); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Items, func(x struct{ ID, ContactID, ParentID2 int64 }) bool { return x.ContactID > 0 })
+	if i < 0 {
+		t.Fatal("no application in the demo portal")
+	}
+	it := list.Items[i]
+	e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id = $1`, it.ContactID)
+	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn', bitrix_contact_id = $2, bitrix_deal_id = nullif($3::bigint, 0) where account_id = $1`,
+		sid, it.ContactID, it.ParentID2)
+	t.Cleanup(func() {
+		e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where account_id = $1`, sid)
+	})
+	due := func(stage string) (keys []string) {
+		t.Helper()
+		if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.update", map[string]any{"entityTypeId": 1046, "id": it.ID,
+			"fields": map[string]any{"stageId": stage}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range decode[[]struct {
+			Key string
+			Due bool
+		}](t, e.do(t, "GET", "/v1/advisor-forms", e.Token(t, sid), nil), 200) {
+			if f.Due && strings.HasPrefix(f.Key, "admission_") {
+				keys = append(keys, f.Key)
+			}
+		}
+		return keys
+	}
+	if got := due("DT1046_25:UC_DGBEVJ"); len(got) != 0 {
+		t.Fatalf("collecting papers: %v", got)
+	}
+	want := []string{"admission_personal", "admission_education", "admission_family", "admission_language", "admission_portal"}
+	if got := due("DT1046_25:PREPARATION"); !slices.Equal(got, want) {
+		t.Fatalf("at the registration: %v", got)
 	}
 }

@@ -30,7 +30,7 @@ func fakeBitrix(t *testing.T) *httptest.Server {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		for et, cmd := range in.Cmd {
 			q, _ := url.QueryUnescape(cmd)
-			if !strings.Contains(q, "filter[contactId]=7001") || strings.Contains(q, "parentId2") {
+			if !strings.Contains(q, "filter[contactId]=7001") || strings.Contains(q, "filter[parentId2]") {
 				t.Errorf("%s: want the items by the student's contact, got %s", et, q)
 			}
 		}
@@ -59,10 +59,12 @@ type listResp struct {
 	Groups      []struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`
+		Later bool   `json:"later"`
 		Items []struct {
 			ID       string `json:"id"`
 			Label    string `json:"label"`
 			Received bool   `json:"received"`
+			Optional bool   `json:"optional"`
 			Files    []struct {
 				ID string `json:"id"`
 			} `json:"files"`
@@ -92,8 +94,9 @@ func TestDocumentBox(t *testing.T) {
 	}
 
 	out := get()
-	if !out.Linked || len(out.Groups) != 2 {
-		t.Fatalf("want 2 open groups (the failed school hidden), got %+v", out)
+	// The open school's papers for after admission are a list of their own, not due yet.
+	if !out.Linked || len(out.Groups) != 3 || out.Groups[2].ID != "1050:90:after" || !out.Groups[2].Later {
+		t.Fatalf("want 2 open groups and one for later (the failed school hidden), got %+v", out)
 	}
 	visa, school := out.Groups[0], out.Groups[1]
 	if visa.Title != "Визийн бичиг баримт" || len(visa.Items) != 10 {
@@ -116,6 +119,11 @@ func TestDocumentBox(t *testing.T) {
 		t.Fatalf("want the passport ticked, got %d ticked", ticked)
 	}
 	total := len(visa.Items) + len(school.Items)
+	for _, l := range school.Items {
+		if l.Optional { // the art portfolio
+			total--
+		}
+	}
 	if out.Outstanding != total-1 {
 		t.Fatalf("outstanding = %d, want %d", out.Outstanding, total-1)
 	}

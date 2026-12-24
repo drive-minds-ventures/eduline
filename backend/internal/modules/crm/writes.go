@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -200,8 +201,21 @@ func (m *Module) isTestStudent(ctx context.Context, it item) bool {
 	return false
 }
 
-// writeRecord changes fields and, with stageID, moves the record.
+// writeRecord changes fields and, with stageID, moves the record; a move also ends the deal's signed-contract to-do.
 func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
+	res, err := m.changeRecord(ctx, portal, et, id, input, stageID, o)
+	if err != nil || et != 2 || stageID == "" {
+		return res, err
+	}
+	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		return CloseSignedTodos(ctx, tx, id, stageID, time.Now(), actualFrom(ctx).Email)
+	}); err != nil {
+		logWarn(ctx, "crm: signed-contract to-do not closed", err) // the move is made; Bitrix24's event closes it
+	}
+	return res, nil
+}
+
+func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
 	if !m.d.Bitrix.WriteEnabled() {
 		return nil, errWritesOff
 	}
