@@ -5,6 +5,7 @@ import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
+import { readLanguageSchoolChoice } from '@/data/languageSchools';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
 import { rememberSignup } from '@/features/welcomePreference';
@@ -91,7 +92,8 @@ export function toUser(p: Profile & { group: Group }, activeGroup?: Group | null
     // Step 1 (registration) is done once the group is chosen. Later steps come from Bitrix24 (Module 5).
     journeyStep: step,
     stepDates: doneDates(step, monthDay(p.createdAt)),
-    // Only test accounts: a real student's own choice isn't saved yet, and another school must not stand in for it.
+    // Test accounts start with a made-up pick. A language student's own pick is read from the server afterwards
+    // (loadCurrentAccount); another school must not stand in for it.
     choice: (p.demoJourneyStep ?? 0) >= 3 ? demoChoice(p.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
@@ -125,7 +127,13 @@ export async function loadCurrentAccount(): Promise<Account> {
   if (me.kind === 'guardian') return { guardian: await loadGuardian(me) };
   if (me.hasProfile && me.group) {
     const saved = await readActiveGroup(me.id);
-    return { user: toUser({ ...me, group: me.group }, saved) };
+    const user = toUser({ ...me, group: me.group }, saved);
+    // A language student's pick of centre is kept on the server (MU-4): read it back, so it survives a restart
+    if (user.group === 'language') {
+      const choice = await readLanguageSchoolChoice(me.id);
+      if (choice) user.choice = choice;
+    }
+    return { user };
   }
   await signOut().catch(() => undefined);
   return null;

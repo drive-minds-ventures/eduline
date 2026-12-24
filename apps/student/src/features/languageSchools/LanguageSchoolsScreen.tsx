@@ -12,7 +12,7 @@ import { useSession } from '@/state/session';
 import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, Chip, FactTile, Icon, Screen, Tag, Text, TextField } from '@/ui';
 
-import { cityBadge, filterSchools, goToSchool, openIntakeLabel, openTerm, schoolQuickOptions, type SchoolQuick } from './logic';
+import { cityBadge, filterSchools, goToSchool, openIntakeLabel, openTerm, quickOptionsFor, type SchoolQuick } from './logic';
 
 /** M14 — Choose tab for the language-school group: university language centres in Korea. */
 export function LanguageSchoolsScreen({ user }: { user: User }) {
@@ -24,7 +24,9 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
   const city = picked === undefined ? (cities[0] ?? null) : picked;
   const [quick, setQuick] = useState<SchoolQuick[]>([]);
 
-  const results = filterSchools(all, query, city, quick);
+  const quickOptions = quickOptionsFor(all);
+  // A filter that is no longer offered (the list changed) no longer filters
+  const results = filterSchools(all, query, city, quick.filter((k) => quickOptions.some((o) => o.value === k)));
   const toggle = (k: SchoolQuick) => setQuick((q) => (q.includes(k) ? q.filter((x) => x !== k) : [...q, k]));
 
   return (
@@ -83,15 +85,17 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         })}
       </ScrollView>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ marginHorizontal: -screen.paddingX }}
-        contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
-        {schoolQuickOptions.map((o) => (
-          <Chip key={o.value} label={o.label} selected={quick.includes(o.value)} onPress={() => toggle(o.value)} />
-        ))}
-      </ScrollView>
+      {quickOptions.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -screen.paddingX }}
+          contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
+          {quickOptions.map((o) => (
+            <Chip key={o.value} label={o.label} selected={quick.includes(o.value)} onPress={() => toggle(o.value)} />
+          ))}
+        </ScrollView>
+      )}
 
       <Text variant="caption" color="textMuted">
         {city ?? 'Бүх хот'} · {results.length} хэлний төв

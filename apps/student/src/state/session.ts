@@ -245,7 +245,7 @@ export const useSession = create<SessionState>((set, get) => ({
       },
     });
     // A language centre is saved on the server too, so the consultant sees it on the student's card (MU-4).
-    if (choice.kind === 'school') void saveLanguageSchoolChoice(choice.schoolId, choice.intake);
+    if (choice.kind === 'school') void saveLanguageSchoolChoice(user.id, choice.schoolId, choice.intake);
     // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
     // A new choice changes some of its answers (eg. the intake), until the form has been sent.
     const next = get().user;

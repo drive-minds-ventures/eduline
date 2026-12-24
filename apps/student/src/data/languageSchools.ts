@@ -1,11 +1,13 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
-import type { LanguageSchool as ApiLanguageSchool } from '@eduline/api';
+import type { LanguageSchool as ApiLanguageSchool, LanguageSchoolChoice } from '@eduline/api';
 
 import { api } from '@/lib/api';
 import { palette } from '@/theme';
 
-import type { LanguageSchool } from './types';
+import type { Choice, LanguageSchool } from './types';
 
 /**
  * Korean university language centres (M10, M14, M15), from GET /v1/language-schools (app.schools on the server, kept
@@ -61,10 +63,18 @@ export const useLanguageSchoolData = create<State>((set, get) => ({
       set({ status: 'ready', schools: res.items.map(toApp) });
     } catch (e) {
       console.warn('[language-schools] load failed', e instanceof Error ? e.message : e);
-      set({ status: get().schools.length ? 'ready' : 'error' });
+      // Only a list that was loaded whole counts (not the one school remembered from the student's pick)
+      set({ status: status === 'ready' ? 'ready' : 'error' });
     }
   },
 }));
+
+/** Keeps a school the server sent with the student's pick, so its name shows before the whole list is loaded. */
+function rememberLanguageSchool(s: ApiLanguageSchool) {
+  const { schools } = useLanguageSchoolData.getState();
+  if (schools.some((x) => x.id === s.id)) return;
+  useLanguageSchoolData.setState({ schools: [...schools, toApp(s, schools.length)] });
+}
 
 /** A school by id from the loaded list, or null (not loaded yet, or hidden by staff since). */
 export function languageSchoolById(id: string | undefined): LanguageSchool | null {
@@ -76,14 +86,77 @@ export function citiesOf(schools: LanguageSchool[]): string[] {
   return [...new Set(schools.map((s) => s.city).filter(Boolean))];
 }
 
-/**
- * Saves the student's pick on the server (PUT /v1/language-school-choice), so their consultant sees it on the card.
- * The app keeps its own copy as before; a failed save is retried on the next pick.
- */
-export async function saveLanguageSchoolChoice(schoolId: string, intake: string) {
+// ---------------------------------------------------------------- the student's pick
+
+/** A pick not yet on the server (the save failed): kept on the phone and sent again until it is. */
+type Pending = { accountId: string; schoolId: string; intake: string };
+const PENDING_KEY = 'eduline.languageSchoolChoice.pending';
+const RETRY_MS = 30_000;
+const storageOk = () => !(Platform.OS === 'web' && typeof window === 'undefined');
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function readPending(accountId: string): Promise<Pending | null> {
+  if (!storageOk()) return null;
+  const raw = await AsyncStorage.getItem(PENDING_KEY).catch(() => null);
   try {
-    await api('/v1/language-school-choice', { method: 'PUT', body: { schoolId, intake } });
+    const p = raw ? (JSON.parse(raw) as Pending) : null;
+    return p && p.accountId === accountId && p.schoolId ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+async function send(p: Pending): Promise<boolean> {
+  try {
+    await api('/v1/language-school-choice', { method: 'PUT', body: { schoolId: p.schoolId, intake: p.intake } });
   } catch (e) {
     console.warn('[language-schools] save choice failed', e instanceof Error ? e.message : e);
+    return false;
+  }
+  // Sent: forget it, unless a newer pick replaced it meanwhile
+  const now = await readPending(p.accountId);
+  if (now && now.schoolId === p.schoolId && now.intake === p.intake) await AsyncStorage.removeItem(PENDING_KEY).catch(() => undefined);
+  return true;
+}
+
+/** Sends a pick that didn't reach the server yet. True when nothing is left to send. */
+export async function sendPendingLanguageSchoolChoice(accountId: string): Promise<boolean> {
+  const p = await readPending(accountId);
+  return !p || send(p);
+}
+
+/**
+ * Saves the student's pick on the server (PUT /v1/language-school-choice), so their consultant sees it on the card.
+ * It is kept on the phone first: if the save fails (no connection), it is sent again in a while, and on every
+ * profile refresh and app start, until the server has it.
+ */
+export async function saveLanguageSchoolChoice(accountId: string, schoolId: string, intake: string) {
+  const p: Pending = { accountId, schoolId, intake };
+  if (storageOk()) await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(p)).catch(() => undefined);
+  if (await send(p)) return;
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => void sendPendingLanguageSchoolChoice(accountId), RETRY_MS);
+}
+
+/**
+ * The student's pick, for the session: one not sent yet (it is sent now), else the one on the server
+ * (GET /v1/language-school-choice). Undefined when there is none, or the server can't be reached.
+ */
+export async function readLanguageSchoolChoice(accountId: string): Promise<Choice | undefined> {
+  const pending = await readPending(accountId);
+  if (pending) {
+    void send(pending);
+    // The journey names the school from the list: have it before the session starts
+    await useLanguageSchoolData.getState().load();
+    return { kind: 'school', schoolId: pending.schoolId, intake: pending.intake };
+  }
+  try {
+    const { choice } = await api<{ choice: LanguageSchoolChoice | null }>('/v1/language-school-choice');
+    if (!choice) return undefined;
+    rememberLanguageSchool(choice.school);
+    return { kind: 'school', schoolId: choice.school.id, intake: choice.intake };
+  } catch (e) {
+    console.warn('[language-schools] read choice failed', e instanceof Error ? e.message : e);
+    return undefined;
   }
 }
