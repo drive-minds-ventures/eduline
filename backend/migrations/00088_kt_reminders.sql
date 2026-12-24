@@ -1,0 +1,11 @@
+-- +goose Up
+-- When a student was last reminded of a KT bill, by the hourly job or by the KT agent's "Remind" button: at most one
+-- reminder a day (Seoul), and the dashboard's bill list shows it.
+alter table app.kt_bills add column reminded_at timestamptz;
+
+-- The KT agent's inbox reads only the KT chats (app.conversations.program = 'kt').
+create index conversations_kt on app.conversations (last_message_at desc, id) where program = 'kt';
+
+-- +goose Down
+drop index app.conversations_kt;
+alter table app.kt_bills drop column reminded_at;

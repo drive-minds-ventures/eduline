@@ -404,14 +404,19 @@ export function OffersSection({ offers, muted, showSwitch }: { offers: KtStudent
 
 /* ───────────── The agent's contacts ───────────── */
 
-export function HelpCard({ help }: { help: KtHelp }) {
+export function HelpCard({ help, unread }: { help: KtHelp; unread: number }) {
   const fb = help.facebook ? facebookLink(help.facebook) : null;
-  if (!help.agentName && !help.phone && !help.facebook && !help.kakao && !help.note) return null;
   return (
     <Card style={{ gap: 10 }}>
       <Text variant="title" color="primary">
         KT-ийн агент{help.agentName ? ` · ${help.agentName}` : ''}
       </Text>
+      <Button
+        label={unread ? `Чатаар бичих (${unread} шинэ)` : 'Чатаар бичих'}
+        iconLeft={MessageCircle}
+        size="sm"
+        onPress={() => router.push('/partners/kt/chat')}
+      />
       {!!help.phone && <Button label={help.phone} iconLeft={Phone} variant="outline" size="sm" onPress={() => callAgent(help.phone)} />}
       {!!help.facebook &&
         (fb ? (

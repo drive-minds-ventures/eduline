@@ -146,5 +146,16 @@ func seedKT(ctx context.Context, d *deps.Deps) error {
 			return fmt.Errorf("kt bill %s: %w", b.month.Format("2006-01"), err)
 		}
 	}
+
+	// The student with a number asked the KT agent something: an unanswered chat in the KT inbox.
+	if _, err := d.DB.Exec(ctx, `
+		with c as (
+			insert into app.conversations (student_id, program, last_message_at)
+			select student_id, 'kt', now() from app.kt_deals where id = $1
+			on conflict (student_id, program) do nothing returning id, student_id)
+		insert into app.messages (conversation_id, sender_id, body)
+		select id, student_id, 'Сайн байна уу? Энэ сарын төлбөрөө Солонгосын банкны апп-аас шилжүүлж болох уу?' from c`, deals[0].id); err != nil {
+		return fmt.Errorf("kt chat: %w", err)
+	}
 	return nil
 }

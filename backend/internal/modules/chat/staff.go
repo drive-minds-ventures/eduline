@@ -91,7 +91,7 @@ func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) erro
 		           where conversation_id = c.id and account_id = $1), 0)) as unread
 		from app.conversations c join app.students s on s.account_id = c.student_id
 		join app.accounts student on student.id = s.account_id and student.deleted_at is null
-		where ($2 or (
+		where c.program <> '`+KTProgram+`' and ($2 or (
 		    case when not $10 or `+convDeal("c", "s")+` is null then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
 		    else exists (select 1 from unnest($6::bigint[], $7::bigint[]) as owned(deal_id, contact_id)
 		                 where owned.deal_id = `+convDeal("c", "s")+`
@@ -142,6 +142,9 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 	}
 	if _, err := uuid.Parse(in.StudentID); err != nil {
 		return httpx.ErrNotFound
+	}
+	if in.Program == KTProgram {
+		return httpx.ErrNotFound // the KT section's own routes (kt/chat.go)
 	}
 	ctx := r.Context()
 	// The program: as asked, else the one whose deal this is, else the student's main one.
@@ -220,7 +223,7 @@ func (m *Module) staffStudent(ctx context.Context, p auth.Principal, conv string
 		join app.students u on u.account_id = c.student_id
 		join app.staff_members s on s.account_id = $2 and s.active
 		join app.accounts staff on staff.id = s.account_id and staff.deleted_at is null
-		where c.id = $1 and a.deleted_at is null and s.role in ('admin','consultant')`, conv, p.AccountID).
+		where c.id = $1 and c.program <> '`+KTProgram+`' and a.deleted_at is null and s.role in ('admin','consultant')`, conv, p.AccountID).
 		Scan(&student, &role, &consultant, &deal, &contact)
 	if db.IsNoRows(err) {
 		return "", httpx.ErrNotFound

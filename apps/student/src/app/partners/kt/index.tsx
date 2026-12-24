@@ -1,6 +1,6 @@
 import type { KtStudentHome } from '@eduline/api';
 import { router } from 'expo-router';
-import { ArrowLeft, Info } from 'lucide-react-native';
+import { ArrowLeft, Info, MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
@@ -34,6 +34,12 @@ export default function KtHomeScreen() {
         </Text>
         <Text variant="h4">Утас, дугаар</Text>
       </View>
+      <IconButton
+        icon={MessageCircle}
+        dot={!!home?.chatUnread}
+        accessibilityLabel={home?.chatUnread ? `KT-ийн агенттай чатлах, ${home.chatUnread} шинэ мессеж` : 'KT-ийн агенттай чатлах'}
+        onPress={() => router.push('/partners/kt/chat')}
+      />
     </View>
   );
 
@@ -116,7 +122,7 @@ export default function KtHomeScreen() {
 
       <PastBills bills={home.earlier} />
 
-      <HelpCard help={home.help} />
+      <HelpCard help={home.help} unread={home.chatUnread} />
 
       <View style={styles.note}>
         <Icon icon={Info} size={18} color="textMuted" />

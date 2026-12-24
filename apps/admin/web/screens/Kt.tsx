@@ -7,7 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarClock, Check, ExternalLink, Plus, RefreshCw, Search, Smartphone, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ExternalLink, MessageCircle, Plus, RefreshCw, Search, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { Avatar, Badge, Callout, Card, Drawer, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
@@ -20,14 +20,15 @@ import {
 } from '../kt';
 import type { AppStudent, Page } from '../../shared/appapi';
 import { BillsTab } from './KtBills';
+import { ChatTab, openKtChat } from './KtChat';
 import { CommissionTab, OffersTab, PlansTab, SettingsTab } from './KtSetup';
 
-type Tab = 'queue' | 'bills' | 'plans' | 'offers' | 'commission' | 'settings';
+type Tab = 'queue' | 'chat' | 'bills' | 'plans' | 'offers' | 'commission' | 'settings';
 
 export function ktTabs(me: KtMe): Tab[] {
   const c = me.can;
   const out: Tab[] = [];
-  if (c.deals) out.push('queue');
+  if (c.deals) out.push('queue', 'chat');
   if (c.bills) out.push('bills');
   if (c.deals) out.push('plans', 'offers');
   if (c.commissionRead) out.push('commission');
@@ -50,6 +51,7 @@ export function KtScreen() {
         {tabs.map((t) => (
           <NavLink key={t} to={`/kt/${t}`}>
             {k.tabs[t]}{t === 'queue' && !!me.data.newRequests && <span className="nav-count">{me.data.newRequests}</span>}
+            {t === 'chat' && !!me.data.unreadChats && <span className="nav-count">{me.data.unreadChats}</span>}
           </NavLink>
         ))}
       </nav>
@@ -63,6 +65,7 @@ export function KtScreen() {
       <Routes>
         <Route index element={<Navigate to={first} replace />} />
         {tabs.includes('queue') && <Route path="queue" element={<QueueTab me={me.data} />} />}
+        {tabs.includes('chat') && <Route path="chat" element={<ChatTab me={me.data} />} />}
         {tabs.includes('bills') && <Route path="bills" element={<BillsTab me={me.data} />} />}
         {tabs.includes('plans') && <Route path="plans" element={<PlansTab me={me.data} />} />}
         {tabs.includes('offers') && <Route path="offers" element={<OffersTab me={me.data} />} />}
@@ -347,6 +350,11 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
   const { lang } = useT();
   const deal = useKtDeal(id);
   const openStudent = useOpenStudent();
+  const nav = useNavigate();
+  const toast = useToast();
+  const writeTo = async (studentId: string) => {
+    try { nav(`/kt/chat?c=${(await openKtChat(studentId)).id}`); } catch (e) { toast((e as Error).message, 'error'); }
+  };
   const advanced = useMode().mode === 'advanced';
   const [act, setAct] = useState<Act | null>(null);
   const d = deal.data;
@@ -413,6 +421,7 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
             </dl>
             <div className="row-actions">
               <button className="btn btn-sm" onClick={() => openStudent(d.studentId)}><ExternalLink size={14} />{k.openStudent}</button>
+              {work && <button className="btn btn-sm" onClick={() => { void writeTo(d.studentId); }}><MessageCircle size={14} />{k.chatWrite}</button>}
               {work && d.bitrixSync === 'failed' && <RetryBitrix deal={d} onStale={() => deal.refetch()} />}
               {work && advanced && !act && <button className="btn btn-sm btn-ghost" onClick={() => setAct('bitrix')}>{k.bitrixLink}</button>}
             </div>

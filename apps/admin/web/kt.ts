@@ -3,15 +3,16 @@
 // Postgres; Bitrix24 is written to by the server, never from the browser.
 //
 // The paths are the Go API's own (/admin/v1/kt/...), which goPath() passes through unchanged.
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, qs } from './api';
 import { todayIn } from '../shared/dates';
+import type { StaffChatMessage } from '@eduline/api';
 import type {
-  KtBill, KtDeal, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtQueueRow, KtSettings,
+  KtBill, KtConversation, KtDeal, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtQueueRow, KtSettings,
 } from '@eduline/api';
 
 export type {
-  KtBill, KtDeal, KtDealRef, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtPlanInput, KtPlanSnapshot, KtQueueRow,
+  KtBill, KtConversation, KtDeal, KtDealRef, KtImport, KtMe, KtOffer, KtPayTo, KtPayToChange, KtPlan, KtPlanInput, KtPlanSnapshot, KtQueueRow,
   KtReview, KtRow, KtSettings, KtColumnMap, KtBillChange, KtBackfillResult,
 } from '@eduline/api';
 
@@ -84,6 +85,17 @@ export const useKtBills = (month: string, state: string, q: string) => useQuery(
 export const useKtCommission = (from: string, to: string, enabled = true) => useQuery({
   queryKey: ['kt', 'commission', from, to], enabled,
   queryFn: () => api.get<CommissionReport>(`${K}/commission?${qs({ from, to })}`),
+});
+
+export const useKtChats = (q: string, unread: boolean) => useInfiniteQuery({
+  queryKey: ['kt', 'chats', q, unread], initialPageParam: '', refetchInterval: 30_000,
+  queryFn: ({ pageParam }) => api.get<{ items: KtConversation[]; nextCursor: string | null }>(
+    `${K}/chats?${qs({ q, unread: unread || undefined, cursor: pageParam, limit: 50 })}`),
+  getNextPageParam: (page) => page.nextCursor || undefined,
+});
+export const useKtChat = (id: string | null, live: boolean) => useQuery({
+  queryKey: ['kt', 'chat', id], enabled: !!id, refetchInterval: live ? false : 15_000,
+  queryFn: () => api.get<{ conversation: KtConversation; items: StaffChatMessage[]; nextCursor: string }>(`${K}/chats/${id}/messages`),
 });
 
 /* ───────────── Days, months, money ───────────── */

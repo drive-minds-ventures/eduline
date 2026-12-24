@@ -76,7 +76,8 @@ func (m *Module) hourly(ctx context.Context) error {
 
 // sendReminders tells students with a bill still due: N days before the due date and on the day, from the set
 // hour (Seoul time). Each reminder goes once (app.kt_sent); a bill whose amount or due date changes starts over.
-// A student who got the "bill is ready" message today gets no reminder on top of it.
+// A student who got the "bill is ready" message or the agent's own reminder (remindBills) today gets no reminder on
+// top of it.
 func (m *Module) sendReminders(ctx context.Context) (int, error) {
 	set, err := m.settings(ctx, m.d.DB)
 	if err != nil {
@@ -106,6 +107,7 @@ func (m *Module) sendReminders(ctx context.Context) (int, error) {
 			select b.id::text, b.student_id::text from app.kt_bills b
 			where b.state = 'due' and b.amount_krw > 0 and b.due_on = $1
 			  and (b.ready_notified_at is null or (b.ready_notified_at at time zone 'Asia/Seoul')::date <> $2::date)
+			  and (b.reminded_at is null or (b.reminded_at at time zone 'Asia/Seoul')::date <> $2::date)
 			  and not exists (select 1 from app.kt_sent s where s.key = 'bill:' || b.id || ':' || $3)`, dueOn, today, p.key)
 		if err != nil {
 			return sent, err
@@ -127,6 +129,9 @@ func (m *Module) sendReminders(ctx context.Context) (int, error) {
 				tag, err := tx.Exec(ctx, `insert into app.kt_sent (key, account_id) values ($1, $2) on conflict do nothing`,
 					"bill:"+t.bill+":"+p.key, t.student)
 				if err != nil || tag.RowsAffected() == 0 {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `update app.kt_bills set reminded_at = $2 where id = $1`, t.bill, m.now()); err != nil {
 					return err
 				}
 				sent++

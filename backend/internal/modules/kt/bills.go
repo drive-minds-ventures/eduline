@@ -40,6 +40,8 @@ type bill struct {
 	ImportRowNo  *int       `json:"importRowNo"`
 	EditReason   string     `json:"editReason"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
+	// RemindedAt: the last reminder about this bill (the hourly job's or the agent's), nil when there was none.
+	RemindedAt *time.Time `json:"remindedAt"`
 
 	month time.Time
 	due   *time.Time
@@ -48,13 +50,13 @@ type bill struct {
 const billSelect = `
 	select b.id::text, b.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), b.deal_id::text, b.bill_month,
 	       b.amount_krw, b.due_on, b.phone, b.state, b.marked_paid_at, b.receipt_key is not null, b.import_id is null,
-	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at
+	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at, b.reminded_at
 	from app.kt_bills b join app.students s on s.account_id = b.student_id`
 
 func (m *Module) scanBill(row pgx.Row) (bill, error) {
 	var b bill
 	err := row.Scan(&b.ID, &b.StudentID, &b.StudentName, &b.DealID, &b.month, &b.AmountKRW, &b.due, &b.Phone, &b.State,
-		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt)
+		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt, &b.RemindedAt)
 	if err != nil {
 		return b, err
 	}
@@ -347,6 +349,8 @@ type studentKT struct {
 	// Offers: plan offers this student got that still show; OffersMuted: they turned offers off.
 	Offers      []studentOffer `json:"offers"`
 	OffersMuted bool           `json:"offersMuted"`
+	// ChatUnread: the KT agent's messages the student hasn't read (the chat button's badge).
+	ChatUnread int `json:"chatUnread"`
 }
 
 // GET /v1/kt — the student's own KT number and bills.
@@ -371,6 +375,9 @@ func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if out.OffersMuted, err = offersMuted(ctx, m.d.DB, p.AccountID); err != nil {
+		return err
+	}
+	if out.ChatUnread, err = m.studentChatUnread(ctx, p.AccountID); err != nil {
 		return err
 	}
 	bills, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`

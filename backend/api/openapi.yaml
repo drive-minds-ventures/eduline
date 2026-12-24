@@ -192,10 +192,11 @@ components:
         createdAt: { type: string, format: date-time }
     StaffChatAlert:
       type: object
-      required: [id, conversationId, studentId, studentName, bitrixDealId, body, createdAt]
+      required: [id, conversationId, program, studentId, studentName, bitrixDealId, body, createdAt]
       properties:
         id: { type: string, description: Unique per alert }
         conversationId: { type: string, format: uuid }
+        program: { type: string, description: 'The chat''s program; kt = the KT agent''s chat, which opens in the KT section' }
         studentId: { type: string, format: uuid }
         studentName: { type: string }
         bitrixDealId: { type: [integer, 'null'], format: int64 }
@@ -2679,9 +2680,23 @@ components:
         canEditSettings: { type: boolean, description: Admins (not viewers) }
         pendingPayToChange: { type: [string, 'null'], format: uuid, description: A pay-to change waiting to go live (show a banner) }
         newRequests: { type: integer, description: Requests not yet booked (the queue badge) }
+        unreadChats: { type: integer, description: KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) }
+    KtConversation:
+      type: object
+      description: A student's chat with the KT agents, who share one inbox.
+      required: [id, studentId, studentName, koreanNumber, dealStatus, lastMessageAt, lastMessage, unread]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        koreanNumber: { type: [string, 'null'], example: '+821012345678' }
+        dealStatus: { type: [string, 'null'], description: 'Their open KT number''s status, else the latest one''s' }
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        lastMessage: { type: [string, 'null'] }
+        unread: { type: integer, description: The student's messages since the caller last read and the last staff answer }
     KtBill:
       type: object
-      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt]
+      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -2701,10 +2716,11 @@ components:
         importRowNo: { type: [integer, 'null'] }
         editReason: { type: string }
         updatedAt: { type: string, format: date-time }
+        remindedAt: { type: [string, 'null'], format: date-time, description: The last reminder sent about this bill }
     KtStudentHome:
       type: object
       description: The student's KT screen. The pay-to account comes only with a bill.
-      required: [deal, plans, request, bill, earlier, earlierUnpaid, payTo, payToChangedOn, help, canUndoPaid, offers, offersMuted]
+      required: [deal, plans, request, bill, earlier, earlierUnpaid, payTo, payToChangedOn, help, canUndoPaid, offers, offersMuted, chatUnread]
       properties:
         deal: { oneOf: [{ $ref: '#/components/schemas/KtStudentDeal' }, { type: 'null' }], description: 'The open request or number, else the latest one' }
         plans: { type: array, items: { $ref: '#/components/schemas/KtPlan' }, description: Plans on sale today }
@@ -2718,6 +2734,7 @@ components:
         canUndoPaid: { type: boolean }
         offers: { type: array, items: { $ref: '#/components/schemas/KtStudentOffer' }, description: 'Plan offers this student got that still show, newest first (up to 5)' }
         offersMuted: { type: boolean, description: The student turned plan offers off }
+        chatUnread: { type: integer, description: Messages from the KT agent the student hasn't read }
     KtStudentOffer:
       type: object
       required: [id, title, body, planId, showUntil, sentAt]
@@ -3890,7 +3907,7 @@ paths:
       description: A student in two programs has one conversation per program. Every /v1/chat route takes `program`.
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       responses:
         '200':
           description: Conversation
@@ -3909,7 +3926,7 @@ paths:
       description: Fetching the newest page of /v1/chat/messages marks it read too.
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       responses:
         '204': { description: Read }
   /v1/chat/messages:
@@ -3917,7 +3934,7 @@ paths:
       summary: My conversation's messages, newest first
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
         - { in: query, name: cursor, schema: { type: integer, format: int64 }, description: Return messages older than this ID }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
@@ -3934,7 +3951,7 @@ paths:
       summary: Send a message to my consultant
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       requestBody:
         required: true
         content:
@@ -3951,7 +3968,7 @@ paths:
       summary: Send a PDF or supported image as a chat message (up to 10 MiB)
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       requestBody:
         required: true
         content:
@@ -3975,7 +3992,7 @@ paths:
       summary: Get a short-lived private link to an attachment in an authorized conversation
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       responses:
         '200': { description: Signed URL, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri } } } } } }
         '404': { description: Attachment unavailable in this conversation }
@@ -3984,7 +4001,7 @@ paths:
       summary: 'WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols)'
       tags: [chat]
       parameters:
-        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher, kt] }, description: 'Which program''s chat (one per program); without it the main program''s. kt: the chat with the KT agent, which every student has' }
       responses: { '101': { description: upgrade } }
   /admin/v1/chat/student:
     get:
@@ -4014,7 +4031,7 @@ paths:
       summary: New student messages for the dashboard's desktop alerts (staff)
       description: >-
         Admins get every student's new messages except in chats they have open; everyone else gets the messages
-        sent to their own students while that chat wasn't open. Without `after` it returns no items, only the cursor
+        their own students sent while that chat wasn't open (KT agents: every KT chat's). Without `after` it returns no items, only the cursor
         to poll with. No Bitrix24 calls, so it can be polled every few seconds.
       tags: [chat]
       parameters:
@@ -7665,6 +7682,76 @@ paths:
       responses:
         '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KtBill' } } } }
         '409': { description: bill_exists }
+  /admin/v1/kt/bills/remind:
+    post:
+      summary: Remind students of a month's unpaid bills now. None twice on one Seoul day (the bill's first message counts).
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [month], properties: { month: { type: string, description: YYYY-MM }, billIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid }, description: 'Only these; without it every unpaid bill of the month' } } } } } }
+      responses:
+        '200': { description: How many were sent and skipped, content: { application/json: { schema: { type: object, required: [sent, skipped], properties: { sent: { type: integer }, skipped: { type: integer } } } } } }
+  /admin/v1/kt/chats:
+    get:
+      summary: The KT agents' inbox, newest first (admin or the KT agent)
+      tags: [admin, kt]
+      parameters:
+        - { name: q, in: query, description: 'Student name, number or the last message', schema: { type: string } }
+        - { name: unread, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Chats, content: { application/json: { schema: { type: object, required: [items, nextCursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtConversation' } }, nextCursor: { type: [string, 'null'] } } } } } }
+    post:
+      summary: Open a student's KT chat (made on first use), so the agent can write first
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [studentId], properties: { studentId: { type: string, format: uuid } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/KtConversation' } } } }
+        '404': { description: no such student }
+  /admin/v1/kt/chats/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A KT chat's messages, oldest first (the latest 100, or the 100 before cursor). Reading marks them read for the caller.
+      tags: [admin, kt]
+      parameters: [{ name: cursor, in: query, schema: { type: integer, format: int64 } }]
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [conversation, items, nextCursor], properties: { conversation: { $ref: '#/components/schemas/KtConversation' }, items: { type: array, items: { $ref: '#/components/schemas/StaffChatMessage' } }, nextCursor: { type: string, description: Empty when there is nothing older } } } } } }
+        '404': { description: not a KT chat }
+    post:
+      summary: Write to the student. They get a push unless they have the chat open; a message with an amount or a number in it isn't quoted there.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, minLength: 1, maxLength: 4000 }, clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/StaffChatMessage' } } } }
+        '404': { description: not a KT chat }
+  /admin/v1/kt/chats/{id}/attachments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Send a PDF or image in a KT chat (up to 10 MiB)
+      tags: [admin, kt]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, body: { type: string, maxLength: 4000 }, clientMessageId: { type: string, maxLength: 100 } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/StaffChatMessage' } } } }
+        '413': { description: File exceeds 10 MiB }
+        '415': { description: Unsupported file }
+        '503': { description: Private storage unavailable }
+  /admin/v1/kt/chats/{id}/attachments/{attachmentID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: attachmentID, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Open a file from a KT chat
+      tags: [admin, kt]
+      responses:
+        '302': { description: Redirect to a short-lived private link }
+        '404': { description: not in this chat }
+  /admin/v1/kt/chats/{id}/ws:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: 'WebSocket: live messages of one KT chat'
+      tags: [admin, kt]
+      responses:
+        '101': { description: Upgrade. Each event has type and message. }
+        '404': { description: not a KT chat }
   /admin/v1/kt/bills/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     patch:

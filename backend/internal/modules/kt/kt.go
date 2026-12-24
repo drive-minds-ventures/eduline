@@ -88,11 +88,12 @@ type Module struct {
 	d     *deps.Deps
 	notif Notifier
 	feed  Feed
+	chat  Chat
 	now   func() time.Time
 }
 
-func New(d *deps.Deps, notif Notifier, feed Feed) *Module {
-	return &Module{d: d, notif: notif, feed: feed, now: time.Now}
+func New(d *deps.Deps, notif Notifier, feed Feed, chat Chat) *Module {
+	return &Module{d: d, notif: notif, feed: feed, chat: chat, now: time.Now}
 }
 
 // SetFeed swaps the Bitrix24 reader. Only tests use it, to feed made-up KT items.
@@ -174,7 +175,16 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/imports/{id}/publish", httpx.H(m.publishImport))
 		r.With(write).Post("/imports/{id}/withdraw", httpx.H(m.withdrawImport))
 
+		r.Get("/chats", httpx.H(m.listChats))
+		r.With(write).Post("/chats", httpx.H(m.openChat))
+		r.Get("/chats/{id}/messages", httpx.H(m.chatMessages))
+		r.With(write).Post("/chats/{id}/messages", httpx.H(m.chatSend))
+		r.With(write).Post("/chats/{id}/attachments", httpx.H(m.chatUpload))
+		r.Get("/chats/{id}/attachments/{attachmentID}", httpx.H(m.chatDownload))
+		r.Get("/chats/{id}/ws", m.chatWS)
+
 		r.Get("/bills", httpx.H(m.listBills))
+		r.With(write).Post("/bills/remind", httpx.H(m.remindBills))
 		r.With(write).Post("/bills", httpx.H(m.addBill))
 		r.With(write).Patch("/bills/{id}", httpx.H(m.patchBill))
 		r.Get("/bills/{id}/receipt", httpx.H(m.billReceipt))
@@ -286,6 +296,11 @@ func (m *Module) staffMe(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out["newRequests"] = newRequests
+		unread, err := m.unreadChats(r.Context(), a.AccountID)
+		if err != nil {
+			return err
+		}
+		out["unreadChats"] = unread
 	}
 	return httpx.OK(w, out)
 }
