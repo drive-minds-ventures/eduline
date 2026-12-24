@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -29,22 +30,11 @@ var regions = []string{"Seoul", "Incheon", "Gyeonggi", "Daegu", "Busan", "Daejeo
 
 var kinds = []string{"university", "college", "language_school", "academy"}
 
-// adminPage is the part of a page the dashboard edits (AdminSchoolPage in openapi.yaml).
+// adminPage names one of a school's app pages (AdminSchoolPage in openapi.yaml); pages.go reads and saves its content.
 type adminPage struct {
-	ID            string  `json:"id"`
-	Level         string  `json:"level"`
-	Name          string  `json:"name"`
-	KoreanName    string  `json:"koreanName"`
-	Region        string  `json:"region"`
-	Campus        string  `json:"campus"`
-	Intake        string  `json:"intake"`
-	SemesterStart string  `json:"semesterStart"`
-	TuitionMin    *int64  `json:"tuitionMin"`
-	TuitionMax    *int64  `json:"tuitionMax"`
-	AppFee        *int64  `json:"appFee"`
-	AgencyFee     *int64  `json:"agencyFee"`
-	Position      int     `json:"position"`
-	UpdatedAt     *string `json:"updatedAt"`
+	ID    string `json:"id"`
+	Level string `json:"level"`
+	Name  string `json:"name"`
 }
 
 // adminSchoolDetail: one school with its pages and (language centres) the details the app shows.
@@ -73,8 +63,7 @@ func (m *Module) loadDetail(ctx context.Context, q querier, id string) (adminSch
 	if err := q.QueryRow(ctx, `select name_ko, details from app.schools where id = $1`, id).Scan(&out.NameKo, &out.Details); err != nil {
 		return out, err
 	}
-	rows, err := q.Query(ctx, `select id, level, position, summary, to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SSOF')
-		from app.school_pages where school_id = $1 order by position, id`, id)
+	rows, err := q.Query(ctx, `select id, level, coalesce(summary->>'name', id) from app.school_pages where school_id = $1 order by position, id`, id)
 	if err != nil {
 		return out, err
 	}
@@ -82,14 +71,9 @@ func (m *Module) loadDetail(ctx context.Context, q querier, id string) (adminSch
 	out.Pages = []adminPage{}
 	for rows.Next() {
 		var p adminPage
-		var summary []byte
-		if err := rows.Scan(&p.ID, &p.Level, &p.Position, &summary, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Level, &p.Name); err != nil {
 			return out, err
 		}
-		if err := json.Unmarshal(summary, &p); err != nil {
-			return out, err
-		}
-		p.ID = strings.TrimSpace(p.ID)
 		out.Pages = append(out.Pages, p)
 	}
 	return out, rows.Err()
@@ -221,17 +205,20 @@ func (m *Module) adminCreate(w http.ResponseWriter, r *http.Request) error {
 		slug = fmt.Sprintf("%s-%d", base, n)
 	}
 	var id string
-	if err := tx.QueryRow(ctx, `insert into app.schools (slug, name, name_ko, city, kind, degrees, published, sort)
-		values ($1, $2, nullif($3, ''), $4, $5, $6, false, coalesce((select max(sort) + 10 from app.schools), 0)) returning id`,
-		slug, in.Name, in.NameKo, in.City, in.Kind, nonNil(in.Degrees)).Scan(&id); err != nil {
+	// match_names: what the consultants' checklists find the school by when Bitrix24 names it.
+	names := []string{}
+	for _, n := range []string{in.Name, in.NameKo} {
+		if n = crm.NormalizeSchoolName(n); n != "" {
+			names = append(names, n)
+		}
+	}
+	if err := tx.QueryRow(ctx, `insert into app.schools (slug, name, name_ko, city, kind, degrees, match_names, published, sort)
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, false, coalesce((select max(sort) + 10 from app.schools), 0)) returning id`,
+		slug, in.Name, in.NameKo, in.City, in.Kind, nonNilOf(in.Degrees), names).Scan(&id); err != nil {
 		return err
 	}
 	for _, level := range levels {
-		pid := levelPrefix[level] + slug
-		summary, detail := newPage(pid, slug, level, in.Name, in.NameKo, in.City)
-		if _, err := tx.Exec(ctx, `insert into app.school_pages (id, school_id, level, position, summary, detail)
-			values ($1, $2, $3, coalesce((select max(position) + 1 from app.school_pages), 0), $4, $5)`,
-			pid, id, level, summary, detail); err != nil {
+		if err := insertPage(ctx, tx, id, slug, level, in.Name, in.NameKo, in.City); err != nil {
 			return err
 		}
 	}
@@ -248,114 +235,89 @@ func (m *Module) adminCreate(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusCreated, out)
 }
 
-func pageIDs(slug string, levels []string) []string {
-	out := []string{}
-	for _, l := range levels {
-		out = append(out, levelPrefix[l]+slug)
+// insertPage adds an empty app page and links it with the school's other pages (the app's "bachelor's page",
+// "master's page" links).
+func insertPage(ctx context.Context, tx pgx.Tx, schoolID, slug, level, name, nameKo, region string) error {
+	pid := levelPrefix[level] + slug
+	summary, detail := newPage(pid, slug, level, name, nameKo, region)
+	if _, err := tx.Exec(ctx, `insert into app.school_pages (id, school_id, level, position, summary, detail)
+		values ($1, $2, $3, coalesce((select max(position) + 1 from app.school_pages), 0),
+			$4::jsonb || jsonb_build_object('related', coalesce((select jsonb_agg(id order by position, id) from app.school_pages where school_id = $2), '[]')), $5)`,
+		pid, schoolID, level, summary, detail); err != nil {
+		return err
 	}
-	return out
+	_, err := tx.Exec(ctx, `update app.school_pages set summary = jsonb_set(summary, '{related}', coalesce(summary->'related', '[]') || to_jsonb($2::text))
+		where school_id = $1 and id <> $2`, schoolID, pid)
+	return err
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}
-
-// The page fields the dashboard edits, and the overview label (detail.overview) each one is also shown under.
-var pageOverview = map[string]string{
-	"name": "University", "koreanName": "Korean name", "campus": "Campus / location", "intake": "Intake",
-	"semesterStart": "Semester start",
-}
-
-// PATCH /admin/v1/schools/{id}/pages/{pageID} {name?, koreanName?, region?, campus?, intake?, semesterStart?,
-// tuitionMin?, tuitionMax?, appFee?, agencyFee?} → AdminSchoolDetail (editor). Writes the page's summary (the app's
-// list) and the same text in its detail's overview (the app's page). An empty text clears it; a fee may be null.
-func (m *Module) adminPatchPage(w http.ResponseWriter, r *http.Request) error {
+// POST /admin/v1/schools/{id}/pages {level} → AdminSchoolDetail (editor): an empty app page for a university or
+// college that has none for this level. Its region starts as Seoul unless the school's city is one of the app's.
+func (m *Module) adminAddPage(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	id, pageID := chi.URLParam(r, "id"), chi.URLParam(r, "pageID")
+	id := chi.URLParam(r, "id")
 	if uuid.Validate(id) != nil {
 		return httpx.ErrNotFound
 	}
-	var raw map[string]json.RawMessage
-	if err := httpx.Decode(r, &raw); err != nil {
+	var in struct {
+		Level string `json:"level"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	set := map[string]any{}      // summary fields
-	overview := map[string]any{} // detail.overview labels (nil removes)
-	for k, v := range raw {
-		switch k {
-		case "name", "koreanName", "region", "campus", "intake", "semesterStart":
-			var s string
-			if err := json.Unmarshal(v, &s); err != nil {
-				return httpx.BadRequest(k + " must be text")
-			}
-			s = strings.TrimSpace(s)
-			switch {
-			case k == "name" && (s == "" || len(s) > 200):
-				return httpx.BadRequest("name must be 1 to 200 characters")
-			case k == "region" && !slices.Contains(regions, s):
-				return httpx.BadRequest("region must be one of " + strings.Join(regions, ", "))
-			case len(s) > 300:
-				return httpx.BadRequest(k + " is too long")
-			}
-			if s == "" && k != "name" && k != "region" {
-				set[k] = nil
-			} else {
-				set[k] = s
-			}
-			if label, ok := pageOverview[k]; ok {
-				overview[label] = set[k]
-			}
-		case "tuitionMin", "tuitionMax", "appFee", "agencyFee":
-			var n *int64
-			if err := json.Unmarshal(v, &n); err != nil || (n != nil && (*n < 0 || *n > 1_000_000_000)) {
-				return httpx.BadRequest(k + " must be a whole number of won, or null")
-			}
-			set[k] = n
-		default:
-			return httpx.BadRequest("unknown field " + k)
-		}
-	}
-	if len(set) == 0 {
-		return httpx.BadRequest("nothing to change")
+	if levelPrefix[in.Level] == "" {
+		return httpx.BadRequest("level must be undergrad, grad or college")
 	}
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	var before []byte
-	err = tx.QueryRow(ctx, `select summary from app.school_pages where id = $1 and school_id = $2 for update`, pageID, id).Scan(&before)
+	var slug, name, nameKo, city, kind string
+	err = tx.QueryRow(ctx, `select slug, name, coalesce(name_ko, ''), city, kind from app.schools where id = $1 for update`, id).
+		Scan(&slug, &name, &nameKo, &city, &kind)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	// jsonb_strip_nulls only on the patch's own text fields would lose explicit nulls for fees, so: merge, then drop
-	// the keys set to null that the app reads as optional text.
-	if _, err := tx.Exec(ctx, `
-		update app.school_pages set
-		  summary = (summary || $3::jsonb) - (select coalesce(array_agg(k), '{}') from jsonb_each($3::jsonb) e(k, v)
-		                                        where v = 'null' and k in ('koreanName', 'campus', 'intake', 'semesterStart')),
-		  detail = jsonb_set(detail, '{overview}', jsonb_strip_nulls(coalesce(detail->'overview', '{}') || $4::jsonb))
-		where id = $1 and school_id = $2`, pageID, id, set, overview); err != nil {
+	if kind != "university" && kind != "college" {
+		return httpx.BadRequest("only a university or college has app pages")
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `select exists (select 1 from app.school_pages where (school_id = $1 and level = $2) or id = $3)`,
+		id, in.Level, levelPrefix[in.Level]+slug).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return httpx.NewError(http.StatusConflict, "page_exists", "This school already has a page for this level.")
+	}
+	if !slices.Contains(regions, city) {
+		city = regions[0]
+	}
+	if err := insertPage(ctx, tx, id, slug, in.Level, name, nameKo, city); err != nil {
+		return err
+	}
+	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "school.page.create", "school_page:"+levelPrefix[in.Level]+slug, nil); err != nil {
 		return err
 	}
 	out, err := m.loadDetail(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "school.page.update", "school_page:"+pageID,
-		map[string]any{"before": json.RawMessage(before), "change": set}); err != nil {
-		return err
-	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return httpx.OK(w, out)
+	return httpx.JSON(w, http.StatusCreated, out)
+}
+
+func pageIDs(slug string, levels []string) []string {
+	out := []string{}
+	for _, l := range levels {
+		out = append(out, levelPrefix[l]+slug)
+	}
+	return out
 }
 
 // languageDetails checks a PATCH's details: only for a language centre, only the keys the app reads, each the

@@ -67,11 +67,9 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 		Slug      string `json:"slug"`
 		Published bool   `json:"published"`
 		Pages     []struct {
-			ID     string `json:"id"`
-			Level  string `json:"level"`
-			Name   string `json:"name"`
-			Region string `json:"region"`
-			AppFee *int64 `json:"appFee"`
+			ID    string `json:"id"`
+			Level string `json:"level"`
+			Name  string `json:"name"`
 		} `json:"pages"`
 	}
 	do := func(method, path string, body any, want int) detail {
@@ -102,7 +100,7 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 
 	// A university with ba and ma: hidden, with an undergrad and a grad page.
 	s := do("POST", "/admin/v1/schools", map[string]any{"name": "Test Univ " + tag, "nameKo": "테스트", "city": "Busan", "degrees": []string{"ba", "ma"}}, 201)
-	if s.Published || len(s.Pages) != 2 || s.Pages[0].Level != "undergrad" || s.Pages[1].Level != "grad" || s.Pages[0].Region != "Busan" {
+	if s.Published || len(s.Pages) != 2 || s.Pages[0].Level != "undergrad" || s.Pages[1].Level != "grad" {
 		t.Fatalf("created: %+v", s)
 	}
 	u := s.Pages[0].ID
@@ -110,7 +108,7 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 		t.Fatal("a hidden school's page is in the app")
 	}
 	do("PATCH", "/admin/v1/schools/"+s.ID, map[string]any{"published": true}, 200)
-	if p := appPages()[u]; p == nil || p["name"] != "Test Univ "+tag || p["koreanName"] != "테스트" {
+	if p := appPages()[u]; p == nil || p["name"] != "Test Univ "+tag || p["koreanName"] != "테스트" || p["region"] != "Busan" {
 		t.Fatalf("published page in the app: %+v", p)
 	}
 	var page map[string]any
@@ -119,28 +117,6 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 		t.Fatalf("the new page's detail: %+v", page)
 	}
 
-	// Editing the page reaches the app's list and the page's overview; empty text clears, a fee may be null.
-	e := do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"name": "Test Univ (Busan) " + tag, "campus": "Main",
-		"appFee": 150000, "region": "Daegu"}, 200)
-	if e.Pages[0].Name != "Test Univ (Busan) "+tag || e.Pages[0].AppFee == nil || *e.Pages[0].AppFee != 150000 {
-		t.Fatalf("after edit: %+v", e.Pages[0])
-	}
-	if p := appPages()[u]; p["name"] != "Test Univ (Busan) "+tag || p["campus"] != "Main" || p["region"] != "Daegu" || p["appFee"] != float64(150000) {
-		t.Fatalf("edited page in the app: %+v", p)
-	}
-	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"campus": "", "appFee": nil}, 200)
-	if p := appPages()[u]; p["campus"] != nil || p["appFee"] != nil {
-		t.Fatalf("cleared: %+v", p)
-	}
-	_ = json.Unmarshal(env.Do(t, "GET", "/v1/universities/"+u, tok, nil).Body.Bytes(), &page)
-	if ov, _ := page["overview"].(map[string]any); ov["University"] != "Test Univ (Busan) "+tag || ov["Campus / location"] != nil {
-		t.Fatalf("overview after edits: %+v", ov)
-	}
-	// Bad values and other schools' pages are refused.
-	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"region": "Mars"}, 400)
-	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"programs": []any{}}, 400)
-	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"name": ""}, 400)
-	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/u-korea-university", map[string]any{"campus": "x"}, 404)
 	// The same name again gets its own slug.
 	if again := do("POST", "/admin/v1/schools", map[string]any{"name": "Test Univ " + tag, "city": "Seoul"}, 201); again.Slug == s.Slug {
 		t.Fatalf("slug reused: %s", again.Slug)

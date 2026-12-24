@@ -2815,3 +2815,19 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .tr-card-sep { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; display: grid; gap: 10px; }
 .tr-att-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .tr-att-inline-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+
+/* ---------- school editor (screens/SchoolEditor.tsx) */
+.school-name { margin: 0; font-size: 19px; }
+.school-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: start; }
+.school-wide { grid-column: 1 / -1; }
+.school-open { padding: 14px 18px 18px; background: var(--surface-2); border-top: 1px solid var(--border); }
+.school-line { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; align-items: center; }
+.school-line-3 { grid-template-columns: 1fr 2fr 2fr auto; }
+.school-part { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.school-part > .school-line { grid-template-columns: 1fr auto; }
+.school-save { position: sticky; bottom: 12px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-md); }
+.school-save > span { flex: 1; font-weight: 560; }
+.school-change { display: grid; gap: 8px; padding: 14px 18px; }
+.school-change ul { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .school-line, .school-line-3 { grid-template-columns: 1fr auto; } .school-line-3 > textarea { grid-column: 1; } }

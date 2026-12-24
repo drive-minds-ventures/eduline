@@ -3,14 +3,15 @@ import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, Download,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
+import { useSchoolT } from '../schoolText';
 import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
@@ -19,7 +20,8 @@ import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { StudentGuardians } from './appGuardians';
-import { AddSchool, EditSchool } from './appSchools';
+import { AddSchool } from './appSchools';
+import { SchoolEditor } from './SchoolEditor';
 import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
 import type {
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
@@ -74,6 +76,7 @@ export function MobileAppScreen({ me }: { me: Me }) {
         <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
         <Route path="training/*" element={<Navigate to="/training" replace />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
+        {x.schools && <Route path="schools/:id" element={<SchoolEditor canEdit={['admin', 'editor'].includes(me.actual.appRole ?? '')} />} />}
         <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
       </Routes>
     </div>
@@ -975,7 +978,8 @@ function Schools() {
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string>();
+  const nav = useNavigate();
+  const st = useSchoolT();
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
@@ -991,9 +995,9 @@ function Schools() {
       <div className="xbar">
         <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
         {list.data?.full && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {a.schoolEdit.add}</button>}
+        {list.data?.full && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
       </div>
-      {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); setEditing(id); }} />}
-      {editing && <EditSchool id={editing} onClose={() => setEditing(undefined)} />}
+      {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => nav(`/app/schools/${id}`)} />}
       {list.data && <Chips value={show} onChange={setShow} options={[
         { value: '', label: a.x.all, count: all.length }, { value: 'shown', label: a.x.shownN(shownN).replace(/\s*\d+$/, ''), count: shownN },
         { value: 'hidden', label: a.x.hiddenN(all.length - shownN).replace(/\s*\d+$/, ''), count: all.length - shownN },
@@ -1020,7 +1024,7 @@ function Schools() {
                       </span>
                     </span>
                   </span>
-                  {list.data!.full && <button className="btn btn-sm" onClick={() => setEditing(s.id)}><Pencil size={14} /> {a.schoolEdit.edit}</button>}
+                  {list.data!.full && <Link className="btn btn-sm" to={`/app/schools/${s.id}`}><Pencil size={14} /> {a.schoolEdit.edit}</Link>}
                   <label className="xswitch" title={shown ? a.hide : a.show}>
                     <input type="checkbox" role="switch" checked={shown} disabled={toggle.isPending || !list.data!.full} onChange={() => toggle.mutate(s)} />
                     <span className="xswitch-track"><span className="xswitch-dot" /></span>
