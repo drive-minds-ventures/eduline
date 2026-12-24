@@ -3,7 +3,7 @@
    Warm and cozy: cream paper surfaces, warm charcoal text, Eduline brandbook colours.
    Brand colours (the brandbook's three: dark blue #06284B, forest green #2E8B3A, lime #C5E600):
      --brand        dark blue    #06284b  buttons, links, selected items (white text passes AA on it)
-     --brand-light  forest green #2e8b3a  small accents (logo mark, progress, done steps)
+     --brand-light  forest green #2e8b3a  small accents (progress, done steps)
      --brand-lime   lime         #c5e600  accent fills with dark blue on top; never text on cream
    The status green (--success, "this stage is happening now") is a brighter,
    bluer emerald with a mint tint so it never reads as a brand decoration.
@@ -153,8 +153,8 @@ kbd { font: 500 11px/1 var(--font); color: var(--text-3); background: var(--surf
 .viewas-strip ~ .shell .sidebar { height: calc(100vh - 41px); top: 41px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; font-weight: 700; font-size: 15px; white-space: nowrap; }
 .brand .badge { height: 18px; padding: 0 6px; font-size: 10.5px; letter-spacing: .04em; }
-.brand-mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--brand-light), var(--brand) 70%); color: #fff; font-weight: 750; font-size: 14px; }
-.brand-mark-lg { width: 56px; height: 56px; font-size: 26px; border-radius: 16px; margin-bottom: 12px; }
+.brand-mark { flex-shrink: 0; width: 36px; height: 36px; }
+.brand-mark-lg { width: 72px; height: 72px; margin-bottom: 12px; }
 .brand .badge { margin-left: auto; }
 .team-switch {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 10px;
@@ -658,7 +658,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 @media (min-width: 641px) and (max-width: 980px) {
   :root { --sidebar-w: 72px; }
   .sidebar { align-items: center; }
-  .brand span:not(.brand-mark), .team-text, .team-switch > svg, .user-text, .nav a { font-size: 0; }
+  .brand span, .team-text, .team-switch > svg, .user-text, .nav a { font-size: 0; }
   .brand .badge, .nav-label, .nav-two { display: none; }
   .nav a { justify-content: center; padding: 0; width: 44px; }
   .nav a.nav-phase-link { min-height: 40px; padding: 0; }

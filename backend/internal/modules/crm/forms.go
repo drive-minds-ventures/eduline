@@ -73,6 +73,8 @@ var (
 	formJS []byte
 	//go:embed data/forms/form.css
 	formCSS []byte
+	//go:embed data/forms/logo.svg
+	formLogo string // a copy of apps/student/assets/brand/logo-lime.svg
 
 	formAssetVersion = func() string {
 		h := sha256.Sum256(append(append([]byte{}, formJS...), formCSS...))
@@ -226,7 +228,7 @@ func formHead(title string) string {
 }
 
 func formTopbar() string {
-	return `<header class="topbar"><div class="topbar-in"><span class="wordmark">Eduline</span></div></header>`
+	return `<header class="topbar"><div class="topbar-in">` + formLogo + `</div></header>`
 }
 
 func formFooter() string {

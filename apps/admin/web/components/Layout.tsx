@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
+import logo from '../logo.svg';
 import { useTrainingT } from '../trainingText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
@@ -123,7 +124,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
         <aside className={`sidebar ${navOpen ? 'open' : ''}`} id="main-nav">
           <button className="icon-btn nav-close" onClick={() => setNavOpen(false)} aria-label={t.close}><X size={18} /></button>
-          <div className="brand"><span className="brand-mark">E</span><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
+          <div className="brand"><img className="brand-mark" src={logo} alt="" /><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
           <TeamSwitcher me={me} team={team} setTeam={(id) => {
             setTeam(id);
             const next = TEAMS.find((x) => x.id === id);
