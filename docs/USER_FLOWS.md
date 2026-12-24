@@ -112,8 +112,24 @@ Two records per school run side by side: "1. МОНГОЛ" (papers from Mongolia
 
 ### Сургалт (1038)
 
-Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the pushes but **not
+Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the exam and finished-level pushes but **not
 the levels on screen** (gap 3).
+
+### Which moves send a push
+
+A move is pushed when the student has something to do, gets an answer, or couldn't know the news otherwise. Every other
+move only changes what the app shows. `TestWhichStagesPush` lists all the silent stages.
+
+| | Pushed | Silent |
+|---|---|---|
+| Before the contract | "2. Зөвлөгөө" (a consultant took them on), contract, fee, БАТАЛГААЖСАН | New, Eduline's own student, "Бүртгэх боломжтой", call back later, moved to another programme, can't register, lost |
+| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, real estate check, papers ready to send, another school chosen, gave up, contract cancelled |
+| Visa, travel | Student's turn, visa filed, granted or refused, D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, D4 ticket booking, SIM card, gave up, contract cancelled |
+| In Korea | Real estate released | Terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
+| Сургалт | Exam, level finished | A and B waiting or active, left |
+
+The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
+stage in Bitrix24 is silent until it is added.
 
 ## 3. Key dates (Чухал огноо)
 
@@ -149,7 +165,7 @@ button to the consultant) · a finished journey still said "Одоо сургу�
 | 6 | **News is worded as routine** | A visa in D2 Монгол arrives as "Танаас хүлээгдэж буй алхам". A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | Titles for a visa and for a rejection, with what happens next | Product |
 | 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decide if Eduline follows these students further | Management |
 | 8 | **Pushes don't name the school** | With five schools, "Ярилцлагад орох" doesn't say which | Put the school first in the text | Product |
-| 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage | Say what happened, as after the contract | Product |
+| 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage that pushes | Say what happened, as after the contract | Product |
 | 10 | **Home still sells schools** | After the contract Home still lists schools to pick (the hero no longer says "их сургуулиа … сонгоорой") | Hide the lists after the contract | Product |
 | 11 | **Dates can pile up** | Several schools' dates share one list of five | A full list on Үйл явц, or each date on its school's card | Product |
 | 12 | **Parents get no dates** | They see the stages, not the interview or payment day | Same route for the parent | Product |
