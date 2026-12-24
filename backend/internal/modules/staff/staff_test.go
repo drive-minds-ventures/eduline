@@ -247,3 +247,48 @@ func TestStaffAdminCRUDAndAudit(t *testing.T) {
 		t.Fatalf("audit: %v", log.Items)
 	}
 }
+
+// An admin can clear the Bitrix24 user a person was linked to by mistake: null clears it, leaving it out keeps it.
+func TestClearLinkedBitrixUser(t *testing.T) {
+	e := open(t)
+	_, email := e.account(t, "staff", "admin")
+	b := &browser{e: e, cookies: map[string]*http.Cookie{}}
+	if rec := b.do(t, "POST", "/v1/auth/staff/login", map[string]string{"email": email, "password": "secret123"}, true); rec.Code != 200 {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	id, _ := e.account(t, "staff", "consultant")
+	link := func() {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), `update app.staff_members set bitrix_user_id = 4321 where account_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `insert into app.crm_bitrix_tokens (account_id, bitrix_user_id, access_sealed, refresh_sealed, expires_at)
+			values ($1, 4321, 'x', 'x', now()) on conflict (account_id) do nothing`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	patch := func(body map[string]any) map[string]any {
+		t.Helper()
+		rec := b.do(t, "PATCH", "/admin/v1/staff/"+id, body, true)
+		if rec.Code != 200 {
+			t.Fatalf("patch %v: %d %s", body, rec.Code, rec.Body)
+		}
+		return decode[map[string]any](t, rec)
+	}
+	link()
+	if m := patch(map[string]any{"name": "Шинэ нэр"}); m["bitrixUserId"] != float64(4321) || m["bitrixSignIn"] != true {
+		t.Fatalf("left out, but not kept: %v", m)
+	}
+	for _, empty := range []any{nil, 0} {
+		link()
+		if m := patch(map[string]any{"bitrixUserId": empty}); m["bitrixUserId"] != nil || m["bitrixSignIn"] != false {
+			t.Fatalf("%v didn't clear it: %v", empty, m)
+		}
+	}
+	if m := patch(map[string]any{"bitrixUserId": 55}); m["bitrixUserId"] != float64(55) {
+		t.Fatalf("set: %v", m)
+	}
+	if rec := b.do(t, "PATCH", "/admin/v1/staff/"+id, map[string]any{"bitrixUserId": "x"}, true); rec.Code != 400 {
+		t.Fatalf("not a number: %d", rec.Code)
+	}
+}

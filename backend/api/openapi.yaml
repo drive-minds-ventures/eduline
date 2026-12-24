@@ -782,7 +782,7 @@ components:
         role: { type: string, enum: [admin, consultant, editor, viewer] }
         dashboardRole: { type: string, enum: [staff, accountant, manager, admin] }
         teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, fr, deposit, mgmt, kt] } }
-        bitrixUserId: { type: integer }
+        bitrixUserId: { type: [integer, 'null'], description: "the person's Bitrix24 user; null (or 0) clears it and disconnects their Bitrix24 sign-in, left out keeps it" }
         lang: { type: string, enum: [mn, en, ko, ''], description: empty string clears it }
         active: { type: boolean }
     StaffSession:

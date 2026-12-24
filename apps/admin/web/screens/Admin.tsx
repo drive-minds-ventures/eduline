@@ -265,10 +265,11 @@ function TestLab({ me }: { me: Me }) {
 }
 
 // ---------------- Staff
-/** Saves a person: an existing one by account id (so someone with no e-mail can be edited too), a new one by e-mail. */
+/** Saves a person: an existing one by account id (so someone with no e-mail can be edited too), a new one by e-mail.
+ *  An empty Bitrix24 user clears it when editing; when adding, it is left out, so adding someone already on the list keeps theirs. */
 function saveStaff(f: StaffRow & { teamList: string[] }) {
   const body = { name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id };
-  return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, email: f.email });
+  return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, bitrixUserId: f.bitrix_user_id ?? undefined, email: f.email });
 }
 
 function Staff() {

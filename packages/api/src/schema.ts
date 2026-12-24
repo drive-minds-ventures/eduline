@@ -22641,7 +22641,8 @@ export interface components {
             /** @enum {string} */
             dashboardRole?: "staff" | "accountant" | "manager" | "admin";
             teams?: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "fr" | "deposit" | "mgmt" | "kt")[];
-            bitrixUserId?: number;
+            /** @description the person's Bitrix24 user; null (or 0) clears it and disconnects their Bitrix24 sign-in, left out keeps it */
+            bitrixUserId?: number | null;
             /**
              * @description empty string clears it
              * @enum {string}

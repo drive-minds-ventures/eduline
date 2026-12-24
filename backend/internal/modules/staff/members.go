@@ -2,6 +2,7 @@ package staff
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -86,9 +87,27 @@ type memberIn struct {
 	Role          *string   `json:"role"`
 	DashboardRole *string   `json:"dashboardRole"`
 	Teams         *[]string `json:"teams"`
-	BitrixUserID  *int64    `json:"bitrixUserId"`
+	BitrixUserID  userIDIn  `json:"bitrixUserId"`
 	Lang          *string   `json:"lang"`
 	Active        *bool     `json:"active"`
+}
+
+// userIDIn tells a Bitrix24 user left out of the request (kept) from one sent empty: null or 0 (cleared).
+type userIDIn struct {
+	sent bool
+	id   *int64
+}
+
+func (u *userIDIn) UnmarshalJSON(b []byte) error {
+	var id *int64
+	if err := json.Unmarshal(b, &id); err != nil {
+		return err
+	}
+	if id != nil && *id == 0 {
+		id = nil
+	}
+	u.sent, u.id = true, id
+	return nil
 }
 
 func (in *memberIn) validate() error {
@@ -244,16 +263,24 @@ func (m *Module) apply(ctx context.Context, tx pgx.Tx, id string, in memberIn) (
 	if in.Lang != nil && *in.Lang != "" {
 		lang = in.Lang
 	}
+	if in.BitrixUserID.sent && in.BitrixUserID.id == nil {
+		// Their saved Bitrix24 sign-in names the same user and stands in for an empty bitrix_user_id
+		// (crm.LoadPersona), so clearing only the column would change nothing.
+		if _, err := tx.Exec(ctx, `delete from app.crm_bitrix_tokens t using app.staff_members s
+			where s.account_id = t.account_id and t.account_id = $1 and s.bitrix_user_id is not null`, id); err != nil {
+			return Member{}, err
+		}
+	}
 	_, err := tx.Exec(ctx, `update app.staff_members set
 		display_name   = coalesce($2, display_name),
 		role           = coalesce($3, role),
 		dashboard_role = coalesce($4, dashboard_role),
 		teams          = coalesce($5, teams),
-		bitrix_user_id = coalesce($6, bitrix_user_id),
+		bitrix_user_id = case when $10 then $6 else bitrix_user_id end,
 		lang           = case when $7 then $8 else lang end,
 		active         = coalesce($9, active)
 		where account_id = $1`,
-		id, in.Name, in.Role, in.DashboardRole, in.Teams, in.BitrixUserID, in.Lang != nil, lang, in.Active)
+		id, in.Name, in.Role, in.DashboardRole, in.Teams, in.BitrixUserID.id, in.Lang != nil, lang, in.Active, in.BitrixUserID.sent)
 	if err != nil {
 		return Member{}, err
 	}
