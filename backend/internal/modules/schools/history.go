@@ -34,9 +34,10 @@ type historyEntry struct {
 	ID     int64           `json:"id"`
 	At     time.Time       `json:"at"`
 	By     string          `json:"by"`
-	Kind   string          `json:"kind"` // page | requirements
-	Key    string          `json:"key"`  // the page's id, or the list's degree
-	Undo   bool            `json:"undo"` // this save undid another
+	Kind   string          `json:"kind"`   // page | requirements
+	Key    string          `json:"key"`    // the page's id, or the list's degree
+	Undo   bool            `json:"undo"`   // this save undid another
+	Import bool            `json:"import"` // it came from a file (import.go)
 	Before json.RawMessage `json:"before"`
 	After  json.RawMessage `json:"after"`
 }
@@ -48,7 +49,7 @@ func (m *Module) adminHistory(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound
 	}
 	rows, err := m.d.DB.Query(r.Context(), `select l.id, l.created_at, coalesce(nullif(sm.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)),
-		l.target, l.data ? 'undo', l.data->'before', l.data->'after' `+historySQL+` order by l.id desc limit 50`, id)
+		l.target, l.data ? 'undo', l.data ? 'import', l.data->'before', l.data->'after' `+historySQL+` order by l.id desc limit 50`, id)
 	if err != nil {
 		return err
 	}
@@ -57,7 +58,7 @@ func (m *Module) adminHistory(w http.ResponseWriter, r *http.Request) error {
 	for rows.Next() {
 		var e historyEntry
 		var target string
-		if err := rows.Scan(&e.ID, &e.At, &e.By, &target, &e.Undo, &e.Before, &e.After); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.By, &target, &e.Undo, &e.Import, &e.Before, &e.After); err != nil {
 			return err
 		}
 		e.Kind, e.Key = targetOf(target)

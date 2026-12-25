@@ -11,7 +11,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-/* ───────────── per university: step order and extra materials ───────────── */
+/* ───────────── per university: extra materials ───────────── */
 
 func canWorkOnItems(p Persona) bool {
 	if EditsAll(p) {
@@ -25,7 +25,7 @@ func canWorkOnItems(p Persona) bool {
 	return false
 }
 
-// PUT /admin/v1/crm/flow/school/{key}  {steps?, materials?}
+// PUT /admin/v1/crm/flow/school/{key}  {materials}. The steps are changed on the school's page (modules/schools).
 func (m *Module) putSchoolPrefs(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	if !canWorkOnItems(personaFrom(ctx)) {
@@ -36,22 +36,18 @@ func (m *Module) putSchoolPrefs(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusBadRequest, "bad_key", "No university.")
 	}
 	var in struct {
-		Steps     json.RawMessage `json:"steps"`
 		Materials json.RawMessage `json:"materials"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
 	}
-	var curSteps, curMats []byte
-	err := m.d.DB.QueryRow(ctx, `select steps, materials from app.crm_school_prefs where school_key = $1`, key).Scan(&curSteps, &curMats)
+	var curMats []byte
+	err := m.d.DB.QueryRow(ctx, `select materials from app.crm_school_prefs where school_key = $1`, key).Scan(&curMats)
 	exists := err == nil
 	if err != nil && !db.IsNoRows(err) {
 		return err
 	}
-	steps, mats := curSteps, curMats
-	if in.Steps != nil {
-		steps, _ = json.Marshal(cleanPrefs(in.Steps))
-	}
+	mats := curMats
 	if in.Materials != nil {
 		var list []map[string]any
 		_ = json.Unmarshal(in.Materials, &list) // not a list: no materials
@@ -73,18 +69,17 @@ func (m *Module) putSchoolPrefs(w http.ResponseWriter, r *http.Request) error {
 	if by == "" {
 		by = a.Email
 	}
-	if _, err := m.d.DB.Exec(ctx, `insert into app.crm_school_prefs (school_key, steps, materials, updated_by) values ($1, $2, $3, $4)
-		on conflict (school_key) do update set steps = excluded.steps, materials = excluded.materials, updated_by = excluded.updated_by, updated_at = now()`,
-		key, nullJSON(steps), nullJSON(mats), by); err != nil {
+	if _, err := m.d.DB.Exec(ctx, `insert into app.crm_school_prefs (school_key, materials, updated_by) values ($1, $2, $3)
+		on conflict (school_key) do update set materials = excluded.materials, updated_by = excluded.updated_by, updated_at = now()`,
+		key, nullJSON(mats), by); err != nil {
 		return err
 	}
-	m.Bump(rules.KR.SPA["ET"]) // the lists show each student's next step in this order
 	var before any
 	if exists {
-		before = map[string]any{"steps": rawOrNil(curSteps), "materials": rawOrNil(curMats)}
+		before = map[string]any{"materials": rawOrNil(curMats)}
 	}
 	m.logAction(ctx, "school.prefs", 0, 0, LogData{Title: key, Via: "person", Changes: []Change{{Code: "SCHOOL", Label: "Сургуулийн тохиргоо",
-		Before: before, After: map[string]any{"steps": rawOrNil(steps), "materials": rawOrNil(mats)}}}})
+		Before: before, After: map[string]any{"materials": rawOrNil(mats)}}}})
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 

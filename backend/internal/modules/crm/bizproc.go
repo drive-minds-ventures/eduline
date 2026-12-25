@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/schoolinfo"
 )
 
 // The robot engine, part 2: the pipelines' robots, run by our app pipeline by pipeline. Each pipeline's robots are Go
@@ -281,6 +282,7 @@ type bpRun struct {
 	contact map[string]any
 	reads   map[string]map[string]any // read steps' results, by step id
 	portal  *Portal
+	schools []*schoolinfo.Info // app.school_info, once per run
 	moved   bool
 	// live: actions not done yet may be done now (the run that follows the record's entry, or a pause that has just
 	// come due). Otherwise a run only picks up pauses: a condition that holds later doesn't fire its action late.

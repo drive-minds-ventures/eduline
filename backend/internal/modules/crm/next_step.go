@@ -47,6 +47,7 @@ func stepColumns(portal *Portal, et, categoryID int) []string {
 	if et == rules.KR.SPA["ET"] {
 		add(rules.KR.SchoolField)
 		add(rules.KR.OtherName)
+		add(f1050Program) // some schools interview only one degree's students
 	}
 	// The university a stage or field belongs to (Soongsil's property step), so other students' next step passes over it.
 	add(rules.SchoolOnly.MainSchoolField[jsString(et)])
@@ -66,7 +67,7 @@ func (m *Module) addNextSteps(ctx context.Context, portal *Portal, p Persona, ro
 			ets = append(ets, r.EntityTypeID)
 			hidden[r.EntityTypeID] = HiddenFor(portal, p, r.EntityTypeID)
 		}
-		if k := schoolKey(r.work); isKrApp(r) && k != "" && !slices.Contains(keys, k) {
+		if k := prefsKey(r.work); isKrApp(r) && k != "" && !slices.Contains(keys, k) {
 			keys = append(keys, k)
 		}
 	}
@@ -76,12 +77,12 @@ func (m *Module) addNextSteps(ctx context.Context, portal *Portal, p Persona, ro
 	isOther := m.otherChecker(ctx, portal, ets)
 
 	// Seoul applications follow their university's own step order, not the pipeline's stage order.
-	prefs, err := m.stepPrefs(ctx, keys)
+	prefs, err := m.stepPrefs(ctx, portal, keys)
 	if err != nil {
 		return err
 	}
 	krNext := func(r *Row) *Stage {
-		pr, ok := prefs[schoolKey(r.work)]
+		pr, ok := prefs[prefsKey(r.work)]
 		if !ok {
 			pr = cleanPrefs(nil)
 		}
@@ -139,26 +140,4 @@ func (m *Module) addNextSteps(ctx context.Context, portal *Portal, p Persona, ro
 		slices.Sort(step.Missing) // RequiredAt has no order of its own
 	}
 	return nil
-}
-
-// stepPrefs: the universities' own step orders, by school key.
-func (m *Module) stepPrefs(ctx context.Context, keys []string) (map[string]StepPrefs, error) {
-	prefs := map[string]StepPrefs{}
-	if len(keys) == 0 {
-		return prefs, nil
-	}
-	rows, err := m.d.DB.Query(ctx, `select school_key, steps from app.crm_school_prefs where steps is not null and school_key = any($1)`, keys)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var k string
-		var raw []byte
-		if err := rows.Scan(&k, &raw); err != nil {
-			return nil, err
-		}
-		prefs[k] = cleanPrefs(raw)
-	}
-	return prefs, rows.Err()
 }

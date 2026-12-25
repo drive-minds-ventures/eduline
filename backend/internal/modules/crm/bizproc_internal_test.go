@@ -116,12 +116,15 @@ func TestBizprocDataIsRunnable(t *testing.T) {
 					t.Errorf("template %d (%s): %v", tpl.ID, tpl.Stage, err)
 				}
 			}
-			try(item{})
-			asked := check.asked
-			check.asked = map[string][]int{}
-			for code, values := range asked {
-				for _, v := range values {
-					try(item{code: strconv.Itoa(v)})
+			for _, school := range sampleSchools {
+				check.school = school
+				try(item{})
+				asked := check.asked
+				check.asked = map[string][]int{}
+				for code, values := range asked {
+					for _, v := range values {
+						try(item{code: strconv.Itoa(v)})
+					}
 				}
 			}
 		}

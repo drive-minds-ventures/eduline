@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/schoolinfo"
 )
 
 // codePipeline: one pipeline's robots in code.
@@ -47,6 +49,8 @@ type bpCheck struct {
 	act   func(bpNode)
 	ref   func(object, path string, printable bool) (any, error)
 	asked map[string][]int
+	// school is what School answers.
+	school *schoolinfo.Info
 }
 
 // codePipelines: every pipeline whose robots are code; each robots_<pipeline>.go adds its own in init().

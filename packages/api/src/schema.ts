@@ -1668,7 +1668,7 @@ export interface paths {
         };
         /**
          * The student app's university pages (summaries), from the database
-         * @description One page per university and programme level (undergrad, grad, college), in the guide's order, for published schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts). updated is when a page last changed.
+         * @description One page per university and programme level (undergrad, grad, college), in the guide's order, for published schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts). updated is when a page last changed. agencyFee (Eduline's fee) is null, shown as "-", for everyone but a student who applies through the Seoul office.
          */
         get: {
             parameters: {
@@ -10210,7 +10210,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put a student kept only here on another university's list */
+        /**
+         * Put a student kept only here on another university's list
+         * @description The same university again needs a round or a major in fields that the first application doesn't have.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -10225,6 +10228,9 @@ export interface paths {
                     "application/json": {
                         school: string;
                         intake: string;
+                        fields?: {
+                            [key: string]: string;
+                        };
                     };
                 };
             };
@@ -10628,7 +10634,10 @@ export interface paths {
         /** A Seoul university's own step order and extra materials */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description the student's programme, a Bitrix24 list 61 element */
+                    program?: string;
+                };
                 header?: never;
                 path: {
                     key: string;
@@ -10649,6 +10658,8 @@ export interface paths {
                                 skip: string[];
                             };
                             custom: boolean;
+                            /** @description the school's page (/admin/v1/school-info) */
+                            infoId: string | null;
                             materials: {
                                 id: string;
                                 label: string;
@@ -10660,7 +10671,7 @@ export interface paths {
                 };
             };
         };
-        /** Save a Seoul university's own step order and extra materials (people who work on applications) */
+        /** Save a Seoul university's extra materials (people who work on applications) */
         put: {
             parameters: {
                 query?: never;
@@ -10673,9 +10684,6 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        steps?: {
-                            [key: string]: unknown;
-                        };
                         materials?: {
                             [key: string]: unknown;
                         }[];
@@ -14209,6 +14217,341 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/school-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every school our teams send students to, and what each team still has to find out about it
+         * @description teams: the caller's own of d2kr, d2mn, d4mn, or all three. missing: address, visa, interview, round (no open round)
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Schools */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            teams: string[];
+                            canAdd: boolean;
+                            schools: components["schemas"]["SchoolInfoRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a school (a manager of a consultant team) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        teams: ("d2kr" | "d2mn" | "d4mn")[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not a manager */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_there */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/school-info/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What staff and the robots go by for one school, part by part, with the suggestions waiting on each */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The school */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolInfo"];
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/school-info/{id}/{part}/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                part: "all" | "d2" | "d2mn" | "d4mn";
+                section: "address" | "programs" | "notes" | "steps" | "online" | "visa" | "payment" | "rounds";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change one part of a school's information, or suggest the change
+         * @description An admin or a manager of the team changes it at once (applied true). A consultant's change waits as a suggestion for their manager, and a D4 school's visa type and interview always for an admin (applied false). seen is the value's version the person edited.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    part: "all" | "d2" | "d2mn" | "d4mn";
+                    section: "address" | "programs" | "notes" | "steps" | "online" | "visa" | "payment" | "rounds";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        value: {
+                            [key: string]: unknown;
+                        };
+                        seen: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed or suggested */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            applied: boolean;
+                            requestId: string | null;
+                        };
+                    };
+                };
+                /** @description bad_value or no_change */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not this person's team */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare a file shaped like the export with what we have; nothing is saved (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SchoolImport"];
+                };
+            };
+            responses: {
+                /** @description The parts that differ, and what in the file can't be taken */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            changes: components["schemas"]["SchoolImportChange"][];
+                            problems: string[];
+                        };
+                    };
+                };
+                /** @description bad_file */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the picked parts of a file, all or none (editor)
+         * @description Each save is in the school's history and can be undone there.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SchoolImport"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            saved: number;
+                        };
+                    };
+                };
+                /** @description bad_file */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: a picked part is no longer what the preview showed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/schools/export": {
@@ -27097,6 +27440,81 @@ export interface components {
             /** @description In a save, only the programmes to change (by id) or add (empty id). Students' choices point at a programme by its place in the list, so one is removed with removed true and keeps its place. */
             programs?: components["schemas"]["SchoolPageProgram"][];
         };
+        SchoolInfoRow: {
+            id: string;
+            name: string;
+            teams: string[];
+            /** @description by team */
+            missing: {
+                [key: string]: string[];
+            };
+        };
+        SchoolInfo: {
+            id: string;
+            name: string;
+            teams: string[];
+            /** @description the school in the student app */
+            schoolId: string | null;
+            /** @description where papers from Mongolia go first; empty until it is set */
+            seoulOffice: string;
+            sections: components["schemas"]["SchoolInfoSection"][];
+        };
+        SchoolInfoSection: {
+            /** @description all, d2, d2mn or d4mn */
+            part: string;
+            section: string;
+            /** @description what internal/schoolinfo says for the section; null when nobody filled it in */
+            value: unknown;
+            /** @description seed (what we had before), person, or empty */
+            source: string;
+            by: string | null;
+            /** Format: date-time */
+            at: string | null;
+            /** @description the value's version, to send back with a change */
+            seen: string;
+            /** @enum {string} */
+            edit: "direct" | "suggest" | "";
+            adminOnly: boolean;
+            requests: {
+                id: string;
+                /** @enum {string} */
+                status: "pending" | "approved" | "declined";
+                mine: boolean;
+                by: string;
+                /** Format: date-time */
+                at: string;
+                note: string;
+                /** @description the suggested value */
+                value: unknown;
+            }[];
+        };
+        SchoolImport: {
+            exportedAt?: string;
+            /** @description as /admin/v1/schools/export gives them */
+            schools: {
+                [key: string]: unknown;
+            }[];
+            apply?: {
+                key: string;
+                seen: string;
+            }[];
+        };
+        SchoolImportChange: {
+            key: string;
+            school: string;
+            /** @description undergrad, grad, college, or ba and ma for a list of papers */
+            level: string;
+            section: string;
+            before: unknown;
+            after: unknown;
+            seen: string;
+            /** @description the person who last changed this part here; null when nobody did since it was imported */
+            edited: null | {
+                by: string;
+                /** Format: date-time */
+                at: string;
+            };
+        };
         SchoolPageBasics: {
             name: string;
             koreanName: string;
@@ -27247,6 +27665,8 @@ export interface components {
             key: string;
             /** @description this save undid another */
             undo: boolean;
+            /** @description the save came from an imported file */
+            import: boolean;
             /** @description the changed sections (page) or the list (requirements) before the save */
             before: unknown;
             /** @description the same after it */

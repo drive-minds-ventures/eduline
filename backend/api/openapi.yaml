@@ -1824,6 +1824,71 @@ components:
             In a save, only the programmes to change (by id) or add (empty id). Students' choices point at a programme by
             its place in the list, so one is removed with removed true and keeps its place.
           items: { $ref: '#/components/schemas/SchoolPageProgram' }
+    SchoolInfoRow:
+      type: object
+      required: [id, name, teams, missing]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        missing: { type: object, additionalProperties: { type: array, items: { type: string } }, description: by team }
+    SchoolInfo:
+      type: object
+      required: [id, name, teams, schoolId, seoulOffice, sections]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        schoolId: { type: [string, 'null'], description: the school in the student app }
+        seoulOffice: { type: string, description: "where papers from Mongolia go first; empty until it is set" }
+        sections: { type: array, items: { $ref: '#/components/schemas/SchoolInfoSection' } }
+    SchoolInfoSection:
+      type: object
+      required: [part, section, value, source, by, at, seen, edit, adminOnly, requests]
+      properties:
+        part: { type: string, description: "all, d2, d2mn or d4mn" }
+        section: { type: string }
+        value: { description: "what internal/schoolinfo says for the section; null when nobody filled it in" }
+        source: { type: string, description: "seed (what we had before), person, or empty" }
+        by: { type: [string, 'null'] }
+        at: { type: [string, 'null'], format: date-time }
+        seen: { type: string, description: "the value's version, to send back with a change" }
+        edit: { type: string, enum: [direct, suggest, ''] }
+        adminOnly: { type: boolean }
+        requests:
+          type: array
+          items:
+            type: object
+            required: [id, status, mine, by, at, note, value]
+            properties:
+              id: { type: string }
+              status: { type: string, enum: [pending, approved, declined] }
+              mine: { type: boolean }
+              by: { type: string }
+              at: { type: string, format: date-time }
+              note: { type: string }
+              value: { description: the suggested value }
+    SchoolImport:
+      type: object
+      required: [schools]
+      properties:
+        exportedAt: { type: string }
+        schools: { type: array, items: { type: object, additionalProperties: true }, description: as /admin/v1/schools/export gives them }
+        apply: { type: array, items: { type: object, required: [key, seen], properties: { key: { type: string }, seen: { type: string } } } }
+    SchoolImportChange:
+      type: object
+      required: [key, school, level, section, before, after, seen, edited]
+      properties:
+        key: { type: string }
+        school: { type: string }
+        level: { type: string, description: "undergrad, grad, college, or ba and ma for a list of papers" }
+        section: { type: string }
+        before: {}
+        after: {}
+        seen: { type: string }
+        edited:
+          description: "the person who last changed this part here; null when nobody did since it was imported"
+          oneOf: [{ type: 'null' }, { type: object, required: [by, at], properties: { by: { type: string }, at: { type: string, format: date-time } } }]
     SchoolPageBasics:
       type: object
       required: [name, koreanName, region, campus, intake, semesterStart, appFee, appFeeText, agencyFee, scholMax, fullScholarship, womenOnly, interview, english, topikNotRequired, maps]
@@ -1959,7 +2024,7 @@ components:
       properties: { form: { type: string }, how: { type: string }, where: { type: string } }
     SchoolChange:
       type: object
-      required: [id, at, by, kind, key, undo, before, after]
+      required: [id, at, by, kind, key, undo, import, before, after]
       properties:
         id: { type: integer }
         at: { type: string, format: date-time }
@@ -1967,6 +2032,7 @@ components:
         kind: { type: string, enum: [page, requirements] }
         key: { type: string, description: 'the page''s id, or the degree of the list' }
         undo: { type: boolean, description: this save undid another }
+        import: { type: boolean, description: the save came from an imported file }
         before: { description: 'the changed sections (page) or the list (requirements) before the save' }
         after: { description: 'the same after it' }
     AdminSchool:
@@ -4463,7 +4529,8 @@ paths:
       description: >-
         One page per university and programme level (undergrad, grad, college), in the guide's order, for published
         schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts).
-        updated is when a page last changed.
+        updated is when a page last changed. agencyFee (Eduline's fee) is null, shown as "-", for everyone but a
+        student who applies through the Seoul office.
       tags: [schools]
       responses:
         '200':
@@ -6629,9 +6696,10 @@ paths:
   /admin/v1/crm/uni-lists/students/{id}/applications:
     post:
       summary: Put a student kept only here on another university's list
+      description: The same university again needs a round or a major in fields that the first application doesn't have.
       tags: [admin, crm]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [school, intake], properties: { school: { type: string }, intake: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [school, intake], properties: { school: { type: string }, intake: { type: string }, fields: { type: object, additionalProperties: { type: string } } } } } } }
       responses:
         '201': { description: The new row, content: { application/json: { schema: { $ref: '#/components/schemas/UniRow' } } } }
         '400': { description: bad_value }
@@ -6706,7 +6774,9 @@ paths:
     get:
       summary: A Seoul university's own step order and extra materials
       tags: [admin, crm]
-      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: program, in: query, schema: { type: string }, description: "the student's programme, a Bitrix24 list 61 element" }
       responses:
         '200':
           description: Preferences (the default order when none are saved)
@@ -6714,18 +6784,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [steps, custom, materials, by, at]
+                required: [steps, custom, infoId, materials, by, at]
                 properties:
                   steps: { type: object, required: [order, skip], properties: { order: { type: array, items: { type: string } }, skip: { type: array, items: { type: string } } } }
                   custom: { type: boolean }
+                  infoId: { type: [string, 'null'], description: the school's page (/admin/v1/school-info) }
                   materials: { type: array, items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } } }
                   by: { type: [string, 'null'] }
                   at: { type: [string, 'null'] }
     put:
-      summary: Save a Seoul university's own step order and extra materials (people who work on applications)
+      summary: Save a Seoul university's extra materials (people who work on applications)
       tags: [admin, crm]
       parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { steps: { type: object, additionalProperties: true }, materials: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { materials: { type: array, items: { type: object, additionalProperties: true } } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
         '403': { description: not a manager }
@@ -7500,6 +7571,86 @@ paths:
       x-owner: Cyber
       responses:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/school-info:
+    get:
+      summary: "Every school our teams send students to, and what each team still has to find out about it"
+      description: "teams: the caller's own of d2kr, d2mn, d4mn, or all three. missing: address, visa, interview, round (no open round)"
+      tags: [admin, schools]
+      responses:
+        '200':
+          description: Schools
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [teams, schools, canAdd]
+                properties:
+                  teams: { type: array, items: { type: string } }
+                  canAdd: { type: boolean }
+                  schools: { type: array, items: { $ref: '#/components/schemas/SchoolInfoRow' } }
+    post:
+      summary: Add a school (a manager of a consultant team)
+      tags: [admin, schools]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, teams], properties: { name: { type: string, maxLength: 200 }, teams: { type: array, minItems: 1, items: { type: string, enum: [d2kr, d2mn, d4mn] } } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
+        '400': { description: bad_value }
+        '403': { description: not a manager }
+        '409': { description: already_there }
+  /admin/v1/school-info/{id}:
+    get:
+      summary: "What staff and the robots go by for one school, part by part, with the suggestions waiting on each"
+      tags: [admin, schools]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: The school, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolInfo' } } } }
+        '404': { description: not_found }
+  /admin/v1/school-info/{id}/{part}/{section}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: part, in: path, required: true, schema: { type: string, enum: [all, d2, d2mn, d4mn] } }
+      - { name: section, in: path, required: true, schema: { type: string, enum: [address, programs, notes, steps, online, visa, payment, rounds] } }
+    put:
+      summary: Change one part of a school's information, or suggest the change
+      description: >-
+        An admin or a manager of the team changes it at once (applied true). A consultant's change waits as a suggestion
+        for their manager, and a D4 school's visa type and interview always for an admin (applied false). seen is the
+        value's version the person edited.
+      tags: [admin, schools]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [value, seen], properties: { value: { type: object, additionalProperties: true }, seen: { type: string }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Changed or suggested, content: { application/json: { schema: { type: object, required: [applied, requestId], properties: { applied: { type: boolean }, requestId: { type: [string, 'null'] } } } } } }
+        '400': { description: bad_value or no_change }
+        '403': { description: not this person's team }
+        '404': { description: not_found }
+        '409': { description: changed_since }
+  /admin/v1/schools/import/preview:
+    post:
+      summary: Compare a file shaped like the export with what we have; nothing is saved (editor)
+      tags: [admin, schools]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolImport' } } } }
+      responses:
+        '200':
+          description: "The parts that differ, and what in the file can't be taken"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes, problems]
+                properties:
+                  changes: { type: array, items: { $ref: '#/components/schemas/SchoolImportChange' } }
+                  problems: { type: array, items: { type: string } }
+        '400': { description: bad_file }
+  /admin/v1/schools/import:
+    post:
+      summary: Save the picked parts of a file, all or none (editor)
+      description: Each save is in the school's history and can be undone there.
+      tags: [admin, schools]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolImport' } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [saved], properties: { saved: { type: integer } } } } } }
+        '400': { description: bad_file }
+        '409': { description: "changed_since: a picked part is no longer what the preview showed" }
   /admin/v1/schools/export:
     get:
       summary: Every school with its pages and required papers, as one JSON file (staff)

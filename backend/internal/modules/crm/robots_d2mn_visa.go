@@ -3,7 +3,11 @@ package crm
 // D2 Mongolia students, "2. ВИЗ МЭДҮҮЛЭХ" (SPA 1046 Үндсэн анги (mn), pipeline 31): the visa, from the documents to
 // the visa being granted. Replaces Bitrix24 robot templates 465, 467, 469, 471, 473 and 475.
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/schoolinfo"
+)
 
 // SPA 1046 fields.
 const (
@@ -39,52 +43,19 @@ var (
 	programDoctor   = []int{721, 729}
 )
 
-// topUniversities: "Шилдэг магадлан" (accredited) universities: their students get that visa class.
-var topUniversities = []int{
-	2481, // Ajou University
-	2483, // Busan University of Foreign Studies
-	2487, // Chung-Ang University
-	2497, // Dongguk University
-	2499, // Ewha Women's University
-	2505, // Hanyang University / Seoul campus
-	2509, // Hongik University
-	2513, // Inha University
-	2519, // Keimyung University
-	2521, // Konkuk University
-	2525, // Korea Aerospace University
-	2527, // Korea University
-	2533, // Kyung Hee University
-	2537, // Sejong University
-	2545, // Seoul Theological University
-	2547, // Seoul Women's University
-	2555, // Sookmyung Women's University
-	2559, // Sungkyunkwan / Seoul campus
-	2561, // Sungkyunkwan / Suwon campus
-	2563, // Sungshin Women's University
-	2565, // Sunmoon University
-	2569, // University of Seoul
-}
+// d2VisaClass: the option of Визний ангилал for a school's visa type (app.school_info).
+var d2VisaClass = map[string]int{"top": visaTop, "paper": visaPaper, "evisa": visaE}
 
-// eVisa: universities whose students in these programmes get an e-visa.
-var eVisa = map[int][]int{
-	2501: {719},      // Gachon University: master's
-	2491: {719, 721}, // Chungbuk National University: master's and doctorate
-	2553: {719},      // Silla University: master's
-	2567: {719},      // The Catholic University of Korea: master's
-	2557: {719},      // Soongsil University: master's
-}
-
-// visaClass: the visa class for a university and programme. Unknown: not electronic ("Цахим бус").
-func visaClass(x *robot) int {
-	for uni, programs := range eVisa {
-		if x.Is(f1046University, uni) && x.Is(f1046Program, programs...) {
-			return visaE
-		}
+// visaClass: the visa class for the university and programme. Unknown: not electronic ("Цахим бус").
+func visaClass(x *robot) (int, error) {
+	s, err := x.UniSchool(f1046University)
+	if err != nil || s == nil {
+		return visaPaper, err
 	}
-	if x.Is(f1046University, topUniversities...) {
-		return visaTop
+	if class := d2VisaClass[s.Visa(schoolinfo.D2MN, x.Degree(f1046Program))]; class != 0 {
+		return class, nil
 	}
-	return visaPaper
+	return visaPaper, nil
 }
 
 // visaEmail: the documents e-mail for each visa class.
@@ -95,7 +66,10 @@ func init() { codePipelines = append(codePipelines, d2mnVisa) }
 var d2mnVisa = codePipeline{EntityTypeID: 1046, CategoryID: 31, Name: "2. ВИЗ МЭДҮҮЛЭХ", Stages: []codeStage{
 	// 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ: the visa class (unless staff set it), then that class's documents e-mail.
 	{Stage: "DT1046_31:NEW", Template: 465, Run: func(x *robot) error {
-		class := visaClass(x)
+		class, err := visaClass(x)
+		if err != nil {
+			return err
+		}
 		if !x.Empty(f1046VisaClass) {
 			class, _ = strconv.Atoi(x.Text(f1046VisaClass))
 		} else if err := x.Set("visa-class", map[string]any{f1046VisaClass: class}); err != nil {
