@@ -3127,3 +3127,18 @@ label.tc-person:hover { background: var(--hover); }
 /* The school's registration on an application's card (RegistrationInfo.tsx) */
 .reg-info { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .reg-warn { display: flex; align-items: center; gap: 6px; }
+/* Settings → Rules and Approvals */
+.rule-group { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.rule-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; background: none; border: 0; text-align: left; cursor: pointer; }
+.rule-head h2 { margin: 0; font-size: 16px; flex: 1; }
+.rule-head[aria-expanded='true'] .rule-chev { transform: rotate(90deg); }
+.rule-list { list-style: none; margin: 0; padding: 0 16px; }
+.rule-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.rule-wide { grid-template-columns: minmax(0, 1fr) auto; }
+.rule-wide .rule-value { grid-column: 1 / -1; grid-row: 2; font-weight: 400; }
+.rule-text { display: grid; gap: 2px; }
+.rule-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.change-card { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.change-card header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.change-diff { margin: 0; display: grid; gap: 6px; }
+.change-diff dd { margin: 0; overflow-wrap: anywhere; }

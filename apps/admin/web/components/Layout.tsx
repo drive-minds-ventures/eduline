@@ -1,3 +1,5 @@
+import { editsAll } from '../../shared/perms';
+import { useChangeRequests } from '../rules';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -66,6 +68,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const home = homeFor(me, team);
   const H = HOME_NAV[home];
   const isAdmin = me.actual.role === 'admin';
+  const toDecide = (useChangeRequests(!isAdmin && editsAll(me.persona)).data || []).filter((r) => r.canDecide).length;
   // Admins see how many people can sign in but have no team yet (they see an empty page until one is picked)
   const noTeam = (useStaff(isAdmin).data?.staff || []).filter(needsTeam).length;
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
@@ -249,6 +252,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint} data-tour="training"><GraduationCap size={18} />{tr.nav}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint} data-tour="app"><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
+            {!isAdmin && editsAll(me.persona) && <NavLink to="/settings" title={t.settings}><Settings size={18} />{t.settings}{toDecide > 0 && <span className="nav-count">{toDecide}</span>}</NavLink>}
             <div className="nav-sep" />
             <NavLink to="/help" title={ux.help} data-tour="help"><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>

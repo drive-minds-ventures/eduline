@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Link, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -18,6 +18,10 @@ import { StageMapsScreen, useStageMaps, stageMapProblem } from './StageMaps';
 import { useStageMapsText } from '../stageMapsText';
 import { FormLinksScreen } from './FormLinks';
 import { useFormLinksText } from '../formLinksText';
+import { RulesScreen } from './Rules';
+import { ApprovalsScreen } from './Approvals';
+import { useChangeRequests } from '../rules';
+import { useRulesText } from '../rulesText';
 import { SetupTab } from './Training';
 import { useTrainingT } from '../trainingText';
 import { levelColor } from './trainingColors';
@@ -26,6 +30,30 @@ import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption 
 
 const Loading = () => <Skeleton lines={4} />;
 const Empty = ({ children }: { children?: React.ReactNode }) => <EmptyState title={children} />;
+
+/** Settings for people who aren't admins: managers change the rules they may and decide what consultants suggest;
+ *  a consultant follows their own suggestions. */
+export function StaffSettings({ manager }: { manager: boolean }) {
+  const { t } = useT();
+  const w = useRulesText();
+  const waiting = (useChangeRequests().data || []).filter((r) => r.canDecide).length;
+  return (
+    <div className="page">
+      <PageHeader title={manager ? t.settings : w.approvals} />
+      {manager && (
+        <div className="tabs tabs-nav">
+          <NavLink to="/settings" end><SlidersHorizontal size={15} /> {w.nav}</NavLink>
+          <NavLink to="/settings/approvals"><ClipboardCheck size={15} /> {w.approvals}{waiting > 0 && <> <Badge tone="warning">{waiting}</Badge></>}</NavLink>
+        </div>
+      )}
+      <Routes>
+        <Route index element={manager ? <RulesScreen /> : <ApprovalsScreen decides={false} />} />
+        <Route path="rules" element={<RulesScreen />} />
+        <Route path="approvals" element={<ApprovalsScreen decides={manager} />} />
+      </Routes>
+    </div>
+  );
+}
 
 export function AdminScreen({ me }: { me: Me }) {
   const { t } = useT();
@@ -36,6 +64,8 @@ export function AdminScreen({ me }: { me: Me }) {
   const stages = useStageMapsText();
   const badStages = (useStageMaps().data || []).filter(stageMapProblem).length;
   const tr = useTrainingT();
+  const rules = useRulesText();
+  const toDecide = (useChangeRequests().data || []).filter((r) => r.canDecide).length;
   return (
     <div className="page">
       <PageHeader title={t.settings} />
@@ -43,6 +73,8 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/settings" end><Eye size={15} /> {t.viewAs}</NavLink>
         <NavLink to="/settings/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
         <NavLink to="/settings/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
+        <NavLink to="/settings/rules"><SlidersHorizontal size={15} /> {rules.nav}</NavLink>
+        <NavLink to="/settings/approvals"><ClipboardCheck size={15} /> {rules.approvals}{toDecide > 0 && <> <Badge tone="warning">{toDecide}</Badge></>}</NavLink>
         <NavLink to="/settings/prices"><Tag size={15} /> {prices.nav}</NavLink>
         <NavLink to="/settings/training"><GraduationCap size={15} /> {tr.nav}</NavLink>
         <NavLink to="/settings/stages"><Milestone size={15} /> {stages.nav}{badStages > 0 && <> <Badge tone="warning" title={stages.problems(badStages)}>{badStages}</Badge></>}</NavLink>
@@ -56,6 +88,8 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="view-as" element={<ViewAs me={me} />} />
         <Route path="test" element={<TestLab me={me} />} />
         <Route path="staff" element={<Staff />} />
+        <Route path="rules" element={<RulesScreen />} />
+        <Route path="approvals" element={<ApprovalsScreen decides />} />
         <Route path="prices" element={<PricesScreen />} />
         <Route path="training" element={<AdminTrainingSettings me={me} />} />
         <Route path="stages" element={<StageMapsScreen />} />

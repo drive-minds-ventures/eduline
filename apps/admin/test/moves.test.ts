@@ -16,8 +16,7 @@ describe('students in Korea (D4, 4. СОЛОНГОСТ БАЙГАА)', () => {
     expect(nextStage(pipe, 'DT1042_43:NEW')?.name).toBe('2-р улирал');
     expect(nextStage(pipe, 'DT1042_43:UC_5XGBMF')?.id).toBe('DT1042_43:UC_ZRMNIE');
   });
-  it('suggests nothing after term 8 or "needs attention"', () => {
-    expect(nextStage(pipe, 'DT1042_43:UC_ZRMNIE')).toBeUndefined();
+  it('suggests nothing after "needs attention"', () => {
     expect(nextStage(pipe, 'DT1042_43:UC_95DQXS')).toBeUndefined();
     expect(nextStage(pipe, 'DT1042_43:UC_95DQXS', new Set())).toBeUndefined();
   });

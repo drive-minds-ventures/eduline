@@ -19,7 +19,8 @@ import { FlowScreen } from './screens/Flow';
 import { SheetScreen } from './screens/Sheet';
 import { RecordPage } from './screens/RecordPage';
 import { SearchScreen } from './screens/Search';
-import { AdminScreen } from './screens/Admin';
+import { AdminScreen, StaffSettings } from './screens/Admin';
+import { editsAll } from '../shared/perms';
 import { MobileAppScreen } from './screens/MobileApp';
 import { StudentsScreen } from './screens/Students';
 import { OverviewScreen } from './screens/Overview';
@@ -110,7 +111,7 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         {team && <Route path="/flow/deal" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingDealsScreen key={team.id} me={me} team={team} /> : <Navigate to="/classes" replace />) : <FlowScreen key={`${team.id}:deal`} phase="deal" me={me} team={team} />} />}
         <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
         <Route path="/search" element={<SearchScreen />} />
-        {isAdmin && <Route path="/settings/*" element={<AdminScreen me={me} />} />}
+        <Route path="/settings/*" element={isAdmin ? <AdminScreen me={me} /> : <StaffSettings manager={editsAll(me.persona)} />} />
         {isAdmin && <Route path="/admin/*" element={<OldSettings />} />}
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />

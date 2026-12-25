@@ -124,9 +124,9 @@ export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVW
 /** 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД (D4): "Анхаарах шаардлагатай", a student someone has to contact. */
 export const NEEDS_ATTENTION = 'DT1042_43:UC_95DQXS';
 /** Stages with no next step of their own, though the pipeline lists one after them: after "Анхаарах шаардлагатай" comes
- *  "ҮЛ ХӨДЛӨХ ХӨРӨНГӨ СУЛЛАСАН" (the collateral is released), and after 8-р улирал comes "Анхаарах шаардлагатай".
+ *  "ҮЛ ХӨДЛӨХ ХӨРӨНГӨ СУЛЛАСАН" (the collateral is released).
  *  A person decides there: the card offers every stage, and nothing suggests one. */
-export const NO_NEXT_STAGES = new Set(['DT1042_43:UC_ZRMNIE', NEEDS_ATTENTION]);
+export const NO_NEXT_STAGES = new Set([NEEDS_ATTENTION]);
 
 /** The next process stage after the current one, by sort order. `skip` holds stages that don't apply to this item
  *  (shared/schoolOnly.ts); the item's own stage always counts. */

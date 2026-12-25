@@ -42,12 +42,14 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/kt"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/settings"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/tasks"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/teamchat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/training"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/changereq"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
@@ -113,7 +115,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		filesMod,             // the staff dashboard's file system, under /admin/v1/files
 		teamChat,             // the staff's own chat, under /admin/v1/team-chat
 		tasks.New(d, crmMod), // the staff's own task board, under /admin/v1/tasks
-		dev,                  // registers nothing unless DEV_TOOLS_ENABLED
+		settings.New(d, map[string]changereq.Kind{
+			// kind of a suggested change → how it is made, e.g. "school.steps": crmMod.SchoolStepsChange()
+		}), // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
+		dev, // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
 	chatMod.RegisterJobs(d.Jobs)

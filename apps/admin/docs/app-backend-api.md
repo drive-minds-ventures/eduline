@@ -366,3 +366,15 @@ any typed message or attachment in the composer.
 ### Payment reconciliation
 
 Санхүү → Нэхэмжлэх reads GET `/admin/v1/finance/qpay`. Mock journey invoices originate on the linked CRM card. Branch accounting reconciles bank transfers through POST `/admin/v1/finance/qpay/{id}/bank`. The student reads `/v1/payments`. See [mock payments](../../../docs/QPAY.md) for QR checkout, external receipts and cash reporting.
+
+## Дүрэм, Зөвшөөрөл (settings and approvals)
+
+What the company decides itself is a setting, not a constant. The package that uses it declares it once with
+`orgset.Number/Switch/Words/Choice/Table` (`backend/internal/platform/orgset`): key, group, words in mn/en/ko, default,
+limits, and whether managers may change it (`Managers`, `Team`). Read it with `.Get(ctx, tx)` where the constant was. It
+then shows under **Тохиргоо → Дүрэм** by itself; `Table` needs an editor in `apps/admin/web/rules/editors.tsx`. Screens
+read a value with `useOrgSetting(key, fallback)`. Stored in `app.org_settings`; each change is audited.
+
+A change a consultant may suggest but not make goes through `changereq.Create` (`backend/internal/platform/changereq`)
+and is made by the kind's `Apply` when a manager (or, for `AdminOnly` kinds, an admin) approves it under **Тохиргоо →
+Зөвшөөрөл**. Kinds are listed in `server.go`; `CHANGE_VIEWS` in `editors.tsx` says how one reads.

@@ -1237,6 +1237,59 @@ components:
         discount: { type: number, description: "% off" }
         updatedBy: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
+    OrgText:
+      type: object
+      required: [mn, en]
+      properties: { mn: { type: string }, en: { type: string }, ko: { type: string } }
+    OrgSetting:
+      type: object
+      required: [key, group, kind, unit, label, hint, min, max, options, team, value, default, updatedBy, updatedAt, canEdit]
+      properties:
+        key: { type: string }
+        group: { type: string }
+        kind: { type: string, description: "number, switch, text, choice, or the name of an editor of its own" }
+        unit: { type: string }
+        label: { $ref: '#/components/schemas/OrgText' }
+        hint: { $ref: '#/components/schemas/OrgText' }
+        min: { type: number }
+        max: { type: number, description: "0: no limit" }
+        options:
+          type: array
+          items: { type: object, required: [id, label], properties: { id: { type: string }, label: { $ref: '#/components/schemas/OrgText' } } }
+        team: { type: string, description: "Only this team's managers change it; empty: any" }
+        value: { description: "What the kind holds" }
+        default: { description: "What the kind holds" }
+        updatedBy: { type: [string, 'null'], description: "null: never changed" }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        canEdit: { type: boolean }
+    OrgSettings:
+      type: object
+      required: [groups, items]
+      properties:
+        groups:
+          type: array
+          items: { type: object, required: [id, label], properties: { id: { type: string }, label: { $ref: '#/components/schemas/OrgText' } } }
+        items: { type: array, items: { $ref: '#/components/schemas/OrgSetting' } }
+    ChangeRequest:
+      type: object
+      required: [id, kind, target, title, team, before, after, note, status, requestedBy, createdAt, decidedBy, decidedAt, decisionNote, mine, canDecide]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        target: { type: string }
+        title: { type: string }
+        team: { type: string }
+        before: { description: "What the kind holds" }
+        after: { description: "What the kind holds" }
+        note: { type: string }
+        status: { type: string, enum: [pending, approved, declined, withdrawn] }
+        requestedBy: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        decidedBy: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionNote: { type: string }
+        mine: { type: boolean }
+        canDecide: { type: boolean }
     StageMap:
       type: object
       description: "Which stage of a deal pipeline means what in the app. ...InUse is the stage the app goes by: the default one when the chosen one is gone from Bitrix24, empty when that is gone too."
@@ -6990,6 +7043,50 @@ paths:
       responses:
         '204': { description: Done }
         '404': { description: not the person's open to-do }
+  /admin/v1/settings:
+    get:
+      summary: "What the company changes itself (Settings → Rules): every setting with its value, default, words and whether the caller may change it"
+      tags: [admin]
+      responses:
+        '200': { description: Settings, content: { application/json: { schema: { $ref: '#/components/schemas/OrgSettings' } } } }
+  /admin/v1/settings/{key}:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: "Change a setting (admin; a manager where the setting says so)"
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [value], properties: { value: { description: "What the setting's kind takes" } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '400': { description: "bad_value, with a message to show" }
+        '403': { description: not theirs to change }
+        '404': { description: no such setting }
+    delete:
+      summary: Back to the default (same people as PUT)
+      tags: [admin]
+      responses:
+        '200': { description: Reset, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '403': { description: not theirs to change }
+        '404': { description: no such setting }
+  /admin/v1/change-requests:
+    get:
+      summary: "Changes staff suggested: the caller's own, and those they may decide. The latest 300"
+      tags: [admin]
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, approved, declined, withdrawn] } }]
+      responses:
+        '200': { description: Requests, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChangeRequest' } } } } }
+  /admin/v1/change-requests/{id}/decision:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Approve (makes the change), decline, or take back one's own"
+      tags: [admin]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, decline, withdraw] }, note: { type: string } } } } }
+      responses:
+        '200': { description: Decided, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '403': { description: not theirs to decide }
+        '404': { description: not_found }
+        '409': { description: "already_decided, or the change can't be made any more" }
   /admin/v1/tasks:
     get:
       summary: "Staff tasks: mine, the ones I gave, a team's board, or those about one student record. Finished ones for 14 days"
