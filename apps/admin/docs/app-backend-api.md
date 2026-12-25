@@ -90,6 +90,7 @@ filters before pagination.
 | Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 | Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
+| Гэрээний дараах ажил (services, terms, translation, parcels, pick-ups) | `/admin/v1/crm/journey…`, `/services…`, `/terms…`, `/translations…`, `/paper-batches…`, `/arrivals…`, `/flow/d4/{id}/to-d2`, every route and shape in `openapi.yaml`; who does what in `docs/USER_FLOWS.md`, "What staff keep beside the stages" | ✅ |
 | Сурагч шилжүүлэх, хүсэх (student handovers) | `/admin/v1/crm/handovers…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 
 ### Shapes

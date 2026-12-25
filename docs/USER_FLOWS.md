@@ -163,7 +163,7 @@ have a date field the student sees.
 | 2.5 Тийз (the visa is granted by then) | Виз гарлаа, онгоцны тийз захиалж байна | Eduline | |
 | Виз гарсан → **3.1** (robot) | Нислэгийн өдөр товлогдлоо | Eduline | 📅 |
 | 3.2.1 → 3.2.2 → 3.3 | Хилээр гарах зөвлөгөө → сим карт → тосох | Student → Eduline | 📅 |
-| Солонгос явсан → **4** (robot) | 1-р … 8-р улирал | Eduline | |
+| Солонгос явсан → **4** (robot) | 1-р … 8-р улирал | Eduline | attendance per term, and a degree after any term: see below |
 | 5 Солонгос дугаар | a card on Нүүр while the number's fee is not paid, without an amount: the fee is known only once it is paid | | |
 
 ### Үндсэн анги · Монголоос (1046)
@@ -208,6 +208,32 @@ pushes come from what staff do on the class page (`backend/internal/modules/trai
 | Mark the last chapter before the "… шалгалт" step done | Only the level exam is left (once per class) |
 | Mark the exam passed | Level finished, and which level's class to choose next |
 | Mark the exam failed | The result, and to choose a class to repeat the level |
+
+### What staff keep beside the stages
+
+None of this reaches the student's app; consultants tell their students. Kept in our database
+(`backend/internal/modules/crm/journey*.go`, `student_services.go`, `pickups.go`, `translations.go`, `paper_batches.go`).
+
+| What | Who does it | Where |
+|---|---|---|
+| D2 Монгол 1.1 papers, 1.2 online application, scans | Consultant. The documents team reads these cards, and keeps translation and shipping | The card |
+| Translation: Ирж уулзсан → Материал хүлээж байна → Орчуулж байна → Бэлэн болсон → Солонгос явуулсан | Documents team | Their home page and the sheet's translation tab: one value (`OWN_TR_STATUS`, `OWN_TRANSLATE`) |
+| Parcel to Seoul → `Ирсэн` → each university's papers `Сургууль руу илгээсэн` | Documents or D2 Монгол sends, D2 Солонгос receives and sends on | `Илгээмж` |
+| Scholarship %, essay, embassy form, notary, extra papers | Consultant | The card, `Энэ шатанд`: only what the stage needs, the rest folded |
+| University application fee | Consultant records it and attaches the receipt → accounting confirms (₩ Seoul, ₮ Mongolia) → the director marks it paid to the university | The card, then the home pages. To verify with the director |
+| Visa through Seoul (D2 Монгол): a contract of its own, ₩100,000 up front | Consultant records, Seoul's accountant confirms | The same. To verify with the director |
+| Online course, flight, airport pickup, tuition refund | Consultant | The card, `Нэмэлт үйлчилгээ`. Never counted as contract fees |
+| Whether a car goes, and the driver | Foreign relations, managers, directors | `Тосолт`: landings close together are one group. Free for D4 to Seoul and Gyeonggi |
+| D4 terms 1 to 8: attendance, passed or not, grade | Consultant | The card, `Улирал, ирц` |
+| D4 to a degree, after any term | Consultant, when the student decides | `Их сургууль руу шилжих` on the card makes the D2 Солонгос deal. Nothing makes it by itself: robot 539 must be off in Bitrix24 |
+| "Contact again" before the contract | Consultant of any of the three teams | `Одоохондоо болохгүй, дараа холбогдох`; back on the home page on the day |
+
+- **The translation status is the truth; the Bitrix24 stage follows it.** Setting a status moves the D2 Солонгос "1. МОНГОЛ"
+  card (1050/33) forward to the matching stage, never back. Moving that card in the dashboard sets the status. A move made
+  in Bitrix24 itself doesn't.
+- **Warnings** on the consultant's and the manager's home page: attendance under 80% (red under 75%; a visa extension may be
+  refused under 70%) until someone presses `Холбогдсон` or the figure changes, and the registration fee's year from 60 days
+  before it ends. The numbers are settings (`times.d4_attendance_*`, `times.registration_fee_*`).
 
 ### Which papers are asked for, and when
 
