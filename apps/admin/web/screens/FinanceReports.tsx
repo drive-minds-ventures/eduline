@@ -6,7 +6,8 @@ import { api, qs } from '../api';
 import { Callout, Card, ErrorBox, Segmented, Skeleton, useMode } from '../components/ui';
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
-import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
+import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type MediationLine, type ReportRow, type RunAnswer, type Summary } from '../finance';
+import { money as won, useMoney } from '../moneyText';
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
 import { MonthCloses } from './FinanceCloses';
@@ -101,7 +102,7 @@ function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kin
   const f = useFin();
   const q = useQuery({
     queryKey: ['fin', 'ie', from, to, branch, team],
-    queryFn: () => api.get<{ rows: ReportRow[]; summary: Summary[] }>(`${F}/reports/income-expense?${qs({ from, to, branch, team })}`),
+    queryFn: () => api.get<{ rows: ReportRow[]; summary: Summary[]; mediation: MediationLine[]; vatPct: number }>(`${F}/reports/income-expense?${qs({ from, to, branch, team })}`),
   });
   const rows = useMemo(() => (q.data?.rows || []).filter((r) => !source || r.source === source), [q.data, source]);
   // Summary by month × direction × category × currency (the cash summary).
@@ -168,7 +169,40 @@ function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kin
           )}
         </div>
       </Card>
+      {!source && q.data!.mediation.length > 0 && <Mediation lines={q.data!.mediation} vatPct={q.data!.vatPct} file={`mediation-${from}-${to}`} subtitle={subtitle} />}
     </div>
+  );
+}
+
+/** Mediation fees on their own: agreed and received side by side, with and without VAT. */
+function Mediation({ lines, vatPct, file, subtitle }: { lines: MediationLine[]; vatPct: number; file: string; subtitle: string }) {
+  const f = useFin();
+  const w = useMoney();
+  const { lang } = useT();
+  const team = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
+  const when = { signed: w.medSigned, received: w.medReceived };
+  const sums = (['signed', 'received'] as const).flatMap((k) => [...new Set(lines.map((l) => l.currency))].map((c) => {
+    const of = lines.filter((l) => l.when === k && l.currency === c);
+    return { k, c, n: of.length, amount: of.reduce((s, l) => s + l.amount, 0), net: of.reduce((s, l) => s + l.netOfVat, 0) };
+  }));
+  return (
+    <Card title={w.medTitle} actions={<button className="btn btn-sm" onClick={() => saveXlsx(file, w.medTitle, subtitle, [
+      [w.when, f.colDate, f.fTeam, f.cStudent, 'Bitrix24', w.withVat, w.netOfVat, f.colCurrency],
+      ...lines.map((l) => [when[l.when], l.date, team(l.team), l.name, l.dealId, l.amount, l.netOfVat, l.currency])])}><Download size={14} />{w.medSheet}</button>}>
+      <div className="stack">
+        <p className="muted small">{w.medHint}</p>
+        <table className="table">
+          <thead><tr><th>{w.when}</th><th className="num">{f.rows}</th><th className="num">{w.withVat}</th><th className="num">{w.netOfVat} ({vatPct}%)</th></tr></thead>
+          <tbody>{sums.map((s) => <tr key={s.k + s.c}><td>{when[s.k]}</td><td className="num">{s.n}</td><td className="num"><b>{won(s.amount, s.c)}</b></td><td className="num">{won(s.net, s.c)}</td></tr>)}</tbody>
+        </table>
+        <details><summary>{f.rep.ie}</summary>
+          <div className="table-wrap fin-scroll"><table className="table">
+            <thead><tr><th>{f.colDate}</th><th>{w.when}</th><th>{f.cStudent}</th><th>{f.fTeam}</th><th className="num">{w.withVat}</th><th className="num">{w.netOfVat}</th></tr></thead>
+            <tbody>{lines.map((l, i) => <tr key={i}><td>{l.date}</td><td>{when[l.when]}</td><td>{l.name}</td><td>{team(l.team)}</td><td className="num">{won(l.amount, l.currency)}</td><td className="num">{won(l.netOfVat, l.currency)}</td></tr>)}</tbody>
+          </table></div>
+        </details>
+      </div>
+    </Card>
   );
 }
 
@@ -191,7 +225,7 @@ function PayrollReport({ me, from, to, branch, subtitle }: { me: FinMe; from: st
   const runs = (q.data || []).filter((r) => r.status === 'approved' || r.status === 'paid');
   const deds = [...new Set(runs.flatMap((r) => r.lines.flatMap((l) => l.deductions.map((d) => d.name))))];
   const rows = runs.flatMap((r) => r.lines.map((l) => [r.month, f.branch[r.branch], l.name, l.position, l.timesheet.regularHours, l.timesheet.overtimeHours, l.base, l.overtime, l.bonus,
-    l.reversal, l.additions, l.latePenalty + l.absencePenalty + l.otherDeductions, l.carriedIn || 0, l.gross, ...deds.map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]));
+    l.reversal, l.additions, (l.missedPay || 0) + l.latePenalty + l.absencePenalty + l.otherDeductions, l.carriedIn || 0, l.gross, ...deds.map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]));
   return (
     <div className="stack">
       <DownloadBar count={rows.length} onDownload={() => saveXlsx(`payroll-${from}-${to}`, f.rep.payroll, subtitle, [

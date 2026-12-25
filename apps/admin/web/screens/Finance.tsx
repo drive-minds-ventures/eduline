@@ -13,6 +13,7 @@ import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmente
 import { useFin, catLabel } from '../financeText';
 import { F, branchToday, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
 import { useT } from '../i18n';
+import { useMoney } from '../moneyText';
 import { TEAMS } from '../../shared/teams';
 import { PayrollTab } from './FinancePayroll';
 import { PeopleTab, ContractsTab, LedgerTab, SettingsTab } from './FinanceSetup';
@@ -59,7 +60,7 @@ export function FinanceScreen() {
         {tabs.includes('people') && <Route path="people" element={<PeopleTab me={me.data} />} />}
         {tabs.includes('contracts') && <Route path="contracts" element={<ContractsTab me={me.data} />} />}
         {tabs.includes('ledger') && <Route path="ledger" element={<LedgerTab me={me.data} />} />}
-        {tabs.includes('settings') && <Route path="settings" element={<SettingsTab />} />}
+        {tabs.includes('settings') && <Route path="settings" element={<SettingsTab me={me.data} />} />}
         <Route path="*" element={<Navigate to="/finance/todo" replace />} />
       </Routes>
     </div>
@@ -75,7 +76,7 @@ export function ApproversWarning({ me }: { me: FinMe }) {
   const a = me.access;
   if (me.approversSet || !(a.admin || a.director || a.manager || me.canRequestBudget)) return null;
   return (
-    <Callout tone="warning" title={f.approversMissing} action={a.admin ? <button className="btn btn-sm" onClick={() => nav('/finance/settings')}>{f.tabs.settings}</button> : undefined}>
+    <Callout tone="warning" title={`${f.approversMissing}: ${Object.entries(me.budgetApprovers).filter(([, x]) => !x.ids.length).map(([b]) => f.branch[b]).join(', ')}`} action={a.admin ? <button className="btn btn-sm" onClick={() => nav('/finance/settings')}>{f.tabs.settings}</button> : undefined}>
       {a.admin ? f.approversMissingHint : f.approversMissingAsk}
     </Callout>
   );
@@ -83,6 +84,7 @@ export function ApproversWarning({ me }: { me: FinMe }) {
 
 function TodoTab({ me }: { me: FinMe }) {
   const f = useFin();
+  const w = useMoney();
   const nav = useNavigate();
   const inbox = useInbox();
   const [asking, setAsking] = useState(false);
@@ -94,6 +96,7 @@ function TodoTab({ me }: { me: FinMe }) {
   if (n?.toApprove) items.push({ key: 'a', text: f.toApprove(n.toApprove), icon: <ClipboardCheck size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.toPay && books) items.push({ key: 'p', text: f.toPay(n.toPay), icon: <HandCoins size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.payrollToApprove) items.push({ key: 'r', text: f.payrollToApprove(n.payrollToApprove), icon: <Wallet size={20} />, to: '/finance/payroll', tone: 'warning' });
+  if (n?.payrollToPay) items.push({ key: 'rp', text: w.toPayRun(n.payrollToPay), icon: <HandCoins size={20} />, to: '/finance/payroll', tone: 'warning' });
   if (n?.myOpen) items.push({ key: 'm', text: f.myOpen(n.myOpen), icon: <FileSpreadsheet size={20} />, to: '/finance/budget?view=mine', tone: 'info' });
   return (
     <div className="stack-lg">
@@ -285,6 +288,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
 
 /** Ask for a budget, one question at a time. */
 export function AskBudget({ me, onClose }: { me: FinMe; onClose: () => void }) {
+  const w = useMoney();
   const f = useFin();
   const { lang } = useT();
   const qc = useQueryClient();
@@ -365,7 +369,7 @@ export function AskBudget({ me, onClose }: { me: FinMe; onClose: () => void }) {
               {x.vendor && <><dt>{f.fVendor}</dt><dd>{x.vendor}</dd></>}
             </dl>
             {x.description && <p className="fin-desc">{x.description}</p>}
-            {me.approversSet ? <Callout tone="info">{f.goesTo(f.branch[branch])}</Callout> : <ApproversWarning me={me} />}
+            {me.approversSet ? <Callout tone="info">{me.budgetApprovers[branch]?.names.length ? w.goesToNames(me.budgetApprovers[branch].names.join(', ')) : f.goesTo(f.branch[branch])}</Callout> : <ApproversWarning me={me} />}
           </div>
         )}
         {!!err && <ErrorBox error={err} />}

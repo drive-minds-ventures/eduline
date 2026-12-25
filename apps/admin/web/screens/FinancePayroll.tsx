@@ -8,10 +8,14 @@ import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton,
 import { useFin } from '../financeText';
 import {
   EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, saveXlsx, useEmployees,
-  type Branch, type FinMe, type PayLine, type RunAnswer, type Timesheet,
+  type Branch, type FinMe, type PayLine, type Payout, type RunAnswer, type Timesheet,
 } from '../finance';
 import { hoursDiffer, useClockHours } from '../clock';
 import { useClockT } from '../clockText';
+import { useMoney } from '../moneyText';
+import { useOrgSetting } from '../rules';
+import { RuleButton } from '../components/RuleButton';
+import type { TaxRates } from '../rules/money';
 import { TEAMS } from '../../shared/teams';
 
 export function MonthPicker({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
@@ -44,12 +48,15 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [reopening, setReopening] = useState(false);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState<Payout | null>(null);
+  const w = useMoney();
+  const rates = useOrgSetting<TaxRates | null>('bonus.tax_rates', null);
   const [approving, setApproving] = useState(false);
   const key = ['fin', 'run', branch, month];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<RunAnswer>(`${F}/payroll/${branch}/${month}`) });
   const data = q.data;
   const run = data?.run;
+  const parts = data?.payouts || [];
   const name = (id: string | null) => (id && data?.names[id]) || '';
   // While the month can still change: whose saved hours aren't what they clocked
   const ct = useClockT();
@@ -59,7 +66,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const day = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '');
   const stepIndex = !run || run.status === 'none' ? 0 : run.status === 'draft' ? 2 : run.status === 'approved' ? 3 : 4;
 
-  const step = async (action: 'calculate' | 'approve' | 'paid' | 'reopen', note?: string, extra?: Record<string, string>) => {
+  const step = async (action: 'calculate' | 'approve' | 'paid' | 'reopen', note?: string, extra?: Record<string, string | number>) => {
     setBusy(true); setErr(null);
     try {
       const res = await api.post<RunAnswer>(`${F}/payroll/${branch}/${month}/${action}`, { ...(note ? { note } : {}), ...extra });
@@ -74,10 +81,10 @@ export function PayrollTab({ me }: { me: FinMe }) {
 
   const exportXlsx = () => {
     if (!run) return;
-    const head = [f.colName, f.colHours, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.hDeduct, f.colCarriedIn, f.colGross,
-      ...dedNames(run.lines), f.colNet, f.colCarriedOut, f.fCurrency];
+    const head = [f.colName, f.colHours, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, w.missedCol, f.colPenalty, f.hDeduct, f.colCarriedIn, f.colGross,
+      ...dedNames(run.lines), f.colNet, ...(parts.length > 1 ? parts.map((p) => p.on) : []), f.colCarriedOut, f.fCurrency];
     const rows = run.lines.map((l) => [l.name, l.timesheet.regularHours, l.timesheet.overtimeHours, l.base, l.overtime, l.bonus, l.reversal, l.additions,
-      l.latePenalty + l.absencePenalty, l.otherDeductions, l.carriedIn || 0, l.gross, ...dedNames(run.lines).map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]);
+      l.missedHours || 0, (l.missedPay || 0) + l.latePenalty + l.absencePenalty, l.otherDeductions, l.carriedIn || 0, l.gross, ...dedNames(run.lines).map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, ...(parts.length > 1 ? parts.map((p) => p.people[l.employeeId] ?? 0) : []), l.carriedOut || 0, l.currency]);
     saveXlsx(`payroll-${branch}-${month}`, `${f.tabs.payroll} · ${f.branch[branch]} · ${month}`, `${f.runStatus[run.status]}${run.approvedBy ? ` · ${f.approvedBy(name(run.approvedBy), day(run.approvedAt))}` : ''}`, [head, ...rows]);
   };
 
@@ -106,7 +113,6 @@ export function PayrollTab({ me }: { me: FinMe }) {
             {data.can.calculate && <button className="btn" onClick={() => setHours(true)}><Clock size={16} />{f.enterHours}</button>}
             {data.can.calculate && <button className="btn btn-primary" disabled={busy} onClick={() => step('calculate')}><Calculator size={16} />{run.status === 'none' ? f.calculate : f.recalculate}</button>}
             {data.can.approve && <button className="btn btn-primary btn-lg" disabled={busy} onClick={() => setApproving(true)}><CheckCircle2 size={18} />{f.approvePayroll}</button>}
-            {data.can.paid && <button className="btn btn-primary" disabled={busy} onClick={() => setPaying(true)}><HandCoins size={16} />{f.markPaid}</button>}
             {data.can.reopen && advanced && <button className="btn btn-ghost" onClick={() => setReopening(true)}><RotateCcw size={16} />{f.reopen}</button>}
             <span className="grow" />
             <span className="muted small">
@@ -127,6 +133,24 @@ export function PayrollTab({ me }: { me: FinMe }) {
                 ))}
               </ul>
             </Callout>
+          )}
+
+          {rates && !rates[branch].confirmed && (run.status === 'none' || run.status === 'draft') && <Callout tone="warning" title={w.unconfirmed} action={<RuleButton setting="bonus.tax_rates" />}>{w.unconfirmedHint}</Callout>}
+          {run.lines.length > 0 && parts.length > 0 && (
+            <Card title={w.payouts} actions={<RuleButton setting="bonus.pay_days" />}>
+              <div className="money-parts">
+                {parts.map((p) => {
+                  const due = !p.paidOn && p.on <= branchToday(branch);
+                  return (
+                    <div key={p.part} className="fin-part">
+                      <div><b>{parts.length > 1 ? w.partOf(p.part, p.on) : w.all(p.on)}</b> {p.paidOn ? <Badge tone="success">{w.isPaid(p.paidOn)}</Badge> : due && run.status === 'approved' && <Badge tone="warning">{w.dueNow}</Badge>}</div>
+                      <div className="stat-value">{p.totals.map((t) => fmt(t.amount, t.currency)).join(' · ') || fmt(0)}{parts.length > 1 && <span className="muted small money-pct">{p.pct}%</span>}</div>
+                      {data.can.paid && !p.paidOn && <div><button className={`btn ${due ? 'btn-primary' : ''}`} disabled={busy} onClick={() => setPaying(p)}><HandCoins size={16} />{w.payPart}</button></div>}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
           )}
 
           {run.status === 'none' ? <Card><EmptyState title={f.noRun}>{f.stepHint[0]}</EmptyState></Card> : run.lines.length === 0 ? (
@@ -158,7 +182,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
                           <td className="num">{l.timesheet.regularHours}{l.timesheet.overtimeHours ? ` +${l.timesheet.overtimeHours}` : ''}</td>
                           {advanced && <td className="num">{fmt(l.base)}</td>}{advanced && <td className="num">{fmt(l.overtime)}</td>}
                           <td className="num">{fmt(l.bonus)}{l.reversal < 0 && <div className="fin-neg small">{fmt(l.reversal)}</div>}</td>
-                          {advanced && <td className="num">{l.latePenalty + l.absencePenalty ? `−${fmt(l.latePenalty + l.absencePenalty)}` : ''}</td>}
+                          {advanced && <td className="num">{(l.missedPay || 0) + l.latePenalty + l.absencePenalty ? `−${fmt((l.missedPay || 0) + l.latePenalty + l.absencePenalty)}` : ''}</td>}
                           <td className="num">{fmt(l.gross, l.currency)}</td>
                           {advanced && <td className="num">{fmt(l.deductions.reduce((s, d) => s + d.amount, 0))}</td>}
                           <td className="num"><b>{fmt(l.net, l.currency)}</b>{l.carriedOut > 0 && <div className="fin-neg small">{f.carriedNext(fmt(l.carriedOut, l.currency))}</div>}</td>
@@ -186,8 +210,8 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
         </Modal>
       )}
-      {paying && run && <PaidModal branch={branch} net={(data?.toPay || []).map((t) => fmt(t.amount, t.currency)).join(' · ') || fmt(0)} onClose={() => setPaying(false)}
-        onPaid={(x) => { setPaying(false); step('paid', undefined, x); }} />}
+      {paying && run && <PaidModal branch={branch} title={parts.length > 1 ? w.partOf(paying.part, paying.on) : f.markPaid} net={paying.unpaid.map((t) => fmt(t.amount, t.currency)).join(' · ') || fmt(0)} onClose={() => setPaying(null)}
+        onPaid={(x) => { const part = paying.part; setPaying(null); step('paid', undefined, { ...x, part }); }} />}
       {reopening && <ReopenModal onClose={() => setReopening(false)} onReopen={(note) => { setReopening(false); step('reopen', note); }} />}
     </div>
   );
@@ -196,14 +220,16 @@ export function PayrollTab({ me }: { me: FinMe }) {
 const dedNames = (lines: PayLine[]) => [...new Set(lines.flatMap((l) => l.deductions.map((d) => d.name)))];
 
 /** Mark paid: the day and how, so the payroll's line in the cash report can be ticked off against the bank. */
-function PaidModal({ branch, net, onClose, onPaid }: { branch: Branch; net: string; onClose: () => void; onPaid: (x: Record<string, string>) => void }) {
+function PaidModal({ branch, title, net, onClose, onPaid }: { branch: Branch; title: string; net: string; onClose: () => void; onPaid: (x: Record<string, string>) => void }) {
   const f = useFin();
+  const w = useMoney();
   const [x, setX] = useState({ paidOn: branchToday(branch), method: 'bank', reference: '' });
   return (
-    <Modal title={f.markPaid} onClose={onClose} size="sm" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
+    <Modal title={title} onClose={onClose} size="sm" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
       <button className="btn btn-primary" disabled={!x.paidOn} onClick={() => onPaid(x)}>{f.markPaid}</button></>}>
       <div className="stack">
         <p>{f.colNet}: <b className="tnum">{net}</b></p>
+        <p className="muted small">{w.payAsk}</p>
         <label className="form-row"><span className="form-label">{f.paidOn}</span><input type="date" value={x.paidOn} onChange={(e) => setX({ ...x, paidOn: e.target.value })} /></label>
         <label className="form-row"><span className="form-label">{f.payMethod}</span>
           <select value={x.method} onChange={(e) => setX({ ...x, method: e.target.value })}>
@@ -232,6 +258,7 @@ const useTimesheets = (branch: Branch, month: string, enabled = true) => useQuer
 /** Hours for everyone in the branch: filled from their clock-ins, typed in, or pasted from the attendance export. */
 function HoursModal({ branch, month, onClose }: { branch: Branch; month: string; onClose: () => void }) {
   const f = useFin();
+  const w = useMoney();
   const qc = useQueryClient();
   const toast = useToast();
   const emps = useEmployees(branch, month);
@@ -280,7 +307,7 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
       onClose();
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const cols: [keyof Timesheet, string][] = [['regularHours', f.hRegular], ['overtimeHours', f.hOvertime], ['lateMinutes', f.hLateMin], ['lateCount', f.hLateCount],
+  const cols: [keyof Timesheet, string][] = [['regularHours', f.hRegular], ['overtimeHours', f.hOvertime], ['lateMinutes', f.hLateMin],
     ['absentDays', f.hAbsent], ['otherAdditions', f.hAdd], ['otherDeductions', f.hDeduct]];
   return (
     <Modal title={f.hoursTitle(month)} onClose={onClose} size="lg" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button><button className="btn btn-primary" disabled={busy || !Object.keys(edit).length} onClick={save}>{f.save}</button></>}>
@@ -298,6 +325,7 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
             <textarea rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} />
             <div className="row-actions"><button className="btn btn-sm" onClick={applyPaste} disabled={!paste.trim()}>{f.pasteApply}</button><span className="muted small">{pasteMsg}</span></div>
           </details>
+          <p className="muted small">{w.noFine}</p>
           <div className="table-wrap">
             <table className="table fin-hours">
               <thead><tr><th>{f.colName}</th>{clocked.length > 0 && <th className="num">{ct.payCol}</th>}{cols.map(([, l]) => <th key={l} className="num">{l}</th>)}</tr></thead>
@@ -324,6 +352,7 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
 /** How one person's pay was worked out. */
 function LineModal({ line: l, contracts, onClose }: { line: PayLine; contracts: RunAnswer['contracts']; onClose: () => void }) {
   const f = useFin();
+  const w = useMoney();
   const cur = l.currency;
   const row = (label: string, v: number, neg = false) => (v ? <tr><td>{label}</td><td className={`num ${neg ? 'fin-neg' : ''}`}>{neg ? '−' : ''}{fmt(Math.abs(v), cur)}</td></tr> : null);
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name.mn || id;
@@ -334,10 +363,11 @@ function LineModal({ line: l, contracts, onClose }: { line: PayLine; contracts: 
         <table className="table fin-break">
           <tbody>
             {row(`${f.colBase} (${l.timesheet.regularHours} × ${fmt(l.rule?.hourlyWage || 0)}${l.rule?.monthlyBase ? ` + ${fmt(l.rule.monthlyBase)}` : ''})`, l.base)}
-            {row(`${f.colOvertime} (${l.timesheet.overtimeHours} × ${l.rule?.overtimeMultiplier || 1})`, l.overtime)}
+            {row(`${f.colOvertime} (${l.timesheet.overtimeHours} × ${fmt(l.hourlyRate || l.rule?.hourlyWage || 0)} × ${l.overtimeRate || l.rule?.overtimeMultiplier || 1})`, l.overtime)}
             {row(f.colBonus, l.bonus)}
             {row(f.colReversal, l.reversal, true)}
             {row(f.hAdd, l.additions)}
+            {row(`${w.missed(l.missedHours || 0)} (${w.perHour(fmt(l.hourlyRate || 0, cur))})`, l.missedPay || 0, true)}
             {row(`${f.hLateMin} (${l.timesheet.lateMinutes}) / ${f.hLateCount} (${l.timesheet.lateCount})`, l.latePenalty, true)}
             {row(`${f.hAbsent} (${l.timesheet.absentDays})`, l.absencePenalty, true)}
             {row(f.hDeduct, l.otherDeductions, true)}

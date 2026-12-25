@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { AwaySwitch } from '../components/RefundPanel';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { StaffTodo } from '@eduline/api';
@@ -539,6 +540,10 @@ const INTAKE_ROUTES = [
 /** "4. Нягтлан буцаах": the money goes back to the student, so nothing here was "paid" by them. */
 export const isRefund = (r: Pick<Row, 'entityTypeId'>) => r.entityTypeId === SP.REFUND;
 
+/** Буцаах дүн and its currency: what the refund panel worked out, for the approver and the accountant's list. */
+const REFUND_AMOUNT = ['UF_CRM_23_REFUND_AMOUNT', 'UF_CRM_23_CURRENCY'];
+const REFUND_KRW = '2927';
+
 /** Checkbox fields in the card sections of a pipeline (the document checklist). */
 function checklistFields(portal: Portal | undefined, et: number, categoryId: number) {
   const defs = portal?.fields[String(et)] || {};
@@ -569,7 +574,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const open = useOpenRecord();
   const ws = team.workspace;
   const columns = useMemo(() => {
-    if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD];
+    if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD, ...REFUND_AMOUNT];
+    if (ws === 'approvals') return REFUND_AMOUNT;
     if (ws === 'documents') return [...new Set(team.scopes.flatMap((s) => checklistFields(portal, s.entityTypeId, s.categoryId)))].slice(0, 30);
     if (ws === 'intake') return [INQUIRY_TYPE, ...INQUIRY_TOPICS, 'COMMENTS'];
     return [];
@@ -593,6 +599,9 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const long = rows.filter(isLong).length;
   // A deal's amount and its currency: the opportunity carries currencyId, money fields carry "amount|CUR".
   const amountOf = (r: Row): [number, string] => {
+    if (isRefund(r)) {
+      return [Number(String(r.values?.[REFUND_AMOUNT[0]] ?? '').split('|')[0]) || 0, String(r.values?.[REFUND_AMOUNT[1]]) === REFUND_KRW ? 'KRW' : 'MNT'];
+    }
     if (Number(r.opportunity) > 0) return [Number(r.opportunity), r.currencyId || ''];
     const v = AMOUNT_FIELDS.map((c) => r.values?.[c]).find((x) => x && Number(String(x).split('|')[0]) > 0);
     if (!v) return [0, ''];
@@ -648,7 +657,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     </dl>
   );
   const aside = (r: Row) => {
-    if (ws === 'payments') {
+    if (ws === 'payments' || (ws === 'approvals' && isRefund(r))) {
       const amount = amountOf2(r);
       const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
       const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
@@ -714,7 +723,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       return <StepMove r={r} stageId={next.id} tone="soft" label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
     }
     // No amount yet: confirming "paid" would be a guess, so the button opens the record to enter it
-    if (ws === 'payments' && !amountOf2(r)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}><PenLine size={14} /> {t.enterAmount}</button>;
+    if ((ws === 'payments' || (ws === 'approvals' && isRefund(r))) && !amountOf2(r)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}><PenLine size={14} /> {t.enterAmount}</button>;
     // D2 Korea's fee: the fee date goes in through the fee route, which also clears a "continue unpaid" reminder
     const submit = r.entityTypeId === 2 && r.stageId === KR.FEE
       ? (f: Record<string, unknown>) => api.post(`/api/flow/deal/${r.id}/fee-paid`, { date: Object.values(f).find((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) })
@@ -724,7 +733,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       const check = <StepMove r={r} stageId={next.id} submit={submit} tone={r.fee?.saidAt ? undefined : 'soft'} label={ux.check} confirmLabel={isRefund(r) || creditOf(r)?.back ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
       return r.fee?.saidAt ? <div className="row-actions"><NotFoundButton id={r.id} />{check}</div> : check;
     }
-    return <StepMove r={r} stageId={next.id} submit={submit} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
+    return <StepMove r={r} stageId={next.id} submit={submit} summary={isRefund(r) ? paySummary(r) : undefined} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
   };
 
   const oldest = rows[0];
@@ -746,6 +755,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
       {ws === 'payments' && <UnpaidList me={me} />}
+      {ws === 'approvals' && <AwaySwitch />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
         {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}

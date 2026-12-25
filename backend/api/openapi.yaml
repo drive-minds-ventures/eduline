@@ -2688,6 +2688,113 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/AttendanceRecord' } }
         nextCursor: { type: string }
     # ───────────── Finance (the staff dashboard's accounting, /admin/v1/finance) ─────────────
+    RefundRule:
+      type: object
+      description: One case of giving money back, as the contract says
+      required: [id, program, name, clause, way, keptPct, vat, incomeTax, fixed, fixedIf, limit, days]
+      properties:
+        id: { type: string }
+        program: { type: string, enum: [d2mn, d4mn, d2kr, surgalt] }
+        name: { $ref: '#/components/schemas/OrgText' }
+        clause: { type: string }
+        way: { type: string, enum: [share, work, hours], description: "share: keep keptPct; work: keep what the work cost; hours: keep the hours attended" }
+        keptPct: { type: number }
+        vat: { type: boolean, description: the VAT in the price isn't returned }
+        incomeTax: { type: boolean }
+        fixed: { type: number }
+        fixedIf: { type: string, description: "a yes-or-no question; fixed comes off on yes, always when empty" }
+        limit: { type: string, enum: ['', days, month] }
+        days: { type: integer }
+    RefundAnswers:
+      type: object
+      required: [paid, startedOn, askedOn, fixedYes, workCost, hoursDone, hoursTotal]
+      properties:
+        paid: { type: number }
+        startedOn: { type: string, description: "the contract's day (days) or the day it was paid (month)" }
+        askedOn: { type: string }
+        fixedYes: { type: [boolean, 'null'] }
+        workCost: { type: [number, 'null'] }
+        hoursDone: { type: [number, 'null'] }
+        hoursTotal: { type: [number, 'null'] }
+    RefundWorking:
+      type: object
+      required: [missing, steps, amount, owes, late]
+      properties:
+        missing: { type: array, items: { type: string }, description: answers still needed }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [code, amount]
+            properties:
+              code: { type: string, enum: [paid, late, vat, income_tax, kept, hours, work, fixed] }
+              amount: { type: number }
+              rate: { type: number }
+              text: { type: string }
+        amount: { type: number }
+        owes: { type: number, description: the deductions are more than was paid }
+        late: { type: boolean }
+    RefundView:
+      type: object
+      required: [program, rules, answers, signedOn, paidOn, currency, saved, approvers, vatPct, incomeTaxPct, canEdit]
+      properties:
+        program: { type: string }
+        rules: { type: array, items: { $ref: '#/components/schemas/RefundRule' } }
+        answers: { $ref: '#/components/schemas/RefundAnswers' }
+        signedOn: { type: string }
+        paidOn: { type: string }
+        currency: { type: string, enum: [MNT, KRW] }
+        saved:
+          oneOf:
+            - type: object
+              required: [rule, answers, working, suggested, amount, reason, by, at]
+              properties:
+                rule: { $ref: '#/components/schemas/RefundRule' }
+                answers: { $ref: '#/components/schemas/RefundAnswers' }
+                working: { $ref: '#/components/schemas/RefundWorking' }
+                suggested: { type: number }
+                amount: { type: number }
+                reason: { type: string }
+                by: { type: string }
+                at: { type: string, format: date-time }
+            - type: 'null'
+        approvers: { type: array, items: { type: string } }
+        vatPct: { type: number }
+        incomeTaxPct: { type: number }
+        canEdit: { type: boolean }
+    ClassPayment:
+      type: object
+      description: One student's payment for one class (a stretch of 28 days or a month)
+      required: [id, classId, className, studentId, fullName, startsOn, endsOn, dueOn, amount, state, paidAt, paidBy, byInvoice, hasInvoice, reason, decidedBy, canOperate]
+      properties:
+        id: { type: integer, format: int64 }
+        classId: { type: string, format: uuid }
+        className: { type: string }
+        studentId: { type: string, format: uuid }
+        fullName: { type: string }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        dueOn: { type: string, format: date }
+        amount: { type: [integer, 'null'] }
+        state: { type: string, enum: [paid, waiting, late, stopped, allowed] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        paidBy: { type: string }
+        byInvoice: { type: boolean }
+        hasInvoice: { type: boolean }
+        reason: { type: string }
+        decidedBy: { type: string }
+        canOperate: { type: boolean }
+    TeacherSetup:
+      type: object
+      required: [id, fullName, status, accountId, accountName, accountOk, classes]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        status: { type: string, enum: [active, inactive] }
+        accountId: { type: [string, 'null'], format: uuid }
+        accountName: { type: string }
+        accountOk: { type: boolean, description: the account can still sign in }
+        classes: { type: integer, description: classes not finished yet }
     FinBranch: { type: string, enum: [mn, kr] }
     FinCurrency: { type: string, enum: [MNT, KRW, USD] }
     FinAccess:
@@ -2707,25 +2814,34 @@ components:
         payrollApprover: { type: array, items: { $ref: '#/components/schemas/FinBranch' } }
     FinMe:
       type: object
-      required: [access, branches, canRequestBudget, approversSet, budgetCategories, incomeCategories, expenseCategories]
+      required: [access, branches, canRequestBudget, approversSet, budgetApprovers, budgetCategories, incomeCategories, expenseCategories]
       properties:
         invoicesEnabled: { type: boolean }
         access: { $ref: '#/components/schemas/FinAccess' }
         branches: { type: array, items: { $ref: '#/components/schemas/FinBranch' }, description: branches whose money the person sees }
         canRequestBudget: { type: boolean }
-        approversSet: { type: boolean }
+        approversSet: { type: boolean, description: every branch the person sees has someone who approves its budgets }
+        budgetApprovers: { type: object, additionalProperties: { $ref: '#/components/schemas/FinBudgetApprovers' }, description: branch → who approves its budgets now }
         budgetCategories: { type: array, items: { type: string } }
         incomeCategories: { type: array, items: { type: string } }
         expenseCategories: { type: array, items: { type: string } }
+    FinBudgetApprovers:
+      type: object
+      required: [ids, names, from]
+      properties:
+        ids: { type: array, items: { type: string, format: uuid } }
+        names: { type: array, items: { type: string } }
+        from: { type: string, enum: [settings, rules, directors, ''], description: "settings: named in Finance; rules: the side's approver; directors: neither is there; empty: only admins can" }
     FinInbox:
       type: object
-      required: [toApprove, toPay, payrollToApprove, myOpen]
+      required: [toApprove, toPay, payrollToApprove, payrollToPay, myOpen]
       properties:
         unpaidInvoices: { type: integer }
         pendingProofs: { type: integer }
         toApprove: { type: integer }
         toPay: { type: integer }
         payrollToApprove: { type: integer }
+        payrollToPay: { type: integer, description: approved payrolls whose pay day has come }
         myOpen: { type: integer }
     FinSettings:
       type: object
@@ -2756,10 +2872,10 @@ components:
         currency: { $ref: '#/components/schemas/FinCurrency' }
         hourlyWage: { type: integer, format: int64 }
         monthlyBase: { type: integer, format: int64 }
-        overtimeMultiplier: { type: number }
-        latePerMinute: { type: integer, format: int64 }
-        latePerTime: { type: integer, format: int64 }
-        absencePerDay: { type: integer, format: int64 }
+        overtimeMultiplier: { type: number, description: "0: the company's rate" }
+        latePerMinute: { type: integer, format: int64, description: not used since Dec 2026 }
+        latePerTime: { type: integer, format: int64, description: not used since Dec 2026 }
+        absencePerDay: { type: integer, format: int64, description: not used since Dec 2026 }
         deductions: { type: array, items: { $ref: '#/components/schemas/FinDeduction' } }
     FinTier:
       type: object
@@ -2961,7 +3077,7 @@ components:
         explanation: { type: string }
     FinPayLine:
       type: object
-      required: [employeeId, name, position, currency, timesheet, base, overtime, bonus, reversal, additions, latePenalty, absencePenalty, otherDeductions, carriedIn, gross, carriedOut, deductions, net, bonusParts, reversals, payRuleId, bonusPlanId, rule, plan, warnings]
+      required: [employeeId, name, position, currency, timesheet, base, overtime, hourlyRate, overtimeRate, missedHours, missedPay, bonus, reversal, additions, latePenalty, absencePenalty, otherDeductions, carriedIn, gross, carriedOut, deductions, net, bonusParts, reversals, payRuleId, bonusPlanId, rule, plan, warnings]
       properties:
         employeeId: { type: string, format: uuid }
         name: { type: string }
@@ -2970,10 +3086,14 @@ components:
         timesheet: { $ref: '#/components/schemas/FinTimesheet' }
         base: { type: integer, format: int64 }
         overtime: { type: integer, format: int64 }
+        hourlyRate: { type: number, description: "a monthly salary's hour: salary / working hours of the month" }
+        overtimeRate: { type: number }
+        missedHours: { type: number, description: late and absent time of someone on a monthly salary }
+        missedPay: { type: integer, format: int64, description: those hours at the hourly rate }
         bonus: { type: integer, format: int64 }
         reversal: { type: integer, format: int64 }
         additions: { type: integer, format: int64 }
-        latePenalty: { type: integer, format: int64 }
+        latePenalty: { type: integer, format: int64, description: a fine in payrolls approved before Dec 2026 }
         absencePenalty: { type: integer, format: int64 }
         otherDeductions: { type: integer, format: int64 }
         carriedIn: { type: integer, format: int64, description: "≤ 0: owed from an earlier payroll, taken off this one before tax" }
@@ -3015,9 +3135,26 @@ components:
         approvedAt: { type: [string, 'null'], format: date-time }
         paidBy: { type: [string, 'null'] }
         paidAt: { type: [string, 'null'], format: date-time }
+    FinMoney:
+      type: object
+      required: [currency, amount]
+      properties:
+        currency: { type: string }
+        amount: { type: integer, format: int64 }
+    FinPayout:
+      type: object
+      required: [part, on, pct, totals, people, unpaid, paidOn]
+      properties:
+        part: { type: integer }
+        on: { type: string, format: date, description: the pay day }
+        pct: { type: number, description: share of the take-home pay }
+        totals: { type: array, items: { $ref: '#/components/schemas/FinMoney' } }
+        people: { type: object, additionalProperties: { type: integer, format: int64 }, description: employee id → their part }
+        unpaid: { type: array, items: { $ref: '#/components/schemas/FinMoney' } }
+        paidOn: { type: [string, 'null'], format: date }
     FinRunAnswer:
       type: object
-      required: [run, names, lockedThrough, contracts, changes, stale, toPay, can]
+      required: [run, names, lockedThrough, contracts, changes, stale, toPay, payouts, can]
       properties:
         run: { $ref: '#/components/schemas/FinRun' }
         names: { type: object, additionalProperties: { type: string } }
@@ -3047,6 +3184,7 @@ components:
           type: array
           description: take-home pay per currency that no standing payment covers yet
           items: { type: object, required: [currency, amount], properties: { currency: { type: string }, amount: { type: integer, format: int64 } } }
+        payouts: { type: array, items: { $ref: '#/components/schemas/FinPayout' }, description: "the month's pay days, in order" }
         can:
           type: object
           required: [calculate, approve, paid, reopen]
@@ -3136,7 +3274,7 @@ components:
               unread: { type: array, items: { type: string } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, bonusBasis, bonusAt, bonusLostAt, bonusLostReason, bonusKept, code]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, bonusBasis, bonusAt, bonusLostAt, bonusLostReason, bonusKept, bonusOnCancel, code]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -3157,11 +3295,12 @@ components:
         excluded: { type: boolean }
         feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
-        bonusBasis: { type: string, enum: [signed, visa], description: 'When the bonus is earned: at signing, or once the visa is approved (D2 Mongolia)' }
-        bonusAt: { type: [string, 'null'], format: date-time, description: 'basis visa: the visa was approved; null while waiting' }
+        bonusBasis: { type: string, enum: [signed, paid, visa], description: "When the bonus is earned: at signing, once the fee is paid, or once the visa is approved (the team's rule when the contract was added)" }
+        bonusAt: { type: [string, 'null'], format: date-time, description: 'basis paid or visa: the day it came; null while waiting' }
         bonusLostAt: { type: [string, 'null'], format: date-time, description: 'D2 Korea: accepted by a university but enrolling in none, so the bonus is taken back' }
         bonusLostReason: { type: string, description: The universities that accepted them }
         bonusKept: { type: boolean, description: the accountant keeps the bonus all the same }
+        bonusOnCancel: { type: boolean, description: cancelling the contract takes the bonus back }
         code: { type: string, description: 'The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none' }
     FinBudgetRequest:
       type: object
@@ -3375,6 +3514,19 @@ components:
         currency: { type: string }
         source: { type: string, enum: [contract, budget, payroll, manual] }
         ref: { type: string }
+    FinMediationLine:
+      type: object
+      description: "A mediation fee, listed both when it was agreed (signed: the visa came and the fee fell due) and when the money came (received). Only signed ones are in the totals"
+      required: [when, date, team, name, dealId, amount, netOfVat, currency]
+      properties:
+        when: { type: string, enum: [signed, received] }
+        date: { type: string, format: date }
+        team: { type: string }
+        name: { type: string }
+        dealId: { type: integer, format: int64 }
+        amount: { type: number, description: with VAT }
+        netOfVat: { type: number }
+        currency: { type: string }
     FinSummary:
       type: object
       required: [currency, income, expense, net, byCategory]
@@ -6439,6 +6591,33 @@ paths:
         '403': { description: programme_forbidden }
         '409': { description: "already_open, already_adding or match_changed" }
         '503': { description: copy_not_ready }
+  /admin/v1/crm/refunds/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+    get:
+      summary: "A refund's cases, what is known already and how its amount was worked out"
+      tags: [admin]
+      responses:
+        '200': { description: The refund, content: { application/json: { schema: { $ref: '#/components/schemas/RefundView' } } } }
+        '403': { description: not theirs to see }
+        '404': { description: no such refund }
+    put:
+      summary: Set the amount to give back (the worked-out one, or another with a reason)
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ruleId, answers], properties: { ruleId: { type: string }, answers: { $ref: '#/components/schemas/RefundAnswers' }, amount: { type: [number, 'null'], description: "left out: the worked-out amount" }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/RefundView' } } } }
+        '400': { description: no_case or too_much }
+        '403': { description: "refund_settled, or not theirs" }
+        '422': { description: missing_answers or reason_needed }
+  /admin/v1/crm/refunds/{id}/work-out:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+    post:
+      summary: What the case gives for these answers (saves nothing)
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ruleId, answers], properties: { ruleId: { type: string }, answers: { $ref: '#/components/schemas/RefundAnswers' } } } } } }
+      responses:
+        '200': { description: The working, content: { application/json: { schema: { $ref: '#/components/schemas/RefundWorking' } } } }
+        '400': { description: no_case }
   /admin/v1/crm/handovers:
     get:
       summary: "Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's)"
@@ -8149,9 +8328,10 @@ paths:
       parameters:
         - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: month, in: path, required: true, schema: { type: string } }
-      requestBody: { content: { application/json: { schema: { type: object, properties: { paidOn: { type: string, format: date }, method: { $ref: '#/components/schemas/FinPayMethod' }, reference: { type: string } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { part: { type: integer, description: "1 or 2: only that pay day's part; left out, everything still unpaid" }, paidOn: { type: string, format: date }, method: { $ref: '#/components/schemas/FinPayMethod' }, reference: { type: string } } } } } }
       responses:
         '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+        '409': { description: part_paid or wrong_status }
   /admin/v1/finance/payroll/{branch}/{month}/reopen:
     post:
       summary: Back to draft (admin, with a reason; not once paid, not when a later month is approved)
@@ -8416,7 +8596,7 @@ paths:
         - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: team, in: query, schema: { type: string } }
       responses:
-        '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows, from, to, summary], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinReportRow' } }, from: { type: string }, to: { type: string }, summary: { type: array, items: { $ref: '#/components/schemas/FinSummary' } } } } } } }
+        '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows, from, to, summary, mediation, vatPct], properties: { mediation: { type: array, items: { $ref: '#/components/schemas/FinMediationLine' } }, vatPct: { type: number }, rows: { type: array, items: { $ref: '#/components/schemas/FinReportRow' } }, from: { type: string }, to: { type: string }, summary: { type: array, items: { $ref: '#/components/schemas/FinSummary' } } } } } } }
   /admin/v1/training/courses:
     get:
       summary: All non-deleted training courses (including inactive) for staff management
@@ -8634,6 +8814,54 @@ paths:
         '200':
           description: Teachers
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingTeacher' } } } } } }
+    post:
+      summary: Add a teacher (admin, the training centre's manager)
+      tags: [admin, training]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fullName], properties: { fullName: { type: string }, accountId: { type: string, description: "the staff member they are" } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/TeacherSetup' } } } }
+        '409': { description: already_teacher }
+  /admin/v1/training/teachers/setup:
+    get:
+      summary: Every teacher with their account and classes, and the staff who may become one
+      tags: [admin, training]
+      responses:
+        '200': { description: Teachers, content: { application/json: { schema: { type: object, required: [teachers, staff], properties: { teachers: { type: array, items: { $ref: '#/components/schemas/TeacherSetup' } }, staff: { type: array, items: { type: object, required: [accountId, name, inTeam], properties: { accountId: { type: string }, name: { type: string }, inTeam: { type: boolean } } } } } } } } }
+  /admin/v1/training/teachers/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Change a teacher's name, account or whether they teach
+      tags: [admin, training]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { fullName: { type: string }, accountId: { type: string, description: "empty takes the link away" }, status: { type: string, enum: [active, inactive] } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/TeacherSetup' } } } }
+        '404': { description: no such teacher }
+        '409': { description: already_teacher }
+  /admin/v1/training/payments:
+    get:
+      summary: Payments waiting on someone, in the classes the caller looks after
+      tags: [admin, training]
+      responses:
+        '200': { description: Payments, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ClassPayment' } } } } } } }
+  /admin/v1/training/payments/{id}/{action}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: action, in: path, required: true, schema: { type: string, enum: [paid, unpaid, continue, stop] } }
+    post:
+      summary: "Mark it paid (or not after all), or decide about an unpaid student: let them go on, or out"
+      tags: [admin, training]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { paidOn: { type: string, format: date }, reason: { type: string, description: needed for continue and stop } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { $ref: '#/components/schemas/ClassPayment' } } } }
+        '403': { description: not their class }
+        '409': { description: 'already_paid, not_marked_by_staff or not_stopped' }
+  /admin/v1/training/classes/{id}/payments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Every student's payments for this class, newest first
+      tags: [admin, training]
+      responses:
+        '200': { description: Payments, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ClassPayment' } } } } } } }
   /admin/v1/training/courses/{id}/classes:
     post:
       summary: Create a class cohort under a course level

@@ -17,6 +17,7 @@ import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { Fold, MyTasks } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
+import { WaitingPayments } from './TrainingPayments';
 import { ClassModal } from './TrainingClasses';
 import { levelColor } from './trainingColors';
 import { activeClassCount, computeLevelCapacity, fetchAllPages, isClassStartOverdue, isStudyingTrainingStudent, localeFor, meetingsWaiting, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
@@ -266,6 +267,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
           </section>
         )}
 
+        <WaitingPayments onOpen={openStudent} />
+
         <div className="tr-kpi-strip">
           <Stat label={tr.ws.todaySessions} value={loading ? '…' : liveTodaySessions.length} tone="brand" icon={<CalendarCheck size={18} />} onClick={() => (liveTodaySessions[0] ? openClass(liveTodaySessions[0].classId, liveTodaySessions[0].id) : nav('/classes'))} />
           <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'warning' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
@@ -464,6 +467,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
           </div>
         </Card>
       )}
+
+      <WaitingPayments onOpen={openStudent} />
 
       {/* 3 Big Quick Actions */}
       <Card title={tr.ws.quickActionsTitle}>

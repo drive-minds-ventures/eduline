@@ -258,7 +258,7 @@ export function TrainingStudentDrawer({
   const name = detail?.profile.fullName || '';
   const canAct = !readOnly && !!focused?.canOperate;
   const actions: EnrollmentActionId[] = focused
-    ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canManageClass, focusedReadyForGrading)
+    ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canAct, focusedReadyForGrading)
     : [];
   const busy = patchEnroll.isPending || setEligibility.isPending || patchLegacyAssessment.isPending;
 
@@ -708,7 +708,7 @@ export function TrainingStudentDrawer({
                 {isBlocked && (
                   <>
                     <Callout tone="warning">{d.blockedHint}</Callout>
-                    {canManageClass && !readOnly && (
+                    {canAct && (
                       <div>
                         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => runAction('activate')}>
                           <Check size={14} /> {tr.activate}
@@ -725,7 +725,7 @@ export function TrainingStudentDrawer({
                 {!focused.paidAt && !isBlocked && !focused.paymentReportedAt && (
                   <p className="muted small" style={{ margin: 0 }}>{d.waitingPaymentHint}</p>
                 )}
-                {canManageClass && !readOnly && !focused.paidAt && !isBlocked && (
+                {canAct && !focused.paidAt && !isBlocked && (
                   <div>
                     <button
                       type="button"

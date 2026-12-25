@@ -113,7 +113,7 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 		select cc.id, cc.course_id, cc.name, to_char(cc.starts_on, 'YYYY-MM-DD'),
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
-		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
+		        where e.class_id = cc.id and (e.status in ('pending', 'active') or `+stoppedSQL+`)) as seats_taken,
 		       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name,
 		       (select e.status from app.enrollments e
 		        where e.class_id = cc.id and e.student_id = nullif($2, '')::uuid) as enrollment_status
@@ -797,6 +797,9 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 		classID, studentID, note); err != nil {
 		return EnrolledClass{}, err
 	}
+	if err := m.carryPayment(ctx, tx, classID, studentID); err != nil {
+		return EnrolledClass{}, err
+	}
 
 	enrolled, err := scanEnrolledClassRow(tx.QueryRow(ctx, enrolledClassSelect+`
 		where e.class_id = $1 and e.student_id = $2`, classID, studentID))
@@ -867,8 +870,8 @@ func assertSeatAvailable(ctx context.Context, tx pgx.Tx, classID string, seats *
 	}
 	var taken int
 	if err := tx.QueryRow(ctx, `
-		select count(*) from app.enrollments
-		where class_id = $1 and status in ('pending', 'active')`, classID).Scan(&taken); err != nil {
+		select count(*) from app.enrollments e
+		where class_id = $1 and (status in ('pending', 'active') or `+stoppedSQL+`)`, classID).Scan(&taken); err != nil {
 		return err
 	}
 	if taken >= *seats {

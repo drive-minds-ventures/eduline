@@ -2,7 +2,7 @@ package finance
 
 // Hand-entered income and expenses, and the income and expense rows every report is built from. The rows come
 // from four places, so nothing is entered twice:
-//   - contracts signed (income: the deal's amount in Bitrix24), source "contract"
+//   - contracts signed (income: the deal's amount in Bitrix24) and Mongolia's mediation fees (mediation.go), source "contract"
 //   - budget requests paid (expense: the amount paid, on the day paid), source "budget"
 //   - approved payrolls (expense: each person's gross pay, on the month's last day), source "payroll"
 //   - the ledger the accountant keeps by hand (anything else: rent, a refund, a course fee paid in cash), source "manual"
@@ -342,6 +342,29 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 			Amount: -c.Amount, Currency: c.Currency, Source: "contract", Ref: refDeal(c)})
 	}
 
+	// Mongolia's mediation fees: income when they became due. The ones received are listed beside it, not added again.
+	vat, err := VAT.Get(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
+	mediation := []MediationLine{}
+	if slices.Contains(seen, "mn") {
+		all, err := m.mediationLines(ctx, from, to, vat)
+		if err != nil {
+			return err
+		}
+		for _, l := range all {
+			if team != "" && l.Team != team {
+				continue
+			}
+			mediation = append(mediation, l)
+			if l.When == "signed" {
+				keep(ReportRow{Date: l.Date, Branch: "mn", Team: l.Team, Direction: "income", Category: "mediation_fee", Description: l.Name,
+					Amount: l.Amount, Currency: l.Currency, Source: "contract", Ref: "deal:" + strconv.FormatInt(l.DealID, 10)})
+			}
+		}
+	}
+
 	// Budget requests paid.
 	rows, err := m.d.DB.Query(ctx, `
 		select id, branch, team, category, title, vendor, paid_amount::float8, currency, to_char(paid_on, 'YYYY-MM-DD')
@@ -427,7 +450,8 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 		}
 		return out[i].Direction > out[j].Direction // income first
 	})
-	return httpx.OK(w, map[string]any{"rows": out, "from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "summary": summarize(out)})
+	return httpx.OK(w, map[string]any{"rows": out, "from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "summary": summarize(out),
+		"mediation": mediation, "vatPct": vat})
 }
 
 func refDeal(c ContractRow) string {

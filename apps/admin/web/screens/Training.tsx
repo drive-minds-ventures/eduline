@@ -17,6 +17,8 @@ import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
+import { TeachersTab } from './TrainingTeachers';
+import { useClassPay } from '../classPayText';
 import { PlacementTestTab } from './TrainingPlacementTest';
 import { fetchAllPages, parseOptionalInt, trainingPerms } from './trainingHelpers';
 import type { PlacementAssessment } from '@eduline/api';
@@ -102,23 +104,26 @@ export function TrainingCurriculumPage({ me }: { me: Me }) {
   );
 }
 
+type SetupSub = 'courses' | 'schedules' | 'placement-test' | 'teachers';
+
 export function SetupTab({ canManage, canManageClass, readOnly, classesPath = '/classes' }: {
   canManage: boolean; canManageClass: boolean; readOnly: boolean; classesPath?: string;
 }) {
+  const pay = useClassPay();
   const tr = useTrainingT();
   const [params, setParams] = useSearchParams();
   const [placementDirty, setPlacementDirty] = useState(false);
-  const [pendingSub, setPendingSub] = useState<'courses' | 'schedules' | 'placement-test' | null>(null);
+  const [pendingSub, setPendingSub] = useState<SetupSub | null>(null);
   const rawSub = params.get('sub');
-  const sub: 'courses' | 'schedules' | 'placement-test' =
-    rawSub === 'placement-test' ? 'placement-test' : canManage && rawSub === 'schedules' ? 'schedules' : 'courses';
-  const applySub = (nextSub: 'courses' | 'schedules' | 'placement-test') => {
+  const sub: SetupSub =
+    rawSub === 'placement-test' ? 'placement-test' : canManage && (rawSub === 'schedules' || rawSub === 'teachers') ? rawSub : 'courses';
+  const applySub = (nextSub: SetupSub) => {
     const next = new URLSearchParams(params);
     if (nextSub === 'courses') next.delete('sub');
     else next.set('sub', nextSub);
     setParams(next, { replace: true });
   };
-  const setSub = (nextSub: 'courses' | 'schedules' | 'placement-test') => {
+  const setSub = (nextSub: SetupSub) => {
     if (nextSub === sub) return;
     if (sub === 'placement-test' && placementDirty) {
       setPendingSub(nextSub);
@@ -136,12 +141,15 @@ export function SetupTab({ canManage, canManageClass, readOnly, classesPath = '/
           { value: 'courses', label: tr.tabs.courses },
           ...(canManage ? [{ value: 'schedules' as const, label: tr.tabs.schedules }] : []),
           { value: 'placement-test', label: tr.tabs.placementTest },
+          ...(canManage ? [{ value: 'teachers' as const, label: pay.teachers }] : []),
         ]}
       />
       {sub === 'courses' ? (
         <CoursesTab canManage={canManage && canManageClass} classesPath={classesPath} />
       ) : sub === 'schedules' ? (
         <SchedulesTab readOnly={readOnly} />
+      ) : sub === 'teachers' ? (
+        <TeachersTab readOnly={readOnly} />
       ) : (
         <PlacementTestTab canManage={canManageClass} onDirtyChange={setPlacementDirty} />
       )}

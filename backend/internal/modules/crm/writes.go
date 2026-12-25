@@ -65,6 +65,7 @@ type writeOpts struct {
 	allowUnpaid bool   // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
 	fromStage   string // the stage the person saw when they moved the record; "" = not said. Elsewhere by now: 409, nothing changes
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
+	refund      bool   // the amount comes from the refund working (refunds.go), which keeps why
 	force       bool   // a manager goes past a check that would refuse (missing fields, contract stops), with a reason; logged
 	swap        bool   // the "change school" action, which works out the money itself: it passes checkSchoolLock
 }
@@ -337,6 +338,10 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			return nil, err
 		}
 	}
+	// A refund's amount is worked out from the contract's rule, or typed with a reason, and the working is kept beside it.
+	if v, ok := input[f1080RefundAmount]; ok && et == spRefund && !o.refund && !sameAmount(v, it[f1080RefundAmount]) {
+		return nil, errRefundAmount
+	}
 
 	// A school site's login and password stay here, sealed: from here on the change only holds the note Bitrix24 gets
 	// in their place (kept.go).
@@ -451,6 +456,11 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	}
 
 	token, via := m.via(ctx, a)
+	if et == spRefund && persona.Role == RoleStaff {
+		// Bitrix24's consultant role can't move a refund past step 3, though they may approve their own student's (Cyberio,
+		// 25 Dec 2026): it goes through the webhook, with their name on the timeline.
+		token, via = "", "webhook"
+	}
 	changes := make([]Change, 0, len(input)+1)
 	for _, code := range sortedKeys(input) {
 		label := code

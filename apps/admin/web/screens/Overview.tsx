@@ -1,5 +1,7 @@
 // The general director's page: one row per consultant team, four numbers each. Clicking a row opens that team.
 import { useQueries } from '@tanstack/react-query';
+import { AwaySwitch } from '../components/RefundPanel';
+import { WaitingRefunds } from '../components/WaitingRefunds';
 import { useNavigate } from 'react-router';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
@@ -72,6 +74,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
     <div className="page home-focus">
       <PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} />
       {err && <ErrorBox error={err} />}
+      <WaitingRefunds me={me} />
       <ListNote lists={[...soon.lists, ...won.map((q) => q.data)]} />
       <Card flush>
         <table className="table table-click overview-table">
@@ -120,6 +123,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
           </tbody>
         </table>
       </Card>
+      <AwaySwitch />
     </div>
   );
 }

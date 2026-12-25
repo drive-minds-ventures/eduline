@@ -211,6 +211,29 @@ pushes come from what staff do on the class page (`backend/internal/modules/trai
 | Mark the exam passed | Level finished, and which level's class to choose next |
 | Mark the exam failed | The result, and to choose a class to repeat the level |
 
+**Paying for each class** (owner, 25 Dec 2026; `training/periods.go`, `finance/class_invoice.go`). A class is 28 days (or
+one month) and is paid before it starts, at the latest on its first day. Every active student has one row per class length:
+
+| When | What happens | The student sees |
+|---|---|---|
+| 21 days after the class started | The next class's payment is recorded, with an invoice where QPay can make one | "Pay for the next class" and the day it is due |
+| The due day passes unpaid | Staff see them as `Зогссон` on the class's `Төлбөр` tab and the training home; the enrollment is `paused` | Their class is paused |
+| A teacher presses `Төлсөн`, or the payment comes in | The student is back in the class | The class again |
+| A teacher presses `Үргэлжлүүлэх` with a reason | Back in the class, still unpaid | The class again |
+| A teacher presses `Ангиас гаргах` | Leaves the class | No class |
+
+Lengths and days are settings (`times.academy_*`). A class with no start date has no payments. Students already in a class
+when this was added were not stopped for the class they were in.
+
+### Refunds (1080)
+
+The amount comes from the contract's clause (`crm/refund_rules.go`, setting `refunds.rules`): staff open the refund, say what
+happened and answer only what that clause needs (paid, dates, work already done, hours taught). The card shows the working
+line by line; another amount needs a reason. Saving writes `Буцаах дүн` and its currency to the record and moves nothing.
+Stage 3 is approved by Seoul's approver for the Seoul service fee and by Mongolia's for everything else
+(`refunds.approvers`); each one's lists show only their own side, unless Seoul's is marked away (`refunds.seoul_away`). A
+consultant may approve their own student's refund. The accountant of that side pays it at stage 4.
+
 ### Which papers are asked for, and when
 
 - `Одоо хэрэгтэй` holds only what the current stage needs (`backend/internal/modules/documents/phase.go`). Once papers have gone to

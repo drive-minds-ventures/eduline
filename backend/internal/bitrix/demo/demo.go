@@ -150,6 +150,7 @@ func newAt(now func() time.Time) *Portal {
 		n, _ := strconv.Atoi(id)
 		p.lists[n] = names
 	}
+	p.addRefunds()
 	return p
 }
 

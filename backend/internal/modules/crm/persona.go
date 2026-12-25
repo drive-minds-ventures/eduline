@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/approvers"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -85,7 +86,18 @@ func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actu
 			}
 		}
 	}
+	if persona.HideRefunds, err = hiddenRefunds(ctx, pool, persona); err != nil {
+		return Actual{}, Persona{}, err
+	}
 	return a, persona, nil
+}
+
+func hiddenRefunds(ctx context.Context, pool *pgxpool.Pool, p Persona) (string, error) {
+	if p.BitrixUserID == nil {
+		return "", nil
+	}
+	who, err := approvers.Load(ctx, pool)
+	return who.HidesRefunds(p.BitrixUserID), err
 }
 
 // withPersona loads the caller's dashboard role and teams, and applies an admin's view-as cookie.

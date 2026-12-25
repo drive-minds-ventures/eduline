@@ -102,7 +102,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const fin = useFin();
   const finMe = useFinMe().data;
   const finInbox = useInbox(!!finMe).data;
-  const finWaiting = (finInbox?.toApprove || 0) + (finInbox?.toPay || 0) + (finInbox?.payrollToApprove || 0);
+  const finWaiting = (finInbox?.toApprove || 0) + (finInbox?.toPay || 0) + (finInbox?.payrollToApprove || 0) + (finInbox?.payrollToPay || 0);
   const finMenu = !!finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!finInbox?.myOpen);
   const ktMe = useKtMe().data;
   const ktText = useKtT();

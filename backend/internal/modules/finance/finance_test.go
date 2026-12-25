@@ -44,7 +44,13 @@ func call(t *testing.T, env *testutil.Env, s staff, method, path string, body an
 // The finance tables are only used by this package, so each run starts them empty (the test database is shared).
 func clean(t *testing.T, env *testutil.Env) {
 	env.Exec(t, `truncate app.fin_payroll_runs, app.fin_contracts, app.fin_timesheets, app.fin_quotas, app.fin_bonus_plans,
-		app.fin_pay_rules, app.fin_payments, app.fin_month_closes, app.fin_payroll_history, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
+		app.fin_pay_rules, app.fin_payments, app.fin_month_closes, app.fin_payroll_history, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_mediation_fees, app.fin_employees cascade`)
+	env.Exec(t, `delete from app.org_settings where key like 'bonus.%' or key like 'refunds.%'`)
+}
+
+func set(t *testing.T, env *testutil.Env, key, value string) {
+	t.Helper()
+	env.Exec(t, `insert into app.org_settings (key, value) values ($1, $2::jsonb) on conflict (key) do update set value = excluded.value`, key, value)
 }
 
 func TestBudgetRequestFlow(t *testing.T) {
@@ -105,6 +111,8 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
 	director := seed(t, env, auth.RoleConsultant, "staff", "mgmt")
 	viewer := seed(t, env, auth.RoleViewer, "accountant", "acc_kr")
+	// Out of the box a cancelled Seoul contract keeps its bonus (TestBonusRulesPerTeam); here the company takes it back.
+	set(t, env, "bonus.rules", `[{"team": "d2kr", "earned": "signed", "cancelled": true, "declined": true}]`)
 
 	emp := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat (Seoul)", "branch": "kr", "teams": []string{"d2kr"}}, http.StatusCreated)
 	eid := emp["id"].(string)
@@ -128,8 +136,8 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 
 	oct := call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
 	line := oct["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
-	// 1,600,000 + 30,000 overtime + 320,000 bonus − 1,000 late = 1,949,000; 3.3% = 64,317
-	if line["bonus"].(float64) != 320000 || line["gross"].(float64) != 1949000 || line["net"].(float64) != 1949000-64317 {
+	// 1,600,000 + 30,000 overtime + 320,000 bonus = 1,950,000 (no fine for being late); 3.3% = 64,350
+	if line["bonus"].(float64) != 320000 || line["gross"].(float64) != 1950000 || line["net"].(float64) != 1950000-64350 {
 		t.Fatalf("October line = bonus %v gross %v net %v", line["bonus"], line["gross"], line["net"])
 	}
 
@@ -183,14 +191,14 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 			income += row["amount"].(float64)
 		}
 	}
-	if salary != 1949000 || income != 5*1500000 {
+	if salary != 1950000 || income != 5*1500000 {
 		t.Fatalf("report salary %v income %v", salary, income)
 	}
 
 	// Marking October paid records the take-home pay leaving the bank, on the day it was paid.
 	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", map[string]any{"paidOn": "2026-11-10", "method": "bank", "reference": "batch 11"}, http.StatusOK)
 	cash := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
-	if rows := cash["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 1949000-64317 ||
+	if rows := cash["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 1950000-64350 ||
 		rows[0].(map[string]any)["kind"] != "payroll" || rows[0].(map[string]any)["direction"] != "out" {
 		t.Fatalf("payroll payment = %v", rows)
 	}
@@ -262,7 +270,10 @@ type fakeFeed struct {
 	deals   []finance.DealSignal
 	pending []int64
 	bonus   []finance.BonusSignal
+	fees    []finance.MediationFee
 }
+
+func (f *fakeFeed) MediationFees(context.Context) ([]finance.MediationFee, error) { return f.fees, nil }
 
 func (f *fakeFeed) BonusSignals(context.Context, []int64) ([]finance.BonusSignal, error) {
 	return f.bonus, nil
@@ -934,4 +945,197 @@ func TestD2BonusRules(t *testing.T) {
 	call(t, env, director, "POST", "/payroll/mn/2026-11/approve", nil, http.StatusOK)
 	feed.bonus = nil
 	check("already paid", "mn", "2026-12", 0, 0)
+}
+
+// Each team's rule says when its bonus is earned and what takes it back: Seoul's stays when a contract is cancelled,
+// D4's waits for the visa, and "paid" waits for the mediation fee. A changed rule leaves the contracts there are alone.
+func TestBonusRulesPerTeam(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	feed := &fakeFeed{}
+	env.App.Finance.SetFeed(feed)
+	acc := seed(t, env, auth.RoleConsultant, "accountant")
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 12, 0, 0, 0, time.UTC) }
+	seoul := finance.DealSignal{DealID: 9201, CategoryID: 9, Team: "d2kr", Title: "Cancelled", Amount: 2000, Currency: "KRW", State: "signed", At: day(10, 6)}
+	d4 := finance.DealSignal{DealID: 9202, CategoryID: 5, Team: "d4mn", Title: "Visa", Amount: 330000, Currency: "MNT", State: "signed", At: day(10, 6)}
+	feed.deals = []finance.DealSignal{seoul, d4}
+	contract := func(deal int64) map[string]any {
+		t.Helper()
+		call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+		for _, c := range call(t, env, acc, "GET", "/contracts?from=2026-10-01&to=2026-12-31", nil, http.StatusOK)["contracts"].([]any) {
+			if c := c.(map[string]any); c["bitrixDealId"].(float64) == float64(deal) {
+				return c
+			}
+		}
+		t.Fatalf("deal %d isn't there", deal)
+		return nil
+	}
+	if c := contract(9202); c["bonusBasis"] != "visa" || c["bonusAt"] != nil {
+		t.Fatalf("D4 before the visa: %v", c)
+	}
+	visa, gone := day(11, 3), day(11, 20)
+	feed.bonus = []finance.BonusSignal{{DealID: 9202, VisaAt: &visa}}
+	if c := contract(9202); c["bonusAt"] == nil {
+		t.Fatalf("D4 after the visa: %v", c)
+	}
+	seoul.State, seoul.At, seoul.StageName = "cancelled", gone, "Lost"
+	d4.State, d4.At = "cancelled", gone
+	feed.deals = []finance.DealSignal{seoul, d4}
+	if c := contract(9201); c["cancelledAt"] == nil || c["bonusOnCancel"] != false {
+		t.Fatalf("a cancelled Seoul contract: %v", c)
+	}
+	if c := contract(9202); c["bonusOnCancel"] != true {
+		t.Fatalf("a cancelled D4 contract: %v", c)
+	}
+	// Cancelled first, and only then they turned every offer down: that one case still takes it back.
+	feed.bonus = []finance.BonusSignal{{DealID: 9201, LostAt: &gone, LostReason: "Gachon"}}
+	if c := contract(9201); c["bonusLostAt"] == nil {
+		t.Fatalf("turned every offer down after the cancellation: %v", c)
+	}
+
+	set(t, env, "bonus.rules", `[{"team": "d4mn", "earned": "paid", "cancelled": false, "declined": false}]`)
+	later := finance.DealSignal{DealID: 9203, CategoryID: 5, Team: "d4mn", Title: "Pays", Amount: 330000, Currency: "MNT", State: "signed", At: day(11, 6)}
+	feed.deals = append(feed.deals, later)
+	if c := contract(9203); c["bonusBasis"] != "paid" || c["bonusAt"] != nil {
+		t.Fatalf("a new contract after the change: %v", c)
+	}
+	if c := contract(9202); c["bonusBasis"] != "visa" || c["bonusOnCancel"] != true {
+		t.Fatalf("an old contract after the change: %v", c)
+	}
+	paid := day(12, 2)
+	feed.fees = []finance.MediationFee{{DealID: 9203, ItemID: 1, Team: "d4mn", Amount: 1650000, Currency: "MNT", AgreedAt: day(12, 1), PaidAt: &paid}}
+	if c := contract(9203); c["bonusAt"] == nil {
+		t.Fatalf("after the fee: %v", c)
+	}
+}
+
+// Mongolia's mediation fees are income on the day they became due, and are listed again, without being added again, on
+// the day they were paid; each with and without VAT.
+func TestMediationFeesInTheReport(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	feed := &fakeFeed{}
+	env.App.Finance.SetFeed(feed)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+	seoul := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 4, 0, 0, 0, time.UTC) }
+	paid := day(11, 10)
+	fee := finance.MediationFee{DealID: 9301, ItemID: 1, Team: "d2mn", Amount: 990000, Currency: "MNT", AgreedAt: day(10, 20), PaidAt: &paid}
+	feed.fees = []finance.MediationFee{fee, {DealID: 9302, ItemID: 2, Team: "d4mn", Amount: 850000, Currency: "MNT", AgreedAt: day(10, 21)}}
+	report := func(s staff, from, to string) (income float64, lines []any) {
+		t.Helper()
+		call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+		rep := call(t, env, s, "GET", "/reports/income-expense?from="+from+"&to="+to, nil, http.StatusOK)
+		for _, r := range rep["rows"].([]any) {
+			if r := r.(map[string]any); r["category"] == "mediation_fee" {
+				income += r["amount"].(float64)
+			}
+		}
+		return income, rep["mediation"].([]any)
+	}
+	if in, lines := report(acc, "2026-10-01", "2026-10-31"); in != 1840000 || len(lines) != 2 || lines[0].(map[string]any)["netOfVat"].(float64) != 900000 {
+		t.Fatalf("October: %v %v", in, lines)
+	}
+	if in, lines := report(acc, "2026-11-01", "2026-11-30"); in != 0 || len(lines) != 1 || lines[0].(map[string]any)["when"] != "received" {
+		t.Fatalf("November: %v %v", in, lines)
+	}
+	if in, lines := report(seoul, "2026-10-01", "2026-10-31"); in != 0 || len(lines) != 0 {
+		t.Fatalf("Seoul sees Mongolia's: %v %v", in, lines)
+	}
+	// Taken back in Bitrix24: off the report while October is open, on the first open day once it is closed.
+	feed.fees = feed.fees[:1]
+	if in, _ := report(acc, "2026-10-01", "2026-10-31"); in != 990000 {
+		t.Fatalf("after one was taken back: %v", in)
+	}
+	call(t, env, acc, "POST", "/closes/mn/2026-10", nil, http.StatusOK)
+	feed.fees = []finance.MediationFee{{DealID: 9301, ItemID: 1, Team: "d2mn", Amount: 495000, Currency: "MNT", AgreedAt: day(10, 20), PaidAt: &paid}}
+	if in, _ := report(acc, "2026-10-01", "2026-10-31"); in != 990000 {
+		t.Fatalf("a closed month changed: %v", in)
+	}
+}
+
+// Mongolia's payroll goes out in two parts, on the 5th and the 20th; Seoul's at once, on the 10th.
+func TestPayDays(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant")
+	director := seed(t, env, auth.RoleConsultant, "staff", "mgmt")
+	person := func(branch, currency string, base int) {
+		e := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Test " + branch, "branch": branch}, http.StatusCreated)
+		call(t, env, acc, "POST", "/employees/"+e["id"].(string)+"/pay-rules", map[string]any{"effectiveMonth": "2026-10",
+			"rule": map[string]any{"currency": currency, "monthlyBase": base, "deductions": []any{}}}, http.StatusCreated)
+	}
+	person("mn", "MNT", 1000001)
+	person("kr", "KRW", 2000000)
+	parts := func(r map[string]any) []any { return r["payouts"].([]any) }
+	approve := func(branch string) map[string]any {
+		t.Helper()
+		call(t, env, acc, "POST", "/payroll/"+branch+"/2026-10/calculate", nil, http.StatusOK)
+		return call(t, env, director, "POST", "/payroll/"+branch+"/2026-10/approve", nil, http.StatusOK)
+	}
+	if p := parts(approve("kr")); len(p) != 1 || p[0].(map[string]any)["on"] != "2026-11-10" {
+		t.Fatalf("Seoul: %v", p)
+	}
+	mn := approve("mn")
+	p := parts(mn)
+	if len(p) != 2 || p[0].(map[string]any)["on"] != "2026-11-05" || p[1].(map[string]any)["on"] != "2026-11-20" {
+		t.Fatalf("Mongolia: %v", p)
+	}
+	amount := func(p any) float64 {
+		return p.(map[string]any)["totals"].([]any)[0].(map[string]any)["amount"].(float64)
+	}
+	if amount(p[0])+amount(p[1]) != 1000001 {
+		t.Fatalf("the parts don't add up: %v", p)
+	}
+	// The setting changes: this payroll keeps the days it was approved with.
+	set(t, env, "bonus.pay_days", `{"mn": {"days": [15], "firstPct": 100}, "kr": {"days": [10], "firstPct": 100}}`)
+	first := call(t, env, acc, "POST", "/payroll/mn/2026-10/paid", map[string]any{"part": 1, "paidOn": "2026-11-05"}, http.StatusOK)
+	if first["run"].(map[string]any)["status"] != "approved" || parts(first)[0].(map[string]any)["paidOn"] != "2026-11-05" ||
+		first["toPay"].([]any)[0].(map[string]any)["amount"].(float64) != amount(p[1]) {
+		t.Fatalf("after the first: %v", first)
+	}
+	call(t, env, acc, "POST", "/payroll/mn/2026-10/paid", map[string]any{"part": 1}, http.StatusConflict)
+	call(t, env, acc, "POST", "/payroll/mn/2026-10/paid", map[string]any{"part": 3}, http.StatusBadRequest)
+	if in := call(t, env, acc, "GET", "/inbox", nil, http.StatusOK); in["payrollToPay"].(float64) < 1 {
+		t.Fatalf("inbox: %v", in)
+	}
+	done := call(t, env, acc, "POST", "/payroll/mn/2026-10/paid", map[string]any{"part": 2, "paidOn": "2026-11-20"}, http.StatusOK)
+	if done["run"].(map[string]any)["status"] != "paid" || len(done["toPay"].([]any)) != 0 {
+		t.Fatalf("after the second: %v", done)
+	}
+}
+
+// Nobody named in Finance → Settings: the refund approvers approve that side's budgets, and stand in for each other.
+func TestBudgetApproversWithoutSettings(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	env.Exec(t, `update app.staff_members set bitrix_user_id = null where bitrix_user_id in (47001, 47002)`)
+	set(t, env, "refunds.approvers", `{"seoul": [47001], "mongolia": [47002]}`)
+	indra := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	nursaule := seed(t, env, auth.RoleConsultant, "manager", "mgmt")
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 47001 where account_id = $1`, indra.id)
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 47002 where account_id = $1`, nursaule.id)
+	manager := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	ask := func(s staff, branch string) string {
+		b := call(t, env, s, "POST", "/budget", map[string]any{"branch": branch, "category": "event", "title": "Hall", "amount": 1000, "currency": "KRW"}, http.StatusCreated)
+		return fmt.Sprintf("/budget/%d/approve", int(b["id"].(float64)))
+	}
+	me := call(t, env, manager, "GET", "/me", nil, http.StatusOK)
+	kr := me["budgetApprovers"].(map[string]any)["kr"].(map[string]any)
+	if me["approversSet"] != true || kr["from"] != "rules" || len(kr["ids"].([]any)) != 1 || kr["ids"].([]any)[0] != indra.id {
+		t.Fatalf("approvers: %v", me["budgetApprovers"])
+	}
+	one := ask(manager, "kr")
+	call(t, env, nursaule, "POST", one, nil, http.StatusConflict) // Seoul's is Индра's
+	call(t, env, indra, "POST", one, nil, http.StatusOK)
+	// Индра asks: nobody else approves for Seoul, so Нурсауле does.
+	own := ask(indra, "kr")
+	call(t, env, indra, "POST", own, nil, http.StatusConflict)
+	if in := call(t, env, nursaule, "GET", "/inbox", nil, http.StatusOK); in["toApprove"].(float64) != 1 {
+		t.Fatalf("inbox: %v", in)
+	}
+	call(t, env, nursaule, "POST", own, nil, http.StatusOK)
+	// Индра is away: Нурсауле approves Seoul's too.
+	set(t, env, "refunds.seoul_away", `true`)
+	call(t, env, nursaule, "POST", ask(manager, "kr"), nil, http.StatusOK)
 }

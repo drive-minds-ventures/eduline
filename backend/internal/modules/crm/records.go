@@ -613,7 +613,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			ref := refOf(et, it)
 			// The filter above already did this; checked again in case it was ignored: a row outside the person's
 			// scope never leaves the server.
-			if !scopeMatches(x.scope, ref) || !ownOK(x.scope, p, ref) || seen[key] ||
+			if !scopeMatches(x.scope, ref) || !ownOK(x.scope, p, ref) || seen[key] || refundHidden(p, ref) ||
 				(x.scope.Stages != nil && !slices.Contains(x.scope.Stages, ref.StageID)) {
 				continue
 			}

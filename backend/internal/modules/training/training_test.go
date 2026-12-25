@@ -33,6 +33,7 @@ type testEnv struct {
 	pool     *pgxpool.Pool
 	verifier *auth.Verifier
 	router   http.Handler
+	app      *server.App
 }
 
 func openTestEnv(t *testing.T) *testEnv {
@@ -63,7 +64,7 @@ func openTestEnv(t *testing.T) *testEnv {
 		Mail:    mail.Log("test@eduline.mn"),
 	}
 	app := server.New(d, v)
-	return &testEnv{pool: pool, verifier: v, router: app.Router}
+	return &testEnv{pool: pool, verifier: v, router: app.Router, app: app}
 }
 
 func (e *testEnv) token(t *testing.T, accountID, email string) string {

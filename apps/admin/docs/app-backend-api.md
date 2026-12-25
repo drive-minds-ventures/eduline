@@ -88,6 +88,7 @@ filters before pagination.
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?, details?}` · `POST` a new one | ✅ (photos: Cyber) |
 | Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
+| Refund amounts (1080) | `GET·PUT /admin/v1/crm/refunds/{id}` · `POST …/work-out` (nothing is saved) | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 | Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 | Сурагч шилжүүлэх, хүсэх (student handovers) | `/admin/v1/crm/handovers…`, every route and shape in `openapi.yaml`; rules below | ✅ |
@@ -129,10 +130,11 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 |---|---|
 | Апп page: users, chat inbox, posts, notifications | managers and admins |
 | Schools, groups and packages | admins |
-| Training centre (courses, classes, rosters) | admins and the Сургалт team's managers |
+| Training centre: courses, class setup, teachers | admins and the Сургалт team's managers |
+| Training centre: rosters, registration, marking contract and payment, attendance | the class's teacher, the team's managers, admins |
 | A student's app account and chat in their card | anyone who may open that Bitrix24 card; writing needs edit rights on it |
 | Санхүү: ask for a budget | team managers, directors (team `mgmt`), accountants, approvers, admins |
-| Санхүү: approve budget requests / payroll | the approvers set per branch in Санхүү → Тохиргоо (payroll defaults to directors and admins) |
+| Санхүү: approve budget requests / payroll | the approvers set per branch in Санхүү → Тохиргоо (budgets default to `refunds.approvers`, payroll to directors and admins) |
 | Санхүү: pay, hours, rules, contracts, ledger, reports | accountants of that branch (team `acc_mn` / `acc_kr`, or dashboard role accountant for both) |
 
 On top of these, the person's own API role (`admin`, `consultant`, `editor`, `viewer`; Тохиргоо → Ажилтнууд)
@@ -153,12 +155,22 @@ the person who did it.
 - **Contracts** come from Bitrix24: a deal in a WON stage of C3 Сургалт, C5 D4, C7 D2 mn or C9 D2 kr counts as
   signed in the month it moved there, credited to the deal's responsible person (staff can re-credit or exclude). A
   held deal that later moves to a failure stage is cancelled in the first month whose payroll isn't approved yet.
-- **When a D2 contract's bonus counts** (`bonus_basis`, contract sync). D2 Солонгос: the month it was signed; taken back
-  when a university accepted the student and they decided to enroll in none (`bonus_lost_at`). A postponed enrolment or
-  a refused visa does not take it back. D2 Монгол: the month the visa is approved after a university accepted the
-  student (`bonus_at`); contracts already paid at signing keep that rule. An accountant can keep a bonus that would be
-  taken back (`bonusKept`). What the Mongolia team loses a bonus for is still open; a cancelled contract takes it
-  back as for everyone. Cancelled contracts and the income report are as before.
+- **When a bonus counts, and what takes it back** is the setting `bonus.rules` (admins), per programme: earned when the
+  contract is signed, the fee is paid or the visa is approved; taken back when the contract is cancelled and/or (Seoul)
+  when a university accepted the student and they enrol in none. Defaults: D2 and D4 Монгол at the visa, taken back on
+  cancelling; D2 Солонгос at signing, taken back only for enrolling in none; Сургалт at signing, taken back on cancelling.
+  Each contract keeps the rule it was added with (`bonus_basis`, `bonus_on_cancel`; `bonus_lost_at` when one is lost), so a change applies to new contracts.
+  An accountant can keep a bonus that would be taken back (`bonusKept`).
+- **No fines.** Minutes late and days absent come off as missed hours at the hourly rate (monthly pay ÷ weekdays in the
+  month ÷ `bonus.day_hours`). Overtime is paid at `bonus.overtime_rate` unless the person's own rule has a number.
+- **Pay days** (`bonus.pay_days`): one payroll run a month, paid on one or two days of the next month. Mongolia 5 and 20,
+  half of the net each; Seoul 10. The days and shares are fixed when the run is approved. `POST …/paid` takes `part`.
+- **Tax and insurance rates** (`bonus.tax_rates`) fill a new pay rule; existing rules keep theirs. Marked unconfirmed until
+  an admin ticks that an accountant checked them.
+- **Budget approvers**: those chosen in Санхүү → Тохиргоо, else the branch's refund approver (`refunds.approvers`, with
+  Mongolia's covering while `refunds.seoul_away` is on), else directors, else admins, with a warning on screen.
+- **Mediation fees** (`fin_mediation_fees`, D2 and D4 Монгол) are income on the day the student reaches the fee step. What
+  was received is listed beside it, with and without VAT (`refunds.vat_pct`), and is not added to income again.
 - **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
   bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
   approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
@@ -259,14 +271,15 @@ Access combines the person's API role (`app.staff_members` / JWT `StaffRole`: `v
 - **Teacher class ownership (`ensureClassOperatorAccess`):** admins and `surgalt` managers may mutate any class; `surgalt` teachers (`staff`) may only mutate unassigned classes or classes assigned to themselves (`app.teachers.account_id`).
 - **Students & guardians (`/v1/training/…`, `/v1/guardian/children/{id}/training…`):** students view the dynamic level chain, request/cancel placement assessments, enroll/cancel pending enrollments for their single eligible level, and view their own schedule/progress/attendance; linked guardians have read-only access to the child's training overview and attendance.
 
-### Known RBAC follow-up: accountant payment & contract confirmation
+### Payments, admissions and teachers
 
-In Bitrix24 (`apps/admin/shared/teams.ts` and `perms.ts`), Mongolia Accounting (`acc_mn`, role `accountant`) owns the Сургалт payment stage (`deal(3)`, `C3:UC_OQQN2T`) and `canConfirmFee` is restricted to `accountant`, `manager`, and `admin`. In `/admin/v1/training` today, `PATCH /classes/{id}/enrollments/{studentId}` (`markPaid`, `markContracted`, and `pending -> active` activation) still sits inside `canOperate`, which currently:
-
-1. Excludes `acc_mn` accountants (they are not on team `surgalt`, and `canOperate` excludes `accountant`), and
-2. Allows `surgalt` teachers on their own classes to toggle `markPaid`, `markContracted`, and activate pending enrollments.
-
-Before changing this, decide whether `acc_mn` accountants should receive scoped access to view `/training` rosters and confirm payment/contract/activation (`markPaid`, `markContracted`, `pending -> active`) while restricting `markPaid` (and optionally activation) away from regular teachers.
+- **Teachers register students and mark contracts and payments** on their own classes, as the process map says (CP-020,
+  CP-021; owner, 25 Dec 2026). A payment a teacher marks leaves an open invoice for accounting to reconcile.
+- **Class payments** (`training/periods.go`, `app.training_periods`): one row per student and class length. Job
+  `training.periods` runs every 3 hours: it records the next class `times.academy_invoice_day` days after the current one
+  starts, asks finance for an invoice, and pauses students past the due day. `GET /classes/{id}/payments`, `GET /payments`
+  (everyone waiting) and `POST /payments/{id}/{paid|continue|stop}`; `continue` and `stop` need a reason.
+- **Teachers list**: `GET /teachers/setup`, `POST /teachers`, `PATCH /teachers/{id}` (admins and Сургалт managers).
 
 ### Training walkthrough
 

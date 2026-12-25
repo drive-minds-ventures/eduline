@@ -486,6 +486,7 @@ const mn = {
   },
   // Server refusals (ApiError.code) in words staff can act on; unknown codes fall back to the server's message.
   errors: {
+    payment_decision_needed: 'Төлбөр нь дутуу тул зогссон. «Төлбөр» хэсэгт төлсөн гэж тэмдэглэх, эсвэл шалтгаантай шийднэ үү.',
     forbidden: 'Танд энэ үйлдлийг хийх эрх алга. Зөвхөн өөрийн ангид өөрчлөлт хийх боломжтой.',
     not_found: 'Олдсонгүй. Хуудсаа шинэчлээд дахин оролдоно уу.',
     active_enrollment_exists: 'Сурагч өөр ангид идэвхтэй, хүлээгдэж буй эсвэл түр зогссон бүртгэлтэй байна.',
@@ -1093,6 +1094,7 @@ const en: TrainingDict = {
     gradingStartBtn: 'Grade students',
   },
   errors: {
+    payment_decision_needed: 'Stopped for a missing payment. Mark it paid under Payments, or decide there with a reason.',
     forbidden: "You don't have permission for this. You can only change your own classes.",
     not_found: 'Not found. Refresh the page and try again.',
     active_enrollment_exists: 'The student already has an active, pending, or paused place in another class.',
@@ -1428,6 +1430,7 @@ const ko: TrainingDict = {
     gradingStartBtn: '성적 입력',
   },
   errors: {
+    payment_decision_needed: '수강료 미납으로 중지된 학생입니다. ‘수강료’에서 납부로 표시하거나 이유와 함께 결정하세요.',
     forbidden: '이 작업을 할 권한이 없습니다. 본인 반만 변경할 수 있습니다.',
     not_found: '찾을 수 없습니다. 페이지를 새로고침한 뒤 다시 시도하세요.',
     active_enrollment_exists: '학생이 다른 반에 수강 중이거나 신청 대기 또는 휴원 상태입니다.',

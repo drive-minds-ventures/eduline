@@ -30,9 +30,8 @@ export const CONTRACT_TONE: Record<TrainingEnrollment['contractStatus'], 'succes
 
 const LOW_RATE = 0.8;
 
-export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading = false, onOpenStudent, closePanelRef }: {
+export function ClassPeople({ detail, readOnly, readyForGrading = false, onOpenStudent, closePanelRef }: {
   detail: AdminTrainingClassDetail;
-  canManageClass: boolean;
   readOnly: boolean;
   readyForGrading?: boolean;
   onOpenStudent: (studentId: string) => void;
@@ -98,7 +97,8 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
   const effectiveSelectedPending = selectedPending.filter((id) => pendingIds.has(id));
   const effectiveSelectedActive = selectedActive.filter((id) => activeIds.has(id));
   const busy = patchEnroll.isPending;
-  const canManageAdmissions = canManageClass && !readOnly;
+  // The class's own teacher registers students and marks them paid too (process map CP-020, CP-021).
+  const canManageAdmissions = !readOnly;
   const canEnrollMore = canManageAdmissions && (detail.status === 'open' || detail.status === 'in_progress');
   const canHandlePending = canManageAdmissions && (detail.status === 'open' || detail.status === 'in_progress' || detail.status === 'full');
 
@@ -180,7 +180,6 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
       {showEnroll && (
         <EnrollStudentPanel
           detail={detail}
-          canManageClass={canManageClass}
           onClose={() => setShowEnroll(false)}
           onEnrolled={() => { invalidateRoster(); setShowEnroll(false); }}
         />
@@ -190,7 +189,7 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
         <p className="muted">{a.nobodyYet}</p>
       ) : (
         <>
-          {/* 1. Pending registrations queue (full controls for managers; quiet summary for teachers) */}
+          {/* 1. Pending registrations queue (the class's teacher and managers; a count for the rest) */}
           {pending.length > 0 && canManageAdmissions && (
             <section className="tr-roster-group tr-roster-pending">
               <div className="tr-group-head">
@@ -303,8 +302,8 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
                       <span className="att-who">
                         <span className="tr-student-name">
                           <b>{e.fullName}</b>
-                          {canManageClass && !e.paidAt && <Badge tone="warning">{tr.unpaid}</Badge>}
-                          {canManageClass && e.contractStatus !== 'signed' && contractBadge(e)}
+                          {canManageAdmissions && !e.paidAt && <Badge tone="warning">{tr.unpaid}</Badge>}
+                          {canManageAdmissions && e.contractStatus !== 'signed' && contractBadge(e)}
                         </span>
                         <small className="muted">{shortDate(e.enrolledAt, lang)}</small>
                       </span>
@@ -411,8 +410,8 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
   );
 }
 
-function EnrollStudentPanel({ detail, canManageClass, onClose, onEnrolled }: {
-  detail: AdminTrainingClassDetail; canManageClass: boolean; onClose: () => void; onEnrolled: () => void;
+function EnrollStudentPanel({ detail, onClose, onEnrolled }: {
+  detail: AdminTrainingClassDetail; onClose: () => void; onEnrolled: () => void;
 }) {
   const tr = useTrainingT();
   const a = useAppT();

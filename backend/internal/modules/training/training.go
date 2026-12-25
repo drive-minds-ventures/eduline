@@ -41,10 +41,11 @@ type Module struct {
 	guard  GuardianChecker
 	tell   ActivityTeller
 	notify Notifier
+	now    func() time.Time
 }
 
 func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller, notify Notifier) *Module {
-	return &Module{d: d, guard: guard, tell: tell, notify: notify}
+	return &Module{d: d, guard: guard, tell: tell, notify: notify, now: time.Now}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -95,6 +96,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/students/{studentId}/attendance", httpx.H(m.adminGetTrainingStudentAttendance))
 			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
 			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
+			r.Get("/classes/{id}/payments", httpx.H(m.adminListClassPayments))
+			r.Get("/payments", httpx.H(m.adminListWaitingPayments))
 			r.Get("/assessments", httpx.H(m.adminListAssessments))
 			r.Get("/placement-test", httpx.H(m.adminGetPlacementTest))
 			r.Get("/placement-test/attempts/{id}", httpx.H(m.adminGetPlacementTestAttempt))
@@ -106,6 +109,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canOperate))
 			r.Patch("/students/{studentId}/eligibility", httpx.H(m.adminSetStudentEligibility))
+			// A teacher registers students to their own classes and marks them paid (process map CP-020, CP-021).
+			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
+			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
+			r.Post("/payments/{id}/{action}", httpx.H(m.adminPaymentAction))
 			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
 			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
 			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
@@ -117,13 +124,14 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
 		})
 
-		// Catalog and admissions management: admins and surgalt managers only.
+		// Catalog and teachers: admins and surgalt managers only.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
-			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
-			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
+			r.Get("/teachers/setup", httpx.H(m.adminTeacherSetup))
+			r.Post("/teachers", httpx.H(m.adminCreateTeacher))
+			r.Patch("/teachers/{id}", httpx.H(m.adminPatchTeacher))
 			r.Post("/courses", httpx.H(m.adminCreateCourse))
 			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
 			r.Put("/courses/{id}/steps", httpx.H(m.adminPutCourseSteps))

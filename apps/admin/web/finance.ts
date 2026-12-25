@@ -9,7 +9,7 @@ import type {
   FinAccess, FinBonusPart, FinBonusPlan, FinBranch, FinBudgetRequest, FinContract, FinCurrency, FinDeduction, FinEmployee, FinInbox,
   FinLedgerRow, FinMe as FinMeApi, FinPartResult, FinPayLine, FinPayRule, FinPlanVersion, FinReportRow, FinReversalLine, FinRuleVersion,
   FinRun, FinRunAnswer, FinSettings as FinSettingsApi, FinSummary, FinTier, FinTierLine, FinTimesheet, FinTotal,
-  FinPayment, FinPaymentTotal, FinPayMethod, FinMonthClose,
+  FinPayment, FinPaymentTotal, FinPayMethod, FinMonthClose, FinMediationLine, FinPayout,
 } from '@eduline/api';
 
 // The shapes come from the API contract (backend/api/openapi.yaml → @eduline/api); these are the dashboard's names for them.
@@ -39,6 +39,8 @@ export type Total = FinTotal;
 export type RunStatus = FinRun['status'];
 export type Run = FinRun;
 export type RunAnswer = FinRunAnswer;
+export type Payout = FinPayout;
+export type MediationLine = FinMediationLine;
 export type ContractRow = FinContract;
 export type LedgerRow = FinLedgerRow;
 export type Payment = FinPayment;
@@ -112,18 +114,9 @@ export const PLAN_PRESETS: Record<'consultant' | 'marketing' | 'simple', (cur: C
     tiers: [{ upToPct: pct(100), amount: 50_000 }, { upToPct: null, amount: 100_000 }] }] }),
 };
 
-/** Mongolia's НДШ and ХХОАТ for a month: 11.5% of gross up to ten minimum wages, then 10% of what is left. From 2027 the
- *  minimum wage is 1,000,000₮ (792,000₮ before) and the first 792,000₮ a month isn't taxed. Only a starting point:
- *  the accountant checks them and saves the rule. */
-export const mnDeductions = (month: string): Deduction[] => [
-  { name: 'НДШ', pct: 11.5, base: 'gross', cap: month >= '2027-01' ? 1_150_000 : 910_800, free: 0 },
-  { name: 'ХХОАТ', pct: 10, base: 'remaining', cap: 0, free: month >= '2027-01' ? 792_000 : 0 },
-];
-
-export const blankRule = (currency: Currency, month = monthOf()): PayRule => ({
-  currency, hourlyWage: 0, monthlyBase: 0, overtimeMultiplier: 1.5, latePerMinute: 0, latePerTime: 0, absencePerDay: 0,
-  // Seoul's are set by the accountant.
-  deductions: currency === 'MNT' ? mnDeductions(month) : [],
+/** A new pay rule: the company's overtime rate (0), and the month's tax rates from Settings → Rules. */
+export const blankRule = (currency: Currency, deductions: Deduction[] = []): PayRule => ({
+  currency, hourlyWage: 0, monthlyBase: 0, overtimeMultiplier: 0, latePerMinute: 0, latePerTime: 0, absencePerDay: 0, deductions,
 });
 
 /** Students per tier at a given count, for the plan editor's live example. */

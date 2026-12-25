@@ -7,6 +7,7 @@ package finance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -33,6 +34,9 @@ type Run struct {
 	ApprovedAt   *time.Time `json:"approvedAt"`
 	PaidBy       *string    `json:"paidBy"`
 	PaidAt       *time.Time `json:"paidAt"`
+	// Payouts: the days it goes out on, kept when it is approved (policy.go). A payroll approved before there were pay
+	// days has none and is paid at once.
+	Payouts []Payout `json:"-"`
 }
 
 func (m *Module) run(ctx context.Context, branch string, month time.Time) (*Run, error) {
@@ -42,12 +46,12 @@ func (m *Module) run(ctx context.Context, branch string, month time.Time) (*Run,
 // loadRun: the branch's payroll for the month, or nil when it hasn't been calculated.
 func loadRun(ctx context.Context, q querier, branch string, month time.Time) (*Run, error) {
 	var r Run
-	var lines, totals []byte
+	var lines, totals, payouts []byte
 	var mo time.Time
 	err := q.QueryRow(ctx, `
-		select id, branch, month, status, lines, totals, calculated_by::text, calculated_at, approved_by::text, approved_at, paid_by::text, paid_at
+		select id, branch, month, status, lines, totals, calculated_by::text, calculated_at, approved_by::text, approved_at, paid_by::text, paid_at, payouts
 		from app.fin_payroll_runs where branch = $1 and month = $2`, branch, month).
-		Scan(&r.ID, &r.Branch, &mo, &r.Status, &lines, &totals, &r.CalculatedBy, &r.CalculatedAt, &r.ApprovedBy, &r.ApprovedAt, &r.PaidBy, &r.PaidAt)
+		Scan(&r.ID, &r.Branch, &mo, &r.Status, &lines, &totals, &r.CalculatedBy, &r.CalculatedAt, &r.ApprovedBy, &r.ApprovedAt, &r.PaidBy, &r.PaidAt, &payouts)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}
@@ -60,6 +64,11 @@ func loadRun(ctx context.Context, q querier, branch string, month time.Time) (*R
 	}
 	if err := json.Unmarshal(totals, &r.Totals); err != nil {
 		return nil, err
+	}
+	if payouts != nil {
+		if err := json.Unmarshal(payouts, &r.Payouts); err != nil {
+			return nil, err
+		}
 	}
 	return &r, nil
 }
@@ -194,7 +203,18 @@ func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) erro
 		return err
 	}
 	a := accessFrom(ctx)
-	toPay, err := unpaid(ctx, m.d.DB, run)
+	payouts := run.Payouts
+	if run.Status == "none" || run.Status == "draft" {
+		// Not approved yet: the days it would go out on.
+		month, err := parseMonth(run.Month)
+		if err != nil {
+			return err
+		}
+		if payouts, err = m.payoutsFor(ctx, run.Branch, month); err != nil {
+			return err
+		}
+	}
+	parts, err := payoutStates(ctx, m.d.DB, run, payouts)
 	if err != nil {
 		return err
 	}
@@ -207,7 +227,7 @@ func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) erro
 		s := monthKey(*locked)
 		lockedMonth = &s
 	}
-	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth, "changes": changes, "stale": stale, "toPay": toPay,
+	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth, "changes": changes, "stale": stale, "toPay": stillToPay(parts), "payouts": parts,
 		"can": map[string]bool{
 			"calculate": !a.ReadOnly && a.keepsBooks(run.Branch) && (run.Status == "none" || run.Status == "draft"),
 			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft" && !stale && !calculatedBy(run, a),
@@ -280,43 +300,95 @@ func (m *Module) owedBefore(ctx context.Context, branch string, month time.Time)
 	return out, rows.Err()
 }
 
-// unpaid: the take-home pay per currency that no standing payment covers yet. A voided payment doesn't count, so what
-// it paid can be paid again.
-func unpaid(ctx context.Context, q querier, run *Run) ([]ToPay, error) {
-	out := []ToPay{}
-	if run.ID == 0 {
-		return out, nil
-	}
-	rows, err := q.Query(ctx, `select distinct currency from app.fin_payments where payroll_run_id = $1 and voided_at is null`, run.ID)
-	if err != nil {
-		return nil, err
-	}
-	paid, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range run.Totals {
-		if slices.Contains(paid, t.Currency) {
-			continue
-		}
-		// Added up from the lines: a payroll approved before negative pay was carried over has it inside its totals.
-		p := ToPay{Currency: t.Currency}
-		for _, l := range run.Lines {
-			if l.Currency == t.Currency {
-				p.Amount += max(l.Net, 0)
-			}
-		}
-		if p.Amount > 0 {
-			out = append(out, p)
-		}
-	}
-	return out, nil
-}
-
 // ToPay: what is still to leave the bank for a payroll, in one currency.
 type ToPay struct {
 	Currency string `json:"currency"`
 	Amount   int64  `json:"amount"`
+}
+
+// PayoutState is one of a payroll's payments as the dashboard shows it. PaidOn is set once every currency of it has a
+// standing payment.
+type PayoutState struct {
+	Part    int              `json:"part"` // 1, 2
+	On      string           `json:"on"`
+	Pct     float64          `json:"pct"`
+	Totals  []ToPay          `json:"totals"`
+	People  map[string]int64 `json:"people"` // employee id → their part
+	Unpaid  []ToPay          `json:"unpaid"`
+	PaidOn  *string          `json:"paidOn"`
+	payment bool             // a standing payment covers some of it
+}
+
+// payoutStates: each part of the payroll and what of it no standing payment covers yet. A voided payment doesn't count,
+// so what it paid can be paid again; a payment without a part covered its whole currency.
+func payoutStates(ctx context.Context, q querier, run *Run, payouts []Payout) ([]PayoutState, error) {
+	if len(payouts) == 0 {
+		payouts = []Payout{{Pct: 100}}
+	}
+	type paid struct {
+		part     *int
+		currency string
+		on       string
+	}
+	var done []paid
+	if run.ID != 0 {
+		rows, err := q.Query(ctx, `select payout, currency, to_char(paid_on, 'YYYY-MM-DD') from app.fin_payments where payroll_run_id = $1 and voided_at is null order by paid_on`, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		if done, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (p paid, err error) {
+			err = r.Scan(&p.part, &p.currency, &p.on)
+			return p, err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	out := []PayoutState{}
+	for i, p := range payouts {
+		s := PayoutState{Part: i + 1, On: p.On, Pct: p.Pct, Totals: []ToPay{}, Unpaid: []ToPay{}, People: map[string]int64{}}
+		for _, t := range run.Totals {
+			// Added up from the lines: a payroll approved before negative pay was carried over has it inside its totals.
+			due := ToPay{Currency: t.Currency}
+			for _, l := range run.Lines {
+				if l.Currency == t.Currency {
+					s.People[l.EmployeeID] = partOf(l.Net, payouts, i)
+					due.Amount += s.People[l.EmployeeID]
+				}
+			}
+			if due.Amount == 0 {
+				continue
+			}
+			s.Totals = append(s.Totals, due)
+			if j := slices.IndexFunc(done, func(d paid) bool { return d.currency == t.Currency && (d.part == nil || *d.part == s.Part) }); j >= 0 {
+				s.payment = true
+				if s.PaidOn == nil || done[j].on > *s.PaidOn {
+					s.PaidOn = &done[j].on
+				}
+			} else {
+				s.Unpaid = append(s.Unpaid, due)
+			}
+		}
+		if len(s.Unpaid) > 0 {
+			s.PaidOn = nil
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// stillToPay adds up what the parts have left, per currency.
+func stillToPay(parts []PayoutState) []ToPay {
+	out := []ToPay{}
+	for _, p := range parts {
+		for _, u := range p.Unpaid {
+			if i := slices.IndexFunc(out, func(t ToPay) bool { return t.Currency == u.Currency }); i >= 0 {
+				out[i].Amount += u.Amount
+			} else {
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }
 
 type querier interface {
@@ -523,9 +595,13 @@ func (m *Module) compute(ctx context.Context, branch string, month time.Time) ([
 	}
 	slices.SortFunc(sortedPrior, func(a, b time.Time) int { return a.Compare(b) })
 
+	policy, err := m.payPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
 	lines := make([]PayLine, 0, len(emps))
 	for _, e := range emps {
-		in := Input{EmployeeID: e.ID, Name: e.Name, Position: e.Position, Timesheet: sheets[e.ID], Contracts: cs, Period: period, Cancelled: cancelled, Owed: owed[e.ID]}
+		in := Input{EmployeeID: e.ID, Name: e.Name, Position: e.Position, Timesheet: sheets[e.ID], Contracts: cs, Period: period, Cancelled: cancelled, Owed: owed[e.ID], Policy: policy}
 		rule, err := m.ruleAt(ctx, e.ID, month)
 		if err != nil {
 			return nil, err
@@ -627,14 +703,15 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	switch action {
 	case "approve":
 		allowed, from = slices.Contains(a.PayrollApprover, branch), "draft"
-		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now()
+		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now(), payouts = $5
 			where branch = $1 and month = $2 and status = 'draft' and calculated_by is distinct from $3 and calculated_at = $4`
 	case "paid":
 		allowed, from = a.keepsBooks(branch), "approved"
-		sql = `update app.fin_payroll_runs set status = 'paid', paid_by = $3, paid_at = now() where branch = $1 and month = $2 and status = 'approved'`
+		// Locked first, so two presses can't both record a payment; it becomes paid once nothing is left (below).
+		sql = `update app.fin_payroll_runs set paid_by = $3 where branch = $1 and month = $2 and status = 'approved'`
 	case "reopen":
 		allowed, from = a.Admin, "approved"
-		sql = `update app.fin_payroll_runs set status = 'draft', approved_by = null, approved_at = null, paid_by = null, paid_at = null where branch = $1 and month = $2 and status = 'approved' and $3::uuid is not null`
+		sql = `update app.fin_payroll_runs set status = 'draft', approved_by = null, approved_at = null, paid_by = null, paid_at = null, payouts = null where branch = $1 and month = $2 and status = 'approved' and $3::uuid is not null`
 	}
 	if !allowed {
 		return httpx.ErrForbidden
@@ -650,6 +727,7 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 		PaidOn    string `json:"paidOn"`
 		Method    string `json:"method"`
 		Reference string `json:"reference"`
+		Part      int    `json:"part"` // 1 or 2: only that pay day's part; 0 = everything still unpaid
 		// CalculatedAt: the calculation the approver had on screen; another one since then has to be looked at first.
 		CalculatedAt *time.Time `json:"calculatedAt"`
 	}
@@ -691,7 +769,11 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 				return conflict("later_month_approved", "Someone's pay is carried over between months, and a later month is already approved. Reopen that one first.")
 			}
 		}
-		args = append(args, *run.CalculatedAt) // only the calculation checked here
+		payouts, err := m.payoutsFor(ctx, branch, month)
+		if err != nil {
+			return err
+		}
+		args = append(args, *run.CalculatedAt, payoutsJSON(payouts)) // only the calculation checked here
 	}
 	if action == "reopen" && textIn(note.Note, 500) == "" {
 		return httpx.BadRequest("write why the payroll is reopened")
@@ -715,7 +797,7 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 			return conflict("wrong_status", "The payroll must be "+from+" for this.")
 		}
 		if action == "paid" {
-			// The take-home pay leaves the bank as one payment per currency.
+			// The take-home pay leaves the bank as one payment per currency, on each pay day.
 			on := time.Now().In(Zone(branch)).Format("2006-01-02")
 			if note.PaidOn != "" {
 				if _, err := parseDate(note.PaidOn); err != nil {
@@ -727,16 +809,59 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 			if err != nil {
 				return err
 			}
-			due, err := unpaid(ctx, tx, run)
+			parts, err := payoutStates(ctx, tx, run, run.Payouts)
 			if err != nil {
 				return err
 			}
-			for _, t := range due {
-				if _, err := recordPayment(r, tx, a.AccountID, paymentIn{Branch: branch, Direction: "out", Kind: "payroll", Amount: float64(t.Amount),
-					Currency: t.Currency, PaidOn: on, Method: note.Method, Reference: note.Reference, Description: "Цалин " + monthKey(month),
-					Note: note.Note}, nil, &run.ID); err != nil {
+			if note.Part < 0 || note.Part > len(parts) {
+				return httpx.BadRequest("there is no such pay day in this payroll")
+			}
+			if note.Part > 0 && len(parts[note.Part-1].Unpaid) == 0 {
+				return conflict("part_paid", "This pay day is already recorded as paid.")
+			}
+			pay := func(due []ToPay, part *int, what string) error {
+				for _, t := range due {
+					id, err := recordPayment(r, tx, a.AccountID, paymentIn{Branch: branch, Direction: "out", Kind: "payroll", Amount: float64(t.Amount),
+						Currency: t.Currency, PaidOn: on, Method: note.Method, Reference: note.Reference, Description: "Цалин " + monthKey(month) + what,
+						Note: note.Note}, nil, &run.ID)
+					if err != nil {
+						return err
+					}
+					if _, err := tx.Exec(ctx, `update app.fin_payments set payout = $2 where id = $1`, id, part); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+			if note.Part == 0 && !slices.ContainsFunc(parts, func(p PayoutState) bool { return p.payment }) {
+				// Everything at once.
+				if err := pay(stillToPay(parts), nil, ""); err != nil {
 					return err
 				}
+			} else {
+				for i := range parts {
+					if note.Part != 0 && note.Part != parts[i].Part {
+						continue
+					}
+					what := ""
+					if len(parts) > 1 {
+						what = fmt.Sprintf(" (%d/%d)", parts[i].Part, len(parts))
+					}
+					if err := pay(parts[i].Unpaid, &parts[i].Part, what); err != nil {
+						return err
+					}
+				}
+			}
+			if parts, err = payoutStates(ctx, tx, run, run.Payouts); err != nil {
+				return err
+			}
+			if len(stillToPay(parts)) == 0 {
+				_, err = tx.Exec(ctx, `update app.fin_payroll_runs set status = 'paid', paid_at = now() where id = $1`, run.ID)
+			} else {
+				_, err = tx.Exec(ctx, `update app.fin_payroll_runs set paid_by = null where id = $1`, run.ID)
+			}
+			if err != nil {
+				return err
 			}
 		}
 		if action == "reopen" {
@@ -758,7 +883,7 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 				return conflict("partly_paid", "Part of this payroll is already paid. Void that payment first.")
 			}
 		}
-		return audit.Log(ctx, tx, a.AccountID, "finance.payroll."+action, "finance:payroll:"+branch+":"+monthKey(month), map[string]any{"note": textIn(note.Note, 500)})
+		return audit.Log(ctx, tx, a.AccountID, "finance.payroll."+action, "finance:payroll:"+branch+":"+monthKey(month), map[string]any{"note": textIn(note.Note, 500), "part": note.Part})
 	})
 	if err != nil {
 		return err
