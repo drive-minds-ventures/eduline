@@ -98,14 +98,14 @@ components:
       type: object
       required: [process, title, milestones, current, finished, applications]
       properties:
-        process: { type: integer, description: 'The smart process (1038, 1042, 1046, 1050)' }
+        process: { type: integer, description: 'The smart process (1042, 1046, 1050)' }
         title: { type: string, example: Их сургууль }
         milestones:
           type: array
           items: { type: object, required: [key, title], properties: { key: { type: string, example: visa }, title: { type: string, example: Виз } } }
         current: { type: integer, description: The furthest milestone an application still on its way has reached (index into milestones) }
         finished: { type: boolean, description: The last milestone is done }
-        applications: { type: array, items: { $ref: '#/components/schemas/Application' }, description: 'One per university (Сургалт: one); still on its way first' }
+        applications: { type: array, items: { $ref: '#/components/schemas/Application' }, description: One per university; still on its way first }
     Application:
       type: object
       required: [key, school, milestone, step, stepIndex, stepTotal, waitingOn, action, outcome, items, movedAt]
@@ -4041,7 +4041,7 @@ paths:
     get:
       summary: The student's journey after the contract (smart-process items on their contact)
       description: >-
-        One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per
+        One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль): its milestones (one per
         pipeline) and, per university, where the application stands in plain words. Staff stage names never come
         out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
       tags: [journey]

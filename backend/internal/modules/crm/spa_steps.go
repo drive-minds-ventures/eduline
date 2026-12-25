@@ -54,12 +54,11 @@ type spaStage struct {
 	SPAStep
 }
 
-// SPAProcess is one smart process: the student's milestones after the contract.
+// SPAProcess is one smart process: the student's milestones after the contract, one application per university.
 type SPAProcess struct {
 	EntityTypeID int
 	Title        string
 	Milestones   []SPAMilestone
-	PerSchool    bool // one application per university (else one track, e.g. Сургалт)
 }
 
 func you(label, action string) SPAStep {
@@ -89,10 +88,11 @@ const (
 	pay  = "pay"
 )
 
-// SPAProcesses: D4 Хэлний бэлтгэл (1042), D2 Mongolia (1046), D2 Seoul (1050), Сургалт (1038). Pipelines left out
+// SPAProcesses: D4 Хэлний бэлтгэл (1042), D2 Mongolia (1046), D2 Seoul (1050). Сургалт (1038) is not here: a training
+// student's level is their class in the dashboard (modules/training), which also tells them. Pipelines left out
 // (Солонгос дугаар: a phone bill) are not shown and send no push.
 var SPAProcesses = []SPAProcess{
-	{EntityTypeID: 1042, Title: "Хэлний бэлтгэл", PerSchool: true, Milestones: []SPAMilestone{
+	{EntityTypeID: 1042, Title: "Хэлний бэлтгэл", Milestones: []SPAMilestone{
 		{Key: "school", Title: "Сургууль", Categories: []int{19}, Steps: []spaStage{
 			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_RSS1BZ", you("Бичиг баримт бүрдүүлэх", docs)),
@@ -146,7 +146,7 @@ var SPAProcesses = []SPAProcess{
 			st("UC_11GMBR", quiet(end("Хөтөлбөр дууссан", OutcomeStopped))),
 		}},
 	}},
-	{EntityTypeID: 1046, Title: "Их сургууль", PerSchool: true, Milestones: []SPAMilestone{
+	{EntityTypeID: 1046, Title: "Их сургууль", Milestones: []SPAMilestone{
 		{Key: "school", Title: "Сургууль", Categories: []int{25}, Steps: []spaStage{
 			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_DGBEVJ", you("Бичиг баримт бүрдүүлэх", docs)),
@@ -174,7 +174,7 @@ var SPAProcesses = []SPAProcess{
 			st("FAIL", end("Виз гараагүй", OutcomeRejected)),
 		}},
 	}},
-	{EntityTypeID: 1050, Title: "Их сургууль", PerSchool: true, Milestones: []SPAMilestone{
+	{EntityTypeID: 1050, Title: "Их сургууль", Milestones: []SPAMilestone{
 		// Mongolia's papers (33) and the application in Korea (27) run side by side, one of each per school.
 		{Key: "school", Title: "Сургууль", Categories: []int{27, 33}, Steps: []spaStage{
 			st("DT1050_33:NEW", you("Монголоос бичиг баримт бүрдүүлэх", docs)),
@@ -205,38 +205,6 @@ var SPAProcesses = []SPAProcess{
 			st("FAIL", end("Элсэлт цуцлагдсан", OutcomeStopped)),
 		}},
 	}},
-	{EntityTypeID: 1038, Title: "Сургалт", Milestones: trainingLevels()},
-}
-
-// trainingLevels: Сургалт's six level pipelines, each A then B then the exam. A level that is passed moves on to
-// the next level's pipeline (the same item).
-func trainingLevels() []SPAMilestone {
-	cats := []int{15, 29, 49, 51, 53, 55}
-	// Each level's own stage ids: A waiting, A, B waiting, B, exam.
-	ids := [][5]string{
-		{"NEW", "PREPARATION", "CLIENT", "UC_CRC79P", "UC_4N0719"},
-		{"NEW", "PREPARATION", "CLIENT", "UC_0UIEOA", "UC_M3UG4Z"},
-		{"NEW", "PREPARATION", "CLIENT", "UC_SXEF2R", "UC_16O5PO"},
-		{"NEW", "PREPARATION", "CLIENT", "UC_29SLL2", "UC_RPMVKQ"},
-		{"NEW", "PREPARATION", "CLIENT", "UC_THTGLD", "UC_Q9ILE8"},
-		{"NEW", "PREPARATION", "CLIENT", "UC_TOD1DX", "UC_EMTMM4"},
-	}
-	out := make([]SPAMilestone, len(cats))
-	for i, cat := range cats {
-		n := i + 1
-		out[i] = SPAMilestone{Key: fmt.Sprintf("level%d", n), Title: fmt.Sprintf("%d-р түвшин", n), Categories: []int{cat},
-			Steps: []spaStage{
-				st(ids[i][0], quiet(us(fmt.Sprintf("%dA анги эхлэхийг хүлээж байна", n)))),
-				st(ids[i][1], quiet(us(fmt.Sprintf("%dA ангид суралцаж байна", n)))),
-				st(ids[i][2], quiet(us(fmt.Sprintf("%dB анги эхлэхийг хүлээж байна", n)))),
-				st(ids[i][3], quiet(us(fmt.Sprintf("%dB ангид суралцаж байна", n)))),
-				st(ids[i][4], you("Түвшний шалгалт өгөх", "")),
-			}, Ends: []spaStage{
-				st("SUCCESS", end(fmt.Sprintf("%d-р түвшин төгссөн", n), OutcomeDone)),
-				st("FAIL", quiet(end("Сургалтаас гарсан", OutcomeStopped))),
-			}}
-	}
-	return out
 }
 
 // SPAProcessOf: the process for an entity type, or nil.

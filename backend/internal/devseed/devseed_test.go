@@ -255,7 +255,7 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 	if err := devseed.Demo(ctx, env.Deps); err != nil {
 		t.Fatal(err)
 	}
-	for slug, et := range map[string]int{"language": 1042, "university-mn": 1046, "university-kr": 1050, "academy": 1038} {
+	for slug, et := range map[string]int{"language": 1042, "university-mn": 1046, "university-kr": 1050} {
 		t.Run(slug, func(t *testing.T) {
 			var account string
 			var contact int64

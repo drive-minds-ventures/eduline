@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +50,6 @@ const (
 	SPAGoodNewsTitle = "Баяр хүргэе! 🎉"
 	SPAYourTurnTitle = "Танаас хүлээгдэж буй алхам"
 	SPAMovedTitle    = "Элсэлтийн явц шинэчлэгдлээ"
-	TrainingTitle    = "Сургалтын явц шинэчлэгдлээ"
 )
 
 // spaPush: the push for a smart-process stage. shown=false for stages the student doesn't see; quiet=true for the
@@ -66,8 +64,6 @@ func spaPush(stageID string) (title, body string, quiet, shown bool) {
 		title = SPAGoodNewsTitle
 	case place.WaitingOn == crm.WaitYou:
 		title = SPAYourTurnTitle
-	case strings.HasPrefix(stageID, fmt.Sprintf("DT%d_", bitrix.SPACourse)):
-		title = TrainingTitle
 	default:
 		title = SPAMovedTitle
 	}
@@ -135,8 +131,6 @@ type linkedStudent struct {
 // spaGroupOf maps a Bitrix smart-process entityTypeId to its Eduline program group.
 func spaGroupOf(et int) string {
 	switch et {
-	case bitrix.SPACourse:
-		return "academy"
 	case bitrix.SPALanguage:
 		return "language"
 	case bitrix.SPADegreeMN, bitrix.SPADegreeKR:

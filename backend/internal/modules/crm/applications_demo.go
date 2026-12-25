@@ -12,7 +12,6 @@ type demoItem struct {
 }
 
 var demoApplications = map[string][]demoItem{
-	"academy": {{1, "DT1038_29:UC_0UIEOA", ""}},
 	"language": {
 		{1, "DT1042_19:SUCCESS", "Ёнсэй"},
 		{2, "DT1042_21:PREPARATION", "Ёнсэй"},
