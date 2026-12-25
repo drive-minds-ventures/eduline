@@ -35,13 +35,14 @@ type ActivityTeller interface {
 }
 
 type Module struct {
-	d     *deps.Deps
-	guard GuardianChecker
-	tell  ActivityTeller
+	d      *deps.Deps
+	guard  GuardianChecker
+	tell   ActivityTeller
+	notify Notifier
 }
 
-func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller) *Module {
-	return &Module{d: d, guard: guard, tell: tell}
+func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller, notify Notifier) *Module {
+	return &Module{d: d, guard: guard, tell: tell, notify: notify}
 }
 
 func (m *Module) Routes(r chi.Router) {

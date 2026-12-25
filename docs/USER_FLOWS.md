@@ -187,8 +187,15 @@ on, else the application. The school's answer, yes or no, always wins.
 
 ### Сургалт (1038)
 
-Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the exam and finished-level pushes but **not
-the levels on screen** (gap 3).
+Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. **None of it reaches the student.** The
+dashboard's classes own a training student's level (Bel, 25 Dec 2026): the app and the parent's view show the class, and the
+pushes come from what staff do on the class page (`backend/internal/modules/training/notify.go`):
+
+| Staff, on the class page | The student is told |
+|---|---|
+| Mark the last chapter before the "… шалгалт" step done | Only the level exam is left (once per class) |
+| Mark the exam passed | Level finished, and which level's class to choose next |
+| Mark the exam failed | The result, and to choose a class to repeat the level |
 
 ### Which papers are asked for, and when
 
@@ -220,7 +227,7 @@ move only changes what the app shows. `TestWhichStagesPush` lists all the silent
 | School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, property steps, papers ready to send, another school chosen, gave up, contract cancelled |
 | Visa, travel | Student's turn, visa filed, granted or refused, D4 2.5 (visa granted, ticket; "ВИЗ ГАРСАН" after it then says nothing new), D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, SIM card, gave up, contract cancelled |
 | In Korea | | Property released, terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
-| Сургалт | Exam, level finished | A and B waiting or active, left |
+| Сургалт (1038) | Nothing: the dashboard's classes send the exam and level news | Every stage |
 
 A record a robot makes sends nothing, except when it opens a new phase with something for the student to do: the visa
 papers (D4, D2 Монгол 2.1) and the tuition (D2 Солонгос 3.1).
@@ -256,7 +263,7 @@ all match. A wrong term means no dates.
 
 **Fixed 2026-12-25** (numbers 4, 9, 10 and 12 are gone from the table): a new phase pushes · every deal push says what
 happened · Home hides the schools after the contract · parents see the dates · Нүүр, Үйл явц and the parent's screens count
-the same step · a refused visa reads "Виз татгалзсан", not "Тэнцээгүй".
+the same step · Сургалт's level comes only from the dashboard's classes (what is left of gap 3 is staff's) · a refused visa reads "Виз татгалзсан", not "Тэнцээгүй".
 
 **Fixed 2026-12-21:** a school that rejected the student kept saying "Таны ээлж" while papers were open in
 Mongolia · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц" · when every application was turned down or
@@ -267,7 +274,7 @@ button to the consultant) · a finished journey still said "Одоо сургу�
 |---|---|---|---|---|
 | 1 | **"Pay" steps after the contract say nothing else** (the contract's own fee shows the account) | "Сургалтын төлбөр төлөх" has no amount, account, deadline or place to send the receipt, and tapping does nothing. Staff need that receipt (1.6.2 requires it) | Show amount, account and deadline; let the student upload the receipt | Finance: which accounts and amounts may the app show? |
 | 2 | **"Collect papers" with no list** | D4 1.1 and D2 Монгол 1.1 say it is the student's turn, but Bitrix24 has no list there. The card has no link; D2 sees a general list in the document box, D4 only its own papers | Link the step to the document box; staff give the D4 school list | D4 team |
-| 3 | **Сургалт has two truths** | The app's five steps come from the dashboard's classes; levels also move in Bitrix24 1038. They don't meet: a student with a confirmed contract who had passed all six levels in Bitrix24 still saw "2/5 Түвшин тогтоох шалгалт", while the pushes told them about levels 2–6. A passed level's 🎉 is never sent: the robot has already moved the record on | Pick one owner for the level, and drop the other's pushes | Training team |
+| 3 | **Training levels are kept twice by staff** | The student now sees and hears only the dashboard's class. A level moved in Bitrix24 1038 alone tells the student nothing, and the dashboard doesn't move 1038 | Stop using the 1038 levels, or move them from the dashboard | Training team |
 | 5 | **D2 Солонгос has no payment dates** | The interview, exam and result days are in the app once staff fill them in; when to pay the tuition is not | A payment date beside the others | Finance |
 | 6 | **News is worded as routine** | A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | A title for a rejection, with what happens next | Product |
 | 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decided 2026-12-25: Eduline does look after them. Make flight and in-Korea pipelines in 1046 like D4's 41 and 43, then add them to `crm/spa_steps.go` | Bitrix24 admin |

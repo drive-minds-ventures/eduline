@@ -133,10 +133,9 @@ func TestBuildTracks(t *testing.T) {
 		t.Errorf("accepted with papers open: %+v", a)
 	}
 
-	// Сургалт: one track, one application, finished when the last level is done.
-	tracks = buildTracks([]spaItem{it(1038, 7, "DT1038_55:SUCCESS", "", "")})
-	if len(tracks) != 1 || len(tracks[0].Applications) != 1 || !tracks[0].Finished || tracks[0].Current != 5 {
-		t.Fatalf("training: %+v", tracks)
+	// Сургалт (1038) has no steps: the level comes from the dashboard's classes, never from Bitrix24.
+	if _, ok := SPAStepOf("DT1038_55:SUCCESS"); ok {
+		t.Error("a Bitrix24 training level is shown to the student")
 	}
 }
 
@@ -149,7 +148,7 @@ func TestDemoApplications(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range [][2]string{{"academy", "mn"}, {"language", "mn"}, {"higher", "mn"}, {"higher", "kr"}} {
+	for _, c := range [][2]string{{"language", "mn"}, {"higher", "mn"}, {"higher", "kr"}} {
 		if tr := buildTracks(demoSPAItems(c[0], c[1])); len(tr) != 1 || len(tr[0].Applications) == 0 {
 			t.Errorf("%v: %+v", c, tr)
 		}
