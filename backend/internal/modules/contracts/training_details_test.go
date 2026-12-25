@@ -173,7 +173,7 @@ func TestTrainingContractDetails(t *testing.T) {
 	if err := e.Pool.QueryRow(ctx, `select 'СТ-' || contract_no from app.enrollments where student_id = $1`, student).Scan(&number); err != nil {
 		t.Fatal(err)
 	}
-	if note := get(tok, "").Payment.Note; !strings.Contains(text, number) || !strings.Contains(note, "@test.local 20") || !strings.HasSuffix(note, "/"+number+" Бат Тэмүүлэн") {
+	if note := get(tok, "").Payment.Note; !strings.Contains(text, number) || !strings.HasPrefix(note, "20") || !strings.HasSuffix(note, "/"+number+" Бат Тэмүүлэн") {
 		t.Fatalf("payment note %q, want the contract's number %s", note, number)
 	}
 	if res := e.Do(t, "PUT", "/v1/contract/training-details", tok, map[string]any{"registrationNo": "УБ99112235", "parentPhone": "99887766"}); res.Code != http.StatusConflict {

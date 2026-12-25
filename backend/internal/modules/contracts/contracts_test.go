@@ -367,11 +367,11 @@ func TestContractFollowsDealStage(t *testing.T) {
 	if s.Confirmed {
 		t.Fatal("signed, unpaid: not in force yet")
 	}
-	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" || !strings.Contains(s.Payment.Reference, "@") {
+	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
 	}
-	// The e-mail accounting matches by, then the contract's number and the student's name, last name first.
-	if s.Payment.Note != s.Payment.Reference+" 2026/530 contract test" {
+	// The contract's number and the student's name, last name first.
+	if s.Payment.Note != "2026/530 contract test" || s.Payment.Reference != s.Payment.Note {
 		t.Fatalf("want the contract's number and the student's name, got %q", s.Payment.Note)
 	}
 	// "I've paid" tells the consultant once, in the student's chat, and leaves the payment open for staff to confirm.

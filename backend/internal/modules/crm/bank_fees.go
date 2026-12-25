@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/agencyprice"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
@@ -33,15 +34,12 @@ func (m *Module) BankFees(ctx context.Context, deal, contact int64) ([]bitrix.Fe
 			return nil, err
 		}
 	case "C7:WON", "C5:WON":
-		et, stage := 1046, "DT1046_31:PREPARATION"
+		et := 1046
 		if str(d["stageId"]) == "C5:WON" {
-			et, stage = 1042, "DT1042_21:PREPARATION"
+			et = 1042
 		}
-		sel := []string{"id", "contactId", "stageId", "UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588"}
-		if et == 1042 {
-			sel = []string{"id", "contactId", "stageId", "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068"}
-		}
-		rows, err := m.contactItems(ctx, m.own(ctx, et), et, contact, deal, map[string]any{"stageId": stage}, sel, 100)
+		sel := append([]string{"id", "contactId", "stageId", "createdTime"}, AgencyFields(et)...)
+		rows, err := m.contactItems(ctx, m.own(ctx, et), et, contact, deal, nil, sel, 100)
 		if err != nil || len(rows) >= 100 {
 			return nil, err
 		}
@@ -57,7 +55,11 @@ func (m *Module) BankFees(ctx context.Context, deal, contact int64) ([]bitrix.Fe
 	default:
 		return nil, nil
 	}
-	return bitrix.JourneyFees(d, deal, contact, items), nil
+	prices, err := agencyprice.For(ctx, m.d.DB, deal)
+	if err != nil {
+		return nil, err
+	}
+	return bitrix.JourneyFees(d, deal, contact, items, prices), nil
 }
 
 // ApplyBankFee uses the original bookkeeper's current permissions and normal
@@ -92,7 +94,8 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 	fields := f.SettlementFields(day)
 	delete(fields, "stageId")
 	complete := func(row item) bool {
-		if str(row["stageId"]) != f.Next {
+		// An agency fee may be paid at any of several stages: the record says so itself.
+		if f.Entity == 2 && str(row["stageId"]) != f.Next {
 			return false
 		}
 		for k, v := range fields {
@@ -107,9 +110,13 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(due, f) {
+		at := slices.IndexFunc(due, func(x bitrix.Fee) bool { return bitrix.SameFee(f, x) })
+		if at < 0 {
 			return errors.New("bank receipt no longer matches CRM")
 		}
+		f = due[at]
+		fields = f.SettlementFields(day)
+		delete(fields, "stageId")
 		stage := f.Next
 		if stage == f.Stage {
 			stage = ""
@@ -139,14 +146,26 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 	return nil
 }
 
-func (m *Module) queueBankFees(ctx context.Context, tx pgx.Tx, et int, stage string, contact int64) error {
+// whereBitrix24Has puts a value the dashboard shows in another field than Bitrix24 where Bitrix24 has it. The demo portal
+// takes ours as it is.
+func (m *Module) whereBitrix24Has(et int, fields map[string]any) map[string]any {
+	if m.d.Config.BitrixDemo {
+		return fields
+	}
+	return bitrix.OptionToBitrix24(et, fields)
+}
+
+func (m *Module) queueBankFees(ctx context.Context, tx pgx.Tx, et int, stage string, fields map[string]any, contact int64) error {
 	if m.d.Config.QPay.Mode != "bank" || contact <= 0 {
 		return nil
 	}
 	switch stage {
-	case "C7:EXECUTING", "C5:PREPAYMENT_INVOICE", "C9:PREPAYMENT_INVOICE", "DT1046_31:PREPARATION", "DT1042_21:PREPARATION":
+	case "C7:EXECUTING", "C5:PREPAYMENT_INVOICE", "C9:PREPAYMENT_INVOICE", "DT1046_25:UC_1NFBPZ", "DT1046_31:PREPARATION", "DT1042_21:PREPARATION":
 	default:
-		return nil
+		// Choosing the agency fee's package or adding the school's invitation makes it due without a move.
+		if !slices.ContainsFunc([]string{bitrix.AgencyTypeMN, bitrix.AgencyTypeD4, bitrix.AgencyInviteD4}, func(k string) bool { _, ok := fields[k]; return ok }) {
+			return nil
+		}
 	}
 	var ids []string
 	if err := tx.QueryRow(ctx, `select array(select s.account_id::text from app.students s join app.accounts a on a.id=s.account_id where s.bitrix_contact_id=$1 and a.deleted_at is null)`, contact).Scan(&ids); err != nil {

@@ -2,8 +2,8 @@ package crm
 
 // How to pay a "pay" step after the contract (spa_steps.go). Two kinds:
 //
-//   - Eduline's own agency fee: the amount follows from the fee type on the record (bitrix.AgencyDue), the account is
-//     the programme's (app.payment_accounts), the one the contract prints.
+//   - Eduline's own agency fee: when it is asked for and how much it is follow from the record (bitrix.AgencyDue), the
+//     account is the programme's (app.payment_accounts), the one the contract prints.
 //   - The school's tuition or dormitory fee: only the school's invoice says how much and where to, so the app shows
 //     the deadline and takes the receipt.
 //
@@ -28,6 +28,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/paynote"
 )
 
 var errNoStorage = httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "Files can’t be saved right now. Try again.")
@@ -49,14 +50,21 @@ type PayStage struct {
 	Category     int      // payEduline: the deal pipeline whose account takes it
 }
 
+// agencyPay: our agency fee, by smart process. It is due from an earlier stage than the two payment stages below, so
+// receipts and steps go by bitrix.AgencyAsked (agency_fee.go).
+var agencyPay = map[int]PayStage{
+	bitrix.SPALanguage: {To: payEduline, Receipt: ReceiptCode, ReceiptLabel: "Зуучлалын төлбөр төлсөн баримт", Category: bitrix.PipelineLanguage},
+	bitrix.SPADegreeMN: {To: payEduline, Receipt: ReceiptCode, ReceiptLabel: "Зуучлалын төлбөр төлсөн баримт", Category: bitrix.PipelineDegreeMN},
+}
+
 var payStages = map[string]PayStage{
 	"DT1042_19:UC_SA20MK": {To: paySchool, Receipt: "UF_CRM_9_1787827741481", ReceiptLabel: "Сургалтын төлбөр төлсөн баримт",
 		Deadlines: []string{"UF_CRM_9_1789396642927"}},
 	"DT1042_19:UC_C8L9ZE": {To: paySchool, Receipt: "UF_CRM_9_DORM_RECEIPT", ReceiptLabel: "Дотуур байрны төлбөр төлсөн баримт",
 		Deadlines: []string{"UF_CRM_9_DORM_DEADLINE", "UF_CRM_9_1789396658065"}},
-	"DT1042_21:PREPARATION": {To: payEduline, Receipt: ReceiptCode, ReceiptLabel: "Зуучлалын төлбөр төлсөн баримт", Category: bitrix.PipelineLanguage},
+	"DT1042_21:PREPARATION": agencyPay[bitrix.SPALanguage],
 	"DT1046_25:UC_N5RWDO":   {To: paySchool, Receipt: "UF_CRM_11_1792013666372", ReceiptLabel: "Сургалтын төлбөр төлсөн баримт"},
-	"DT1046_31:PREPARATION": {To: payEduline, Receipt: ReceiptCode, ReceiptLabel: "Зуучлалын төлбөр төлсөн баримт", Category: bitrix.PipelineDegreeMN},
+	"DT1046_31:PREPARATION": agencyPay[bitrix.SPADegreeMN],
 	"DT1050_35:NEW":         {To: paySchool, Receipt: ReceiptCode, ReceiptLabel: "Сургалтын төлбөр төлсөн баримт"},
 }
 
@@ -70,9 +78,9 @@ func Invoiced(c config.Config) bool {
 func AgencyFields(et int) []string {
 	switch et {
 	case bitrix.SPADegreeMN:
-		return []string{"UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588"}
+		return []string{bitrix.AgencyPaidOnMN, bitrix.AgencyTypeMN, bitrix.AgencyVisaMN}
 	case bitrix.SPALanguage:
-		return []string{"UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068"}
+		return []string{bitrix.AgencyPaidD4, bitrix.AgencyTypeD4, bitrix.AgencyNormalD4, bitrix.AgencyInviteD4}
 	}
 	return nil
 }
@@ -96,21 +104,22 @@ type ReceiptGroup struct {
 }
 
 // Receipts: the receipt lines a record at this stage has, for every pay step of its pipeline. Due is false for a step
-// that isn't now, and for an agency fee that is free, paid, not chosen by staff yet, or invoiced.
-func Receipts(c config.Config, stage string, fields map[string]any) []ReceiptGroup {
+// that isn't now. The agency fee's line is due on the record that carries it (agency), unless it is invoiced.
+func Receipts(c config.Config, stage string, agency bool) []ReceiptGroup {
 	pipeline, _, _ := strings.Cut(stage, ":")
 	var out []ReceiptGroup
+	for et, s := range agencyPay {
+		if strings.HasPrefix(pipeline, fmt.Sprintf("DT%d_", et)) {
+			out = append(out, ReceiptGroup{Stage: stage, PayStage: s, Due: agency && !Invoiced(c)})
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(payStages)) {
 		if !strings.HasPrefix(id, pipeline+":") {
 			continue
 		}
-		s := payStages[id]
-		due := id == stage
-		if due && s.To == payEduline {
-			_, amount := bitrix.AgencyDue(stage, fields)
-			due = amount > 0 && !Invoiced(c)
+		if s := payStages[id]; s.To != payEduline {
+			out = append(out, ReceiptGroup{Stage: id, PayStage: s, Due: id == stage})
 		}
-		out = append(out, ReceiptGroup{Stage: id, PayStage: s, Due: due})
 	}
 	return out
 }
@@ -135,19 +144,18 @@ type stepPayment struct {
 	Deadline      string `json:"deadline,omitempty"`
 	Receipt       string `json:"receipt"`
 	category      int
+	beside        bool // shown as a notice: the step is about something else
 }
 
+// stepPaymentOf is a school's payment; our own agency fee is showAgencyFee's.
 func stepPaymentOf(stage string, id int64, it item) *stepPayment {
 	s, ok := payStages[stage]
-	if !ok {
+	if !ok || s.To == payEduline {
 		return nil
 	}
 	et, _, _ := strings.Cut(strings.TrimPrefix(stage, "DT"), "_")
 	n, _ := strconv.Atoi(et)
-	p := &stepPayment{To: s.To, Receipt: s.ReceiptLine(n, id), category: s.Category}
-	if s.To == payEduline {
-		_, p.Amount = bitrix.AgencyDue(stage, it)
-	}
+	p := &stepPayment{To: s.To, Receipt: s.ReceiptLine(n, id)}
 	seen := bitrix.Filter(bitrix.EntitySPA, it, bitrix.AudienceStudent)
 	for _, code := range s.Deadlines {
 		if d := dateValue.FindStringSubmatch(str(first(seen[code]))); d != nil {
@@ -166,7 +174,7 @@ func (m *Module) finishPayments(ctx context.Context, studentID string, dealID *i
 		if p == nil || p.To != payEduline {
 			continue
 		}
-		if Invoiced(m.d.Config) {
+		if Invoiced(m.d.Config) && !p.beside {
 			found.items[i].payment = nil
 			continue
 		}
@@ -181,64 +189,11 @@ func (m *Module) finishPayments(ctx context.Context, studentID string, dealID *i
 		if dealID == nil {
 			continue
 		}
-		if p.Note, err = PaymentNote(ctx, m.d.DB, studentID, *dealID, found.dealMade); err != nil {
+		if p.Note, err = paynote.For(ctx, m.d.DB, studentID, *dealID, found.dealMade); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// PaymentNote is what to write in the transfer's description: "bat@example.com 2026/12345 Бат Болд". The account's e-mail
-// comes first, because accounting matches transfers by it and banks cut long descriptions; then what the contract asks
-// for, the year and the contract's number and the student's name. created is the deal's createdTime. "" when the number isn't known.
-func PaymentNote(ctx context.Context, q *pgxpool.Pool, studentID string, dealID int64, created string) (string, error) {
-	rows, err := q.Query(ctx, contractCodesSQL, []int64{dealID})
-	if err != nil {
-		return "", err
-	}
-	var number string
-	for rows.Next() {
-		var id, onBitrix int64
-		var code, docNo, year, madeYear string
-		var oursNewer bool
-		if err := rows.Scan(&id, &code, &oursNewer, &onBitrix, &docNo, &year, &madeYear); err != nil {
-			rows.Close()
-			return "", err
-		}
-		if code != "" && oursNewer {
-			number = madeYear + "/" + code
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	if number == "" {
-		if !dateValue.MatchString(created) {
-			return "", nil
-		}
-		// A deal our app made has another number in Bitrix24, whose contract prints it; none until Bitrix24 has the deal.
-		var onBitrix *int64
-		if err := q.QueryRow(ctx, `select case when exists (select 1 from app.crm_ids where entity_type_id = 2 and own_id = $1)
-			then (select bitrix_id from app.crm_ids where entity_type_id = 2 and own_id = $1) else $1::bigint end`, dealID).Scan(&onBitrix); err != nil {
-			return "", err
-		}
-		if onBitrix == nil {
-			return "", nil
-		}
-		number = fmt.Sprintf("%s/%d", created[:4], *onBitrix)
-	}
-	return NoteWith(ctx, q, studentID, number)
-}
-
-// NoteWith is the PaymentNote of a contract whose number the caller knows.
-func NoteWith(ctx context.Context, q *pgxpool.Pool, studentID, number string) (string, error) {
-	var email, name string
-	if err := q.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), concat_ws(' ', nullif(trim(s.last_name), ''), nullif(trim(s.first_name), ''))
-		from app.students s join app.accounts a on a.id = s.account_id where s.account_id = $1`, studentID).Scan(&email, &name); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(strings.TrimSpace(email+" "+number) + " " + name), nil
 }
 
 // DealFee is the price table's fee for a deal (app.contract_prices), 0 when the deal doesn't say which price or has a
@@ -247,11 +202,10 @@ func DealFee(ctx context.Context, q *pgxpool.Pool, category int, deal map[string
 	if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); d > 0 {
 		return 0, "", nil
 	}
-	rules, err := priceRules(ctx, q, category)
+	fee, err := feeOf(ctx, q, category, deal)
 	if err != nil {
 		return 0, "", err
 	}
-	fee := feeFor(category, deal, rules)
 	for _, r := range fee.Rows {
 		amount += r.amount()
 	}

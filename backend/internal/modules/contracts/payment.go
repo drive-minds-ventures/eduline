@@ -18,6 +18,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/paynote"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
@@ -27,12 +28,12 @@ type paymentOut struct {
 	BankName      string `json:"bankName"`
 	AccountNumber string `json:"accountNumber"`
 	AccountName   string `json:"accountName"`
-	Reference     string `json:"reference"` // the student's e-mail, for the transfer's description
-	// Note is the e-mail, which accounting matches by, with what the contract asks for: its number and the student's
-	// name. Reference stays for the app builds that show only that (1.4 and older).
-	Note     string  `json:"note,omitempty"`
-	Currency string  `json:"currency"`         // MNT | KRW, the account's
-	Amount   float64 `json:"amount,omitempty"` // left out when we don't know it (a class without a fee)
+	// Note is what to write in the transfer: the contract's number and the student's name. Reference is the same, for the
+	// app builds that show only that (1.4 and older); the name alone while the number isn't known.
+	Reference string  `json:"reference"`
+	Note      string  `json:"note,omitempty"`
+	Currency  string  `json:"currency"`         // MNT | KRW, the account's
+	Amount    float64 `json:"amount,omitempty"` // left out when we don't know it (a class without a fee)
 	// ReportedAt: the student said they transferred it. It changes nothing by itself: staff look for the transfer.
 	ReportedAt *time.Time `json:"reportedAt,omitempty"`
 }
@@ -78,14 +79,21 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 	}
 	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
 	var fee *int // the first month's, as the class contract they signed names it
-	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at, c.fee_amount
-		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt, &fee)
+	err = m.d.DB.QueryRow(ctx, `select payment_reported_at, fee_amount from app.student_contracts where id = $1`, contractID).Scan(&out.ReportedAt, &fee)
 	if fee != nil {
 		out.Amount = float64(*fee)
 	}
 	if err != nil {
 		return out, false, err
 	}
+	if out.Reference, err = paynote.Name(ctx, m.d.DB, s.id); err != nil {
+		return nil, false, err
+	}
+	defer func() {
+		if out.Note != "" {
+			out.Reference = out.Note
+		}
+	}()
 	if classID != nil && fee != nil { // the company's class contract has a number of its own (training.go), not the deal's
 		var number string
 		if err := m.d.DB.QueryRow(ctx, `select to_char(c.signed_at at time zone 'Asia/Ulaanbaatar', 'YYYY') || '/СТ-' || e.contract_no
@@ -93,13 +101,13 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 			where c.id = $1`, contractID).Scan(&number); err != nil {
 			return nil, false, err
 		}
-		out.Note, err = crm.NoteWith(ctx, m.d.DB, s.id, number)
+		out.Note, err = paynote.With(ctx, m.d.DB, s.id, number)
 		return out, false, err
 	}
 	if dealID == nil || made == "" {
 		return out, false, nil
 	}
-	out.Note, err = crm.PaymentNote(ctx, m.d.DB, s.id, *dealID, made)
+	out.Note, err = paynote.For(ctx, m.d.DB, s.id, *dealID, made)
 	return out, false, err
 }
 
@@ -162,11 +170,7 @@ func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
 	if out.Payment.Amount > 0 {
 		body += fmt.Sprintf(": %.0f %s", out.Payment.Amount, out.Payment.Currency)
 	}
-	note := out.Payment.Reference
-	if out.Payment.Note != "" {
-		note = out.Payment.Note
-	}
-	body += ". Гүйлгээний утга: " + note + ". Шалгаж баталгаажуулна уу."
+	body += ". Гүйлгээний утга: " + out.Payment.Reference + ". Шалгаж баталгаажуулна уу."
 	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice.
 	if _, err := m.chat.Send(ctx, conv, p.AccountID, body, "payment-"+contractID); err != nil {
 		return err

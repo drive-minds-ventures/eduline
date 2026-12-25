@@ -2968,9 +2968,7 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .modal-xl .modal-body > .compare, .modal-xl .modal-body > .price-dialog { flex: 1; min-width: 0; overflow: auto; padding: 4px 20px 18px; align-content: start; }
 .price-list { overflow-x: auto; }
 .price-list input, .price-list select { width: 100%; min-width: 96px; }
-.price-list .input-num, .price-rules .input-num { text-align: right; }
-.price-rules .input-num { width: 110px; }
-.price-free { display: flex; flex-wrap: wrap; gap: 6px; }
+.price-list .input-num { text-align: right; }
 table.compare-sums { width: auto; }
 .compare-list { list-style: none; margin: 0; padding: 0; }
 .compare-list > li { padding: 10px 0; border-top: 1px solid var(--border); }
@@ -3142,3 +3140,13 @@ label.tc-person:hover { background: var(--hover); }
 .change-card header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .change-diff { margin: 0; display: grid; gap: 6px; }
 .change-diff dd { margin: 0; overflow-wrap: anywhere; }
+/* Prices and contracts */
+.setting-lines { list-style: none; margin: 0; padding: 0; }
+.setting-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.setting-lines li:first-child { border-top: 0; }
+.setting-lines b { font-variant-numeric: tabular-nums; }
+.setting-name { display: grid; gap: 2px; }
+.price-ours { color: var(--text-3); }
+.price-gaps { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: 12px 16px; }
+.price-gaps summary { cursor: pointer; font-weight: 600; }
+.table-scroll { overflow-x: auto; }

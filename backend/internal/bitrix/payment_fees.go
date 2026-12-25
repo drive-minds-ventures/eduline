@@ -40,7 +40,16 @@ func feeAmount(v any) int64 {
 	return n
 }
 
-func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[string]any) []Fee {
+// SameFee: b is still what a was issued for. An agency fee's record moves through several stages, and is copied to the
+// visa pipeline, while the student has it to pay.
+func SameFee(a, b Fee) bool {
+	if a.Entity != 2 {
+		a.Item, a.Stage, a.Next = b.Item, b.Stage, b.Next
+	}
+	return a == b
+}
+
+func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[string]any, prices AgencyPrices) []Fee {
 	if contact <= 0 || deal <= 0 || feeInt(d["contactId"]) != contact {
 		return nil
 	}
@@ -79,7 +88,7 @@ func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[stri
 		}
 		f.Next = "C9:WON"
 	case "C5:WON", "C7:WON":
-		return agencyFees(f, items)
+		return agencyFees(f, AgencyMine(items, deal, d["createdTime"]), prices)
 	default:
 		return nil
 	}
@@ -97,45 +106,43 @@ func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[stri
 	return []Fee{f}
 }
 
-func agencyFees(f Fee, items map[int64]map[string]any) []Fee {
+func agencyFees(f Fee, items map[int64]map[string]any, prices AgencyPrices) []Fee {
 	f.Label = "Зуучлалын төлбөр"
 	f.Entity = 1046
 	if f.Stage == "C5:WON" {
 		f.Entity = 1042
 	}
-	var fees []Fee
+	mine := map[int64]map[string]any{}
 	for id, it := range items {
-		if feeInt(it["contactId"]) != f.Contact || (feeInt(it["parentId2"]) != 0 && feeInt(it["parentId2"]) != f.Deal) {
-			continue
-		}
-		f.Item = id
-		f.Stage = feeStr(it["stageId"])
-		switch {
-		case f.Entity == 1046 && f.Stage == "DT1046_31:PREPARATION":
-			f.Next = "DT1046_31:UC_1U747V"
-		case f.Entity == 1042 && f.Stage == "DT1042_21:PREPARATION":
-			f.Next = "DT1042_21:UC_DKSYXZ"
-		default:
-			continue
-		}
-		f.Option, f.Amount = AgencyDue(f.Stage, it)
-		if f.Amount > 0 {
-			fees = append(fees, f)
+		if feeInt(it["contactId"]) == f.Contact {
+			mine[id] = it
 		}
 	}
-	if len(fees) > 1 {
+	if f.Item = AgencyLead(mine, prices); f.Item == 0 {
 		return nil
-	} // ambiguous unlinked visa items
-	return fees
+	}
+	it := mine[f.Item]
+	f.Stage = feeStr(it["stageId"])
+	f.Option, f.Amount = AgencyDue(f.Stage, it, prices)
+	// Only at the visa's own payment stage does paying move the record on.
+	switch f.Stage {
+	case agencyStageMN:
+		f.Next = "DT1046_31:UC_1U747V"
+	case agencyStageD4:
+		f.Next = "DT1042_21:UC_DKSYXZ"
+	default:
+		f.Next = f.Stage
+	}
+	return []Fee{f}
 }
 
 func (f Fee) SettlementFields(day string) map[string]any {
 	fields := map[string]any{"stageId": f.Next}
+	if f.Stage == f.Next {
+		delete(fields, "stageId")
+	}
 	if f.Category == 9 {
 		fields["UF_CRM_1789181770267"] = day
-		if f.Stage == f.Next {
-			delete(fields, "stageId")
-		}
 	}
 	switch f.Entity {
 	case 1046:

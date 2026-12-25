@@ -104,7 +104,6 @@ func TestSeoulRegister(t *testing.T) {
 	clean := func() {
 		e.Exec(t, `delete from app.crm_own_values`)
 		e.Exec(t, `delete from app.crm_sheet_prices`)
-		e.Exec(t, `delete from app.crm_sheet_rules`)
 	}
 	clean()
 	t.Cleanup(clean)
@@ -121,8 +120,7 @@ func TestSeoulRegister(t *testing.T) {
 		t.Fatalf("one school's payment changed another's check: %v", own)
 	}
 
-	list := map[string]any{"prices": []any{map[string]any{"key": "testu", "name": "Test U", "nameKo": "시험대", "examUg": 100000, "examGrad": nil, "serviceUg": 0, "serviceGrad": 300000}},
-		"rules": map[string]any{"free": []int{0, 50000}, "full": 300000, "fullAgain": 150000, "cancelled": 50000}}
+	list := map[string]any{"prices": []any{map[string]any{"key": "testu", "name": "Test U", "nameKo": "시험대", "examUg": 100000, "examGrad": nil, "serviceUg": 0, "serviceGrad": 300000}}}
 	if w := e.do(t, "PUT", "/admin/v1/crm/sheet-prices", staff, list); w.Code != 403 {
 		t.Fatalf("a consultant changed the prices: %d", w.Code)
 	}
@@ -133,9 +131,10 @@ func TestSeoulRegister(t *testing.T) {
 			ExamUg   *float64
 			ExamGrad *float64
 		}
-		Rules struct{ Cancelled float64 }
+		Rules struct{ Missing, Step float64 }
+		Fees  []struct{ SchoolIds []int32 }
 	}](t, e.do(t, "GET", "/admin/v1/crm/sheet-prices", staff, nil), 200)
-	if len(got.Prices) != 1 || got.Prices[0].ExamUg == nil || *got.Prices[0].ExamUg != 100000 || got.Prices[0].ExamGrad != nil || got.Rules.Cancelled != 50000 {
+	if len(got.Prices) != 1 || got.Prices[0].ExamUg == nil || *got.Prices[0].ExamUg != 100000 || got.Prices[0].ExamGrad != nil || got.Rules.Missing != 300000 || got.Rules.Step != 50000 || len(got.Fees) < 80 {
 		t.Fatalf("price list: %+v", got)
 	}
 }

@@ -207,7 +207,7 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	} {
 		deal = maps.Clone(deal)
 		maps.Copy(deal, c.deal)
-		if p := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)).Payment; p == nil || p.Amount != c.want || p.AccountNumber != "39000500 5128100244" || p.Note != p.Reference+" 2026/9531 Бат Тэмүүлэн" {
+		if p := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)).Payment; p == nil || p.Amount != c.want || p.AccountNumber != "39000500 5128100244" || p.Note != "2026/9531 Бат Тэмүүлэн" || p.Reference != p.Note {
 			t.Fatalf("%v: want %v on the training centre's account, got %+v", c.deal, c.want, p)
 		}
 	}

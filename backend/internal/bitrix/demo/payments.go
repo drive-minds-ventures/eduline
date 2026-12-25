@@ -9,13 +9,13 @@ import (
 type Fee = bitrix.Fee
 
 // Fees returns only Eduline charges. Universities use their own settlement paths.
-func (p *Portal) Fees(deal, contact int64) []Fee {
+func (p *Portal) Fees(deal, contact int64, prices bitrix.AgencyPrices) []Fee {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.fees(deal, contact)
+	return p.fees(deal, contact, prices)
 }
 
-func (p *Portal) fees(deal, contact int64) []Fee {
+func (p *Portal) fees(deal, contact int64, prices bitrix.AgencyPrices) []Fee {
 	d := p.table(2)[deal]
 	et := 1046
 	if d["stageId"] == "C5:WON" {
@@ -25,7 +25,7 @@ func (p *Portal) fees(deal, contact int64) []Fee {
 	for id, it := range p.table(et) {
 		items[id] = it
 	}
-	return bitrix.JourneyFees(d, deal, contact, items)
+	return bitrix.JourneyFees(d, deal, contact, items, prices)
 }
 
 // AwaitingContract prevents confirming a receipt in place of accepting a Seoul contract.
@@ -36,7 +36,7 @@ func (p *Portal) AwaitingContract(deal int64) bool {
 }
 
 // ApplyFee is a compare-and-set under the portal lock. Replayed jobs cannot run the won robots twice.
-func (p *Portal) ApplyFee(f Fee, day string) error {
+func (p *Portal) ApplyFee(f Fee, day string, prices bitrix.AgencyPrices) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	f.Class = ""
@@ -44,13 +44,15 @@ func (p *Portal) ApplyFee(f Fee, day string) error {
 		return fmt.Errorf("contract pending")
 	}
 	it := p.table(f.Entity)[f.Item]
-	if toInt(it["contactId"]) == f.Contact && jsStr(it["stageId"]) == f.Next && (f.Category != 9 || jsStrOrEmpty(it["UF_CRM_1789181770267"]) != "") {
+	if toInt(it["contactId"]) == f.Contact && jsStr(it["stageId"]) == f.Next && (f.Category != 9 || jsStrOrEmpty(it["UF_CRM_1789181770267"]) != "") &&
+		(f.Entity == 2 || bitrix.AgencyPaid(it)) {
 		return nil
 	}
-	for _, current := range p.fees(f.Deal, f.Contact) {
-		if current != f {
+	for _, current := range p.fees(f.Deal, f.Contact, prices) {
+		if !bitrix.SameFee(f, current) {
 			continue
 		}
+		f = current
 		fields := f.SettlementFields(day)
 		_, err := p.dispatch("crm.item.update", map[string]any{"entityTypeId": f.Entity, "id": f.Item, "fields": fields})
 		return err

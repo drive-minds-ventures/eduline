@@ -10321,7 +10321,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults) */
+        /** What the Seoul team's payments tab is worked out from: the universities' exam fees by degree, and the contract's prices and rules for our own fee */
         get: {
             parameters: {
                 query?: never;
@@ -10342,7 +10342,7 @@ export interface paths {
                 };
             };
         };
-        /** Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices */
+        /** Replace the universities' exam fees (managers). Our own fee is the contract's (/admin/v1/crm/prices); the service fees sent here are only shown beside a missing price */
         put: {
             parameters: {
                 query?: never;
@@ -10352,7 +10352,11 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["SheetPriceList"];
+                    "application/json": {
+                        prices: {
+                            [key: string]: unknown;
+                        }[];
+                    };
                 };
             };
             responses: {
@@ -13065,7 +13069,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a Korea row: the school then adds no fee (dashboard admin) */
+        /** Remove a Korea row: the school then costs the fees.kr.missing_price setting (dashboard admin) */
         delete: {
             parameters: {
                 query?: never;
@@ -13106,7 +13110,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a row's price and/or discount (dashboard admin) */
+        /** Change a row's price, discount or (Mongolia, language course) name (dashboard admin). Contracts already made keep theirs */
         patch: {
             parameters: {
                 query?: never;
@@ -13121,6 +13125,7 @@ export interface paths {
                     "application/json": {
                         price?: number;
                         discount?: number;
+                        name?: string;
                     };
                 };
             };
@@ -13135,6 +13140,105 @@ export interface paths {
                             id: number;
                         };
                     };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/agency-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agency fee's packages for D2 Mongolia and D4 (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Packages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgencyPriceRow"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/agency-prices/{optionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                optionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename an agency-fee package or change its price (dashboard admin). Students who have signed keep the price they signed for */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    optionId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        amount?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description not_found */
                 404: {
@@ -24994,12 +25098,33 @@ export interface components {
                 serviceUg: number | null;
                 serviceGrad: number | null;
             }[];
+            /** @description The contract's price rows for Seoul, which the sheet works our own fee out from */
+            fees: {
+                id: number;
+                program: string;
+                schoolIds: number[];
+                price: number;
+            }[];
+            /** @description The settings fees.kr.*: missing price, each further free school, the full fee, each further full-fee school, a cancelled contract */
             rules: {
-                free: number[];
+                missing: number;
+                step: number;
                 full: number;
                 fullAgain: number;
                 cancelled: number;
-            } | null;
+            };
+        };
+        AgencyPriceRow: {
+            /** @description The Bitrix24 list option */
+            optionId: number;
+            /** @enum {integer} */
+            entityTypeId: 1042 | 1046;
+            name: string;
+            /** @description In tögrög */
+            amount: number;
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         AppVersionStatus: {
             /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
@@ -25156,8 +25281,8 @@ export interface components {
             accountNumber?: string;
             accountName?: string;
             /**
-             * @description What to write in the transfer description: the student's e-mail, the contract's number and the student's name
-             * @example bat@example.com 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the contract's number and the student's name
+             * @example 2026/12345 Бат Болд
              */
             note?: string;
             /** Format: date */
@@ -25594,11 +25719,11 @@ export interface components {
             bankName: string;
             accountNumber: string;
             accountName: string;
-            /** @description The student's account e-mail. App builds up to 1.4 tell the student to write it in the transfer description */
+            /** @description The same as note, for app builds up to 1.4, which show only this; the student's name alone while the contract has no number */
             reference: string;
             /**
-             * @description What to write in the transfer description: the student's e-mail, which accounting matches by, then what the contract asks for, its number and the student's name. Left out when the number isn't known; then the reference is used
-             * @example bat@example.com 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the contract's number and the student's name. Left out when the number isn't known; then the reference is used
+             * @example 2026/12345 Бат Болд
              */
             note?: string;
             /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */

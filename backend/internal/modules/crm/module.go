@@ -198,6 +198,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Post("/prices", httpx.H(m.addPrice))
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
+		r.With(requireActualAdmin).Get("/agency-prices", httpx.H(m.agencyPrices))
+		r.With(requireActualAdmin, write).Patch("/agency-prices/{optionId}", httpx.H(m.patchAgencyPrice))
 
 		// Settings → Stages: which Bitrix24 stage means what in the app (stage_maps.go), dashboard admins only.
 		r.With(requireActualAdmin).Get("/stage-maps", httpx.H(m.stageMaps))

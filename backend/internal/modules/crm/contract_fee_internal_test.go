@@ -1,54 +1,69 @@
 package crm
 
-import "testing"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"testing"
+)
 
 func i32(v int32) *int32 { return &v }
 
-// Robot 413's prices as rows of app.contract_prices: Hanyang (149 in slot 1's list, 269 in slot 2's) is free for a
-// bachelor and 300k for a master; Jangan (209/1227) 100k; Kyung Hee-like 153/227 300k for any program; 205 free.
-var krRules = []priceRule{
-	{ID: 1, Program: "717", SchoolIDs: []int32{149, 269, 327, 385, 443}, ProductID: 973, Price: 0},
-	{ID: 2, Program: "719", SchoolIDs: []int32{149, 269, 327, 385, 443}, ProductID: 981, Price: 300000},
-	{ID: 3, Program: "717", SchoolIDs: []int32{209, 1227, 1229, 1231, 1233}, ProductID: 977, Price: 100000},
-	{ID: 4, Program: "*", SchoolIDs: []int32{153, 227, 285, 343, 401}, ProductID: 981, Price: 300000},
-	{ID: 5, Program: "*", SchoolIDs: []int32{205, 511, 513, 515, 517}, ProductID: 973, Price: 0},
-}
-
+// Every case of testdata/seoul_fees.json, which the dashboard's sheet is tested with too.
 func TestKoreaFee(t *testing.T) {
-	cases := []struct {
-		name    string
-		deal    item
-		amounts []float64
-		feeType int
-	}{
-		{"one paid school", item{fProgram: "719", "UF_CRM_1785406192": "149"}, []float64{300000}, feeTypePaid},
-		{"free for a bachelor", item{fProgram: "717", "UF_CRM_1785406192": "149"}, []float64{0}, feeTypeFree},
-		// The first paid school in full, later paid ones half; a free one between them changes nothing.
-		{"second paid school at half", item{fProgram: "717", "UF_CRM_1785406192": "153", "UF_CRM_1785639619": "511", "UF_CRM_1785639651": "1229"},
-			[]float64{300000, 0, 50000}, feeTypePaid},
-		{"100k first, then 300k at half", item{fProgram: "717", "UF_CRM_1785406192": "209", "UF_CRM_1785639619": "227"},
-			[]float64{100000, 150000}, feeTypePaid},
-		{"discount on every row", item{fProgram: "717", "UF_CRM_1785406192": "153", "UF_CRM_1785639619": "1227", fDiscount: "50"},
-			[]float64{150000, 25000}, feeTypeDiscount},
-		{"slot 2 none is skipped", item{fProgram: "719", "UF_CRM_1785406192": "149", "UF_CRM_1785639619": "987"}, []float64{300000}, feeTypePaid},
-		{"no price for the program", item{fProgram: "723", "UF_CRM_1785406192": "149"}, nil, feeTypeFree},
+	raw, err := os.ReadFile("testdata/seoul_fees.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		fee := feeFor(9, c.deal, krRules)
-		var got []float64
-		for _, r := range fee.Rows {
-			got = append(got, r.amount())
+	var file struct {
+		Rules  seoulRules
+		Prices []priceRule
+		Cases  []struct {
+			Name, Program, Discount string
+			Schools, Others         []string
+			Rules                   *seoulRules
+			Want                    []*float64 // what each slot adds; null: no row
 		}
-		if len(got) != len(c.amounts) {
-			t.Fatalf("%s: rows %v, want %v", c.name, got, c.amounts)
-		}
-		for i := range got {
-			if got[i] != c.amounts[i] {
-				t.Fatalf("%s: rows %v, want %v", c.name, got, c.amounts)
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range file.Cases {
+		deal := item{fProgram: c.Program, fDiscount: c.Discount}
+		for i, s := range wonSlots {
+			deal[s.school] = c.Schools[i]
+			if i < len(c.Others) {
+				deal[s.other] = c.Others[i]
 			}
 		}
-		if fee.Currency != "KRW" || fee.Fields[fFeeTypeKR] != c.feeType {
-			t.Fatalf("%s: %s %v", c.name, fee.Currency, fee.Fields)
+		rules := file.Rules
+		if c.Rules != nil {
+			rules = *c.Rules
+		}
+		fee := feeFor(9, deal, file.Prices, rules)
+		var got, want []string
+		var total float64
+		for _, r := range fee.Rows {
+			got = append(got, fmt.Sprint(r.School, " ", r.amount()))
+			total += r.amount()
+		}
+		for i, w := range c.Want {
+			if w != nil {
+				want = append(want, fmt.Sprint(c.Schools[i], " ", *w))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", c.Name, got, want)
+		}
+		typ := feeTypeFree
+		if c.Discount != "" {
+			typ = feeTypeDiscount
+		} else if total > 0 {
+			typ = feeTypePaid
+		}
+		if fee.Currency != "KRW" || fee.Fields[fFeeTypeKR] != typ {
+			t.Errorf("%s: %s %v", c.Name, fee.Currency, fee.Fields)
 		}
 	}
 }
@@ -60,12 +75,12 @@ func TestMongoliaFee(t *testing.T) {
 		{ID: 3, FeeType: i32(2875), ProductID: 25, Price: 330000},
 	}
 	for typ, want := range map[string]float64{"1837": 0, "1839": 385000, "2875": 330000} {
-		fee := feeFor(7, item{fFeeTypeMN: typ}, rules)
+		fee := feeFor(7, item{fFeeTypeMN: typ}, rules, seoulRules{})
 		if len(fee.Rows) != 1 || fee.Rows[0].amount() != want || fee.Rows[0].ProductID != 25 || fee.Currency != "MNT" {
 			t.Fatalf("fee type %s: %+v", typ, fee)
 		}
 	}
-	if fee := feeFor(7, item{}, rules); len(fee.Rows) != 0 {
+	if fee := feeFor(7, item{}, rules, seoulRules{}); len(fee.Rows) != 0 {
 		t.Fatalf("no fee type: %+v", fee)
 	}
 }
@@ -82,7 +97,7 @@ func TestLanguageCourseFee(t *testing.T) {
 		typ, discount string
 		want          float64
 	}{{"1683", "", 330000}, {"1683", "10", 297000}, {"1685", "10", 0}, {"1687", "", 0}} {
-		fee := feeFor(5, item{fFeeTypeD4: c.typ, fDiscount: c.discount}, rules)
+		fee := feeFor(5, item{fFeeTypeD4: c.typ, fDiscount: c.discount}, rules, seoulRules{})
 		if len(fee.Rows) != 1 || fee.Rows[0].amount() != c.want || fee.Rows[0].ProductID != 7 || fee.Currency != "MNT" || fee.Fields[fFeeAddedD4] != 1 {
 			t.Fatalf("fee type %s, discount %q: %+v", c.typ, c.discount, fee)
 		}

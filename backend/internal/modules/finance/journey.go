@@ -16,6 +16,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/agencyprice"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -91,7 +92,11 @@ func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, fe
 	for _, deal := range deals {
 		var fees []bitrix.Fee
 		if p != nil {
-			fees = p.Fees(deal, contact)
+			prices, err := agencyprice.For(ctx, tx, deal)
+			if err != nil {
+				return nil, err
+			}
+			fees = p.Fees(deal, contact, prices)
 		} else {
 			crm, ok := feed.(bankCRM)
 			if !ok {
@@ -117,9 +122,12 @@ func eligibleDeal(ctx context.Context, tx pgx.Tx, due []bitrix.Fee, student stri
 		switch f.Stage {
 		case "C5:PREPAYMENT_INVOICE", "C7:EXECUTING":
 			var ok bool
-			// A D4 contract can have an additional percentage discount. The finalized deal holds its total.
-			err = tx.QueryRow(ctx, `select count(*)=1 from app.contract_prices where category_id=$1 and fee_type::text=$2
- and price*(100-case when category_id=5 then coalesce(nullif($4,'')::numeric,0) else discount end)/100=$3`, f.Category, f.Option, f.Amount, f.Discount).Scan(&ok)
+			// A D4 contract can have an additional percentage discount. The finalized deal holds its total. A contract made
+			// before the price changed keeps the price it was made with (app.contract_price_changes).
+			err = tx.QueryRow(ctx, `select exists(select 1 from (
+  select price,discount from app.contract_prices where category_id=$1 and fee_type::text=$2
+  union select price,discount from app.contract_price_changes where category_id=$1 and fee_type::text=$2) p
+ where p.price*(100-case when $1::int=5 then coalesce(nullif($4,'')::numeric,0) else p.discount end)/100=$3)`, f.Category, f.Option, f.Amount, f.Discount).Scan(&ok)
 			if err != nil || !ok {
 				return nil, err
 			}
@@ -156,7 +164,7 @@ func (m *Module) prepareProgress(ctx context.Context, tx pgx.Tx, id string, at t
 	if f.Category == 9 && p != nil && p.AwaitingContract(f.Deal) {
 		return nil, conflict("contract_pending", "Confirm the contract before recording the bank receipt")
 	}
-	if !slices.Contains(due, *f) {
+	if !slices.ContainsFunc(due, func(x bitrix.Fee) bool { return bitrix.SameFee(*f, x) }) {
 		return nil, conflict("stale_fee", "fee has changed")
 	}
 	if f.Class != "" {
@@ -208,7 +216,11 @@ func (m *Module) advance(ctx context.Context, raw json.RawMessage) error {
 	if f.Category == 9 {
 		branch = "kr"
 	}
-	if err = p.ApplyFee(f, paid.In(Zone(branch)).Format(time.DateOnly)); err != nil {
+	prices, err := agencyprice.For(ctx, m.d.DB, f.Deal)
+	if err != nil {
+		return err
+	}
+	if err = p.ApplyFee(f, paid.In(Zone(branch)).Format(time.DateOnly), prices); err != nil {
 		return err
 	}
 	m.d.Bitrix.Invalidate("")
@@ -246,6 +258,16 @@ func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitr
 		issuer = student
 	}
 	source := fmt.Sprintf("%d/%d/%d", f.Entity, f.Item, f.Contact)
+	if f.Entity != 2 {
+		// The agency fee is one per contract, while its record is copied from the school to the visa. An invoice that is
+		// still unpaid follows the record and the package staff chose.
+		tag, err := tx.Exec(ctx, `update app.qpay_invoices set journey=case when paid_at is null then $5::jsonb else journey end,
+ amount=case when paid_at is null then $6 else amount end
+ where mode=$1 and student_id=$2 and journey->>'Entity'=$3::int::text and journey->>'Deal'=$4::bigint::text`, q.Mode, student, f.Entity, f.Deal, f, f.Amount)
+		if err != nil || tag.RowsAffected() > 0 {
+			return err
+		}
+	}
 	ref := "AUTO-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(source)).String()
 	id := uuid.NewString()
 	currency := "MNT"
@@ -297,7 +319,7 @@ func MockFeeStage(d *deps.Deps, et int, stage string) bool {
 	case 1042:
 		return stage == "DT1042_21:PREPARATION"
 	case 1046:
-		return stage == "DT1046_31:PREPARATION"
+		return stage == "DT1046_25:UC_1NFBPZ" || stage == "DT1046_31:PREPARATION"
 	}
 	return false
 }

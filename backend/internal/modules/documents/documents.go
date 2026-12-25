@@ -228,7 +228,16 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
 		groups = loadIndex().checklist(items, cumulative)
-		receipts = receiptGroups(m.d.Config, items, files)
+		fees, err := crm.AgencyFees(ctx, m.d.DB, m.crm, *contactID, dealID)
+		if err != nil {
+			slog.ErrorContext(ctx, "documents: agency fee", "contact", *contactID, "err", err)
+			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
+		}
+		agency := map[string]bool{}
+		for _, f := range fees {
+			agency[fmt.Sprintf("%d:%d", f.EntityTypeID, f.ItemID)] = true
+		}
+		receipts = receiptGroups(m.d.Config, items, agency, files)
 		at = loadIndex().phaseOf(items, *dealID, deref(group), deref(applyFrom))
 	}
 	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
@@ -308,7 +317,6 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 	cmds := map[string]bitrix.Cmd{}
 	for _, et := range checklistTypes {
 		sel := append([]string{"id", "title", "stageId", "categoryId", "parentId2"}, ix.codesByET[et]...)
-		sel = append(sel, crm.AgencyFields(et)...)
 		cmds[fmt.Sprint(et)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
 			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}

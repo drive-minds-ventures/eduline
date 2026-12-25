@@ -29,7 +29,7 @@ components:
   schemas:
     SheetPriceList:
       type: object
-      required: [prices, rules]
+      required: [prices, fees, rules]
       properties:
         prices:
           type: array
@@ -44,14 +44,37 @@ components:
               examGrad: { type: [number, 'null'] }
               serviceUg: { type: [number, 'null'] }
               serviceGrad: { type: [number, 'null'] }
+        fees:
+          type: array
+          description: The contract's price rows for Seoul, which the sheet works our own fee out from
+          items:
+            type: object
+            required: [id, program, schoolIds, price]
+            properties:
+              id: { type: integer }
+              program: { type: string }
+              schoolIds: { type: array, items: { type: integer } }
+              price: { type: number }
         rules:
-          type: [object, 'null']
-          required: [free, full, fullAgain, cancelled]
+          type: object
+          description: "The settings fees.kr.*: missing price, each further free school, the full fee, each further full-fee school, a cancelled contract"
+          required: [missing, step, full, fullAgain, cancelled]
           properties:
-            free: { type: array, items: { type: number } }
+            missing: { type: number }
+            step: { type: number }
             full: { type: number }
             fullAgain: { type: number }
             cancelled: { type: number }
+    AgencyPriceRow:
+      type: object
+      required: [optionId, entityTypeId, name, amount, updatedBy, updatedAt]
+      properties:
+        optionId: { type: integer, description: The Bitrix24 list option }
+        entityTypeId: { type: integer, enum: [1042, 1046] }
+        name: { type: string }
+        amount: { type: integer, description: In tögrög }
+        updatedBy: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
     AppVersionStatus:
       type: object
       required: [updateRequired, updateAvailable, minVersion, latestVersion, storeUrl]
@@ -166,7 +189,7 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, the contract''s number and the student''s name' }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name' }
         deadline: { type: string, format: date }
         receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
     StudentNotice:
@@ -545,8 +568,8 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        reference: { type: string, description: 'The student''s account e-mail. App builds up to 1.4 tell the student to write it in the transfer description' }
-        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, which accounting matches by, then what the contract asks for, its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
+        reference: { type: string, description: 'The same as note, for app builds up to 1.4, which show only this; the student''s name alone while the contract has no number' }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name. Left out when the number isn''t known; then the reference is used' }
         currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
         reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
         amount: { type: number, description: 'Left out when the server does not know it (a training class without a monthly fee, and no fee on the student''s deal). For a class: the first month, as the signed contract names it' }
@@ -6647,14 +6670,14 @@ paths:
         '404': { description: not_found }
   /admin/v1/crm/sheet-prices:
     get:
-      summary: "The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults)"
+      summary: "What the Seoul team's payments tab is worked out from: the universities' exam fees by degree, and the contract's prices and rules for our own fee"
       tags: [admin, crm]
       responses:
         '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
     put:
-      summary: "Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices"
+      summary: "Replace the universities' exam fees (managers). Our own fee is the contract's (/admin/v1/crm/prices); the service fees sent here are only shown beside a missing price"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [prices], properties: { prices: { type: array, items: { type: object, additionalProperties: true } } } } } } }
       responses:
         '200': { description: The list as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
         '400': { description: bad_value }
@@ -7204,18 +7227,34 @@ paths:
   /admin/v1/crm/prices/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     patch:
-      summary: "Change a row's price and/or discount (dashboard admin)"
+      summary: "Change a row's price, discount or (Mongolia, language course) name (dashboard admin). Contracts already made keep theirs"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { price: { type: number, minimum: 0 }, discount: { type: number, minimum: 0, maximum: 100 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { price: { type: number, minimum: 0 }, discount: { type: number, minimum: 0, maximum: 100 }, name: { type: string, minLength: 1, maxLength: 120 } } } } } }
       responses:
         '200': { description: Changed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '404': { description: not_found }
     delete:
-      summary: "Remove a Korea row: the school then adds no fee (dashboard admin)"
+      summary: "Remove a Korea row: the school then costs the fees.kr.missing_price setting (dashboard admin)"
       tags: [admin, crm]
       responses:
         '200': { description: Removed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '400': { description: "Mongolia's rows can't be removed" }
+        '404': { description: not_found }
+  /admin/v1/crm/agency-prices:
+    get:
+      summary: "The agency fee's packages for D2 Mongolia and D4 (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Packages, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AgencyPriceRow' } } } } }
+  /admin/v1/crm/agency-prices/{optionId}:
+    parameters: [{ name: optionId, in: path, required: true, schema: { type: integer } }]
+    patch:
+      summary: "Rename an agency-fee package or change its price (dashboard admin). Students who have signed keep the price they signed for"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 120 }, amount: { type: integer, minimum: 0 } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: bad_request }
         '404': { description: not_found }
   /admin/v1/crm/stage-maps:
     get:

@@ -165,7 +165,7 @@ func (s *Sync) makeOwn(ctx context.Context, token string, u *unsent, spec map[st
 				ID int64 `json:"id"`
 			} `json:"item"`
 		}
-		if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
+		if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": bitrix.OptionToBitrix24(et, fields), "useOriginalUfNames": "Y"}, &out); err != nil {
 			return err
 		}
 		id = out.Item.ID

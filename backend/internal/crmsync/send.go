@@ -289,7 +289,7 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		Item map[string]any `json:"item"`
 	}
 	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.update",
-		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": send, "useOriginalUfNames": "Y"}, &out); err != nil {
+		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": bitrix.OptionToBitrix24(u.et, send), "useOriginalUfNames": "Y"}, &out); err != nil {
 		return 0, movedOn, err
 	}
 	crm.NoteFilesSent(ctx, s.d, u.et, u.ours(), fields, out.Item)
@@ -344,7 +344,7 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 			ID int64 `json:"id"`
 		} `json:"item"`
 	}
-	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
+	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": bitrix.OptionToBitrix24(et, fields), "useOriginalUfNames": "Y"}, &out); err != nil {
 		return err
 	}
 	if err := s.mapNew(ctx, et, spec, out.Item.ID); err != nil {

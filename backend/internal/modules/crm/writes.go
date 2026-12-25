@@ -527,7 +527,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			if err := m.keepLogins(ctx, tx, et, id, logins); err != nil {
 				return err
 			}
-			if err := m.queueBankFees(ctx, tx, et, stageID, num(it["contactId"])); err != nil {
+			if err := m.queueBankFees(ctx, tx, et, stageID, fields, num(it["contactId"])); err != nil {
 				return err
 			}
 			return m.logTx(ctx, tx, action, et, id, data)
@@ -582,7 +582,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	}
 	send, err := ResolveAppFiles(ctx, m.d, m.live(), et, id, fields)
 	if err == nil {
-		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": send, "useOriginalUfNames": "Y"}, &out)
+		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": m.whereBitrix24Has(et, send), "useOriginalUfNames": "Y"}, &out)
 	}
 	if err == nil {
 		NoteFilesSent(ctx, m.d, et, id, fields, out.Item)
@@ -626,8 +626,10 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	if out.Item == nil {
 		out.Item = merged(it, fields)
 	}
-	if m.d.Config.QPay.Mode == "bank" && stageID != "" {
-		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error { return m.queueBankFees(ctx, tx, et, stageID, num(out.Item["contactId"])) }); err != nil {
+	if m.d.Config.QPay.Mode == "bank" {
+		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+			return m.queueBankFees(ctx, tx, et, stageID, fields, num(out.Item["contactId"]))
+		}); err != nil {
 			return nil, err
 		}
 	}

@@ -45,8 +45,10 @@ export const DUES: Due[] = [
   { id: 'kr-tuition', kind: 'tuition', entityTypeId: 1050, categoryId: 27, from: 'DT1050_27:SUCCESS', paid: 'UF_CRM_13_1792000384759' },
   // Mongolia main class: 1.6 СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ (⭐ Сургалтын төлбөр төлсөн эсэх)
   { id: 'mn-tuition', kind: 'tuition', entityTypeId: 1046, categoryId: 25, from: 'DT1046_25:UC_N5RWDO', paid: 'UF_CRM_11_1792013597956' },
+  // Mongolia main class: the agency fee, due after 1.5 СУРГУУЛЬ ГАРСАН (Зуучлалын төлбөр төлсөн өдөр)
+  { id: 'mn-agency-school', kind: 'agency', entityTypeId: 1046, categoryId: 25, from: 'DT1046_25:UC_1NFBPZ', paid: 'UF_CRM_11_1792015603677', feeType: 'UF_CRM_11_1792015589588' },
   // Mongolia main class, visa: 2.3 ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР (Зуучлалын төлбөр төлсөн өдөр)
-  { id: 'mn-agency', kind: 'agency', entityTypeId: 1046, categoryId: 31, from: 'DT1046_31:PREPARATION', paid: 'UF_CRM_11_1792015603677', feeType: 'UF_CRM_11_1792015589588' },
+  { id: 'mn-agency', kind: 'agency', entityTypeId: 1046, categoryId: 31, from: 'DT1046_31:NEW', paid: 'UF_CRM_11_1792015603677', feeType: 'UF_CRM_11_1792015589588' },
   // Language programme, visa: 2.3 ЗУУЧЛАЛЫН ХӨЛС (ЗУУЧЛАЛЫН ТӨЛБӨР ТӨЛСӨН ЭСЭХ)
   { id: 'd4-agency', kind: 'agency', entityTypeId: 1042, categoryId: 21, from: 'DT1042_21:PREPARATION', paid: 'UF_CRM_9_1790883872247', feeType: 'UF_CRM_9_1787908663068' },
 ];

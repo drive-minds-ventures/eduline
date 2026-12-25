@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/workday"
 )
 
 // Bitrix24's robot values, as the robot engine (bizproc.go) works them out: text with {=Document:FIELD} in it, or a
@@ -367,7 +369,7 @@ func bpCall(name string, args []any) (any, error) {
 			return nil, err
 		}
 		if name == "workdateadd" {
-			return addWorkDays(t, days).Add(d), nil
+			return workday.Add(t, days).Add(d), nil
 		}
 		return t.AddDate(0, 0, days).Add(d), nil
 	case "settime":
@@ -394,19 +396,4 @@ func bpTrue(v any) bool {
 	}
 	s := strings.TrimSpace(bpText(v))
 	return s != "" && s != "0" && s != "N"
-}
-
-// addWorkDays adds days, Monday to Friday (Bitrix24's workdateadd without the portal's holidays).
-func addWorkDays(t time.Time, days int) time.Time {
-	step := 1
-	if days < 0 {
-		step, days = -1, -days
-	}
-	for days > 0 {
-		t = t.AddDate(0, 0, step)
-		if wd := t.Weekday(); wd != time.Saturday && wd != time.Sunday {
-			days--
-		}
-	}
-	return t
 }
