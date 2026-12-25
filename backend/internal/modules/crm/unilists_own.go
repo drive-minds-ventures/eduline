@@ -748,6 +748,9 @@ func (m *Module) uniPrepare(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	acc := uniAccessOf(personaFrom(ctx))
+	if acc.Add && !CanExport(personaFrom(ctx), false) {
+		return ErrExport
+	}
 	if !acc.Add || !slices.Contains(SensitiveGroupsFor(personaFrom(ctx)), "identity") {
 		return httpx.ErrForbidden
 	}
@@ -788,6 +791,9 @@ func (m *Module) uniPrepare(w http.ResponseWriter, r *http.Request) error {
 	by := actualFrom(ctx).AccountID
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into app.uni_sheets (intake, school, students, created_by) values ($1, $2, $3, $4::uuid)`, intake, school, len(out), by); err != nil {
+			return err
+		}
+		if err := audit.Log(ctx, tx, by, exportAction, "export:xlsx", map[string]any{"what": cut(school+" · "+intake, 200), "format": "xlsx", "rows": len(out)}); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, by, "uni.sheet", "uni:sheet:"+intake, map[string]any{"title": school, "intake": intake, "students": len(out)})

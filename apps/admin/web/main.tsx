@@ -9,11 +9,14 @@ import { OverrideHost } from './components/Override';
 import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
 import { Layout } from './components/Layout';
 import { NoTeam } from './components/NoTeam';
+import { useOrgSettings } from './rules';
+import { setStageDays, type StageDays } from './stageDays';
 import { useMe, useTeam, homeFor } from './lib';
 import { ApiError } from './api';
 import logo from './logo.svg';
 import { BASE } from './backend';
 import { SignIn } from './screens/SignIn';
+import { CustomersScreen } from './screens/Customers';
 import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
 import { FlowScreen } from './screens/Flow';
 import { SheetScreen } from './screens/Sheet';
@@ -79,6 +82,9 @@ function Gate() {
 
 export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const { t } = useT();
+  // Days per stage are asked for all over (stageDays.ts), so they are here before the first screen
+  const rules = useOrgSettings();
+  setStageDays(rules.data?.items.find((s) => s.key === 'times.stage_days')?.value as StageDays | undefined);
   const [team, setTeam] = useTeam(me);
   const home = homeFor(me, team);
   const isAdmin = me.actual.role === 'admin';
@@ -90,7 +96,9 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
     : isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} />
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
+        : home === 'intake' ? <CustomersScreen me={me} />
         : <QueueHome key={team.id} me={me} team={team} />;
+  if (rules.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
   return (
     <ActiveTeam.Provider value={team}>
     <Layout me={me} team={team} setTeam={setTeam}>
@@ -102,7 +110,8 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         {isTrainingWs && <Route path="/attendance" element={<Navigate to="/classes" replace />} />}
         {isTrainingWs && <Route path="/classes" element={<TrainingClassesPage me={me} />} />}
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
-        {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
+        {!!me.customerSides.length && <Route path="/customers" element={<CustomersScreen me={me} />} />}
+        {(isAdmin || me.persona.overview) && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
         {seesUni(me) && <Route path="/universities" element={<UniversitiesScreen me={me} />} />}
         <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />

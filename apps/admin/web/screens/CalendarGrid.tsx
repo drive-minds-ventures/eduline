@@ -89,6 +89,7 @@ export default function CalendarGrid({
     onSuccess: () => qc.invalidateQueries({ queryKey: ['calendar-events'] }),
   });
 
+  const offset = offsetOf(hours.data?.timeZone);
   const mine = events.data?.events;
   const all: EventInput[] = useMemo(() => [
     ...items.map((x) => ({
@@ -103,7 +104,7 @@ export default function CalendarGrid({
     // Grey outside the hours, date by date (a day off is grey all day); the server gives students the same slots
     ...(hours.data?.days || []).filter((d) => d.endMin > 0).map((d) => ({
       groupId: 'hours', display: 'inverse-background', backgroundColor: 'rgba(15,23,42,.05)',
-      start: `${d.date}T${hhmm(d.startMin)}${UB}`, end: d.endMin === 1440 ? `${addDays(d.date, 1)}T00:00${UB}` : `${d.date}T${hhmm(d.endMin)}${UB}`,
+      start: `${d.date}T${hhmm(d.startMin)}${offset}`, end: d.endMin === 1440 ? `${addDays(d.date, 1)}T00:00${offset}` : `${d.date}T${hhmm(d.endMin)}${offset}`,
     })),
     ...(showMeetings ? (mine || []) : []).map((e) => ({
       id: e.id, start: e.startsAt, end: e.endsAt, allDay: e.allDay, color: KIND_COLOR[e.kind],
@@ -188,9 +189,8 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z
 const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 const mmdd = (date: string) => `${date.slice(5, 7)}/${date.slice(8, 10)}`;
 const weekLabel = (monday: string) => `${mmdd(monday)}–${mmdd(addDays(monday, 6))}`;
-const UB = '+08:00'; // hours are in Mongolian time (no daylight saving), whatever zone the grid shows
-// The default the server applies to any date nobody changed (calendar.defaultDay): Mon–Fri 09:00–17:00
-const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+// Hours are on the clock of my office (neither has daylight saving), whatever zone the grid shows
+const offsetOf = (zone?: string) => (zone === 'Asia/Seoul' ? '+09:00' : '+08:00');
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
 
@@ -257,8 +257,15 @@ function HoursForm({ week, onClose }: { week: string; onClose: () => void }) {
   const qc = useQueryClient();
   const current = useQuery({ queryKey: ['calendar-hours', week, 7], queryFn: () => api.get<StaffHours>(`${HOURS}?${qs({ from: week, days: 7 })}`) });
   const [days, setDays] = useState<{ date: string; on: boolean; from: string; to: string }[] | null>(null);
-  const rows = days ?? current.data?.days.map((d) => ({ date: d.date, on: d.endMin > 0, from: hhmm(d.endMin ? d.startMin : 540), to: hhmm(d.endMin || 1020) }));
-  const isDefault = (d: NonNullable<typeof rows>[number]) => isWeekend(d.date) ? !d.on : d.on && d.from === '09:00' && d.to === '17:00';
+  // A date nobody changed goes by the office's hours (Settings → Rules), which the server sends along
+  const office = current.data?.office || [];
+  const usual = office.find((d) => d.endMin > 0) || { startMin: 540, endMin: 1020 };
+  const row = (d: StaffDay) => ({ date: d.date, on: d.endMin > 0, from: hhmm(d.endMin ? d.startMin : usual.startMin), to: hhmm(d.endMin || usual.endMin) });
+  const rows = days ?? current.data?.days.map(row);
+  const isDefault = (d: NonNullable<typeof rows>[number]) => {
+    const o = office.find((x) => x.date === d.date);
+    return !o || (o.endMin === 0 ? !d.on : d.on && d.from === hhmm(o.startMin) && d.to === hhmm(o.endMin));
+  };
   const [place, setPlace] = useState<string | null>(null);
   const location = place ?? current.data?.meetingLocation ?? '';
   const valid = !!rows && rows.every((d) => !d.on || toMin(d.to) > toMin(d.from));
@@ -270,14 +277,14 @@ function HoursForm({ week, onClose }: { week: string; onClose: () => void }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['calendar-hours'] }); onClose(); },
   });
   const set = (i: number, p: Partial<NonNullable<typeof rows>[number]>) => setDays(rows!.map((d, j) => (j === i ? { ...d, ...p } : d)));
-  const reset = () => setDays(rows!.map((d) => ({ ...d, on: !isWeekend(d.date), from: '09:00', to: '17:00' })));
+  const reset = () => setDays(office.map(row));
   return (
     <Modal size="sm" title={c.hoursTitle(weekLabel(week))} onClose={onClose}
       footer={<><button className="btn" onClick={reset} disabled={!rows || rows.every(isDefault)} style={{ marginRight: 'auto' }}>{c.resetWeek}</button>
         <button className="btn" onClick={onClose}>{c.cancel}</button>
         <button className="btn btn-primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{c.save}</button></>}>
       <div className="stack">
-        <p className="cal-hours-note">{c.hoursHint}</p>
+        <p className="cal-hours-note">{c.hoursHint(current.data?.meetingMinutes ?? 30)}</p>
         {current.error && <ErrorBox error={current.error} onRetry={() => current.refetch()} />}
         {rows?.map((d, i) => {
           const wd = c.weekdays[new Date(`${d.date}T00:00:00Z`).getUTCDay()];
@@ -293,7 +300,7 @@ function HoursForm({ week, onClose }: { week: string; onClose: () => void }) {
             </div>
           );
         })}
-        <p className="muted">{c.hoursDefault}</p>
+        <p className="muted">{c.hoursDefault(current.data?.timeZone === 'Asia/Seoul')}</p>
         <label className="form-row"><span className="form-label">{c.meetingLocation}</span><input value={location} maxLength={200} placeholder={c.meetingLocationHint} onChange={(e) => setPlace(e.target.value)} /></label>
         {!!save.error && <ErrorBox error={save.error} />}
       </div>

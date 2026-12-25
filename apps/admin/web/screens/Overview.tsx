@@ -12,7 +12,9 @@ import { useTeamDates } from './Calendar';
 import { STEPS, countBySteps } from '../../shared/journey';
 import { TEAMS, type Team } from '../../shared/teams';
 import { pipelineOf, type Portal } from '../../shared/portal';
-import { STALE_DAYS } from '../nextStep';
+import { isLate } from '../stageDays';
+import { FeedbackFold } from '../components/Feedback';
+import { Fold } from './Homes';
 
 const DAY = 864e5;
 const WEEK = 7 * DAY;
@@ -59,7 +61,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
       active: countStudents(rows),
       contracts: countStudents(signed),
       fees: feeTotals(signed),
-      late: countStudents(rows.filter((r) => r.entityTypeId === 2 && daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS)),
+      late: countStudents(rows.filter((r) => r.entityTypeId === 2 && isLate(r.stageId, daysSince(r.movedTime || r.updatedTime)))),
       soon: countStudents(soon.perTeam(t.id).map((x) => x.row)),
       steps: countBySteps(rows, studentKey),
     };
@@ -120,6 +122,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
           </tbody>
         </table>
       </Card>
+      <div className="folds"><FeedbackFold Fold={Fold} /></div>
     </div>
   );
 }

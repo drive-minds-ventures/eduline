@@ -5,8 +5,9 @@
 import { lazy, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
+import { CalendarPlus, ChevronRight } from 'lucide-react';
 import type { EventInput } from '@fullcalendar/react';
+import type { TeamDate } from '@eduline/api';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useCal } from '../calendarText';
@@ -23,6 +24,9 @@ import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
 import type { Portal } from '../../shared/portal';
 import { TEAMS, type Team } from '../../shared/teams';
+import { CAL_KIND, TEAM_DATE_COLOR, dateStart, dateTitle, useTeamDateList } from '../teamDates';
+import { useTeamDatesText } from '../teamDatesText';
+import { TeamDateDialog } from '../components/TeamDates';
 
 // FullCalendar loads only when someone opens the grid
 const CalendarGrid = lazy(() => import('./CalendarGrid'));
@@ -115,6 +119,25 @@ export function DateRow({ x, showTeam, showOwner }: { x: CalItem; showTeam?: boo
   );
 }
 
+/** The dates the teams on screen share, as events for the grid, and the dialog to add or change one. */
+function useSharedDates(me: Me, teamIds: string[], mineTeam?: string) {
+  const w = useTeamDatesText();
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [open, setOpen] = useState<TeamDate | 'new' | null>(null);
+  const q = useTeamDateList(range?.from, range?.to);
+  const viewer = me.actual.appRole === 'viewer';
+  const list = (q.data?.items || []).filter((x) => teamIds.includes(x.team));
+  const events = (kind: DateKind | '' = ''): EventInput[] => list.filter((x) => !kind || CAL_KIND[x.kind] === kind).map((x) => ({
+    id: `team:${x.id}`, start: dateStart(x), allDay: x.atMin === null, color: TEAM_DATE_COLOR, title: dateTitle(x, w), editable: false, extendedProps: { teamDate: x },
+  }));
+  return {
+    events, error: q.error, refetch: q.refetch, open: setOpen, count: (kind: DateKind) => list.filter((x) => CAL_KIND[x.kind] === kind).length, total: list.length,
+    onRange: (r: { from: string; to: string }) => setRange((p) => (p && p.from === r.from && p.to === r.to ? p : r)),
+    button: !viewer && !!q.data?.teams.length && <button className="btn btn-primary btn-sm" onClick={() => setOpen('new')}><CalendarPlus size={16} aria-hidden /> {w.add}</button>,
+    dialog: open && <TeamDateDialog date={open === 'new' ? undefined : open} teams={q.data?.teams} team={mineTeam && q.data?.teams.includes(mineTeam) ? mineTeam : undefined} onClose={() => setOpen(null)} />,
+  };
+}
+
 export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
   if (team?.id === 'surgalt') return <TrainingCalendarScreen me={me} team={team} />;
   return <CrmCalendarScreen me={me} team={team} />;
@@ -162,6 +185,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
     queryKey: ['training', 'courses'],
     queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
   });
+  const shared = useSharedDates(me, [team.id], team.id);
   const crmDates = useTeamDates(showCrm ? [team] : [], { ahead: 60 });
 
   const courses = (coursesQ.data?.items || []).filter((co) => co.active);
@@ -199,9 +223,11 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
   return (
     <div className="page home-focus">
       <PageHeader title={tr.ws.calTitle} subtitle={tr.ws.calSub}
-        actions={
+        actions={<>
+          {shared.button}
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
-        } />
+        </>} />
+      {shared.dialog}
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={tr.ws.calTitle}>
           <button type="button" className={`chip ${showSessions ? 'chip-on' : ''}`} aria-pressed={showSessions} onClick={() => setShowSessions((v) => !v)}>
@@ -253,8 +279,9 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           timeZone={timeZoneFor(team.id)}
           readOnly={me.actual.appRole === 'viewer'}
           showMeetings={showMeetings}
-          extraEvents={extraEvents}
+          extraEvents={[...extraEvents, ...shared.events()]}
           onRangeChange={({ from, to }) => {
+            shared.onRange({ from, to });
             const nextFrom = addDaysYmd(from, -7);
             const nextTo = addDaysYmd(to, 7);
             setVisibleRange((prev) => (prev && prev.from === nextFrom && prev.to === nextTo ? prev : { from: nextFrom, to: nextTo }));
@@ -262,6 +289,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           onExtraEventClick={(props) => {
             const s = props.trSession as AdminTrainingSession | undefined;
             if (s) openClass(s.classId, s.id);
+            else if (props.teamDate) shared.open(props.teamDate as TeamDate);
           }}
         />
       </Suspense>
@@ -283,18 +311,23 @@ function CrmCalendarScreen({ me, team }: { me: Me; team?: Team }) {
   const [kind, setKind] = useState<DateKind | ''>('');
   const [teamId, setTeamId] = useState('');
   const d = useTeamDates(teams, { ahead: 60 });
+  const shared = useSharedDates(me, teamId ? [teamId] : teams.map((x) => x.id), team?.id);
   const hasExpiry = d.fields.some((f) => f.kind === 'expiry');
 
   const shown = d.items.filter((x) => (!kind || x.field.kind === kind) && (!teamId || x.team.id === teamId));
   const counts = new Map<DateKind, number>();
   for (const x of d.items) if (!teamId || x.team.id === teamId) counts.set(x.field.kind, (counts.get(x.field.kind) || 0) + 1);
+  for (const k of DATE_KINDS) if (shared.count(k)) counts.set(k, (counts.get(k) || 0) + shared.count(k));
 
   return (
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
         actions={<>
+          {shared.button}
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
         </>} />
+      {shared.dialog}
+      {shared.error && <ErrorBox error={shared.error} onRetry={() => shared.refetch()} />}
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={c.title}>
           <button className={`chip ${kind === '' ? 'chip-on' : ''}`} aria-pressed={kind === ''} onClick={() => setKind('')}>{c.all}<span className="chip-n">{[...counts.values()].reduce((a, b) => a + b, 0)}</span></button>
@@ -318,7 +351,8 @@ function CrmCalendarScreen({ me, team }: { me: Me; team?: Team }) {
       <ListNote lists={d.lists} />
       {d.loading && !d.items.length ? <Card flush><Skeleton lines={6} height={56} /></Card> : (
         <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
-          <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />
+          <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'}
+            extraEvents={shared.events(kind)} onRangeChange={shared.onRange} onExtraEventClick={(p) => p.teamDate && shared.open(p.teamDate as TeamDate)} />
         </Suspense>
       )}
       {advanced && !hasExpiry && <Callout tone="info" title={c.expirySetupTitle}>{c.expirySetup}</Callout>}

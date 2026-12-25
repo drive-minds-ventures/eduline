@@ -6,6 +6,7 @@
 // Bitrix24 stays the source of truth: every button is a stage move or a field change through the API, and robots
 // still send the e-mails. What Bitrix24 has no field for (exam step, extra documents, admissions details, an unpaid
 // fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
+import { isLate } from '../stageDays';
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
 import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
@@ -745,7 +746,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
   const days = live ? daysSince(rec.movedTime) : null;
   const turn = turnOf(rec.stageId);
-  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
+  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && isLate(rec.stageId, days) ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
   const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
 
   const go = async (s: FlowStep) => {

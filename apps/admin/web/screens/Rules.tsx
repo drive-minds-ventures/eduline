@@ -1,6 +1,7 @@
 // Settings → Rules: amounts, days and rights the company changes itself. One group is open at a time, a row reads as a
 // sentence, and a change is asked about once with the old and the new value.
 import { useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Pencil } from 'lucide-react';
 import type { OrgSetting } from '@eduline/api';
@@ -34,7 +35,7 @@ export function RulesScreen() {
   const { lang } = useT();
   const q = useOrgSettings();
   const show = useShow();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(useSearchParams()[0].get('group')); // ?group= from the screen a setting belongs to
   const [editing, setEditing] = useState<OrgSetting | null>(null);
   if (q.isLoading) return <Skeleton lines={6} />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;

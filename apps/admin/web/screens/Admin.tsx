@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
-import { usePortal, useUsers, stageInfo, type Me } from '../lib';
+import { shortDate, usePortal, useUsers, stageInfo, type Me } from '../lib';
 import { Skeleton, ErrorBox, EmptyState, Modal, useToast, StageBadge, PageHeader, Card, Avatar, Badge, Callout } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { TEAMS, ROLES, type Role } from '../../shared/teams';
@@ -19,6 +19,9 @@ import { useStageMapsText } from '../stageMapsText';
 import { FormLinksScreen } from './FormLinks';
 import { useFormLinksText } from '../formLinksText';
 import { RulesScreen } from './Rules';
+import { Fold } from './Homes';
+import { useCustomersText } from '../customersText';
+import { useExports } from '../exports';
 import { ApprovalsScreen } from './Approvals';
 import { useChangeRequests } from '../rules';
 import { useRulesText } from '../rulesText';
@@ -95,7 +98,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="stages" element={<StageMapsScreen />} />
         <Route path="automation" element={<AutomationScreen />} />
         <Route path="form-links" element={<FormLinksScreen />} />
-        <Route path="log" element={<Log />} />
+        <Route path="log" element={<div className="stack"><DownloadsFold /><Log /></div>} />
         <Route path="health" element={<Health />} />
       </Routes>
     </div>
@@ -308,7 +311,7 @@ function TestLab({ me }: { me: Me }) {
 /** Saves a person: an existing one by account id (so someone with no e-mail can be edited too), a new one by e-mail.
  *  An empty Bitrix24 user clears it when editing; when adding, it is left out, so adding someone already on the list keeps theirs. */
 function saveStaff(f: StaffRow & { teamList: string[] }) {
-  const body = { name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id };
+  const body = { name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id, ccSide: f.ccSide, directorAccess: f.directorAccess };
   return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, bitrixUserId: f.bitrix_user_id ?? undefined, email: f.email.trim() });
 }
 
@@ -327,7 +330,7 @@ function Staff() {
   return (
     <div className="stack-lg">
       {waiting > 0 && <Callout tone="warning" title={t.noTeamCallout(waiting)}>{t.noTeamCalloutText}</Callout>}
-      <Card title={t.staff} count={all.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ id: '', email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn', appRole: 'consultant' })}><Plus size={15} /> {t.addPerson}</button>}>
+      <Card title={t.staff} count={all.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ id: '', email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn', appRole: 'consultant', ccSide: '', directorAccess: 'approvals' })}><Plus size={15} /> {t.addPerson}</button>}>
       {all.length === 0 ? <Empty /> : (
         <div>
           <table className="table">
@@ -356,6 +359,7 @@ function Staff() {
 
 function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   const { t, lang } = useT();
+  const cw = useCustomersText();
   const users = useUsers().data;
   const qc = useQueryClient();
   const toast = useToast();
@@ -386,6 +390,12 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
         <label className="form-row"><span className="form-label">{t.role}</span>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t.roles[r]}</option>)}</select>
         </label>
+        {(f.teamList.includes('cc') || f.teamList.includes('d2kr') || !!f.ccSide) && <label className="form-row"><span className="form-label">{cw.sideLabel}</span>
+          <select value={f.ccSide} onChange={(e) => setF({ ...f, ccSide: e.target.value })}><option value="">{cw.sideAuto}</option><option value="mn">{cw.side.mn}</option><option value="kr">{cw.side.kr}</option><option value="both">{cw.sideBoth}</option></select>
+        </label>}
+        {f.teamList.includes('mgmt') && <label className="form-row"><span className="form-label">{cw.directorLabel}</span>
+          <select value={f.directorAccess || 'approvals'} onChange={(e) => setF({ ...f, directorAccess: e.target.value })}><option value="approvals">{cw.directorApprovals}</option><option value="overview">{cw.directorOverview}</option></select>
+        </label>}
         <label className="form-row"><span className="form-label">{t.appRole}</span>
           <select value={f.appRole || 'viewer'} onChange={(e) => setF({ ...f, appRole: e.target.value as AppRole })}>{APP_ROLES.map((r) => <option key={r} value={r}>{t.appRoles[r]}</option>)}</select>
           <span className="muted small">{t.appRoleHint}</span>
@@ -405,6 +415,23 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
 }
 
 // ---------------- Log
+/** Who took a list out of the dashboard: the last 200. */
+function DownloadsFold() {
+  const { lang } = useT();
+  const x = useCustomersText().downloads;
+  const q = useExports();
+  return (
+    <Fold title={x.title} hint={x.hint}>
+      {q.isLoading ? <Skeleton lines={3} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !q.data!.items.length ? <p className="muted">{x.none}</p> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>{x.when}</th><th>{x.who}</th><th>{x.what}</th><th className="num">{x.rows}</th></tr></thead>
+          <tbody>{q.data!.items.map((r, i) => <tr key={i}><td>{shortDate(r.at, lang)} {new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td><td>{r.by}</td><td>{r.what} <span className="muted small">{r.format}</span></td><td className="num">{r.rows}</td></tr>)}</tbody>
+        </table></div>
+      )}
+    </Fold>
+  );
+}
+
 function Log() {
   const { t } = useT();
   const openRec = useOpenRecord();

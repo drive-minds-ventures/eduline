@@ -82,7 +82,7 @@ const mn = {
     schools: 'Сургуультай харилцах ажил. Сурагч дээр дарж хариу, нэхэмжлэх, ярилцлагын товыг оруулаад дараагийн шат руу шилжүүлнэ.',
     collateral: 'Монголд ирсэн сурагчдын барьцаа. Нотлох баримтыг шалгаад «Барьцаа чөлөөлсөн» дарна.',
     approvals: 'Удирдлагаас шийдвэр, үйлдэл хүлээж буй сурагчид. Дээр нь дарж дэлгэрэнгүйг харна.',
-    intake: 'Шинэ чат, дуудлага. Сурагчийг зөв баг руу нэг товчоор шилжүүлнэ.',
+    intake: 'Хүлээж байгаа хүнээ «Би авъя» гэж аваад, асуултаа тодруулж, зөвлөхөд нь шилжүүлнэ.',
     students: 'Таны бүх сурагч. Дээд талын товчоор шатаар нь шүүнэ.',
     overview: 'Баг бүрийн гол тоо. Багийн мөр дээр дарж тухайн багийн тоймыг нээнэ.',
   },
@@ -96,7 +96,7 @@ const mn = {
   overviewSub: 'Баг бүрийн гол тоо. Мөр дээр дарж тухайн багийг нээнэ.',
   colTeam: 'Баг', colActive: 'Идэвхтэй сурагч', colContracts: 'Энэ 7 хоногт гэрээ', colFees: 'Төлбөр баталгаажсан', colLate: 'Хоцорсон',
   feesHint: 'Энэ 7 хоногт баталгаажсан, дүнтэй гэрээний нийлбэр',
-  lateHint: 'Гэрээ хүртэлх шатандаа 7+ хоног хөдлөөгүй',
+  lateHint: 'Гэрээ хүртэлх шатандаа удсан',
   // queue teams
   docsTitle: 'Орчуулга, материал', docsLead: 'Бүх багийн материалыг орчуулж, Солонгос руу илгээх. Сөүлд материал хүлээн авагч хүлээж авна.',
 };
@@ -177,7 +177,7 @@ const en: UX = {
     schools: 'Work with the schools. Click a student to enter the result, invoice or interview date, then move them on.',
     collateral: "Collateral of students back in Mongolia. Check the proof, then press “Collateral released”.",
     approvals: 'Students waiting for a director to act. Click one to see the details.',
-    intake: 'New chats and calls. Send each student to the right team with one button.',
+    intake: 'Take whoever is waiting, ask what they need and hand them to a consultant.',
     students: 'All your students. The buttons on top filter by stage.',
     overview: "Each team's key numbers. Click a team to open its overview.",
   },
@@ -188,7 +188,7 @@ const en: UX = {
   overviewSub: "Each team's key numbers. Click a row to open that team.",
   colTeam: 'Team', colActive: 'Active students', colContracts: 'Contracts this week', colFees: 'Fees confirmed', colLate: 'Late',
   feesHint: 'Sum of contracts with an amount confirmed in the last 7 days',
-  lateHint: 'No movement for 7+ days before the contract',
+  lateHint: 'Too long in one stage before the contract',
   docsTitle: 'Translation and documents', docsLead: "Translate every team's documents and send them to Korea, where the Seoul document receiver takes them in.",
 };
 

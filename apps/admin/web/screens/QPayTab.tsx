@@ -1,10 +1,11 @@
+import { useExport } from '../exports';
 import { Download, Search, SlidersHorizontal, X } from 'lucide-react';
 import './QPayFilters.css';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BankReceipt, QPayList } from '@eduline/api';
 import { api } from '../api';
-import { F, fmt, saveXlsx, type FinAccess } from '../finance';
+import { F, fmt, type FinAccess } from '../finance';
 import { useFin } from '../financeText';
 import { useT } from '../i18n';
 import { Card, EmptyState, ErrorBox, Skeleton, Callout } from '../components/ui';
@@ -73,7 +74,8 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
   function reset() {
     setSearch(''); setState(''); setBranch(''); setMethod(''); setMonth('');
   }
-  const exportRows = () => saveXlsx('invoices', f.invoiceTitle, [mode, month, branch].join(' '), [
+  const file = useExport(true);
+  const exportRows = () => file.save('invoices', f.invoiceTitle, [mode, month, branch].join(' '), [
     ['№', 'Email', 'CRM', f.colDesc, f.colAmount, 'Currency', f.payMethod, f.payRef, f.colDate, 'Status', 'Cash ID'],
     ...invoices.map(i => [i.reference, i.email || '', i.dealId || '', i.description, i.amount, i.currency, isBank(i) ? bank : 'QPay', i.paymentId || '', i.bookedOn || '', status(i), i.ledgerId || '']),
   ]);
@@ -91,7 +93,7 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
           <button className="btn" aria-expanded={expanded} aria-controls="invoice-options" onClick={() => setExpanded(!expanded)}>
             <SlidersHorizontal size={16} />{filters}{active.length > 0 && <b>{active.length}</b>}
           </button>
-          <button className="btn" disabled={!invoices.length} onClick={exportRows}><Download size={16} />Excel</button>
+          <button className="btn" disabled={!file.allowed || !invoices.length} onClick={exportRows}><Download size={16} />Excel</button>
         </div>
         <div id="invoice-options" hidden={!expanded}>
           <label>{f.colBranch}

@@ -268,7 +268,7 @@ export function ExcelList({ school, intake, rows, onClose }: { school: string; i
   const [who, setWho] = useState<keyof typeof pick>('all');
   const list = pick[who];
   const make = useUniSave(() => api.post<{ rows: (UniRow & { passport: string })[] }>(`${U}/sheet`, { intake, school, keys: list.map((r) => r.key) }),
-    (r) => { saveUniversityXlsx(school, intake, r.rows); toast(x.x.done); onClose(); });
+    (r) => { saveUniversityXlsx(school, intake, r.rows); toast(x.x.done); onClose(); }); // the server checks and writes this one down
   const without = list.filter((r) => !r.hasPassport).length;
   return (
     <Modal title={x.x.title(school)} onClose={onClose} size="sm" footer={<><button className="btn" onClick={onClose}>{x.cancel}</button>

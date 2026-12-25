@@ -2,6 +2,7 @@
 // are in each, and below it the students of the stage you pick, each with its next step one or two clicks away.
 //   /flow/deal — ① Deals: talking with the student until the contract is signed and our fee is paid
 //   /flow/spa  — ② SPA: applications, results, tuition, visa, flight… until the first day of school
+import { isLate } from '../stageDays';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -57,7 +58,7 @@ export function FlowScreen({ me, team, phase }: { me: Me; team: Team; phase: Pha
     const m = new Map<string, { n: number; stale: number }>();
     for (const r of rows) {
       const g = m.get(r.stageId) || { n: 0, stale: 0 };
-      g.n++; if (daysSince(r.movedTime || r.updatedTime) >= 7) g.stale++;
+      g.n++; if (isLate(r.stageId, daysSince(r.movedTime || r.updatedTime))) g.stale++;
       m.set(r.stageId, g);
     }
     return m;
@@ -66,7 +67,7 @@ export function FlowScreen({ me, team, phase }: { me: Me; team: Team; phase: Pha
   const sortKeys: SortKey[] = ['moved', 'updated', 'created', 'name', ...(uniCols.length ? ['school' as const] : []), ...(phase === 'deal' ? ['amount' as const] : [])];
   const [sort, dir] = readSort(params, sortKeys, ['moved', 'asc']);
   const late = params.get('late') === '1';
-  const list = useMemo(() => sortRows(rows.filter((r) => (!stage || r.stageId === stage) && (!late || daysSince(r.movedTime || r.updatedTime) >= 7)), sort, dir, universityOf),
+  const list = useMemo(() => sortRows(rows.filter((r) => (!stage || r.stageId === stage) && (!late || isLate(r.stageId, daysSince(r.movedTime || r.updatedTime)))), sort, dir, universityOf),
     [rows, stage, late, sort, dir, universityOf]);
   const setSort = (k: SortKey, d: SortDir) => {
     if (k === 'moved' && d === 'asc') { params.delete('sort'); params.delete('dir'); } else { params.set('sort', k); params.set('dir', d); }

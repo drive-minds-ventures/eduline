@@ -13,6 +13,8 @@ export interface Me {
   actual: { email: string; name: string; role: string; appRole?: string; isOwner: boolean; lang: string | null };
   bitrix: { connected: boolean; userId: number | null; oauthReady: boolean };
   teams: { id: string; name: { mn: string; en: string; ko: string }; kind: string; note?: string }[];
+  /** The customer centre lists this person works, the first by default (backend crm/customers.go) */
+  customerSides: ('mn' | 'kr')[];
   config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean };
 }
 

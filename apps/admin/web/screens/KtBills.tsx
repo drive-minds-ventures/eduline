@@ -1,5 +1,6 @@
 // KT → Monthly bills: KT's sheet for a month (upload, review, publish, withdraw) and the bills it made, with paid
 // marks, receipts (admins and the KT agent only), hand-made bills and fixes. Nothing reaches students until Publish.
+import { useExport } from '../exports';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +9,6 @@ import { api, ApiError } from '../api';
 import { Badge, Callout, Card, EmptyState, Modal, Skeleton, Stat, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import { useKtT } from '../ktText';
-import { saveXlsx } from '../finance';
 import {
   K, dayInWords, isMonth, localNumber, seoulMonth, shiftMonth, whenText, won, useKtBills, useKtDeals, useKtImports,
   type KtBill, type KtColumnMap, type KtImport, type KtMe, type KtReview, type KtRow,
@@ -128,6 +128,7 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
   const items = bills.data?.items || [];
   const t = bills.data?.totals || {};
   const work = me.can.work;
+  const file = useExport(true);
   const openReceipt = async (b: KtBill) => {
     setErr(null);
     try {
@@ -141,12 +142,12 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
     for (const b of items) {
       rows.push([b.studentName, localNumber(b.phone), b.nothingToPay ? 0 : b.amountKrw, b.state === 'due' ? Math.max(0, b.amountKrw - (b.paidBeforeKrw ?? 0)) : 0, b.dueOn || '', k.billState[stateOf(b)] || b.state, b.markedPaidAt ? b.markedPaidAt.slice(0, 10) : '']);
     }
-    saveXlsx(`kt-bills-${month}`, `${k.title} · ${month}`, '', rows);
+    file.save(`kt-bills-${month}`, `${k.title} · ${month}`, '', rows);
   };
   return (
     <Card title={k.billsTitle} count={bills.data ? items.length : undefined} actions={
       <>
-        {items.length > 0 && <button className="btn btn-sm" onClick={exportXlsx}><Download size={14} />{k.export}</button>}
+        {file.allowed && items.length > 0 && <button className="btn btn-sm" onClick={exportXlsx}><Download size={14} />{k.export}</button>}
         {work && (t.due ?? 0) > 0 && <button className="btn btn-sm" onClick={() => setReminding(true)}><Bell size={14} />{k.remindAll}</button>}
         {work && <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus size={14} />{k.addBill}</button>}
       </>

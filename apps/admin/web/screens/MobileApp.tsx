@@ -1,3 +1,4 @@
+import { useExport } from '../exports';
 import { StudentInvoices } from './StudentInvoices';
 import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
@@ -1012,6 +1013,7 @@ function Schools() {
     onError: (e) => toast((e as Error).message, 'error'),
   });
   // Language centres are another list in the app: counted apart, "shown" is the number a student sees
+  const file = useExport(); // the server writes this one down itself
   const isLang = (s: AppSchool) => s.kind === 'language_school';
   const every = list.data?.items || [];
   const langN = every.filter(isLang).length;
@@ -1023,7 +1025,7 @@ function Schools() {
       <div className="xbar">
         <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
         {list.data?.full && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {a.schoolEdit.add}</button>}
-        {list.data?.full && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
+        {list.data?.full && file.allowed && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
       </div>
       {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => nav(`/app/schools/${id}`)} />}
       {list.data && <Chips value={kind} onChange={setKind} options={[

@@ -1,4 +1,6 @@
+import { isLate } from '../stageDays';
 import { StudentTaskButton } from './TaskModal';
+import { StudentDates } from './TeamDates';
 import { GiveStudentButton } from './Handover';
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
@@ -226,11 +228,12 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       {variant === 'page' ? (
         <div className="record-grid">
           <div className="record-main">{main}</div>
-          <aside className="record-rail">{!itemCards && <Facts r={r} />}<Linked r={r} /></aside>
+          <aside className="record-rail">{!itemCards && <Facts r={r} />}{studentRecord && <StudentDates r={r} />}<Linked r={r} /></aside>
         </div>
       ) : (
         <div className="record-body">
           {main}
+          {studentRecord && <StudentDates r={r} />}
           <Linked r={r} />
           {!itemCards && <Facts r={r} />}
         </div>
@@ -498,7 +501,7 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
         {failed ? <span className="track-failed">{nice(failed.name)}</span>
           : simple ? <span>{plainStage(nice(steps[here]?.name || ''))}</span>
             : <span><b>{here + 1}</b>/{steps.length} · {nice(steps[here]?.name)}</span>}
-        <span className={d >= 7 ? 'text-warning' : 'muted'}>{t.inStageFor(d)}</span>
+        <span className={isLate(steps[here]?.id || '', d) ? 'text-warning' : 'muted'}>{t.inStageFor(d)}</span>
       </div>
     </div>
   );
@@ -1224,7 +1227,7 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
   const waitFor = useWaiting();
   const turn = turnOf(info.stage?.id);
   const waits = !!rec && live && (turn !== null || isWaitStage(info.stage?.name || '') || !!waitFor(rec));
-  const late = d !== null && d >= 7;
+  const late = d !== null && isLate(rec!.stageId, d);
   const mood = !live ? (info.stage?.semantics === 'success' ? 'done' : 'failed') : late ? 'late' : waits ? 'wait' : rec?.canEdit ? 'turn' : 'wait';
   const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
   const steps = pipe ? pipe.stages.filter((x) => x.semantics === 'process') : [];

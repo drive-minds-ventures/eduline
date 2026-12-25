@@ -1,4 +1,5 @@
 // Тайлан: pick a report, a period (and in Advanced, a team and source), look at the totals, download Excel.
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileSpreadsheet } from 'lucide-react';
@@ -6,7 +7,7 @@ import { api, qs } from '../api';
 import { Callout, Card, ErrorBox, Segmented, Skeleton, useMode } from '../components/ui';
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
-import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
+import { F, addMonths, fmt, monthEnd, monthOf, monthStart, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
 import { MonthCloses } from './FinanceCloses';
@@ -89,16 +90,18 @@ export function ReportsTab({ me }: { me: FinMe }) {
 
 function DownloadBar({ count, onDownload }: { count: number; onDownload: () => void }) {
   const f = useFin();
+  const { allowed } = useExport(true);
   return (
     <div className="row-actions">
       <span className="muted">{count} {f.rows}</span><span className="grow" />
-      <button className="btn btn-primary btn-lg" disabled={!count} onClick={onDownload}><Download size={18} />{f.download}</button>
+      <button className="btn btn-primary btn-lg" disabled={!allowed || !count} onClick={onDownload}><Download size={18} />{f.download}</button>
     </div>
   );
 }
 
 function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kind: 'ie' | 'pl'; from: string; to: string; branch: string; team: string; source: string; subtitle: string }) {
   const f = useFin();
+  const { save } = useExport(true);
   const q = useQuery({
     queryKey: ['fin', 'ie', from, to, branch, team],
     queryFn: () => api.get<{ rows: ReportRow[]; summary: Summary[] }>(`${F}/reports/income-expense?${qs({ from, to, branch, team })}`),
@@ -125,12 +128,12 @@ function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kin
   const dir = (d: string) => (d === 'income' ? f.income : f.expense);
   const download = () => {
     if (kind === 'ie') {
-      saveXlsx(`income-expense-${from}-${to}`, f.rep.ie, subtitle, [
+      save(`income-expense-${from}-${to}`, f.rep.ie, subtitle, [
         [f.colDate, f.colBranch, f.fTeam, f.colDirection, f.colCategory, f.colDesc, f.colAmount, f.colCurrency, f.colSource, 'Ref'],
         ...rows.map((r) => [r.date, f.branch[r.branch], r.team, dir(r.direction), catLabel(f, r.category), r.description, r.direction === 'expense' ? -r.amount : r.amount, r.currency, f.source[r.source], r.ref]),
       ]);
     } else {
-      saveXlsx(`summary-${from}-${to}`, f.rep.pl, subtitle, [
+      save(`summary-${from}-${to}`, f.rep.pl, subtitle, [
         [f.month, f.colDirection, f.colCategory, f.colAmount, f.colCurrency],
         ...pl.map((x) => [x.month, dir(x.direction), catLabel(f, x.category), x.direction === 'expense' ? -x.amount : x.amount, x.currency]),
         ...Object.entries(totals).flatMap(([c, t]) => [[f.total, f.income, '', t.income, c], [f.total, f.expense, '', -t.expense, c], [f.total, f.net, '', t.income - t.expense, c]]),
@@ -180,6 +183,7 @@ const monthsBetween = (from: string, to: string) => {
 
 function PayrollReport({ me, from, to, branch, subtitle }: { me: FinMe; from: string; to: string; branch: string; subtitle: string }) {
   const f = useFin();
+  const { save } = useExport(true);
   const branches = branch ? [branch] : me.branches;
   const months = monthsBetween(from, to);
   const q = useQuery({
@@ -194,7 +198,7 @@ function PayrollReport({ me, from, to, branch, subtitle }: { me: FinMe; from: st
     l.reversal, l.additions, l.latePenalty + l.absencePenalty + l.otherDeductions, l.carriedIn || 0, l.gross, ...deds.map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]));
   return (
     <div className="stack">
-      <DownloadBar count={rows.length} onDownload={() => saveXlsx(`payroll-${from}-${to}`, f.rep.payroll, subtitle, [
+      <DownloadBar count={rows.length} onDownload={() => save(`payroll-${from}-${to}`, f.rep.payroll, subtitle, [
         [f.month, f.colBranch, f.colName, f.pPosition, f.hRegular, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.colCarriedIn, f.colGross, ...deds, f.colNet, f.colCarriedOut, f.colCurrency],
         ...rows,
       ])} />
@@ -213,6 +217,7 @@ function PayrollReport({ me, from, to, branch, subtitle }: { me: FinMe; from: st
 
 function BudgetReport({ from, to, branch, subtitle }: { from: string; to: string; branch: string; subtitle: string }) {
   const f = useFin();
+  const { save } = useExport(true);
   const q = useQuery({
     queryKey: ['fin', 'budget-report', from, to, branch],
     queryFn: () => api.get<{ requests: BudgetRequest[] }>(`${F}/budget?${qs({ from, to, branch })}`).then((r) => r.requests),
@@ -222,7 +227,7 @@ function BudgetReport({ from, to, branch, subtitle }: { from: string; to: string
   const rows = q.data || [];
   return (
     <div className="stack">
-      <DownloadBar count={rows.length} onDownload={() => saveXlsx(`budget-requests-${from}-${to}`, f.rep.budget, subtitle, [
+      <DownloadBar count={rows.length} onDownload={() => save(`budget-requests-${from}-${to}`, f.rep.budget, subtitle, [
         ['#', f.colDate, f.colBranch, f.fTeam, f.colCategory, f.colTitle, f.fVendor, f.colAmount, f.colCurrency, f.colStatus, f.colWho, f.paidAmount, f.paidOn],
         ...rows.map((b) => [b.id, b.createdAt.slice(0, 10), f.branch[b.branch], b.team, catLabel(f, b.category), b.title, b.vendor, b.amount, b.currency, f.status[b.status], b.requesterName, b.paidAmount ?? '', b.paidOn ?? '']),
       ])} />
@@ -238,6 +243,7 @@ function BudgetReport({ from, to, branch, subtitle }: { from: string; to: string
 
 function ContractsReport({ from, to, branch, team, subtitle }: { from: string; to: string; branch: string; team: string; subtitle: string }) {
   const f = useFin();
+  const { save } = useExport(true);
   const q = useQuery({
     queryKey: ['fin', 'contracts-report', from, to, team],
     queryFn: () => api.get<{ contracts: ContractRow[] }>(`${F}/contracts?${qs({ from, to, team })}`).then((r) => r.contracts),
@@ -255,7 +261,7 @@ function ContractsReport({ from, to, branch, team, subtitle }: { from: string; t
   }
   return (
     <div className="stack">
-      <DownloadBar count={rows.length} onDownload={() => saveXlsx(`contracts-${from}-${to}`, f.rep.bonus, subtitle, [
+      <DownloadBar count={rows.length} onDownload={() => save(`contracts-${from}-${to}`, f.rep.bonus, subtitle, [
         [f.cStudent, 'Bitrix24', f.fTeam, f.cCredited, f.cSigned, f.cCancelled, f.cReason, f.cExcluded, f.colAmount, f.colCurrency],
         ...rows.map((c) => [c.title, c.bitrixDealId ?? '', c.team, c.creditedName, c.signedAt.slice(0, 10), c.cancelledAt?.slice(0, 10) ?? '', c.cancelReason, c.excluded ? '✓' : '', c.amount, c.currency]),
       ])} />

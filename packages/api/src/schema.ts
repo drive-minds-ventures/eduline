@@ -6881,6 +6881,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/calendar/team-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dates a team shares (from and to, a team), or one student's (entityTypeId and itemId). A colleague's student is not named */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    team?: string;
+                    entityTypeId?: number;
+                    itemId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dates */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TeamDate"][];
+                            teams: string[];
+                        };
+                    };
+                };
+                /** @description bad dates */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not your team */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Add a date to the team's calendar (not viewers) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TeamDateInput"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamDate"];
+                    };
+                };
+                /** @description nothing_named or bad_day */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not your student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/calendar/team-dates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a date */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a date (who added it, the student's consultant, managers) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TeamDateInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamDate"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/staff": {
         parameters: {
             query?: never;
@@ -9155,6 +9344,856 @@ export interface paths {
                 };
                 /** @description copy_not_ready */
                 503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer centre: who wrote or called on a side (Mongolia, Seoul) and waits, longest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Default: the person’s own */
+                    side?: "mn" | "kr";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerList"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Register a caller or a walk-in with how it ended. A consultation makes the student in the team's pipeline; a question is only kept here. When the phone is already someone's, nothing is saved and those people are listed */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CustomerRegister"];
+                };
+            };
+            responses: {
+                /** @description Not registered: the phone is already someone's */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description Registered */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description bad_name, bad_phone, bad_team, bad_consultant or bad_reason */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_open, already_adding or match_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description copy_not_ready */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/old": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Old chats of a side, the most recent first, 100 at most */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Default: the person’s own */
+                    side?: "mn" | "kr";
+                    /** @description A name or a phone */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Old chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Customer"][];
+                            total: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a side sends people, with the consultants, and the reasons for ending without a consultation */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Default: the person’s own */
+                    side?: "mn" | "kr";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerOptions"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who has this phone already, and their consultant */
+        get: {
+            parameters: {
+                query: {
+                    phoneCountry: "976" | "82" | "other";
+                    phone: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            matches: components["schemas"]["NewStudentMatch"][];
+                            /** @description false: Bitrix24 didn't answer, only our copy was searched */
+                            complete: boolean;
+                        };
+                    };
+                };
+                /** @description bad_phone */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pick someone up; force takes over from a colleague */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        force?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, or already_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give someone back to the list */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, or already_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/side": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move someone to the other side's list */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        side: "mn" | "kr";
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad side */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, or already_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Keep the first contact’s answers while talking */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CustomerAnswers"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad answers */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, or already_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End it: a consultation goes to a team and consultant (the stage whose robot copies the deal, or a new deal for the academy), a question is closed with a reason */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CustomerEnd"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_team, bad_consultant or bad_reason */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, or already_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Complaints and thanks this person may see, with the counts per consultant and month for managers */
+        get: {
+            parameters: {
+                query?: {
+                    months?: 6 | 12;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FeedbackList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Write down a complaint or thanks (customer centre, reception, managers) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "complaint" | "thanks";
+                        body: string;
+                        student?: string;
+                        dealId?: number;
+                        consultantId?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Written down */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            id: string;
+                        };
+                    };
+                };
+                /** @description bad_text or bad_consultant */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/feedback/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The consultants a complaint or thanks can be about */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Consultants */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: number;
+                                name: string;
+                                team: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/feedback/{id}/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A manager has dealt with a complaint */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 200 downloads of lists and reports (admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Downloads */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: date-time */
+                                at: string;
+                                by: string;
+                                what: string;
+                                format: string;
+                                rows: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Asked before the dashboard makes a file: managers and admins may, accountants for finance reports. Writes the download down */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        what: string;
+                        /** @enum {string} */
+                        format: "xlsx" | "csv" | "copy" | "json";
+                        rows: number;
+                        finance?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description export_forbidden */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14219,7 +15258,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every school with its pages and required papers, as one JSON file (staff)
+         * Every school with its pages and required papers, as one JSON file (managers and admins; written down as a download)
          * @description School data only, nothing about students or staff.
          */
         get: {
@@ -14245,6 +15284,13 @@ export interface paths {
                             }[];
                         };
                     };
+                };
+                /** @description export_forbidden: managers and admins only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -25210,8 +26256,15 @@ export interface components {
             school: string | null;
         };
         StaffHours: {
-            /** @example Asia/Ulaanbaatar */
+            /**
+             * @description The clock of my office: Asia/Ulaanbaatar or Asia/Seoul
+             * @example Asia/Ulaanbaatar
+             */
             timeZone: string;
+            /** @description My office's own hours on the same dates (Settings, Rules) */
+            office: components["schemas"]["StaffDay"][];
+            /** @description How long a meeting a student books is */
+            meetingMinutes: number;
             days: components["schemas"]["StaffDay"][];
             /** @description Where I meet students (an office or a fixed meeting link); every booking takes it */
             meetingLocation: string;
@@ -25967,6 +27020,16 @@ export interface components {
             role: "admin" | "consultant" | "editor" | "viewer";
             /** @enum {string} */
             dashboardRole: "staff" | "accountant" | "manager" | "admin";
+            /**
+             * @description Which customer centre list they work; empty: the one that goes with their teams
+             * @enum {string}
+             */
+            ccSide: "" | "mn" | "kr" | "both";
+            /**
+             * @description For a director: only what waits for their approval, or every team's overview and lists too
+             * @enum {string}
+             */
+            directorAccess: "approvals" | "overview";
             teams: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "fr" | "deposit" | "mgmt" | "kt")[];
             bitrixUserId: number | null;
             /** @enum {string|null} */
@@ -25985,6 +27048,16 @@ export interface components {
             role?: "admin" | "consultant" | "editor" | "viewer";
             /** @enum {string} */
             dashboardRole?: "staff" | "accountant" | "manager" | "admin";
+            /**
+             * @description Which customer centre list they work; empty: the one that goes with their teams
+             * @enum {string}
+             */
+            ccSide?: "" | "mn" | "kr" | "both";
+            /**
+             * @description For a director: only what waits for their approval, or every team's overview and lists too
+             * @enum {string}
+             */
+            directorAccess?: "approvals" | "overview";
             teams?: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "fr" | "deposit" | "mgmt" | "kt")[];
             /** @description the person's Bitrix24 user; null (or 0) clears it and disconnects their Bitrix24 sign-in, left out keeps it */
             bitrixUserId?: number | null;
@@ -26031,8 +27104,14 @@ export interface components {
             viewAs?: {
                 label: string;
             };
+            /** @description The groups of sensitive fields this person sees */
+            sensitive?: ("identity" | "financial" | "credentials" | "immigration" | "property")[];
+            /** @description A director who sees every team's overview and lists */
+            overview?: boolean;
         };
         CrmMe: {
+            /** @description The customer centre lists this person works, the first by default; empty: none */
+            customerSides: ("mn" | "kr")[];
             persona: components["schemas"]["CrmPersona"];
             actual: {
                 email: string;
@@ -26802,6 +27881,159 @@ export interface components {
                 /** @description The deal when the person may open it */
                 dealId: number | null;
             }[];
+        };
+        CustomerAnswers: {
+            /**
+             * @description Mongolia: d2mn, d4mn, surgalt. Seoul: college, bachelor, master
+             * @enum {string}
+             */
+            service: "" | "d2mn" | "d4mn" | "surgalt" | "college" | "bachelor" | "master" | "unsure";
+            /** @enum {string} */
+            goal: "" | "school" | "any" | "other";
+            byWhen: string;
+            note: string;
+        };
+        Customer: {
+            /** @description The CUSTOMER CENTER deal */
+            id: number;
+            name: string;
+            phone: string;
+            /** @enum {string} */
+            kind: "call" | "chat";
+            channel: string;
+            /** @description The Bitrix24 source nobody has given a side; empty when known. Such people are in Mongolia's list */
+            unknownSource: string;
+            stageId: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            lastActivity: string;
+            /** @description In office hours, until someone picked them up */
+            waitedMinutes: number;
+            late: boolean;
+            takenBy: string;
+            mine: boolean;
+            /** Format: date-time */
+            takenAt: string | null;
+            answers: components["schemas"]["CustomerAnswers"];
+        };
+        CustomerList: {
+            /** @enum {string} */
+            side: "mn" | "kr";
+            items: components["schemas"]["Customer"][];
+            /** @description How many are in Old chats */
+            old: number;
+            oldAfterDays: number;
+            replyMinutes: number;
+            truncated: boolean;
+            partial: boolean;
+        };
+        CustomerOptions: {
+            teams: {
+                team: string;
+                categoryId: number;
+                consultants: {
+                    id: number;
+                    name: string;
+                }[];
+            }[];
+            reasons: string[];
+        };
+        CustomerEnd: {
+            service?: string;
+            goal?: string;
+            byWhen?: string;
+            note?: string;
+            /** @enum {string} */
+            outcome: "consult" | "question";
+            /** @enum {string} */
+            team?: "" | "d2mn" | "d4mn" | "surgalt" | "d2kr";
+            consultantId?: number;
+            /** @description One of the reasons in the options */
+            reason?: string;
+        };
+        CustomerRegister: components["schemas"]["CustomerEnd"] & {
+            /** @enum {string} */
+            side: "mn" | "kr";
+            /** @enum {string} */
+            channel: "call" | "walk_in";
+            firstName?: string;
+            lastName?: string;
+            /** @enum {string} */
+            phoneCountry: "976" | "82" | "other";
+            phone: string;
+            /** @description Add the programme to this person (one of the matches) */
+            contactId?: number;
+            /** @description Not one of the matches */
+            separate?: boolean;
+        };
+        Feedback: {
+            id: string;
+            /** @enum {string} */
+            kind: "complaint" | "thanks";
+            body: string;
+            student: string;
+            dealId: number | null;
+            consultantId: number | null;
+            consultantName: string;
+            team: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            handledBy: string;
+            /** Format: date-time */
+            handledAt: string | null;
+            handledNote: string;
+            canHandle: boolean;
+        };
+        FeedbackList: {
+            items: components["schemas"]["Feedback"][];
+            counts: {
+                consultantId: number | null;
+                name: string;
+                team: string;
+                /** @example 2026-12 */
+                month: string;
+                complaints: number;
+                thanks: number;
+            }[];
+            openComplaints: number;
+            canRecord: boolean;
+            manages: boolean;
+        };
+        TeamDate: {
+            id: string;
+            team: string;
+            /** @enum {string} */
+            kind: "interview" | "exam" | "result" | "tuition" | "other";
+            /** Format: date */
+            day: string;
+            /** @description Minutes after midnight on the team's clock; null: all day */
+            atMin: number | null;
+            school: string;
+            title: string;
+            note: string;
+            entityTypeId: number | null;
+            itemId: number | null;
+            student: string;
+            /** @description About a colleague's student: who it is stays out */
+            hidden: boolean;
+            addedBy: string;
+            canEdit: boolean;
+        };
+        TeamDateInput: {
+            team?: string;
+            /** @enum {string} */
+            kind?: "interview" | "exam" | "result" | "tuition" | "other";
+            /** Format: date */
+            day?: string;
+            /** @description -1: all day */
+            atMin?: number;
+            school?: string;
+            title?: string;
+            note?: string;
+            entityTypeId?: number;
+            itemId?: number;
         };
         FormConsultant: {
             code: string;

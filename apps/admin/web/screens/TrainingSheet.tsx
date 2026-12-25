@@ -2,6 +2,7 @@
 // Reuses the left preset/quick-filter panel + right color-coded grid ergonomics of SheetScreen,
 // powered by live Postgres training data, with 1-click Excel (.xlsx) download and TSV copy.
 // Managers/admins (or Advanced mode) can switch to the legacy Bitrix24 C3 CRM Sheet in place.
+import { useExport } from '../exports';
 import { Fragment, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -260,10 +261,11 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
     return { title: tr.ws.sheetPresets[preset], table: [head, ...body], tones, freezeCols: 2 };
   };
 
+  const file = useExport();
   const handleExportXlsx = () => {
     const data = buildExport();
     const bytes = buildXlsx(data, `${tr.ws.sheetTitle} · ${todayUlatYmd()}`);
-    download(`eduline-training-${preset}.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    void file.run(data.title, 'xlsx', data.table.length - 1, () => download(`eduline-training-${preset}.xlsx`, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
   };
 
   const handleCopyTsv = async () => {
@@ -273,12 +275,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
       return /^[=+\-@]/.test(s) ? `'${s}` : s;
     };
     const tsv = data.table.map((r) => r.map(safeCell).join('\t')).join('\n');
-    try {
-      await navigator.clipboard.writeText(tsv);
-      toast(tr.ws.sheetCopied);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
-    }
+    if (await file.run(data.title, 'copy', data.table.length - 1, () => navigator.clipboard.writeText(tsv))) toast(tr.ws.sheetCopied);
   };
 
   const presetItems: { id: PresetId; label: string; icon: React.ReactNode }[] = [
@@ -408,14 +405,14 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
               <span className="count tnum">{classMode ? filteredClasses.length : filteredStudents.length}</span>
             </div>
           </div>
-          <div className="sheet-head-actions">
+          {file.allowed && <div className="sheet-head-actions">
             <button type="button" className="btn btn-sm" onClick={() => void handleCopyTsv()}>
               <Copy size={14} /> {tr.ws.sheetCopyTsv}
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleExportXlsx}>
               <Download size={14} /> {tr.ws.sheetExportXlsx}
             </button>
-          </div>
+          </div>}
         </header>
 
         <div className="toolbar">

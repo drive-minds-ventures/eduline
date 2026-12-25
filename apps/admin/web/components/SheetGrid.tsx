@@ -3,6 +3,8 @@
 //   Ctrl+C copies · Ctrl+V pastes a value or a whole block from another spreadsheet · Ctrl+Z undoes
 //   click a header: sort, filter, group, hide, move · drag a header's edge to resize · tick rows for bulk changes
 // Every change is saved straight away and shown at once; if it is refused, the old value comes back.
+import { useExport } from '../exports';
+import { lateClass } from '../stageDays';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -161,7 +163,7 @@ const fmtDate = (v: unknown, withTime: boolean) => {
 
 export interface GridProps {
   rows: Row[]; cols: Col[]; ctx: Ctx; cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void; groupCol?: Col;
-  empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean;
+  empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean; name?: string;
   selected: Set<string>; setSelected: (s: Set<string>) => void;
   /** The filter a column has of its own, the values it can be narrowed to, and picking them from its header */
   filterOf: (key: string) => Cond | undefined; picksFor: (col: Col, picked: string[]) => PickItem[]; onPick: (col: Col, c: Cond | null) => void;
@@ -216,6 +218,7 @@ export function SheetGrid(p: GridProps) {
     return { r: Math.max(0, Math.min(flat.length - 1, a.r + dr)), c: Math.max(-1, Math.min(cols.length - 1, a.c + dc)) };
   });
 
+  const file = useExport();
   const copy = async (s: string, msg: string) => { try { await navigator.clipboard.writeText(s); toast(msg); } catch { toast(t.copyFailed, 'error'); } };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -229,7 +232,7 @@ export function SheetGrid(p: GridProps) {
       e.preventDefault();
       if (selected.size > 1 && p.canCopy) {
         const list = flat.filter((x) => selected.has(x.key));
-        copy(toTsv(toTable(list, cols, ctx, t.cols.NAME)), t.rowsCopied(list.length));
+        void file.run(p.name || 'Eduline', 'copy', list.length, () => copy(toTsv(toTable(list, cols, ctx, t.cols.NAME)), t.rowsCopied(list.length)));
       } else if (r) copy(active.c < 0 ? r.contact?.name || r.title : text(r, col, ctx), t.copied);
       return;
     }
@@ -536,7 +539,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   const txt = text(r, col, ctx);
   let content: ReactNode;
   if (col.type === 'stage') content = value ? <StageBadge info={stageInfo(ctx.portal, String(value))} /> : null;
-  else if (col.key === 'DAYS_IN_STAGE') content = <span className={`tnum ${Number(value) >= 14 ? 'text-danger' : Number(value) >= 7 ? 'text-warning' : ''}`}>{t.days(Number(value))}</span>;
+  else if (col.key === 'DAYS_IN_STAGE') content = <span className={`tnum ${lateClass(r.stageId, Number(value))}`}>{t.days(Number(value))}</span>;
   else if (col.key === 'PHONE') content = value ? <>{canEdit && <span className="tnum">{String(value)} </span>}<a href={`tel:${String(value).replace(/\s/g, '')}`} aria-label={`tel ${String(value)}`} onClick={(e) => e.stopPropagation()}>{canEdit ? <Phone size={13} /> : String(value)}</a></> : null;
   else if (col.type === 'employee') content = txt ? <span className="person-chip" style={{ '--h': hue(txt) } as React.CSSProperties}>{txt}</span> : null;
   else if (col.key === 'SIGNED') {

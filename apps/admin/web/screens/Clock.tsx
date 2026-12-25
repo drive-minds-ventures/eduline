@@ -1,5 +1,6 @@
 // Цаг бүртгэл (/hours): your own hours, the hours of the people you look after (what needs a look first), and, for
 // admins, the places where people may clock in. The button itself is in the top bar (components/ClockButton).
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import {
 import { useClockT } from '../clockText';
 import { ClockError } from '../components/ClockButton';
 import { Badge, Callout, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
-import { monthOf, saveXlsx } from '../finance';
+import { monthOf } from '../finance';
 import { MonthPicker } from './FinancePayroll';
 
 export function ClockScreen() {
@@ -155,7 +156,8 @@ function Team({ startWithCheck }: { startWithCheck: boolean }) {
       toast(t.saved);
     } catch (e) { setErr(e); } finally { setBusy(false); void qc.invalidateQueries({ queryKey: ['clock'] }); }
   };
-  const excel = () => saveXlsx(`hours-${month}`, `${t.nav} · ${month}`, '', [
+  const file = useExport(true); // the accountant works pay out from it
+  const excel = () => file.save(`hours-${month}`, `${t.nav} · ${month}`, '', [
     [t.colPerson, t.colDay, t.start, t.end, t.colHours, t.colStatus],
     ...list.filter((s) => !s.removed).map((s) => [s.name, s.workDate, hhmm(s.startedAt, s.branch), s.endedAt ? hhmm(s.endedAt, s.branch) : '', Math.round((s.minutes / 60) * 100) / 100,
       s.forgotten ? t.st.forgotten : s.needsCheck ? t.st.check : s.endedAt ? t.st.ok : t.st.working]),
@@ -171,7 +173,7 @@ function Team({ startWithCheck }: { startWithCheck: boolean }) {
           </select>
         )}
         <span className="grow" />
-        {view === 'all' && list.length > 0 && <button className="btn" onClick={excel}><Download size={16} />{t.excel}</button>}
+        {file.allowed && view === 'all' && list.length > 0 && <button className="btn" onClick={excel}><Download size={16} />{t.excel}</button>}
         {view === 'check' && ready.length > 1 && <button className="btn" disabled={busy} onClick={() => confirm(ready)}><Check size={16} />{t.confirmAll(ready.length)}</button>}
         <button className="btn" onClick={() => setAdding(true)}><Plus size={16} />{t.add}</button>
       </div>

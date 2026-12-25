@@ -1,6 +1,7 @@
 // Нэгтгэл: the summary people used pivot tables and COUNTIFS for. Count (or sum) the rows of the current view by one
 // field, optionally split by a second: deals per consultant by outcome, students per school by intake, contracts by
 // month. Click a number to see who it is; download the table for the quarterly report.
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { FileSpreadsheet, X } from 'lucide-react';
 import { useT } from '../i18n';
@@ -85,12 +86,13 @@ export function SheetSummary({ rows, cols, ctx, et, cfg, setCfg, title }: {
   const [pick, setPick] = useState<{ a?: string; b?: string } | null>(null);
   const picked = pick ? rowsOf(pick.a, pick.b) : [];
 
+  const file = useExport();
   const exportXlsx = () => {
     const head = [label(pv.rows), ...(split ? table.colKeys : []), t.total];
     const body = table.rowKeys.map((a) => [a, ...(split ? table.colKeys.map((b) => String(value(table.cells.get(`${a}\u0000${b}`)) || '')) : []), String(value(rowsOf(a)))]);
     const foot = [t.total, ...(split ? table.colKeys.map((b) => String(value(rowsOf(undefined, b)))) : []), String(value(rows))];
     const data = buildXlsx({ title, table: [head, ...body, foot], numeric: head.map((_, i) => i > 0), freezeCols: 1 }, `${sumCol ? t.pivotSum(sumCol.label) : t.pivotCount}${split ? ` · ${label(pv.cols!)}` : ''}`);
-    download(`${title} - ${t.summaryView}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'), data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    void file.run(`${title} · ${t.summaryView}`, 'xlsx', rows.length, () => download(`${title} - ${t.summaryView}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'), data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
   };
 
   const cell = (list: Row[] | undefined, a?: string, b?: string, strong = false) => {
@@ -129,7 +131,7 @@ export function SheetSummary({ rows, cols, ctx, et, cfg, setCfg, title }: {
         </label>
         <div className="toolbar-spacer" />
         <span className="muted small">{t.pivotHint}</span>
-        <button className="btn btn-sm" onClick={exportXlsx}><FileSpreadsheet size={15} /> {t.downloadSummary}</button>
+        {file.allowed && <button className="btn btn-sm" onClick={exportXlsx}><FileSpreadsheet size={15} /> {t.downloadSummary}</button>}
       </div>
       {currencies.length > 1 && <p className="small text-warning">{t.pivotMixedCurrency(currencies.filter(Boolean).join(', '))}</p>}
 
