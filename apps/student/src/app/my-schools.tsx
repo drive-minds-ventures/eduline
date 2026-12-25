@@ -6,7 +6,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { findUniversity, loadUniversityDetail, useUniversityDataVersion } from '@/data/universityData';
 import { goBack } from '@/features/navigation';
 import {
-  MAX_CHOICES,
   moveChoice,
   removeChoice,
   statusLabel,
@@ -23,7 +22,7 @@ import { Button, Card, Icon, Screen, ScreenHeader, Tag, Text, type TagTone } fro
 const statusTone: Record<SchoolChoice['status'], TagTone> = { pending: 'warning', approved: 'success', declined: 'danger' };
 
 /**
- * Миний сургуулиуд: the universities the student chose (up to five, in their order of preference) and what their
+ * Миний сургуулиуд: the universities the student chose (in their order of preference) and what their
  * consultant decided on each. Approved ones are on the student's contract file and can only be changed by the
  * consultant; the rest the student may reorder or remove.
  */
@@ -32,6 +31,7 @@ export default function MySchoolsScreen() {
   useUniversityDataVersion(); // names and programmes come from the university pages as they load
   const { refresh, refreshing } = useSchoolChoicesOnFocus(user);
   const choices = useSchoolChoices((s) => s.choices);
+  const max = useSchoolChoices((s) => s.max);
   const loaded = useSchoolChoices((s) => s.loaded);
   const loadError = useSchoolChoices((s) => s.error);
   const saving = useSchoolChoices((s) => s.saving);
@@ -39,18 +39,18 @@ export default function MySchoolsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   if (!user) return null;
-  const full = choices.length >= MAX_CHOICES;
+  const full = choices.length >= max;
   const run = async (p: Promise<string | null>) => setError(await p);
 
   return (
     <Screen
-      header={<ScreenHeader variant="compact" title="Миний сургуулиуд" subtitle={`${choices.length}/${MAX_CHOICES}`} onBack={() => goBack('/choose')} />}
+      header={<ScreenHeader variant="compact" title="Миний сургуулиуд" subtitle={`${choices.length}/${max}`} onBack={() => goBack('/choose')} />}
       gap={16}
       onRefresh={refresh}
       refreshing={refreshing}
       footer={
         <Button
-          label={full ? `${MAX_CHOICES} сургууль сонгосон` : 'Сургууль нэмэх'}
+          label={full ? `${max} сургууль сонгосон` : 'Сургууль нэмэх'}
           iconLeft={full ? undefined : Plus}
           disabled={full}
           onPress={() => router.navigate('/choose')}
@@ -60,8 +60,8 @@ export default function MySchoolsScreen() {
         <Icon icon={Info} size={18} color="textMuted" />
         <Text variant="caption" color="textMuted" style={{ flex: 1, lineHeight: 19 }}>
           {local
-            ? `Хамгийн ихдээ ${MAX_CHOICES} сургууль сонгоно. Энэ жишээ профайлын сонголт зөвхөн энэ утсанд хадгалагдана.`
-            : `Хамгийн ихдээ ${MAX_CHOICES} сургууль сонгоно. Зөвлөх тань сонголт бүрийг шалгаж, зөвшөөрсөн сургуулиудыг гэрээнд тань оруулна. Эхнийх нь таны хамгийн их хүсэж буй сургууль.`}
+            ? `Хамгийн ихдээ ${max} сургууль сонгоно. Энэ жишээ профайлын сонголт зөвхөн энэ утсанд хадгалагдана.`
+            : `Хамгийн ихдээ ${max} сургууль сонгоно. Зөвлөх тань сонголт бүрийг шалгаж, зөвшөөрсөн сургуулиудыг гэрээнд тань оруулна. Эхнийх нь таны хамгийн их хүсэж буй сургууль.`}
         </Text>
       </View>
 

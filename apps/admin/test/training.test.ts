@@ -55,6 +55,7 @@ function makeClass(over: Partial<AdminTrainingClass> = {}): AdminTrainingClass {
     enrollmentStatus: null,
     courseTitle: 'Level 1A',
     levelCode: '1A',
+    monthlyFee: 330000,
     sessionCount: 0,
     upcomingSessionCount: 0,
     pendingCount: 0,

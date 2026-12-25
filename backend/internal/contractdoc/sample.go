@@ -54,3 +54,22 @@ func Sample(template string, at time.Time, known map[string]string) map[string]s
 	}
 	return v
 }
+
+// Blank is what a real contract prints where nothing is known, and for a line that doesn't apply.
+const Blank = "-"
+
+// Real is the values for one template's contract of a real student, of that date: what is known, and Blank for the
+// rest. Never made-up ones.
+func Real(paras []Para, at time.Time, known map[string]string) map[string]string {
+	v := map[string]string{}
+	for _, name := range Placeholders(paras) {
+		v[name] = Blank
+	}
+	v["DateCreate"], v["DateCreate~Y"] = at.Format("2006.01.02"), at.Format("2006")
+	for k, s := range known {
+		if s != "" {
+			v[k] = s
+		}
+	}
+	return v
+}

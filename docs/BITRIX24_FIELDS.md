@@ -186,7 +186,7 @@ The Pipelines column lists the deal pipelines whose card shows the field (— me
 | `UF_CRM_1795359989` | Гэрээний сургуулиуд | string | — | Robot | Built at C7 and C9 stage 4.1 from the five slots, with Бусад names. Use it as the display text |
 | `UF_CRM_1789384615498` | 1 дэхь сургуулийн мэргэжил (ашиглалтаас гарах) | string | C7 | Retiring | |
 
-> **App school choices (2026-12-14).** The student picks up to five universities in the app; they are kept in
+> **App school choices (2026-12-14).** The student picks up to three universities applying from Mongolia, five from Korea, in the app; they are kept in
 > Eduline's database (`app.student_school_choices`), never written by the student. When the consultant approves one
 > on the student's card in the dashboard, the API writes it into the deal's first free slot (school, the programme
 > as the slot's major, or Бусад + the name field), as that staff member. Only before 4.1 Гэрээ байгуулах: robots

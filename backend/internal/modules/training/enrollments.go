@@ -249,11 +249,12 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		noteArg = &clipped
 	}
 
+	// skipEligibilityUpdate: a grade corrected after the student moved on to another class leaves their level alone.
+	skipEligibilityUpdate := false
 	if in.ExamResult != nil {
 		if curStatus != "active" && curStatus != "completed" && curStatus != "failed" {
 			return httpx.NewError(http.StatusConflict, "enrollment_not_active", "only active enrollments can be graded")
 		}
-		skipEligibilityUpdate := false
 		if curStatus != "active" {
 			if err := tx.QueryRow(r.Context(), `
 				select exists (
@@ -429,6 +430,11 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		}); err != nil {
 			return err
 		}
+		if out.Status != curStatus { // the same grade sent again is not news
+			if err := m.notifyGraded(r.Context(), tx, studentID, courseID, *in.ExamResult == "passed", !skipEligibilityUpdate, nextCourseID); err != nil {
+				return err
+			}
+		}
 	} else {
 		if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.update", auditTarget, map[string]any{
 			"classId":      classID,
@@ -547,6 +553,11 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 		"status":                    outStatus,
 	}); err != nil {
 		return err
+	}
+	if enrollStat == "active" {
+		if err := m.notifyExamNext(r.Context(), tx, classID, courseID, curriculumVersion, stepID, []string{studentID}); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
@@ -1309,6 +1320,9 @@ func (m *Module) adminBulkPatchClassProgress(w http.ResponseWriter, r *http.Requ
 		"lastCompletedStepId": stepID,
 		"updatedCount":        len(studentIDs),
 	}); err != nil {
+		return err
+	}
+	if err := m.notifyExamNext(r.Context(), tx, classID, courseID, curriculumVersion, stepID, studentIDs); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {
