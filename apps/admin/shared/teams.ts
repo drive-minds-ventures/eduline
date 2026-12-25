@@ -23,7 +23,7 @@ export interface Scope {
 export interface ScopeWhere { field: string; in?: string[]; notIn?: string[] }
 
 /** Groups of sensitive fields (see shared/sensitive.ts). */
-export type SensitiveGroup = 'identity' | 'financial' | 'credentials' | 'immigration';
+export type SensitiveGroup = 'identity' | 'financial' | 'credentials' | 'immigration' | 'property';
 
 /** What a team's home screen is built around. */
 export type Workspace = 'consultant' | 'intake' | 'payments' | 'documents' | 'phones' | 'schools' | 'collateral' | 'approvals';
@@ -34,6 +34,7 @@ export interface Team {
   kind: 'consultant' | 'queue';
   workspace: Workspace;
   scopes: Scope[];
+  /** What the team needs for its job. Admins change it in Settings → Rules (access.sensitive); this is the default. */
   sensitive: SensitiveGroup[];
   /** Roles a member of this team usually has (used for the "view as" grid). */
   roles: Role[];
@@ -71,7 +72,7 @@ export const TEAMS: Team[] = [
     scopes: [deal(1)],
     sensitive: [],
     roles: ['staff', 'manager'],
-    note: 'Mongolian open channels: the receptionist. Seoul open channels: the Seoul team manager.',
+    note: 'Two lists: Mongolia (LLC and Language Center pages, calls, walk-ins) and Seoul (its manager).',
   },
   {
     id: 'd2mn',
@@ -79,7 +80,7 @@ export const TEAMS: Team[] = [
     kind: 'consultant',
     workspace: 'consultant',
     scopes: [deal(7), ...sp(SP.D2_MN, [25, 31, 37]), ...sp(SP.REFUND, [71])],
-    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    sensitive: ['identity', 'financial', 'credentials', 'immigration', 'property'],
     roles: ['staff', 'manager'],
   },
   {
@@ -98,7 +99,7 @@ export const TEAMS: Team[] = [
     kind: 'consultant',
     workspace: 'consultant',
     scopes: [deal(5), ...sp(SP.D4, [19, 21, 41, 43, 47]), ...sp(SP.REFUND, [71])],
-    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    sensitive: ['identity', 'financial', 'credentials', 'immigration', 'property'],
     roles: ['staff', 'manager'],
   },
   {
@@ -184,7 +185,7 @@ export const TEAMS: Team[] = [
       ...sp(SP.D4, [41], 'edit', ['DT1042_41:NEW']), // 3.3 pick-up list and "picked up" (CP-015)
       ...sp(SP.D4, [43]),                              // in Korea: grades, attendance, status (CP-016)
     ],
-    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    sensitive: ['identity', 'credentials', 'immigration'],
     roles: ['staff', 'manager'],
     note: 'D4 foreign-relations specialist (process maps CP-011..016).',
   },
@@ -197,7 +198,7 @@ export const TEAMS: Team[] = [
     kind: 'queue',
     workspace: 'collateral',
     scopes: [...sp(SP.D4, [43], 'edit', ['DT1042_43:FAIL'])],
-    sensitive: ['identity'],
+    sensitive: ['identity', 'property'],
     roles: ['staff', 'manager'],
     note: 'Receptionist: collateral release (process map CP-014-02).',
   },
@@ -217,7 +218,7 @@ export const TEAMS: Team[] = [
       ...sp(SP.D4, [43], 'read', ['DT1042_43:UC_11GMBR']),             // ХАРЛАСАН: overstayed (legal follow-up)
       ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:CLIENT']),            // 3. Менежер батлах: approve or refuse a refund
     ],
-    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    sensitive: ['identity', 'financial', 'credentials', 'immigration', 'property'],
     roles: ['manager'],
     note: 'General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016, refunds CP-014-01).',
   },

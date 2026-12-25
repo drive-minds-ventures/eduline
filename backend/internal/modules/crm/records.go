@@ -308,7 +308,7 @@ func scopesForQuery(p Persona, q ListQuery) []Scope {
 	switch {
 	case q.Team != "":
 		t := TeamByID(q.Team)
-		if t == nil || (p.Role != RoleAdmin && !slices.Contains(p.Teams, t.ID)) {
+		if t == nil || (p.Role != RoleAdmin && !p.Overview && !slices.Contains(p.Teams, t.ID)) {
 			return nil
 		}
 		scopes = teamScopes(p, t)

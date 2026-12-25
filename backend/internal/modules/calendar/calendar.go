@@ -4,16 +4,17 @@
 package calendar
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
-	_ "time/tzdata" // consultants' time zones, even on an image without zoneinfo
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -24,22 +25,24 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/workhours"
 )
 
 const (
-	slotLen   = 30 * time.Minute // shortcut: one meeting length for everyone; make it a setting when consultants ask
-	minNotice = 2 * time.Hour    // the earliest a student can book
-	bookDays  = 14               // how far ahead a student can book
+	minNotice = 2 * time.Hour // the earliest a student can book
+	bookDays  = 14            // how far ahead a student can book
 )
 
 type Module struct {
 	d     *deps.Deps
 	notif *notifications.Module
 	tell  *crm.Activity // tells the consultant a meeting was booked or cancelled
+
+	records Records
 }
 
-func New(d *deps.Deps, notif *notifications.Module, tell *crm.Activity) *Module {
-	return &Module{d: d, notif: notif, tell: tell}
+func New(d *deps.Deps, notif *notifications.Module, tell *crm.Activity, records Records) *Module {
+	return &Module{d: d, notif: notif, tell: tell, records: records}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -55,53 +58,53 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/calendar/events", httpx.H(m.events))
 	r.Get("/calendar/hours", httpx.H(m.getHours))
+	r.Get("/calendar/team-dates", httpx.H(m.teamDates))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 		r.Post("/calendar/events", httpx.H(m.create))
 		r.Patch("/calendar/events/{id}", httpx.H(m.update))
 		r.Delete("/calendar/events/{id}", httpx.H(m.remove))
 		r.Put("/calendar/hours", httpx.H(m.putHours))
+		m.teamDateRoutes(r)
 	})
 }
 
 /* ───────────── Hours and free slots ───────────── */
 
-// zone is the clock for working hours and slots: the consultants all work in Ulaanbaatar.
-var zone = mustZone("Asia/Ulaanbaatar")
-
-func mustZone(name string) *time.Location {
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		panic(err)
+// officeOf is the office a staff member works in: its clock, hours, lunch, holidays and meeting length (Settings → Rules).
+func (m *Module) officeOf(ctx context.Context, staff string) (workhours.Office, error) {
+	var teams []string
+	if err := m.d.DB.QueryRow(ctx, `select teams from app.staff_members where account_id = $1`, staff).Scan(&teams); err != nil && !db.IsNoRows(err) {
+		return workhours.Office{}, err
 	}
-	return loc
+	return workhours.Load(ctx, m.d.DB, workhours.OfTeams(teams))
 }
 
-// day is one date's working hours in zone; StartMin = EndMin = 0 is a day off.
+// day is one date's working hours on the office's clock; StartMin = EndMin = 0 is a day off.
 type day struct {
 	Date     string `json:"date"` // YYYY-MM-DD
 	StartMin int    `json:"startMin"`
 	EndMin   int    `json:"endMin"`
-	Changed  bool   `json:"changed"` // differs from defaultDay because the consultant changed this date
+	Changed  bool   `json:"changed"` // differs from the office's hours because the consultant changed this date
 }
 
 func (d day) off() bool { return d.EndMin == 0 }
 
-// defaultDay is everyone's hours unless they changed that date: weekdays 09:00–17:00.
-func defaultDay(date time.Time) day {
-	d := day{Date: date.Format(time.DateOnly)}
-	if wd := date.Weekday(); wd != time.Saturday && wd != time.Sunday {
-		d.StartMin, d.EndMin = 9*60, 17*60
-	}
+// defaultDay is everyone's hours unless they changed that date: the office's.
+func defaultDay(o workhours.Office, date time.Time) day {
+	d := day{Date: date.In(o.Location()).Format(time.DateOnly)}
+	d.StartMin, d.EndMin = o.Hours(date)
 	return d
 }
 
-// readDays is the staff member's hours for n days from the date from (in zone).
-func (m *Module) readDays(ctx context.Context, staff string, from time.Time, n int) ([]day, error) {
+// readDays is the staff member's hours for n days from the date from, on the office's clock.
+func (m *Module) readDays(ctx context.Context, o workhours.Office, staff string, from time.Time, n int) ([]day, error) {
+	zone := o.Location()
+	from = from.In(zone)
 	from = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, zone)
 	changed := map[string]day{}
 	rows, err := m.d.DB.Query(ctx, `
-		select to_char(day, 'YYYY-MM-DD'), start_min, end_min from app.staff_days
+		select to_char(day, 'YYYY-MM-DD'), start_min, end_min, tz from app.staff_days
 		where staff_id = $1 and day >= $2::date and day < $2::date + $3::int`, staff, from.Format(time.DateOnly), n)
 	if err != nil {
 		return nil, err
@@ -109,10 +112,11 @@ func (m *Module) readDays(ctx context.Context, staff string, from time.Time, n i
 	defer rows.Close()
 	for rows.Next() {
 		d := day{Changed: true}
-		if err := rows.Scan(&d.Date, &d.StartMin, &d.EndMin); err != nil {
+		var tz string
+		if err := rows.Scan(&d.Date, &d.StartMin, &d.EndMin, &tz); err != nil {
 			return nil, err
 		}
-		changed[d.Date] = d
+		changed[d.Date] = d.onClock(tz, zone)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -123,26 +127,53 @@ func (m *Module) readDays(ctx context.Context, staff string, from time.Time, n i
 		if d, ok := changed[date.Format(time.DateOnly)]; ok {
 			out[i] = d
 		} else {
-			out[i] = defaultDay(date)
+			out[i] = defaultDay(o, date)
 		}
 	}
 	return out, nil
 }
 
-// freeSlots are the starts of the slots in the given days, from now+minNotice for bookDays, that no meeting or
-// busy block overlaps.
-func freeSlots(days []day, busy [][2]time.Time, now time.Time) []time.Time {
-	earliest := now.Add(minNotice)
+// onClock: the same hours on another clock (a Seoul consultant's days were typed in Ulaanbaatar time before offices had
+// their own).
+func (d day) onClock(tz string, zone *time.Location) day {
+	if d.off() || tz == zone.String() {
+		return d
+	}
+	from, err := time.LoadLocation(tz)
+	if err != nil {
+		return d
+	}
+	at, err := time.ParseInLocation(time.DateOnly, d.Date, from)
+	if err != nil {
+		return d
+	}
+	_, was := at.Zone()
+	_, now := at.In(zone).Zone()
+	shift := (now - was) / 60
+	d.StartMin, d.EndMin = max(0, d.StartMin+shift), min(24*60, d.EndMin+shift)
+	return d
+}
+
+// freeSlots are the starts of the meetings that fit in the given days, from now+minNotice for bookDays, outside lunch,
+// that no meeting or busy block overlaps.
+func freeSlots(o workhours.Office, days []day, busy [][2]time.Time, now time.Time) []time.Time {
+	earliest, zone := now.Add(minNotice), o.Location()
 	out := []time.Time{}
-	step := int(slotLen / time.Minute)
+	step := o.MeetingMinutes
+	lunchFrom, lunchTo := o.Lunch()
 	for _, d := range days {
 		date, err := time.ParseInLocation(time.DateOnly, d.Date, zone)
 		if err != nil || d.off() {
 			continue
 		}
-		for min := d.StartMin; min+step <= d.EndMin; min += step {
+		for min := d.StartMin; min+step <= d.EndMin; {
+			if lunchTo > 0 && min < lunchTo && min+step > lunchFrom {
+				min = lunchTo // the next meeting starts when lunch ends
+				continue
+			}
 			start := time.Date(date.Year(), date.Month(), date.Day(), 0, min, 0, 0, zone)
-			if start.Before(earliest) || start.After(now.AddDate(0, 0, bookDays)) || overlaps(busy, start, start.Add(slotLen)) {
+			min += step
+			if start.Before(earliest) || start.After(now.AddDate(0, 0, bookDays)) || overlaps(busy, start, start.Add(time.Duration(step)*time.Minute)) {
 				continue
 			}
 			out = append(out, start.UTC())
@@ -179,8 +210,8 @@ func (m *Module) busy(ctx context.Context, staff string, from, to time.Time) ([]
 	return out, rows.Err()
 }
 
-func (m *Module) openSlots(ctx context.Context, staff string, now time.Time) ([]time.Time, error) {
-	days, err := m.readDays(ctx, staff, now.In(zone), bookDays+1)
+func (m *Module) openSlots(ctx context.Context, o workhours.Office, staff string, now time.Time) ([]time.Time, error) {
+	days, err := m.readDays(ctx, o, staff, now, bookDays+1)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +219,7 @@ func (m *Module) openSlots(ctx context.Context, staff string, now time.Time) ([]
 	if err != nil {
 		return nil, err
 	}
-	return freeSlots(days, busy, now), nil
+	return freeSlots(o, days, busy, now), nil
 }
 
 /* ───────────── Student: book with my consultant ───────────── */
@@ -258,13 +289,20 @@ func (m *Module) slots(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	slots := []time.Time{}
+	slots, staff := []time.Time{}, ""
 	if c != nil {
-		if slots, err = m.openSlots(r.Context(), c.ID, time.Now()); err != nil {
+		staff = c.ID
+	}
+	office, err := m.officeOf(r.Context(), cmp.Or(staff, uuid.Nil.String()))
+	if err != nil {
+		return err
+	}
+	if c != nil {
+		if slots, err = m.openSlots(r.Context(), office, c.ID, time.Now()); err != nil {
 			return err
 		}
 	}
-	return httpx.OK(w, map[string]any{"consultant": c, "slotMinutes": int(slotLen / time.Minute), "slots": slots})
+	return httpx.OK(w, map[string]any{"consultant": c, "slotMinutes": office.MeetingMinutes, "slots": slots})
 }
 
 func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
@@ -288,7 +326,11 @@ func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
 	if c == nil {
 		return httpx.NewError(http.StatusConflict, "no_consultant", "no consultant yet")
 	}
-	slots, err := m.openSlots(ctx, c.ID, time.Now())
+	office, err := m.officeOf(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	slots, err := m.openSlots(ctx, office, c.ID, time.Now())
 	if err != nil {
 		return err
 	}
@@ -318,7 +360,7 @@ func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
 	err = tx.QueryRow(ctx, `
 		insert into app.calendar_events (staff_id, kind, note, starts_at, ends_at, student_id, created_by, location)
 		values ($1, 'meeting', $2, $3, $4, $5, $5, (select meeting_location from app.staff_members where account_id = $1)) returning id::text, starts_at, ends_at, location, note`,
-		c.ID, in.Note, in.StartsAt, in.StartsAt.Add(slotLen), me).Scan(&x.ID, &x.StartsAt, &x.EndsAt, &x.Location, &x.Note)
+		c.ID, in.Note, in.StartsAt, in.StartsAt.Add(time.Duration(office.MeetingMinutes)*time.Minute), me).Scan(&x.ID, &x.StartsAt, &x.EndsAt, &x.Location, &x.Note)
 	if isPGCode(err, "23P01") {
 		return httpx.NewError(http.StatusConflict, "slot_taken", "that time is not free")
 	}
@@ -580,7 +622,11 @@ func (m *Module) tellStudent(ctx context.Context, tx pgx.Tx, staff, action strin
 	if err := audit.Log(ctx, tx, staff, action, "meeting:"+x.ID, map[string]any{"student": x.Student.ID, "startsAt": x.StartsAt}); err != nil {
 		return err
 	}
-	body := x.StartsAt.In(zone).Format("01/02 15:04")
+	office, err := m.officeOf(ctx, staff)
+	if err != nil {
+		return err
+	}
+	body := x.StartsAt.In(office.Location()).Format("01/02 15:04")
 	if action == "calendar.meeting_cancelled" {
 		body += ". Шинэ цаг захиалах боломжтой."
 	}
@@ -591,13 +637,20 @@ const maxHoursDays = 42 // what one request may read or change: a month view and
 
 type hoursOut struct {
 	TimeZone        string `json:"timeZone"`
+	Office          []day  `json:"office"` // the office's own hours on the same dates
+	MeetingMinutes  int    `json:"meetingMinutes"`
 	Days            []day  `json:"days"`
 	MeetingLocation string `json:"meetingLocation"`
 }
 
 // getHours is my hours for ?from=YYYY-MM-DD and the ?days after it (default 7).
 func (m *Module) getHours(w http.ResponseWriter, r *http.Request) error {
-	from, err := time.ParseInLocation(time.DateOnly, r.URL.Query().Get("from"), zone)
+	me := auth.MustFrom(r.Context()).AccountID
+	office, err := m.officeOf(r.Context(), me)
+	if err != nil {
+		return err
+	}
+	from, err := time.ParseInLocation(time.DateOnly, r.URL.Query().Get("from"), office.Location())
 	if err != nil {
 		return httpx.BadRequest("from must be a date, YYYY-MM-DD")
 	}
@@ -607,12 +660,14 @@ func (m *Module) getHours(w http.ResponseWriter, r *http.Request) error {
 			return httpx.BadRequest("days must be 1-42")
 		}
 	}
-	me := auth.MustFrom(r.Context()).AccountID
-	days, err := m.readDays(r.Context(), me, from, n)
+	days, err := m.readDays(r.Context(), office, me, from, n)
 	if err != nil {
 		return err
 	}
-	out := hoursOut{TimeZone: zone.String(), Days: days}
+	out := hoursOut{TimeZone: office.Location().String(), Days: days, Office: make([]day, n), MeetingMinutes: office.MeetingMinutes}
+	for i := range out.Office {
+		out.Office[i] = defaultDay(office, from.AddDate(0, 0, i))
+	}
 	if err := m.d.DB.QueryRow(r.Context(), `select meeting_location from app.staff_members where account_id = $1`, me).Scan(&out.MeetingLocation); err != nil && !db.IsNoRows(err) {
 		return err
 	}
@@ -639,7 +694,7 @@ func (m *Module) putHours(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("days needs 1-42 dates")
 	}
 	for _, d := range in.Days {
-		if _, err := time.ParseInLocation(time.DateOnly, d.Date, zone); err != nil {
+		if _, err := time.Parse(time.DateOnly, d.Date); err != nil {
 			return httpx.BadRequest("each date must be YYYY-MM-DD")
 		}
 		if !d.off() && (d.StartMin < 0 || d.EndMin > 1440 || d.EndMin <= d.StartMin) {
@@ -648,20 +703,24 @@ func (m *Module) putHours(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	me := auth.MustFrom(ctx).AccountID
+	office, err := m.officeOf(ctx, me)
+	if err != nil {
+		return err
+	}
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after Commit
 	for _, d := range in.Days {
-		date, _ := time.ParseInLocation(time.DateOnly, d.Date, zone)
-		if def := defaultDay(date); def.StartMin == d.StartMin && def.EndMin == d.EndMin {
+		date, _ := time.ParseInLocation(time.DateOnly, d.Date, office.Location())
+		if def := defaultDay(office, date); def.StartMin == d.StartMin && def.EndMin == d.EndMin {
 			_, err = tx.Exec(ctx, `delete from app.staff_days where staff_id = $1 and day = $2::date`, me, d.Date)
 		} else {
 			_, err = tx.Exec(ctx, `
-				insert into app.staff_days (staff_id, day, start_min, end_min) values ($1, $2::date, $3, $4)
-				on conflict (staff_id, day) do update set start_min = excluded.start_min, end_min = excluded.end_min`,
-				me, d.Date, d.StartMin, d.EndMin)
+				insert into app.staff_days (staff_id, day, start_min, end_min, tz) values ($1, $2::date, $3, $4, $5)
+				on conflict (staff_id, day) do update set start_min = excluded.start_min, end_min = excluded.end_min, tz = excluded.tz`,
+				me, d.Date, d.StartMin, d.EndMin, office.Location().String())
 		}
 		if err != nil {
 			return err

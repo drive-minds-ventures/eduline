@@ -597,6 +597,17 @@ export class FakeBitrix {
     const NOTES = ['2027 оны хаврын элсэлтийн талаар асуусан', 'ТОПИК оноо 3, ямар сургууль боломжтой вэ гэсэн', 'Эцэг эх нь залгасан, төлбөрийн талаар', 'Чатаар бичсэн, дахин залгахыг хүссэн', ''];
     const types = defs[TYPE]?.items || [];
     if (!types.length) return;
+    // Which inbox each came from (customers.sources), and when: most are fresh, a few have been quiet for weeks.
+    const SOURCES = ['REPEAT_SALE', '1|FACEBOOKCOMMENTS', '1|FACEBOOK', 'REPEAT_SALE', '1|FACEBOOK', 'WEB'];
+    const HOUR = 3600_000;
+    const AGO = [0.4, 1.2, 3, 20, 28, 50, 20 * 24, 33 * 24];
+    let n = 0;
+    for (const it of this.table(2).values()) {
+      if (it.categoryId !== 1) continue;
+      it.sourceId = it.stageId === 'C1:NEW' ? 'CALL' : SOURCES[n % SOURCES.length];
+      it.createdTime = it.movedTime = it.updatedTime = new Date(Date.now() - AGO[n % AGO.length] * HOUR).toISOString();
+      n++;
+    }
     for (const it of this.table(2).values()) {
       if (it.categoryId !== 1 || it[TYPE]) continue;
       const type = types[it.id % types.length];

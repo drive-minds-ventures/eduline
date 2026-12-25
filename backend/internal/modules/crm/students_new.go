@@ -13,6 +13,7 @@ package crm
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -120,6 +121,8 @@ type newStudentIn struct {
 	AssignedByID int64  `json:"assignedById"`
 	ContactID    int64  `json:"contactId"` // add the programme to this person (one of the matches)
 	Separate     bool   `json:"separate"`  // not one of the matches: someone else with the same phone
+
+	deal map[string]any // more of the new deal's fields (the customer centre's first contact, customers.go)
 }
 
 // studentMatch is a person who already has the phone or e-mail.
@@ -139,6 +142,7 @@ type matchProgramme struct {
 }
 
 var (
+	errNewStudentName  = httpx.NewError(http.StatusBadRequest, "bad_name", "Enter the student’s name.")
 	errNewStudentScope = httpx.NewError(http.StatusForbidden, "programme_forbidden", "You can’t add students to this programme.")
 	errNewStudentOwner = httpx.NewError(http.StatusBadRequest, "bad_consultant", "Choose a consultant from this programme’s team.")
 	errNewStudentCopy  = httpx.NewError(http.StatusServiceUnavailable, "copy_not_ready", "The student list is still being prepared. Try again in a few minutes.")
@@ -153,38 +157,53 @@ func (m *Module) addStudent(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	ctx := r.Context()
+	programmes, err := m.newStudentProgrammes(r.Context())
+	if err != nil {
+		return err
+	}
+	id, matches, err := m.addPerson(r.Context(), in, programmes)
+	return newStudentAnswer(w, id, matches, err)
+}
+
+func newStudentAnswer(w http.ResponseWriter, id int64, matches []studentMatch, err error) error {
+	if err != nil {
+		return err
+	}
+	if id == 0 {
+		return httpx.OK(w, map[string]any{"created": false, "matches": matches})
+	}
+	return httpx.JSON(w, http.StatusCreated, map[string]any{"created": true, "entityTypeId": 2, "id": id})
+}
+
+// addPerson makes the contact and deal in one of these programmes, or answers who already has the phone or e-mail (id 0).
+func (m *Module) addPerson(ctx context.Context, in newStudentIn, programmes []newStudentProgramme) (id int64, matches []studentMatch, err error) {
 	first, last := cleanName(in.FirstName), cleanName(in.LastName)
 	if first == "" || len([]rune(first)) > newStudentName || len([]rune(last)) > newStudentName {
-		return httpx.NewError(http.StatusBadRequest, "bad_name", "Enter the student’s name.")
+		return 0, nil, errNewStudentName
 	}
 	phone, msg := normalizePhone(in.PhoneCountry, in.Phone)
 	if msg != "" {
-		return httpx.NewError(http.StatusBadRequest, "bad_phone", msg)
+		return 0, nil, httpx.NewError(http.StatusBadRequest, "bad_phone", msg)
 	}
 	email := ""
 	if strings.TrimSpace(in.Email) != "" {
 		if email, msg = normalizeEmail(in.Email); msg != "" {
-			return httpx.NewError(http.StatusBadRequest, "bad_email", msg)
+			return 0, nil, httpx.NewError(http.StatusBadRequest, "bad_email", msg)
 		}
-	}
-	programmes, err := m.newStudentProgrammes(ctx)
-	if err != nil {
-		return err
 	}
 	i := slices.IndexFunc(programmes, func(p newStudentProgramme) bool { return p.CategoryID == in.CategoryID })
 	if i < 0 {
-		return errNewStudentScope
+		return 0, nil, errNewStudentScope
 	}
 	if !slices.ContainsFunc(programmes[i].Consultants, func(c newStudentPerson) bool { return c.ID == in.AssignedByID }) {
-		return errNewStudentOwner
+		return 0, nil, errNewStudentOwner
 	}
 	if m.copy == nil || !m.copy.Holds(ctx, 2) || !m.copy.Holds(ctx, contactType) {
-		return errNewStudentCopy
+		return 0, nil, errNewStudentCopy
 	}
 
 	// One at a time per phone: a double press or two people at once would otherwise both find nobody.
-	return pgx.BeginFunc(ctx, m.d.DB, func(lock pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, m.d.DB, func(lock pgx.Tx) error {
 		var got bool
 		if err := lock.QueryRow(ctx, `select pg_try_advisory_xact_lock(hashtextextended('crm.new_student:' || $1, 0))`, phone.E164).Scan(&got); err != nil {
 			return err
@@ -209,18 +228,13 @@ func (m *Module) addStudent(w http.ResponseWriter, r *http.Request) error {
 				return errNewStudentOpen
 			}
 		case len(ids) > 0 && !in.Separate:
-			matches, err := m.studentMatches(ctx, ids, first, last)
-			if err != nil {
-				return err
-			}
-			return httpx.OK(w, map[string]any{"created": false, "matches": matches})
-		}
-		id, err := m.makeStudent(ctx, in, first, last, phone, email, asked)
-		if err != nil {
+			matches, err = m.studentMatches(ctx, ids, first, last)
 			return err
 		}
-		return httpx.JSON(w, http.StatusCreated, map[string]any{"created": true, "entityTypeId": 2, "id": id})
+		id, err = m.makeStudent(ctx, in, first, last, phone, email, asked)
+		return err
 	})
+	return id, matches, err
 }
 
 func cleanName(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -257,6 +271,7 @@ func (m *Module) makeStudent(ctx context.Context, in newStudentIn, first, last s
 	}
 	fields := map[string]any{"title": title, "categoryId": in.CategoryID, "stageId": firstStage(in.CategoryID),
 		"contactId": contactID, "assignedById": in.AssignedByID, "sourceDescription": "Eduline dashboard"}
+	maps.Copy(fields, in.deal)
 	c := who
 	c.ContactID, c.Log = contactID, LogData{Title: title, Via: who.Via}
 	id, err := m.copy.Create(ctx, 2, fields, map[string]any{"categoryId": in.CategoryID, "contactId": contactID, "title": title}, c,

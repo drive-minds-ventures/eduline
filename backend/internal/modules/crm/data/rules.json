@@ -28,7 +28,7 @@
         "staff",
         "manager"
       ],
-      "note": "Mongolian open channels: the receptionist. Seoul open channels: the Seoul team manager."
+      "note": "Two lists: Mongolia (LLC and Language Center pages, calls, walk-ins) and Seoul (its manager)."
     },
     {
       "id": "d2mn",
@@ -70,7 +70,8 @@
         "identity",
         "financial",
         "credentials",
-        "immigration"
+        "immigration",
+        "property"
       ],
       "roles": [
         "staff",
@@ -174,7 +175,8 @@
         "identity",
         "financial",
         "credentials",
-        "immigration"
+        "immigration",
+        "property"
       ],
       "roles": [
         "staff",
@@ -463,7 +465,6 @@
       ],
       "sensitive": [
         "identity",
-        "financial",
         "credentials",
         "immigration"
       ],
@@ -493,7 +494,8 @@
         }
       ],
       "sensitive": [
-        "identity"
+        "identity",
+        "property"
       ],
       "roles": [
         "staff",
@@ -556,7 +558,8 @@
         "identity",
         "financial",
         "credentials",
-        "immigration"
+        "immigration",
+        "property"
       ],
       "roles": [
         "manager"
@@ -609,7 +612,21 @@
       "UF_CRM_9_1788074866": "credentials",
       "UF_CRM_1779887855": "immigration",
       "UF_CRM_1779949846": "immigration",
-      "UF_CRM_1792212830688": "immigration"
+      "UF_CRM_1792212830688": "immigration",
+      "UF_CRM_9_1787832157192": "property",
+      "UF_CRM_9_1788076044": "property",
+      "UF_CRM_9_1788076059": "property",
+      "UF_CRM_9_1788076107": "property",
+      "UF_CRM_9_1788076116": "property",
+      "UF_CRM_9_1788076140": "property",
+      "UF_CRM_9_1788076150": "property",
+      "UF_CRM_9_1788076164": "property",
+      "UF_CRM_9_1788076178": "property",
+      "UF_CRM_9_1788076212": "property",
+      "UF_CRM_9_1788077013": "property",
+      "UF_CRM_9_COLL_NUMBER": "property",
+      "UF_CRM_9_COLL_PROOF": "property",
+      "UF_CRM_11_1792220333406": "property"
     },
     "patterns": [
       {

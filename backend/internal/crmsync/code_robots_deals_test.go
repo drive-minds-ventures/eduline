@@ -137,6 +137,7 @@ func TestCodePipelineDealDefault(t *testing.T) {
 // robots' code is checked on a deal our copy holds (one a robot moved there, as here by hand), switched on directly.
 func TestCodePipelineDealCustomerCenter(t *testing.T) {
 	b := newDealBench(t)
+	b.call(t, "demo.copyRobots.off", map[string]any{}) // our rules make the copies
 	id := b.deal(7, "C7:UC_1AJE9D", map[string]any{"sourceId": "3|FBINSTAGRAMDIRECT"})
 	if w := b.Do(t, "PUT", "/admin/v1/crm/automation/2-1", b.tok, map[string]any{"mode": "on"}); w.Code != 409 {
 		t.Errorf("switching 2-1 on: %d %s, want 409 not_copied", w.Code, w.Body)

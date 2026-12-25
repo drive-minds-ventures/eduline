@@ -220,6 +220,7 @@ func init() {
 			milestoneByStage[s] = m
 		}
 	}
+	declareAccess()
 }
 
 // Teams returns every team, in the order of teams.ts.

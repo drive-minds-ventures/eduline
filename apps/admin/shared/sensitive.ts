@@ -10,6 +10,22 @@ export const SENSITIVE_CODES: Record<string, SensitiveGroup> = {
   UF_CRM_1779887855: 'immigration',   // Deal: БНСУ-руу виз мэдүүлж байсан эсэх
   UF_CRM_1779949846: 'immigration',   // Deal: Эцэг/эх хууль бусаар оршин сууж байсан эсэх
   UF_CRM_1792212830688: 'immigration',// Deal: G1 визний хүсэлт
+  // The collateral: whose property, which one and what it is worth. Its dates and yes/no steps stay visible: the stages
+  // of teams that never see the contract go by them.
+  UF_CRM_9_1787832157192: 'property', // Хэлний бэлтгэл: Үл хөдлөх хөрөнгийн барьцааны гэрээ - FILE
+  UF_CRM_9_1788076044: 'property',    // Барьцаалуулагч овог
+  UF_CRM_9_1788076059: 'property',    // Барьцаалуулагч нэр
+  UF_CRM_9_1788076107: 'property',    // Барьцаа хөрөнгийн нэр, зориулалт
+  UF_CRM_9_1788076116: 'property',    // Байршил, хаяг, талбайн хэмжээ
+  UF_CRM_9_1788076140: 'property',    // Улсын бүртгэлийн дугаар, гэрчилгээний дугаар
+  UF_CRM_9_1788076150: 'property',    // Эд хөрөнгийн өмчлөх эрхийг бүртгэсэн байгууллагын нэр, огноо
+  UF_CRM_9_1788076164: 'property',    // Эд хөрөнгийн үнэ
+  UF_CRM_9_1788076178: 'property',    // Үл хөдлөхийн чанар
+  UF_CRM_9_1788076212: 'property',    // Барьцааны зүйлийг өөр этгээдэд барьцаалуулсан эсэх
+  UF_CRM_9_1788077013: 'property',    // Барьцаалуулагчийн оршин суугаа хаяг
+  UF_CRM_9_COLL_NUMBER: 'property',   // Барьцааны гэрээний дугаар
+  UF_CRM_9_COLL_PROOF: 'property',    // Барьцаа чөлөөлөх нотлох зураг
+  UF_CRM_11_1792220333406: 'property',// Үндсэн анги (mn): Үл хөдлөхийн гэрээ SCAN FILE (Soongsil)
 };
 
 export const PATTERNS: [RegExp, SensitiveGroup][] = [

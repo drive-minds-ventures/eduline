@@ -30,27 +30,31 @@ var (
 
 // Member is a staff member as the dashboard sees them (GET /admin/v1/me, /admin/v1/staff).
 type Member struct {
-	ID            string    `json:"id"`
-	Email         string    `json:"email"`
-	Name          string    `json:"name"`
-	Role          string    `json:"role"`
-	DashboardRole string    `json:"dashboardRole"`
-	Teams         []string  `json:"teams"`
-	BitrixUserID  *int64    `json:"bitrixUserId"`
-	Lang          *string   `json:"lang"`
-	Active        bool      `json:"active"`
-	BitrixSignIn  bool      `json:"bitrixSignIn"` // has signed in with Bitrix24 (changes are made as them)
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID            string   `json:"id"`
+	Email         string   `json:"email"`
+	Name          string   `json:"name"`
+	Role          string   `json:"role"`
+	DashboardRole string   `json:"dashboardRole"`
+	Teams         []string `json:"teams"`
+	BitrixUserID  *int64   `json:"bitrixUserId"`
+	Lang          *string  `json:"lang"`
+	Active        bool     `json:"active"`
+	BitrixSignIn  bool     `json:"bitrixSignIn"` // has signed in with Bitrix24 (changes are made as them)
+	// CCSide: which customer centre list they work: mn, kr, both, or "" for the one that goes with their teams.
+	CCSide string `json:"ccSide"`
+	// DirectorAccess: for a director, approvals (only what waits for their yes) or overview (every team's lists too).
+	DirectorAccess string    `json:"directorAccess"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 const memberCols = `a.id::text, coalesce(a.email, ''), coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)),
 	s.role, s.dashboard_role, s.teams, s.bitrix_user_id, s.lang, s.active,
-	exists(select 1 from app.crm_bitrix_tokens t where t.account_id = a.id), s.updated_at`
+	exists(select 1 from app.crm_bitrix_tokens t where t.account_id = a.id), s.cc_side, s.director_access, s.updated_at`
 
 func scanMember(row pgx.Row) (Member, error) {
 	var mb Member
 	err := row.Scan(&mb.ID, &mb.Email, &mb.Name, &mb.Role, &mb.DashboardRole, &mb.Teams, &mb.BitrixUserID, &mb.Lang,
-		&mb.Active, &mb.BitrixSignIn, &mb.UpdatedAt)
+		&mb.Active, &mb.BitrixSignIn, &mb.CCSide, &mb.DirectorAccess, &mb.UpdatedAt)
 	if mb.Teams == nil {
 		mb.Teams = []string{}
 	}
@@ -90,6 +94,9 @@ type memberIn struct {
 	BitrixUserID  userIDIn  `json:"bitrixUserId"`
 	Lang          *string   `json:"lang"`
 	Active        *bool     `json:"active"`
+
+	CCSide         *string `json:"ccSide"`
+	DirectorAccess *string `json:"directorAccess"`
 }
 
 // userIDIn tells a Bitrix24 user left out of the request (kept) from one sent empty: null or 0 (cleared).
@@ -133,6 +140,12 @@ func (in *memberIn) validate() error {
 	}
 	if in.Lang != nil && *in.Lang != "" && !slices.Contains(Langs, *in.Lang) {
 		return httpx.BadRequest("lang must be mn, en or ko")
+	}
+	if in.CCSide != nil && !slices.Contains([]string{"", "mn", "kr", "both"}, *in.CCSide) {
+		return httpx.BadRequest("ccSide must be mn, kr, both or empty")
+	}
+	if in.DirectorAccess != nil && !slices.Contains([]string{"approvals", "overview"}, *in.DirectorAccess) {
+		return httpx.BadRequest("directorAccess must be approvals or overview")
 	}
 	return nil
 }
@@ -278,9 +291,11 @@ func (m *Module) apply(ctx context.Context, tx pgx.Tx, id string, in memberIn) (
 		teams          = coalesce($5, teams),
 		bitrix_user_id = case when $10 then $6 else bitrix_user_id end,
 		lang           = case when $7 then $8 else lang end,
-		active         = coalesce($9, active)
+		active         = coalesce($9, active),
+		cc_side        = coalesce($11, cc_side),
+		director_access = coalesce($12, director_access)
 		where account_id = $1`,
-		id, in.Name, in.Role, in.DashboardRole, in.Teams, in.BitrixUserID.id, in.Lang != nil, lang, in.Active, in.BitrixUserID.sent)
+		id, in.Name, in.Role, in.DashboardRole, in.Teams, in.BitrixUserID.id, in.Lang != nil, lang, in.Active, in.BitrixUserID.sent, in.CCSide, in.DirectorAccess)
 	if err != nil {
 		return Member{}, err
 	}
