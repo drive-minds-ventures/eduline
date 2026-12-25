@@ -56,6 +56,7 @@ type Module struct {
 // Staff is the staff side of a contract.
 type Staff interface {
 	StaffTodos
+	StaffDetails
 	// ReadsStudent: may this person open the student (crm/student_access.go)?
 	ReadsStudent(r *http.Request, studentID string) (bool, error)
 }
@@ -65,6 +66,12 @@ type Staff interface {
 type StaffTodos interface {
 	ContractSigned(ctx context.Context, dealID int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error
 	ContractVoided(ctx context.Context, tx pgx.Tx, contractID, by string) error
+}
+
+// StaffDetails: what a training contract prints that only the student or the CRM knows (crm/training_details.go).
+type StaffDetails interface {
+	TrainingDetails(ctx context.Context, studentID string) (crm.TrainingDetails, error)
+	SaveTrainingDetails(ctx context.Context, studentID, registrationNo, parentPhone string) error
 }
 
 // New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
@@ -78,6 +85,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/contract", httpx.H(m.get))
 		r.Post("/contract/sign", httpx.H(m.sign))
 		r.Post("/contract/payment-reported", httpx.H(m.paymentReported))
+		r.Put("/contract/training-details", httpx.H(m.putTrainingDetails)) // training.go
 	})
 	m.guardianRoutes(r) // guardian.go: a parent reads and co-signs
 }
@@ -100,8 +108,10 @@ type contractOut struct {
 	// is empty. The app opens it; Hash is the PDF's.
 	DocumentURL string `json:"documentUrl,omitempty"`
 	// PartyName: the student's name as the contract prints it, so the app can warn when they type another one.
-	PartyName string    `json:"partyName,omitempty"`
-	fill      *wordFill // ownContract's
+	PartyName string              `json:"partyName,omitempty"`
+	fill      *wordFill           // the app's own contract's
+	details   *trainingDetailsOut // a real student's class contract's
+	fee       *int                // and the monthly fee it names
 }
 
 type signatureOut struct {
@@ -115,12 +125,16 @@ type stateOut struct {
 	Status string `json:"status"`
 	// Needs: what the student must do before they can sign (the under-18 rule, MU-1). birth_date: the contract
 	// depends on their age and we don't know it · guardian: under 18 with no parent or guardian invited yet, so
-	// nobody could co-sign. Absent when they can sign, and once they have.
-	Needs            string        `json:"needs,omitempty"`
-	ClassID          *string       `json:"classId,omitempty"`
-	GuardianRequired bool          `json:"guardianRequired"`
-	Contract         *contractOut  `json:"contract"`
-	Signature        *signatureOut `json:"signature"`
+	// nobody could co-sign · training_details: the class contract still needs TrainingDetails (only for an app that
+	// asks with ?details=1). Absent when they can sign, and once they have.
+	Needs string `json:"needs,omitempty"`
+	// TrainingDetails: the register number and parent's phone the class contract prints, to fill in or correct before
+	// signing (PUT /contract/training-details).
+	TrainingDetails  *trainingDetailsOut `json:"trainingDetails,omitempty"`
+	ClassID          *string             `json:"classId,omitempty"`
+	GuardianRequired bool                `json:"guardianRequired"`
+	Contract         *contractOut        `json:"contract"`
+	Signature        *signatureOut       `json:"signature"`
 	// GuardianSignature: a parent's co-signature on the signed copy (guardian.go), if any.
 	GuardianSignature *guardianSignatureOut `json:"guardianSignature"`
 	// SignedDocumentURL: the signed copy as one PDF (the contract, a signature page, an audit page), once built
@@ -139,6 +153,8 @@ type student struct {
 	contactID *int64
 	dealID    *int64
 	demoStep  *int
+	// asksDetails: the app this student is on can ask for the class contract's missing details (?details=1).
+	asksDetails bool
 }
 
 // demoDraft: a seed-demo account at step 5 signs the contract the app sets itself: without a deal, or on a course, whose deals
@@ -278,7 +294,7 @@ func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, r
 }
 
 // offer: the contract the student can sign now, or nil while there is none. For training enrollments it renders
-// the class's contract directly from Postgres (without Bitrix24). For study-abroad deals it exists once
+// the class's contract itself (training.go). For study-abroad deals it exists once
 // the student's deal is at the contract stage or past it, and it is the PDF Bitrix24 generated for the deal
 // (bitrixdoc.go). Without Bitrix24 (local dev, tests), and for a seed-demo test account at step 5 that has no
 // deal (migration 00011), it is the company's contract with made-up values where we know none (template.go), so the screen can be tried. fresh
@@ -294,7 +310,13 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 		}
 		party := s.party
 		party.Training = terms
-		if m.testStudent(s) {
+		// A class with a fee has the company's contract with nothing made up in it, on the demo portal too.
+		if s.demoStep == nil && terms.MonthlyFee > 0 {
+			c, err := m.trainingContract(ctx, s, party)
+			if err != nil || c != nil {
+				return c, nil, err
+			}
+		} else if m.testStudent(s) {
 			return ownContract(TrainingTemplateVersion, party, m.now())
 		}
 		doc := renderTraining(party, terms, m.now())
@@ -428,6 +450,7 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 	if err != nil {
 		return out, "", err
 	}
+	s.asksDetails = r.URL.Query().Get("details") == "1"
 	classID, isTraining, available, err := m.resolveScope(r.Context(), s, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return out, "", err
@@ -484,6 +507,9 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 	if offer != nil {
 		out.Status = "ready"
 		out.Contract = offer
+		if out.TrainingDetails = offer.details; offer.missingDetails() && out.Needs == "" {
+			out.Needs = "training_details"
+		}
 	}
 	return out, "", nil
 }
@@ -583,6 +609,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	// What the student signs must be what they read: same version, same hash. The app's own has the date and name
 	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff
 	// regenerated since needs reading again (while Bitrix24 is down, the copy we hold counts: bitrixdoc.go).
+	s.asksDetails = in.Version == TrainingTemplateVersion // the draft an older app showed is offered again as that
 	offer, doc, err := m.offer(r.Context(), s, classID, isTraining, true)
 	if err != nil {
 		if isTraining {
@@ -593,6 +620,9 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	}
 	if offer == nil {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
+	}
+	if offer.missingDetails() {
+		return httpx.NewError(http.StatusConflict, "training_details_required", "Гэрээнд гарын үсэг зурахын өмнө регистрийн дугаар, эцэг эхийн утсаа оруулна уу.")
 	}
 	if in.Version != offer.Version || in.Hash != offer.Hash {
 		return httpx.NewError(http.StatusConflict, "contract_changed", "The contract was updated. Read it again before signing.")
@@ -620,9 +650,9 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if err := tx.QueryRow(r.Context(), `insert into app.student_contracts
-			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url, training_class_id)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id, signed_at`,
-			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), dealID, docURL, classID).
+			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url, training_class_id, fee_amount)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id, signed_at`,
+			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), dealID, docURL, classID, offer.fee).
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
@@ -642,7 +672,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		if err := tellStaff(tx, id); err != nil {
 			return err
 		}
-		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id, Fill: offer.fill})
+		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id, Fill: offer.fill.queued()})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

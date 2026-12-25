@@ -9,8 +9,9 @@ import { api, ApiError } from '@/lib/api';
 
 export type { SchoolChoice };
 
-/** How many universities a student may choose (the deal has five school slots in Bitrix24). */
-export const MAX_CHOICES = 5;
+/** How many universities the student may choose until the server says (max): the contract made in Mongolia is for
+ *  three, the deal has five school slots in Bitrix24. */
+const maxFor = (user: User) => (user.group === 'higher' && user.applyFrom !== 'kr' ? 3 : 5);
 
 /** A university page, and optionally one of its programmes (its index in the page's programs). */
 export type ChoicePick = { pageId: string; programIndex: number | null };
@@ -23,6 +24,8 @@ type State = {
   /** Demo profiles have no account: their list stays on the phone and nobody approves it. */
   local: boolean;
   choices: SchoolChoice[];
+  /** How many they may choose. A list made in an older app may be longer: it can be reordered, not added to. */
+  max: number;
   loaded: boolean;
   loading: boolean;
   error: boolean;
@@ -34,7 +37,7 @@ type State = {
 };
 
 /**
- * The universities the student chose (up to five, in their order of preference): GET/PUT /v1/school-choices. They
+ * The universities the student chose (up to `max`, in their order of preference): GET/PUT /v1/school-choices. They
  * stay in Eduline's database until the student's consultant approves each one, which writes it into the deal in
  * Bitrix24, or declines it with a reason.
  */
@@ -42,6 +45,7 @@ export const useSchoolChoices = create<State>((set, get) => ({
   userId: null,
   local: false,
   choices: [],
+  max: 5,
   loaded: false,
   loading: false,
   error: false,
@@ -51,14 +55,14 @@ export const useSchoolChoices = create<State>((set, get) => ({
     const s = get();
     const same = s.userId === user.id;
     if (!user.account) {
-      if (!same) set({ userId: user.id, local: true, choices: [], loaded: true, loading: false, error: false });
+      if (!same) set({ userId: user.id, local: true, choices: [], max: maxFor(user), loaded: true, loading: false, error: false });
       return;
     }
     if (same && (s.loading || (s.loaded && !force))) return;
-    set(same ? { loading: true } : { userId: user.id, local: false, choices: [], loaded: false, loading: true, error: false });
+    set(same ? { loading: true } : { userId: user.id, local: false, choices: [], max: maxFor(user), loaded: false, loading: true, error: false });
     try {
       const data = await api<SchoolChoices>('/v1/school-choices');
-      if (get().userId === user.id) set({ choices: data.choices, loaded: true, loading: false, error: false });
+      if (get().userId === user.id) set({ choices: data.choices, max: data.max, loaded: true, loading: false, error: false });
     } catch (e) {
       if (get().userId !== user.id) return;
       console.warn('[school-choices] load failed', e instanceof Error ? e.message : e);
@@ -68,7 +72,7 @@ export const useSchoolChoices = create<State>((set, get) => ({
 
   save: async (entries) => {
     const s = get();
-    if (entries.length > MAX_CHOICES) return saveError('too_many');
+    if (entries.length > s.max && entries.length > s.choices.length) return saveError('too_many', s.max);
     if (s.local) {
       set({ choices: localList(s.choices, entries) });
       return null;
@@ -76,21 +80,21 @@ export const useSchoolChoices = create<State>((set, get) => ({
     set({ saving: true });
     try {
       const data = await api<SchoolChoices>('/v1/school-choices', { method: 'PUT', body: { choices: entries } });
-      set({ choices: data.choices, saving: false, loaded: true, error: false });
+      set({ choices: data.choices, max: data.max, saving: false, loaded: true, error: false });
       return null;
     } catch (e) {
       set({ saving: false });
-      return saveError(e instanceof ApiError ? e.code : '');
+      return saveError(e instanceof ApiError ? e.code : '', s.max);
     }
   },
 
-  reset: () => set({ userId: null, local: false, choices: [], loaded: false, loading: false, error: false, saving: false }),
+  reset: () => set({ userId: null, local: false, choices: [], max: 5, loaded: false, loading: false, error: false, saving: false }),
 }));
 
-function saveError(code: string): string {
+function saveError(code: string, max: number): string {
   switch (code) {
     case 'too_many':
-      return `Хамгийн ихдээ ${MAX_CHOICES} сургууль сонгоно.`;
+      return `Хамгийн ихдээ ${max} сургууль сонгоно.`;
     case 'duplicate':
       return 'Энэ сургууль таны жагсаалтад аль хэдийн байна.';
     case 'approved_kept':

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,10 +22,11 @@ const TemplateVersion = "contract-2026-12-25"
 // TrainingTemplateVersion is TemplateVersion for a class's contract (template 63).
 const TrainingTemplateVersion = "contract-2026-12-25-training"
 
-// TrainingDraftVersion names the text below that a real student's class contract still has.
+// TrainingDraftVersion names the text below, which a real student gets where the company's contract can't be filled in:
+// the class has no monthly fee yet, or an app from before it (1.4 and older) can't ask for the register number and the
+// parent's phone. Those apps must still be able to sign.
 //
-// DRAFT: written by the dev team, not reviewed by a lawyer. The company's own contract (template 63) needs the class
-// fee, the register number and the parent's phone, which are in Bitrix24 and not in the training tables.
+// DRAFT: written by the dev team, not reviewed by a lawyer.
 const TrainingDraftVersion = "draft-2026-12-training"
 
 type Section struct {
@@ -56,6 +58,8 @@ type TrainingTerms struct {
 	Location      string
 	TeacherName   string
 	StartsOn      *time.Time
+	MonthlyFee    int   // tögrög; 0 = staff haven't set it
+	Number        int64 // the enrollment's contract number
 }
 
 // Party is what the contract needs to know about the student.
@@ -116,6 +120,19 @@ type wordFill struct {
 }
 
 func render(p Party, today time.Time) (Document, *wordFill, error) {
+	return renderWith(p, today, func(id string, _ []contractdoc.Para, known map[string]string) map[string]string {
+		return contractdoc.Sample(id, today, known)
+	})
+}
+
+// renderReal is render for a real student: nothing made up, "-" where we know nothing.
+func renderReal(p Party, today time.Time) (Document, *wordFill, error) {
+	return renderWith(p, today, func(_ string, paras []contractdoc.Para, known map[string]string) map[string]string {
+		return contractdoc.Real(paras, today, known)
+	})
+}
+
+func renderWith(p Party, today time.Time, fill func(id string, paras []contractdoc.Para, known map[string]string) map[string]string) (Document, *wordFill, error) {
 	id := contractTemplateFor(p)
 	paras, ok, err := contractdoc.Template(id)
 	if err != nil || !ok {
@@ -135,9 +152,21 @@ func render(p Party, today time.Time) (Document, *wordFill, error) {
 		if tr.StartsOn != nil {
 			known["UfCrm1782108610"] = tr.StartsOn.Format("2006.01.02")
 		}
+		if tr.MonthlyFee > 0 {
+			known["OpportunityAccount"] = thousands(tr.MonthlyFee)
+		}
 	}
-	values := contractdoc.Sample(id, today, known)
+	values := fill(id, paras, known)
 	return document(contractdoc.Fill(paras, values)), &wordFill{Template: id, Values: values}, nil
+}
+
+// thousands: 330000 → "330,000".
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // joined puts the parts that say something together: "7 хоногт 3 удаа · Да, Лх, Ба · 10:00".
@@ -173,7 +202,7 @@ func document(paras []contractdoc.Para) Document {
 	return d
 }
 
-// renderTraining is the draft a real student's class contract still has (TrainingDraftVersion).
+// renderTraining is the draft (TrainingDraftVersion).
 func renderTraining(p Party, tr *TrainingTerms, today time.Time) Document {
 	birth := "[төрсөн огноо]"
 	if p.BirthDate != nil {
