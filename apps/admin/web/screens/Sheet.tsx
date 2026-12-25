@@ -872,7 +872,7 @@ function CondEditor({ col, initial, onApply, onBack, portal, dataset, rows, room
       const ids = new Set(rows.map((r) => r.assignedById).filter(Boolean));
       return [{ id: 'me', label: t.me }, ...(users || []).filter((u) => ids.has(u.id)).map((u) => ({ id: String(u.id), label: u.name }))];
     }
-    if (col.type === 'enumeration') return (col.def?.items || []).map((i) => ({ id: i.id, label: i.value }));
+    if (col.type === 'enumeration') return (col.def?.items || []).filter((i) => i.value.trim()).map((i) => ({ id: i.id, label: i.value }));
     if (col.type === 'iblock_element') return [...(opts || new Map()).entries()].map(([id, label]) => ({ id, label }));
     return [];
   }, [col, dataset, portal, rows, users, opts, t.me]);

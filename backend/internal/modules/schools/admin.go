@@ -22,14 +22,57 @@ import (
 type adminSchool struct {
 	summary
 	Published bool `json:"published"`
+	// What a language centre still lacks: the app says "ask your consultant" in its place. Never null.
+	Missing []string `json:"missing"`
 }
 
-const adminCols = `select id, slug, name, city, kind, degrees, languages, has_scholarship, has_dorm, published from app.schools`
+const adminCols = `select id, slug, name, city, kind, degrees, languages, has_scholarship, has_dorm, published, details from app.schools`
 
 func scanAdmin(row interface{ Scan(...any) error }) (adminSchool, error) {
 	var s adminSchool
-	err := row.Scan(&s.ID, &s.Slug, &s.Name, &s.City, &s.Kind, &s.Degrees, &s.Languages, &s.HasScholarship, &s.HasDorm, &s.Published)
+	var details []byte
+	err := row.Scan(&s.ID, &s.Slug, &s.Name, &s.City, &s.Kind, &s.Degrees, &s.Languages, &s.HasScholarship, &s.HasDorm, &s.Published, &details)
+	if err != nil {
+		return s, err
+	}
+	s.Missing, err = missingDetails(s.Kind, s.HasDorm, details)
 	return s, err
+}
+
+// missingDetails: the details students compare language centres by that staff haven't filled in, in the editor's
+// order. None for other schools: their pages have their own content.
+func missingDetails(kind string, hasDorm bool, details []byte) ([]string, error) {
+	out := []string{}
+	if kind != "language_school" {
+		return out, nil
+	}
+	var d struct {
+		OpenTerm    string            `json:"openTerm"`
+		Fees        map[string]string `json:"fees"`
+		PaymentNote string            `json:"paymentNote"`
+		NoDorm      bool              `json:"noDorm"`
+	}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &d); err != nil {
+			return nil, err
+		}
+	}
+	for _, x := range []struct {
+		key     string
+		missing bool
+	}{
+		{"openTerm", d.OpenTerm == ""},
+		{"registration", d.Fees["registration"] == ""},
+		{"tuition", d.Fees["tuition"] == ""},
+		{"hasDorm", !hasDorm && !d.NoDorm},
+		{"dormFee", hasDorm && d.Fees["dorm"] == ""},
+		{"paymentNote", d.PaymentNote == ""},
+	} {
+		if x.missing {
+			out = append(out, x.key)
+		}
+	}
+	return out, nil
 }
 
 // GET /admin/v1/schools?q= → {items}: every school, in the app's order.

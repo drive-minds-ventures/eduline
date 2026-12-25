@@ -23667,6 +23667,8 @@ export interface components {
             hasDorm: boolean;
             /** @description shown in the app */
             published: boolean;
+            /** @description what staff haven't filled in for a language centre (openTerm, registration, tuition, hasDorm, dormFee, paymentNote); empty for other schools */
+            missing: string[];
         };
         /** @description A post as staff see it in the editor (every status). */
         AdminPost: {

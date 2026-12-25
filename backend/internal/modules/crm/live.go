@@ -189,6 +189,7 @@ func (m *Module) loadPortal(ctx context.Context) *LivePortal {
 			defs[code] = &def
 		}
 	}
+	p.plainNames()
 	out.Live = true
 	return out
 }

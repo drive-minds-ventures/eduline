@@ -383,7 +383,7 @@ type event struct {
 }
 
 const eventCols = `e.id::text, e.kind, e.title, e.note, e.location, e.starts_at, e.ends_at, e.all_day,
-	e.student_id::text, trim(coalesce(st.first_name, '') || ' ' || coalesce(st.last_name, ''))`
+	e.student_id::text, trim(coalesce(st.last_name, '') || ' ' || coalesce(st.first_name, ''))`
 
 func scanEvent(row pgx.Row) (event, error) {
 	var x event

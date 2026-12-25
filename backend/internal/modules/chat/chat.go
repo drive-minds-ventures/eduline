@@ -234,7 +234,7 @@ func (m *Module) Messages(ctx context.Context, conv string, before int64, limit 
 	}
 	rows, err := m.d.DB.Query(ctx, `
 		select m.id, m.conversation_id, m.sender_id, m.sender_id is not distinct from c.student_id,
-		       coalesce(nullif(trim(s.display_name), ''), nullif(trim(concat_ws(' ', u.first_name, u.last_name)), '')), m.body, m.attachments, m.created_at
+		       coalesce(nullif(trim(s.display_name), ''), nullif(trim(concat_ws(' ', u.last_name, u.first_name)), '')), m.body, m.attachments, m.created_at
 		from app.messages m join app.conversations c on c.id = m.conversation_id
 		left join app.staff_members s on s.account_id = m.sender_id and m.sender_id <> c.student_id
 		left join app.students u on u.account_id = m.sender_id
@@ -295,7 +295,7 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		err = tx.QueryRow(ctx, `
 			select m.id, m.body, m.attachments, m.created_at,
 			       coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
-			                (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))
+			                (select nullif(trim(concat_ws(' ', last_name, first_name)), '') from app.students where account_id = $2))
 			from app.messages m where m.conversation_id = $1 and m.sender_id = $2 and m.client_message_id = $3`,
 			conv, senderID, clientMessageID).Scan(&msg.ID, &msg.Body, &msg.Attachments, &msg.CreatedAt, &msg.SenderName)
 		if err == nil {
@@ -311,7 +311,7 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		update app.conversations c set last_message_at = ins.created_at from ins where c.id = $1
 		returning ins.id, ins.created_at,
 		          coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
-		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &msg.SenderName)
+		                   (select nullif(trim(concat_ws(' ', last_name, first_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &msg.SenderName)
 	if err != nil {
 		return msg, false, err
 	}
