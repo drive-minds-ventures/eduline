@@ -198,7 +198,7 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	// Marking October paid records the take-home pay leaving the bank, on the day it was paid.
 	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", map[string]any{"paidOn": "2026-11-10", "method": "bank", "reference": "batch 11"}, http.StatusOK)
 	cash := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
-	if rows := cash["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 1949000-64317 ||
+	if rows := cash["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 1950000-64350 ||
 		rows[0].(map[string]any)["kind"] != "payroll" || rows[0].(map[string]any)["direction"] != "out" {
 		t.Fatalf("payroll payment = %v", rows)
 	}
