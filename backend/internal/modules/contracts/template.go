@@ -71,17 +71,6 @@ type Party struct {
 	Known map[string]string
 }
 
-func (p Party) fullName() string {
-	n := p.LastName + " " + p.FirstName
-	if p.LastName == "" || p.FirstName == "" {
-		n = p.LastName + p.FirstName
-	}
-	if n == "" {
-		return "[Овог Нэр]"
-	}
-	return n
-}
-
 // knownName is the name the contract prints, "" when we don't have both parts of it.
 func (p Party) knownName() string {
 	if strings.TrimSpace(p.LastName) == "" || strings.TrimSpace(p.FirstName) == "" {

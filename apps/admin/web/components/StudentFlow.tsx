@@ -400,7 +400,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         <div className="sflow-status-line"><Wallet size={18} /><div><b>{ft.waitFee}</b> · <span className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</span>
           {!canConfirmFee && <p className="muted small">{ft.feeOnlyAccounting}</p>}</div></div>
         <FeeCredit total={amount} credit={ex?.fee?.credit} />
-        <FeeSaid r={r} me={me} fee={ex?.fee} />
+        {!back && <FeeSaid r={r} me={me} fee={ex?.fee} />}
         <div className="sflow-links">
           {canConfirmFee && <button className="btn btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={15} /> {back ? sw.given : ft.confirmFee}</button>}
           {r.canEdit && !back && me.persona.role !== 'accountant' && <button className="btn btn-ghost" disabled={busy} onClick={() => setAsk('defer')}>{ft.continueUnpaid} <ArrowRight size={14} /></button>}

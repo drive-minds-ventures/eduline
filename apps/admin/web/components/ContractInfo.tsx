@@ -5,6 +5,8 @@ import { Fragment, useState } from 'react';
 import { CONTRACT_FIELDS } from '../../shared/portal';
 import { api } from '../api';
 import { useT } from '../i18n';
+import { fieldDef, stageInfo, usePortal } from '../lib';
+import { EditableField, type Rec } from './RecordView';
 import { AdvisorForms, useAdvisorForms } from './AdvisorForms';
 import { StudentSchoolChoices, useAppLink } from './AppPanel';
 import { Callout, Modal, useToast } from './ui';
@@ -68,6 +70,19 @@ export function RiskCallout({ about, manager }: { about: string[]; manager: bool
 export function NeverCallout({ about }: { about: string[] }) {
   const t = words[useT().lang];
   return <Callout tone="danger" title={t.stops.never_register}>{about.map((x) => <div key={x}><b>{x}</b></div>)}<div>{t.never}</div></Callout>;
+}
+
+// The answers nobody goes past (backend crm/contract_info.go, Never): a parent stays illegally now, or asked for G-1.
+const NEVER: Record<string, string> = { UF_CRM_1779949846: '161', UF_CRM_1792212830688: '2637' };
+
+/** On a D2 Mongolia or D4 card before its contract: said as soon as the answer is in, not after every other question. */
+export function NeverRegister({ r }: { r: Rec }) {
+  const portal = usePortal().data;
+  if (r.entityTypeId !== 2 || ![5, 7].includes(r.categoryId) || stageInfo(portal, r.stageId).stage?.semantics !== 'process') return null;
+  const codes = Object.keys(NEVER).filter((c) => String(r.values[c] ?? '') === NEVER[c]);
+  if (!codes.length) return null;
+  return <><NeverCallout about={[]} />
+    <dl className="kv kv-compact">{codes.map((c) => <Fragment key={c}><dt>{fieldDef(portal, 2, c)?.label}</dt><dd><EditableField r={r} code={c} /></dd></Fragment>)}</dl></>;
 }
 
 export function RiskReason({ value, onChange }: { value: string; onChange: (v: string) => void }) {

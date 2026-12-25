@@ -110,7 +110,7 @@ func agencyPaidElsewhere(x *robot) error {
 	if on == nil {
 		return nil
 	}
-	if day, err := time.Parse(time.DateOnly, on[1]); err != nil || time.Since(day) > 365*24*time.Hour {
+	if on[1] < time.Now().AddDate(-1, 0, 0).Format(time.DateOnly) {
 		return nil
 	}
 	set := map[string]any{f1046FeePaidOn: on[1]}

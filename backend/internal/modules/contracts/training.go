@@ -61,14 +61,15 @@ func (m *Module) trainingContract(ctx context.Context, s student, party Party) (
 	}
 	today := m.now().In(ulaanbaatar)
 	terms := *party.Training
-	free := false
-	if fee, err := m.classFee(ctx, s, terms.MonthlyFee); err != nil {
+	fee, err := m.classFee(ctx, s, terms.MonthlyFee)
+	if err != nil {
 		return nil, err
-	} else if free = fee == 0 && terms.MonthlyFee > 0; fee == 0 && !free {
-		return nil, nil
-	} else {
-		terms.MonthlyFee = fee
 	}
+	free := fee == 0 && terms.MonthlyFee > 0
+	if fee == 0 && !free {
+		return nil, nil
+	}
+	terms.MonthlyFee = fee
 	if terms.StartsOn == nil { // clause 2.1 says from when the contract is valid
 		terms.StartsOn = &today
 	}

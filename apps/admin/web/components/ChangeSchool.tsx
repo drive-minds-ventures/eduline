@@ -73,7 +73,7 @@ function ChangeSchool({ r, onClose }: { r: Rec; onClose: () => void }) {
   const m = cost.data;
   return (
     <Modal title={w.title} size="md" onClose={onClose} footer={<>
-      <button className="btn" onClick={onClose}>{w.cancel}</button>
+      <button className="btn" onClick={onClose}>{plan?.locked ? w.close : w.cancel}</button>
       {plan && !plan.locked && plan.schools.length > 0 && <button className="btn btn-primary" disabled={busy || !picked.length || !reason.trim() || cost.isFetching || !m} onClick={submit}>{w.change}</button>}</>}>
       {q.isLoading ? <Skeleton lines={3} /> : q.error || !plan ? <Callout tone="danger">{(q.error as Error)?.message}</Callout> : (
         <div className="stack">

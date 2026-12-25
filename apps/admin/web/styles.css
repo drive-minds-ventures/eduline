@@ -3173,3 +3173,6 @@ button.swap-row { cursor: pointer; }
 .swap-money > p { margin: 0; }
 .swap-row .check-box { margin-top: 0; }
 .swap-list li.on .check-box { background: var(--brand); border-color: var(--brand); }
+.fee-say { justify-self: start; }
+.scard-cta > .stack-sm, .scard-cta > .discount-band { flex-basis: 100%; }
+.spa-head .spa-replan + .btn { margin-top: 10px; }

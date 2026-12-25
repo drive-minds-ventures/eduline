@@ -22,7 +22,7 @@ type querier interface {
 // Days a student has to pay the agency fee, from the school's yes (D2 Mongolia) or the visa code (D4).
 var Days = orgset.Number(orgset.Def{Key: "times.agency_fee_days", Group: "times", Unit: "days", Min: 1, Max: 60,
 	Label: orgset.Text{MN: "Зуучлалын төлбөр төлөх хугацаа (ажлын өдөр)", EN: "Working days to pay the agency fee", KO: "중개 수수료 납부 기한(영업일)"},
-	Hint: orgset.Text{MN: "Д2 Монгол: сургуульд тэнцсэнээс хойш. Д4: визний код эсвэл урилга ирснээс хойш. Гэрээнд 3 гэж бичсэн тул гэрээгээ сольж байж өөрчилнө.",
+	Hint: orgset.Text{MN: "D2 Монгол: сургуульд тэнцсэнээс хойш. D4: визний код эсвэл урилга ирснээс хойш. Гэрээнд 3 гэж бичсэн тул гэрээгээ сольж байж өөрчилнө.",
 		EN: "D2 Mongolia: from the school's yes. D4: from the visa code or invitation. The contracts say 3, so change them first.",
 		KO: "D2 몽골: 합격 후. D4: 비자 코드 또는 초청장 도착 후. 계약서에 3일로 되어 있으므로 계약서를 먼저 바꿔야 합니다."}}, 3)
 

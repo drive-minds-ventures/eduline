@@ -83,7 +83,7 @@ export function FeeSaid({ r, me, fee }: { r: { id: number; canEdit: boolean; ass
   return (
     <>
       {!confirms && <p className="muted small">{w.waitingHint}</p>}
-      {r.canEdit && me.persona.role !== 'accountant' && <button className="btn" disabled={busy} onClick={() => setAsk(true)}>{w.sayPaid}</button>}
+      {r.canEdit && !confirms && <button className="btn fee-say" disabled={busy} onClick={() => setAsk(true)}>{w.sayPaid}</button>}
       {ask && <Modal title={w.sayPaid} size="sm" onClose={() => setAsk(false)} footer={<>
         <button className="btn" onClick={() => setAsk(false)}>{w.cancel}</button>
         <button className="btn btn-primary" disabled={busy} onClick={async () => { if (await run('fee-said', { said: true }, w.saidDone)) setAsk(false); }}>{w.send}</button></>}>

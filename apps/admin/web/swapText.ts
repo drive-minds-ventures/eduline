@@ -15,7 +15,7 @@ const mn = {
   newContract: 'Өөр сургуульд шинэ гэрээ', newTitle: 'Өөр сургуульд шинэ гэрээ нээх үү?',
   newBody: 'Сурагчид шинэ карт нээгдэнэ. Шинэ гэрээ, шинэ хураамжтай байна. Энэ карт сургуулиудтайгаа хэвээр үлдэнэ. Сурагчийн апп шинэ картыг дагана.',
   note: 'Тайлбар (заавал биш)', open: 'Шинэ карт нээх', opened: 'Шинэ карт нээгдлээ. Сургуулиа сонгоод гэрээгээ явуулна уу.',
-  hasNext: 'Өөр сургуульд шинэ гэрээгээр үргэлжилж байна', goNext: 'Шинэ картыг нээх', hasFrom: 'Энэ бол дараагийн гэрээ', goFrom: 'Өмнөх картыг нээх', cancel: 'Болих',
+  hasNext: 'Өөр сургуульд шинэ гэрээгээр үргэлжилж байна', goNext: 'Шинэ картыг нээх', hasFrom: 'Энэ бол дараагийн гэрээ', goFrom: 'Өмнөх картыг нээх', cancel: 'Болих', close: 'Хаах',
   given: 'Зөрүүг буцаасан', giveBack: 'Буцаах зөрүү', left: 'Үлдсэн төлбөр', paidBefore: 'Өмнөх гэрээгээр төлсөн',
   giveAsk: 'Сурагчид мөнгийг нь шилжүүлсэн үү? Санхүүд «Буцаалт» гэж бүртгэгдэж, сурагчийн ажил үргэлжилнэ.',
 };
@@ -33,7 +33,7 @@ const en: Text = {
   newContract: 'New contract for other schools', newTitle: 'Open a new contract for other schools?',
   newBody: 'The student gets a new card with its own contract and fee. This card stays as it is with its schools. The student’s app follows the new card.',
   note: 'Note (optional)', open: 'Open the new card', opened: 'The new card is open. Pick the schools and send the contract.',
-  hasNext: 'Continues under a new contract for other schools', goNext: 'Open the new card', hasFrom: 'This is the next contract', goFrom: 'Open the earlier card', cancel: 'Cancel',
+  hasNext: 'Continues under a new contract for other schools', goNext: 'Open the new card', hasFrom: 'This is the next contract', goFrom: 'Open the earlier card', cancel: 'Cancel', close: 'Close',
   given: 'Difference returned', giveBack: 'To return', left: 'Left to pay', paidBefore: 'Paid under the earlier contract',
   giveAsk: 'Did you send the money to the student? Finance records it as a refund and the student goes on.',
 };
@@ -50,7 +50,7 @@ const ko: Text = {
   newContract: '다른 학교로 새 계약', newTitle: '다른 학교로 새 계약을 열까요?',
   newBody: '새 카드가 열리며 계약과 수수료도 새로 정해집니다. 이 카드는 학교와 함께 그대로 남습니다. 학생 앱은 새 카드를 따라갑니다.',
   note: '메모 (선택)', open: '새 카드 열기', opened: '새 카드가 열렸습니다. 학교를 선택하고 계약서를 보내세요.',
-  hasNext: '다른 학교로 새 계약 진행 중', goNext: '새 카드 보기', hasFrom: '이전 계약에 이은 계약입니다', goFrom: '이전 카드 보기', cancel: '취소',
+  hasNext: '다른 학교로 새 계약 진행 중', goNext: '새 카드 보기', hasFrom: '이전 계약에 이은 계약입니다', goFrom: '이전 카드 보기', cancel: '취소', close: '닫기',
   given: '차액 환불 완료', giveBack: '환불할 금액', left: '남은 금액', paidBefore: '이전 계약에서 납부',
   giveAsk: '학생에게 송금했나요? 재무에 환불로 기록되고 다음 단계로 넘어갑니다.',
 };

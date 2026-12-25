@@ -38,7 +38,7 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { useFT } from '../flowText';
 import { AdvisorForms } from './AdvisorForms';
-import { ContractInfo, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
+import { ContractInfo, NeverRegister, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
@@ -197,7 +197,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
   const feeAt = r.entityTypeId === 2 && r.categoryId !== 9 ? FEE_STAGES[r.categoryId] : undefined;
   const fee = useExtras(2, feeAt && (r.stageId === feeAt.fee || r.stageId === feeAt.won) ? r.id : undefined).data?.fee;
-  const feePanel = <><FeePanel r={r} me={me} fee={fee} />{r.canEdit && <DiscountBand r={r} />}</>;
+  const feePanel = <><NeverRegister r={r} /><FeePanel r={r} me={me} fee={fee} />{r.canEdit && <DiscountBand r={r} />}</>;
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
