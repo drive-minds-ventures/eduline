@@ -139,6 +139,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindAnketToItems, m.anketToItems)
 	m.queueSealBacklog(q)
 	q.Handle(KindContractTemplates, m.loadTemplates)
+	q.Handle(KindContractSigned, m.confirmSigned)
 	m.queueTemplates(q)
 	m.registerContractNumbers(q)
 	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {

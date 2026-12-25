@@ -33,38 +33,40 @@ type paymentOut struct {
 }
 
 // payment: the transfer a fully signed contract still waits for, nil when nothing is owed or the programme has no account
-// (app.payment_accounts).
-func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (*paymentOut, error) {
+// (app.payment_accounts). confirmed: staff have confirmed the payment, or the deal is at БАТАЛГААЖСАН. Until then the contract is
+// signed but not in force (its own clauses: 7.4 of the Seoul one, 7.5 of the Mongolia one, 14.5 of the language one).
+func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (pay *paymentOut, confirmed bool, err error) {
 	out := &paymentOut{}
 	category := bitrix.DealPipeline(s.party.Group, s.party.ApplyFrom)
 	if classID != nil {
 		category = bitrix.DealPipeline("academy", "")
 		due, err := m.training.PaymentDue(ctx, s.id, *classID)
 		if err != nil || !due {
-			return nil, err
+			return nil, err == nil, err
 		}
 	} else if m.d.Bitrix.Configured() && !s.demoDraft() {
 		deal, pipeline, err := m.contractDeal(ctx, s)
 		if err != nil {
 			// The signed copy is ours: it still opens while Bitrix24 is down.
 			slog.ErrorContext(ctx, "contract: payment", "deal", s.dealID, "err", err)
-			return nil, nil
+			return nil, false, nil
 		}
 		amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64)
-		if deal == nil || strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON") || amount <= 0 {
-			return nil, nil
+		won := deal != nil && strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON")
+		if deal == nil || won || amount <= 0 {
+			return nil, won, nil
 		}
 		out.Amount, out.Currency, category = amount, fmt.Sprint(deal["currencyId"]), pipeline
 	}
 	acc, err := payaccount.For(ctx, m.d.DB, category)
 	// A fee in another currency than the programme's account can't be sent to it: the student asks their consultant.
 	if err != nil || acc == nil || (out.Currency != "" && out.Currency != acc.Currency) {
-		return nil, err
+		return nil, false, err
 	}
 	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
 	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
 		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt)
-	return out, err
+	return out, false, err
 }
 
 // POST /v1/contract/payment-reported?classId=&scope=: the student says they made the transfer. The consultant hears
