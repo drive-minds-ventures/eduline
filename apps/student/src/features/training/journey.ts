@@ -100,7 +100,7 @@ export function deriveTrainingJourney(
       step4Desc = 'Эцэг, эхийн хамтын гарын үсэг хүлээгдэж байна';
       step4ActionLabel = 'Гэрээ харах';
     } else if (!pendingEnrollment.paidAt) {
-      step4Desc = 'Гэрээ баталгаажсан · Төлбөр баталгаажихыг хүлээж байна';
+      step4Desc = 'Гарын үсэг зурсан · Төлбөр баталгаажихыг хүлээж байна';
       step4ActionLabel = 'Гэрээ харах';
     } else {
       step4Desc = 'Анги идэвхжүүлэлт хүлээгдэж байна';

@@ -69,8 +69,12 @@ func (m *Module) getStatus(w http.ResponseWriter, r *http.Request) error {
 // Status is the student's live deal status. Callers must have checked access to studentID.
 func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, error) {
 	var contactID, dealID *int64
-	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id from app.students where account_id = $1`, studentID).
-		Scan(&contactID, &dealID)
+	var checking bool
+	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id, bitrix_contact_id is null and match_contact_id is not null
+		from app.students where account_id = $1`, studentID).Scan(&contactID, &dealID, &checking)
+	if err == nil && checking { // the phone is on another card: staff say first whether it is the same person
+		return map[string]any{"linked": false, "checkingDetails": true}, nil
+	}
 	if db.IsNoRows(err) || (err == nil && (dealID == nil || contactID == nil)) || !m.d.Bitrix.Configured() {
 		return map[string]any{"linked": false}, nil
 	}

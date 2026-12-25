@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
-import { AfterContractJourney, milestoneProgress, trackStep } from '@/features/applications/applications';
+import { AfterContractJourney, trackProgress } from '@/features/applications/applications';
 import { formatDate, type ContractScope } from '@/features/contract/contract';
 import { AttendanceCalendar } from '@/features/guardian/AttendanceCalendar';
 import { ChildGlance, CourseGlance, SessionRow } from '@/features/guardian/glance';
 import { EnrolledClassCard } from '@/features/training/components';
 import { deriveTrainingJourney } from '@/features/training/journey';
 import { hasTrainingRecords } from '@/features/training/logic';
+import { KeyDatesList } from '@/features/keyDates/KeyDatesCard';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { groupThemes, mascots, palette, radius, screen, type Group } from '@/theme';
 import {
@@ -30,7 +31,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildApplications, useChildStatus, useChildTraining } from './api';
+import { relationLabel, useChildApplications, useChildKeyDates, useChildStatus, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -96,7 +97,7 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
   const after = apps.tracks[0];
   const labels = after ? after.milestones.map((m) => m.title) : user ? groupThemes[user.group].steps : [];
   const currentStep = after
-    ? Math.min(trackStep(after), labels.length)
+    ? trackProgress(after).step
     : tj
       ? tj.currentStep
       : !isAcademy && user
@@ -225,9 +226,17 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
   const apps = useChildApplications(activeChild);
   useReloadOn(tick, apps.reload);
-  const after = apps.tracks.length > 0 ? milestoneProgress(apps.tracks) : null;
-  const total = after ? after.total : 5;
-  const done = after ? after.done : tj ? tj.doneCount : !isAcademy && user ? Math.min(user.journeyStep - 1, 5) : null;
+  const dates = useChildKeyDates(child);
+  useReloadOn(tick, dates.reload);
+  // The same step as on the parent's Home and in the child's own app.
+  const after = apps.tracks.length > 0 ? trackProgress(apps.tracks[0]) : null;
+  const ring =
+    after ??
+    (tj
+      ? { step: tj.currentStep, done: tj.doneCount, total: 5 }
+      : !isAcademy && user
+        ? { step: Math.min(user.journeyStep, 5), done: Math.min(user.journeyStep - 1, 5), total: 5 }
+        : null);
 
   return (
     <View style={{ gap: 16 }}>
@@ -242,12 +251,12 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
         />
       )}
 
-      {user && done !== null && (
+      {user && ring && (
         <View style={styles.hero}>
-          <ProgressRing value={done} total={total} caption={after ? 'шат' : undefined} />
+          <ProgressRing step={ring.step} done={ring.done} total={ring.total} caption={after ? 'шат' : undefined} />
           <View style={{ flex: 1, gap: 4, maxWidth: 160, zIndex: 1 }}>
             <Text variant="h3" color={palette.white}>
-              {done}/{total} {after ? 'шат' : 'алхам'} дууссан
+              {ring.done === ring.total ? `Бүх ${after ? 'шат' : 'алхам'} дууссан` : `${ring.step}-р ${after ? 'шат' : 'алхам'} дээр`}
             </Text>
             <Text variant="caption" color="onPrimaryMuted">
               {groupThemes[user.group].kicker}
@@ -258,6 +267,8 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
       )}
 
       <ChildContractCard child={activeChild} tick={tick} scope={contractScope} />
+
+      <KeyDatesList dates={dates.dates} />
 
       {(isAcademy || programs.length === 1) && <ChildTrainingView child={activeChild} tick={tick} training={training} />}
 

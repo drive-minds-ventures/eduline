@@ -10,6 +10,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
@@ -75,7 +76,8 @@ func putTodo(ctx context.Context, tx pgx.Tx, deal studentDeal, text, source stri
 // read it goes to whoever hears about a deal nobody is on: a signature is never lost, and never fails for this.
 func (m *Module) ContractSigned(ctx context.Context, dealID int64, signer string, withParent bool) func(tx pgx.Tx, contractID string) error {
 	title, category, responsible := signer, 0, int64(0)
-	if deal, ref, err := m.pageItem(ctx, 2, dealID); err != nil {
+	deal, ref, readErr := m.pageItem(ctx, 2, dealID)
+	if err := readErr; err != nil {
 		logWarn(ctx, "crm: a signed contract's consultant not read", err)
 	} else {
 		title, category, responsible = str(deal["title"]), ref.CategoryID, num(deal["assignedById"])
@@ -89,7 +91,7 @@ func (m *Module) ContractSigned(ctx context.Context, dealID int64, signer string
 		text = "Сурагч, эцэг эх хоёулаа гэрээгээ аппаар зурлаа"
 	}
 	if category == bitrix.PipelineDegreeKR {
-		text += ". И-мэйлийн холбоосоор баталгаажуулсан эсэхийг шалгана уу." // trigger 149 moves the deal on it
+		text += ". Хураамж төлөх шат руу өөрөө шилжинэ." // confirm_signed.go
 	} else {
 		text += ". Шалгаад дараагийн шат руу шилжүүлнэ үү."
 	}
@@ -97,6 +99,11 @@ func (m *Module) ContractSigned(ctx context.Context, dealID int64, signer string
 		var student string
 		if err := tx.QueryRow(ctx, `select student_id::text from app.student_contracts where id = $1`, contractID).Scan(&student); err != nil {
 			return err
+		}
+		if category == bitrix.PipelineDegreeKR || readErr != nil { // not read: the job looks again
+			if err := jobs.EnqueueTx(ctx, tx, KindContractSigned, contractSignedJob{ContractID: contractID}); err != nil {
+				return err
+			}
 		}
 		deal := studentDeal{id: dealID, title: title, who: who}
 		if err := addActivity(ctx, tx, student, actSigned, deal, activityData{WithParent: withParent}); err != nil {
@@ -129,23 +136,28 @@ func CloseSignedTodos(ctx context.Context, tx pgx.Tx, deal int64, stageID string
 }
 
 // appContract: the deal's contract as signed in the app, for its card; nil when it isn't. pending_guardian: a student
-// under 18 signed and a parent hasn't yet.
+// under 18 signed and a parent hasn't yet. studentId opens the signed PDF (GET /admin/v1/students/{id}/contract).
+// contractName: the name on the contract, only when the student typed another one.
 func (m *Module) appContract(ctx context.Context, deal int64) (map[string]any, error) {
-	var status string
+	var status, student, signer string
 	var at time.Time
 	err := m.d.DB.QueryRow(ctx, `select case when g.id is null and s.birth_date + interval '18 years' > (c.signed_at at time zone 'UTC')
-			then 'pending_guardian' else 'signed' end, coalesce(g.signed_at, c.signed_at)
+			then 'pending_guardian' else 'signed' end, coalesce(g.signed_at, c.signed_at), c.student_id::text, c.signer_name
 		from app.student_contracts c join app.students s on s.account_id = c.student_id
 		left join app.guardian_contract_signatures g on g.contract_id = c.id
 		where c.bitrix_deal_id = $1 and c.training_class_id is null and c.voided_at is null
-		order by c.signed_at desc limit 1`, deal).Scan(&status, &at)
+		order by c.signed_at desc limit 1`, deal).Scan(&status, &at, &student, &signer)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": status, "at": at}, nil
+	out := map[string]any{"status": status, "at": at, "studentId": student, "signerName": signer}
+	if name := m.dealContactName(ctx, deal); name != "" && !sameName(name, signer) {
+		out["contractName"] = name
+	}
+	return out, nil
 }
 
 // ownSource: a to-do of the app's own, given to everyone it concerns, against one of a robot's.

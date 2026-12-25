@@ -95,6 +95,13 @@ export default function ContractScreen() {
   // complete until they do.
   const signed = (data.status === 'signed' || data.status === 'pending_guardian') && signature;
   const waitingParent = data.status === 'pending_guardian';
+  // A signed contract takes effect once Eduline has confirmed the payment (the contract's own clause), so until then
+  // this screen says "signed", not "confirmed".
+  const confirmed = !!data.confirmed;
+  // Under 18, the contracts made in Mongolia (D-2 and D-4) want the payment made from the parent's account. The Seoul
+  // and training ones don't say so.
+  const seoul = user.group === 'higher' && user.applyFrom === 'kr';
+  const parentPays = !!signed && !confirmed && data.guardianRequired && !isTraining && !seoul;
   // The under-18 rule (MU-1): the server says what is missing before the student may sign. Older servers leave it
   // out, and the student signs as before.
   const needs = signed ? undefined : data.needs;
@@ -129,8 +136,8 @@ export default function ContractScreen() {
           title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
           body={
             data.invoiceRef ? `${signature.signerName}. Төлбөрийн төлөв болон баримтаа Төлбөр хэсгээс харна уу.` : isTraining
-              ? `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулж, төлбөр баталгаажсаны дараа таны анги идэвхжинэ.`
-              : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`
+              ? `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гарын үсэг зурж, төлбөр баталгаажсаны дараа гэрээ хүчин төгөлдөр болж, таны анги идэвхжинэ.`
+              : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гарын үсэг зурсны дараа төлбөрийн алхам нээгдэнэ. Төлбөр баталгаажмагц гэрээ хүчин төгөлдөр болно.`
           }
           tint={palette.amberSoft}
           fg={palette.amberText}
@@ -138,14 +145,16 @@ export default function ContractScreen() {
       ) : signed ? (
         <InfoBanner
           icon={ShieldCheck}
-          kicker="Баталгаажсан"
+          kicker={confirmed ? 'Баталгаажсан' : 'Гарын үсэг зурсан'}
           title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
           body={
-            isTraining
-              ? `${signature.signerName}. Сургалтын төлбөр баталгаажмагц таны анги автоматаар идэвхжинэ.`
-              : data.payment
-                ? `${signature.signerName}. Одоо төлбөрөө төлнө үү.`
-                : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`
+            confirmed
+              ? `${signature.signerName}. Eduline баталгаажуулсан, гэрээ хүчин төгөлдөр болсон.`
+              : isTraining
+                ? `${signature.signerName}. Сургалтын төлбөр баталгаажмагц гэрээ хүчин төгөлдөр болж, таны анги автоматаар идэвхжинэ.`
+                : data.payment
+                  ? `${signature.signerName}. Одоо төлбөрөө төлнө үү. Төлбөр баталгаажмагц гэрээ хүчин төгөлдөр болно.`
+                  : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ. Төлбөр баталгаажмагц гэрээ хүчин төгөлдөр болно.`
           }
           tint={palette.greenSoft}
         />
@@ -205,6 +214,14 @@ export default function ContractScreen() {
         )
       )}
 
+      {parentPays && (
+        <InfoBanner
+          kicker="18 нас хүрээгүй"
+          body="Төлбөрийг эцэг, эх эсвэл асран хамгаалагчийн данснаас шилжүүлнэ үү."
+          tint={palette.amberSoft}
+          fg={palette.amberText}
+        />
+      )}
       {signed && data.invoiceRef && <Button label="Төлбөр харах" onPress={() => router.push('/payments')} />}
       {signed && data.payment && <PaymentCard payment={data.payment} onReport={() => reportPayment(classId, scope)} />}
       {signed && <SignedCopyButton url={data.signedDocumentUrl} />}

@@ -34,6 +34,18 @@ type application struct {
 	Outcome   *string  `json:"outcome"`
 	Items     []string `json:"items"` // "et:id" of every item of this school: the document box's groups
 	MovedAt   *string  `json:"movedAt"`
+	// Parts: D2 Солонгос only, while the school is applied to: its two records side by side, Mongolia's papers and the
+	// application. The fields above stay the one record older app builds show.
+	Parts []applicationPart `json:"parts,omitempty"`
+}
+
+type applicationPart struct {
+	Key       string  `json:"key"` // "et:id", also its group in the document box
+	Title     string  `json:"title"`
+	Step      string  `json:"step"`
+	WaitingOn *string `json:"waitingOn"`
+	Action    *string `json:"action"`
+	Outcome   *string `json:"outcome"`
 }
 
 type appTrack struct {
@@ -252,6 +264,7 @@ func toApplication(items []spaItem) application {
 	for _, it := range items {
 		keys = append(keys, strconv.Itoa(it.et)+":"+strconv.FormatInt(it.id, 10))
 	}
+	every := items
 	// 1050: once the school said no, papers still open in Mongolia are no longer the student's to collect.
 	var main []spaItem
 	for _, it := range items {
@@ -261,6 +274,16 @@ func toApplication(items []spaItem) application {
 	}
 	if len(main) > 0 && !slices.ContainsFunc(main, func(it spaItem) bool { return !failedOutcome(it.place.Outcome) }) {
 		items = main
+	}
+	// … and once it said yes, that is the news, whatever is still open in Mongolia (a part below keeps it in sight).
+	var yes []spaItem
+	for _, it := range main {
+		if it.place.Milestone > 0 || it.place.Outcome == OutcomeAccepted || it.place.Outcome == OutcomeChosen {
+			yes = append(yes, it)
+		}
+	}
+	if len(yes) > 0 {
+		items = yes
 	}
 	better := func(a, b spaItem) bool {
 		if a.place.Milestone != b.place.Milestone {
@@ -292,7 +315,39 @@ func toApplication(items []spaItem) application {
 	a.Action = nilIfBlank(lead.place.Action)
 	a.Outcome = nilIfBlank(lead.place.Outcome)
 	a.MovedAt = nilIfBlank(lead.movedAt)
+	if a.Milestone == 0 && !failed(a) {
+		a.Parts = sideBySide(every, lead, better)
+	}
 	return a
+}
+
+// sideBySide: a school's Mongolia papers and its application (the one leading the row, if it does), when it has both.
+func sideBySide(items []spaItem, lead spaItem, better func(a, b spaItem) bool) []applicationPart {
+	var papers, main *spaItem
+	for i := range items {
+		it := &items[i]
+		if it.place.Milestone != 0 {
+			continue
+		}
+		slot := &papers
+		if it.place.Main {
+			slot = &main
+		}
+		if *slot == nil || better(*it, **slot) {
+			*slot = it
+		}
+	}
+	if papers == nil || main == nil {
+		return nil
+	}
+	if lead.place.Main {
+		main = &lead
+	}
+	part := func(title string, it *spaItem) applicationPart {
+		return applicationPart{Key: strconv.Itoa(it.et) + ":" + strconv.FormatInt(it.id, 10), Title: title, Step: it.place.Label,
+			WaitingOn: nilIfBlank(it.place.WaitingOn), Action: nilIfBlank(it.place.Action), Outcome: nilIfBlank(it.place.Outcome)}
+	}
+	return []applicationPart{part("Монголоос ирэх бичиг баримт", papers), part("Сургуулийн өргөдөл", main)}
 }
 
 func nilIfBlank(s string) *string {

@@ -291,7 +291,7 @@ function Gallery() {
             <NumberBadge n={4} state="soft" size={28} />
           </View>
           <View style={[styles.hero, { flexDirection: 'row', alignItems: 'center' }]}>
-            <ProgressRing value={2} total={5} />
+            <ProgressRing step={3} done={2} total={5} />
             <View style={{ flex: 1, gap: 4 }}>
               <Text variant="h3" color={palette.white}>
                 Сайн явж байна!
