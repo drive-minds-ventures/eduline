@@ -174,7 +174,7 @@ func TestAgencyFeeStep(t *testing.T) {
 	receipt := fmt.Sprintf("1042:%d:RECEIPT", item)
 	p := decode[applicationsOut](t, e.do(t, "GET", "/v1/applications", tok, nil), 200).payment(receipt)
 	if p == nil || p.To != "eduline" || p.Amount != 1150000 || p.AccountNumber == "" || p.BankName == "" ||
-		!strings.Contains(p.Note, "/") || !strings.HasSuffix(p.Note, " Бат Сарнай") {
+		!strings.Contains(p.Note, "@test.local 20") || !strings.HasSuffix(p.Note, " Бат Сарнай") {
 		t.Fatalf("want the agency fee with account and note, got %+v", p)
 	}
 	if _, _, optional := decode[boxOut](t, e.do(t, "GET", "/v1/documents", tok, nil), 200).line(receipt); !optional {

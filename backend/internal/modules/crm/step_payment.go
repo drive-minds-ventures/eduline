@@ -188,8 +188,9 @@ func (m *Module) finishPayments(ctx context.Context, studentID string, dealID *i
 	return nil
 }
 
-// PaymentNote is what the contract asks for in the transfer's description: "2026/12345 Бат Болд", the year and the
-// contract's number, then the student's name. created is the deal's createdTime. "" when the number isn't known.
+// PaymentNote is what to write in the transfer's description: "bat@example.com 2026/12345 Бат Болд". The account's e-mail
+// comes first, because accounting matches transfers by it and banks cut long descriptions; then what the contract asks
+// for, the year and the contract's number and the student's name. created is the deal's createdTime. "" when the number isn't known.
 func PaymentNote(ctx context.Context, q *pgxpool.Pool, studentID string, dealID int64, created string) (string, error) {
 	rows, err := q.Query(ctx, contractCodesSQL, []int64{dealID})
 	if err != nil {
@@ -227,12 +228,12 @@ func PaymentNote(ctx context.Context, q *pgxpool.Pool, studentID string, dealID 
 		}
 		number = fmt.Sprintf("%s/%d", created[:4], *onBitrix)
 	}
-	var name string
-	if err := q.QueryRow(ctx, `select trim(concat_ws(' ', nullif(trim(last_name), ''), nullif(trim(first_name), '')))
-		from app.students where account_id = $1`, studentID).Scan(&name); err != nil {
+	var email, name string
+	if err := q.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), concat_ws(' ', nullif(trim(s.last_name), ''), nullif(trim(s.first_name), ''))
+		from app.students s join app.accounts a on a.id = s.account_id where s.account_id = $1`, studentID).Scan(&email, &name); err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(number + " " + name), nil
+	return strings.TrimSpace(strings.TrimSpace(email+" "+number) + " " + name), nil
 }
 
 // DealFee is the price table's fee for a deal (app.contract_prices), 0 when the deal doesn't say which price or has a

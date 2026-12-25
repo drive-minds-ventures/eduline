@@ -229,9 +229,9 @@ all match. A wrong term means no dates.
 - **The receipt** is a line of the document box, so builds before the pay card take it too. When staff accept the file
   it goes into the record's own receipt field, and Bitrix24's trigger moves the student on. D2 Солонгос 3.1 and the
   agency fees have no such field: staff move those themselves.
-- **What to write in the transfer**, here and for the contract's fee, is the contract's number and the student's name,
-  as the contract says ("2026/12345 Бат Болд"). Builds up to 1.4 tell the student to write their e-mail, so staff
-  match either.
+- **What to write in the transfer**, here and for the contract's fee, is the student's e-mail, which accounting matches
+  by, then the contract's number and the student's name, as the contract asks ("bat@example.com 2026/12345 Бат Болд").
+  Builds up to 1.4 tell the student to write only the e-mail.
 
 ## 4. Gaps, most serious first
 

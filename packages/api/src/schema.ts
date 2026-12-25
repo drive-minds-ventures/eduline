@@ -21878,8 +21878,8 @@ export interface components {
             accountNumber?: string;
             accountName?: string;
             /**
-             * @description What to write in the transfer description: the contract's number and the student's name
-             * @example 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the student's e-mail, the contract's number and the student's name
+             * @example bat@example.com 2026/12345 Бат Болд
              */
             note?: string;
             /** Format: date */
@@ -22291,8 +22291,8 @@ export interface components {
             /** @description The student's account e-mail. App builds up to 1.4 tell the student to write it in the transfer description */
             reference: string;
             /**
-             * @description What the contract asks for in the transfer description: its number and the student's name. Left out when the number isn't known; then the reference is used
-             * @example 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the student's e-mail, which accounting matches by, then what the contract asks for, its number and the student's name. Left out when the number isn't known; then the reference is used
+             * @example bat@example.com 2026/12345 Бат Болд
              */
             note?: string;
             /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */

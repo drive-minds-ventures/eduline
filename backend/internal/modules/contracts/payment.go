@@ -27,8 +27,8 @@ type paymentOut struct {
 	AccountNumber string `json:"accountNumber"`
 	AccountName   string `json:"accountName"`
 	Reference     string `json:"reference"` // the student's e-mail, for the transfer's description
-	// Note is what the contract asks for in the transfer's description: its number and the student's name. Reference
-	// stays for the app builds that show only that (1.4 and older): staff match either.
+	// Note is the e-mail, which accounting matches by, with what the contract asks for: its number and the student's
+	// name. Reference stays for the app builds that show only that (1.4 and older).
 	Note     string  `json:"note,omitempty"`
 	Currency string  `json:"currency"`         // MNT | KRW, the account's
 	Amount   float64 `json:"amount,omitempty"` // left out when we don't know it (training)
@@ -143,8 +143,8 @@ func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
 		body += fmt.Sprintf(": %.0f %s", out.Payment.Amount, out.Payment.Currency)
 	}
 	note := out.Payment.Reference
-	if out.Payment.Note != "" { // an older app told the student to write the e-mail, a newer one the contract's number
-		note = out.Payment.Note + " эсвэл " + note
+	if out.Payment.Note != "" {
+		note = out.Payment.Note
 	}
 	body += ". Гүйлгээний утга: " + note + ". Шалгаж баталгаажуулна уу."
 	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice.

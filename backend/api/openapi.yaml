@@ -133,7 +133,7 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name' }
+        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, the contract''s number and the student''s name' }
         deadline: { type: string, format: date }
         receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
     StudentNotice:
@@ -493,7 +493,7 @@ components:
         accountNumber: { type: string }
         accountName: { type: string }
         reference: { type: string, description: 'The student''s account e-mail. App builds up to 1.4 tell the student to write it in the transfer description' }
-        note: { type: string, example: 2026/12345 Бат Болд, description: 'What the contract asks for in the transfer description: its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
+        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, which accounting matches by, then what the contract asks for, its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
         currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
         reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
         amount: { type: number, description: 'Left out when the server does not know it' }

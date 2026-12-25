@@ -21,7 +21,7 @@ export function PaymentCard({ payment, onReport }: { payment: ContractPayment; o
     <Card padding={18} style={{ gap: 12 }}>
       <Text variant="h3">Төлбөр төлөх</Text>
       <Text variant="body" color="textMuted">
-        Доорх данс руу шилжүүлж, гүйлгээний утга дээр {payment.note ? 'гэрээний дугаар, нэрээ' : 'имэйл хаягаа'} яг доорх шиг бичнэ үү.
+        Доорх данс руу шилжүүлж, гүйлгээний утгыг яг доорх шиг бичнэ үү.
       </Text>
       <KeyValueRow label="Төлөх дүн" value={payment.amount ? `${groupDigits(payment.amount)}${payment.currency === 'KRW' ? '₩' : '₮'}` : 'Гэрээнд бичсэн дүн'} strong />
       <TransferRows {...payment} note={payment.note ?? payment.reference} />
