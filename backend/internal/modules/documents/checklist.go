@@ -129,7 +129,7 @@ type Requirement struct {
 }
 
 type Group struct {
-	ID    string // "<et>:<itemId>", "app", "app-sponsor" or "school:<section>"
+	ID    string // "<et>:<itemId>" (its property papers; then ":papers" is its own list), "app", "app-sponsor" or "school:<section>"
 	Title string
 	Stage string
 	// Hint: one line on what the group is for or when it is due ("D-2 визэнд", "Тэнцсэний дараа").
@@ -166,13 +166,18 @@ func (ix *checklistIndex) checklist(items []bxItem, cumulative bool) []Group {
 		if papersDone[it.StageID] {
 			g.at(duePast)
 		}
+		lineOf := g.ID
+		if crm.AtPropertyStage(it.StageID) {
+			// The property papers take the record's own id (property.go), so the step counts and opens those.
+			g.ID += ":papers"
+		}
 		// 1050 lists the papers for after admission with the application's.
 		after := Group{ID: g.ID + ":after", Title: "Тэнцсэний дараа", Stage: st.Name, Hint: title}
 		if !admitted[it.StageID] {
 			after.at(dueLater)
 		}
 		for _, l := range lines {
-			line := Requirement{ID: fmt.Sprintf("%s:%s", g.ID, l.Code), Label: l.Label, Section: l.Section,
+			line := Requirement{ID: fmt.Sprintf("%s:%s", lineOf, l.Code), Label: l.Label, Section: l.Section,
 				Received: ticked(it.Values[l.Code]), Optional: strings.Contains(l.Label, "тохиолдолд")}
 			if strings.Contains(l.Label, "Тэнцсэний дараа") {
 				after.Lines = append(after.Lines, line)

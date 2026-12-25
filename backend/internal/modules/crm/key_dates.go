@@ -2,7 +2,8 @@ package crm
 
 // The student's key dates: interviews, payment and document deadlines, flights, class starts. They are the same
 // Bitrix24 date fields as the dashboard's Хуваарь (apps/admin/shared/dates.ts, in data/rules.json as "dates"), read
-// from the student's deal and the smart-process items on their contact, through bitrix.Filter.
+// from the student's deal and the smart-process items on their contact, through bitrix.Filter. The dates Bitrix24 has no
+// field for are kept here by staff (registration.go).
 
 import (
 	"net/http"
@@ -34,6 +35,7 @@ type keyDate struct {
 // datedItem is one of the student's records, already through bitrix.Filter.
 type datedItem struct {
 	et      int
+	id      int64
 	stageID string
 	values  map[string]any
 	school  *string
@@ -55,6 +57,9 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 	codes := map[int][]string{}
 	for _, f := range rules.Dates {
 		codes[f.ET] = append(codes[f.ET], f.Code)
+	}
+	if codes[spD2KR] == nil {
+		codes[spD2KR] = []string{} // no date fields in Bitrix24, but registrations of ours
 	}
 	cmds := map[string]bitrix.Cmd{}
 	for et, cs := range codes {
@@ -97,10 +102,26 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 			if et != 2 { // the deal's date (class start) is not one school's
 				school = m.itemSchoolName(ctx, p, et, it)
 			}
-			items = append(items, datedItem{et: et, stageID: str(it["stageId"]), school: school, values: bitrix.Filter(entity, it, bitrix.AudienceStudent)})
+			items = append(items, datedItem{et: et, id: num(it["id"]), stageID: str(it["stageId"]), school: school, values: bitrix.Filter(entity, it, bitrix.AudienceStudent)})
 		}
 	}
-	return httpx.OK(w, map[string]any{"dates": collectKeyDates(p, rules.Dates, items, time.Now().In(ulaanbaatar))})
+	var applications []itemKey
+	for _, it := range items {
+		if inRegistration(it.stageID) {
+			applications = append(applications, itemKey{it.et, it.id})
+		}
+	}
+	regs, err := m.registrations(ctx, applications)
+	if err != nil {
+		return err
+	}
+	now := time.Now().In(ulaanbaatar)
+	dates := collectKeyDates(p, rules.Dates, items, now)
+	for _, it := range items {
+		dates = append(dates, registrationKeyDates(p, it.stageID, it.school, regs[itemKey{it.et, it.id}], now)...)
+	}
+	sortKeyDates(dates)
+	return httpx.OK(w, map[string]any{"dates": dates})
 }
 
 var dateValue = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?`)
@@ -153,13 +174,17 @@ func collectKeyDates(p *Portal, fields []dateField, items []datedItem, now time.
 			out = append(out, keyDate{Kind: f.Kind, Label: label, Date: day.Format(time.DateOnly), Time: at, Days: days, Deadline: f.Deadline, School: it.school})
 		}
 	}
-	slices.SortStableFunc(out, func(a, b keyDate) int {
+	sortKeyDates(out)
+	return out
+}
+
+func sortKeyDates(dates []keyDate) {
+	slices.SortStableFunc(dates, func(a, b keyDate) int {
 		if a.Days != b.Days {
 			return a.Days - b.Days
 		}
 		return strings.Compare(deref(a.Time), deref(b.Time))
 	})
-	return out
 }
 
 func deref(s *string) string {

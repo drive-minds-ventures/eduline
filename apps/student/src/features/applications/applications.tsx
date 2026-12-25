@@ -111,6 +111,11 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
       <Text variant="caption" color="textMuted">
         {a.step}
       </Text>
+      {!muted && a.details?.map((d) => (
+        <Text key={d.label} variant="small" color="primary">
+          {d.label}: {d.value}
+        </Text>
+      ))}
       {pay && <Text variant="bodyLgStrong" color="primary">Төлбөр харах ›</Text>}
       {toDocs && (
         <View style={styles.docs}>

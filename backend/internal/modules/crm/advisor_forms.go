@@ -48,7 +48,9 @@ type advisorForm struct {
 	contract  *contractAsk        // a contract form: its deal and what is on file (contract_info.go)
 }
 
-// Only the registration number and dates from the per-university section are student-facing.
+// The registration number and dates of the per-university section are staff's to fill in: Eduline registers the student
+// and knows them first, and the student sees them on their application (registration.go). Its form is only for the
+// answers students sent while they were still asked (formsFor).
 func admissionsForms() []advisorForm {
 	var out []advisorForm
 	for _, d := range rules.Admissions {
@@ -72,7 +74,7 @@ func admissionsForms() []advisorForm {
 		kind := "string"
 		if len(d.Options) > 0 {
 			kind = "select"
-		} else if d.Type == "date" {
+		} else if d.Type == "date" || d.Type == "datetime" {
 			kind = "date"
 		}
 		out[i].Fields = append(out[i].Fields, formQuestion{Code: d.Key, Label: d.Label, Type: kind, Options: d.Options,
@@ -123,6 +125,10 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 		definitions = append(definitions, a.form)
 	}
 	definitions = append(definitions, admissionsForms()...)
+	asked, err := m.anketAskedOf(ctx, student)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := m.d.DB.Query(ctx, `with choices as (
  select c.id,c.rank,s.name,c.school_id,
  case when page.level='grad' then 'ma' when page.level is not null then 'ba'
@@ -135,11 +141,13 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
  select x->>'key' as key,x->>'title' as title,n,x->'fields' as fields from jsonb_array_elements($4::jsonb) with ordinality as t(x,n)
  ), templates as (
  select d.key,d.title,d.n*100 as position,d.fields from definitions d
- where d.key<>'admission_portal' or not exists(select 1 from choices)
- or exists(select 1 from app.advisor_forms existing where existing.student_id=$1 and existing.form_key=d.key)
+ where (d.key not like 'admission\_%' or $5 and d.key<>'admission_portal'
+  or exists(select 1 from app.advisor_forms existing where existing.student_id=$1 and existing.form_key=d.key))
+ and (d.key<>'admission_portal' or $3 or $2<>'')
  union all
  select d.key||'_'||c.id::text,d.title||' · '||c.name,d.n*100+c.rank,d.fields
- from definitions d cross join choices c where d.key='admission_portal'
+ from definitions d cross join choices c where d.key='admission_portal' and ($3 or $2<>'')
+ and exists(select 1 from app.advisor_forms existing where existing.student_id=$1 and existing.form_key=d.key||'_'||c.id::text)
  union all
  select f.key, f.title, 10000+f.position, (select jsonb_agg(jsonb_build_object('code',code,'label',label,'type',type,'format',format,'options',options) order by position)
  from app.application_form_fields where form_key=f.key) from app.application_forms f
@@ -151,7 +159,7 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
  select f.key,f.title,coalesce(a.status,'new'),coalesce(a.revision,0),coalesce(a.feedback,''),
  case when $3 and a.status not in ('submitted','approved') then '{}'::jsonb else coalesce(a.answers,'{}') end,
  f.fields from templates f left join app.advisor_forms a on a.form_key=f.key and a.student_id=$1
- where ($2='' or f.key=$2) order by f.position`, student, key, staff, definitions)
+ where ($2='' or f.key=$2) order by f.position`, student, key, staff, definitions, asked.anket)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +210,9 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 			// Asked once: what the student already gave for the contract is there to check.
 			f.Answers = maps.Clone(known)
 		}
+		if asked.visaInContract && f.Key == "admission_history" {
+			dropContractVisa(&f)
+		}
 		setFormRules(&f)
 		if staff {
 			f.CanReview = canReviewForm(ctx, f.Fields)
@@ -213,6 +224,44 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// anketAsked: which parts of the anket a student is asked.
+type anketAsked struct {
+	anket          bool // the anket at all: not a training centre student, who applies to no school and for no visa
+	visaInContract bool // their contract form asks the visa history (contractFields visaApplied), so the anket doesn't
+}
+
+func (m *Module) anketAskedOf(ctx context.Context, student string) (anketAsked, error) {
+	var a anketAsked
+	err := m.d.DB.QueryRow(ctx, `with programs as (
+ select group_id from app.students where account_id = $1 and group_id is not null
+ union select group_id from app.student_programs where student_id = $1 and status = 'active')
+ select not exists (select 1 from programs) or exists (select 1 from programs where group_id <> 'academy'),
+ exists (select 1 from programs where group_id = 'language')
+ or exists (select 1 from programs where group_id = 'higher') and coalesce(s.apply_from, '') <> 'kr'
+ from app.students s where s.account_id = $1`, student).Scan(&a.anket, &a.visaInContract)
+	if db.IsNoRows(err) {
+		return anketAsked{anket: true}, nil
+	}
+	return a, err
+}
+
+// contractVisa: the anket's questions the contract form asks in one question, "Солонгосын виз мэдүүлж байсан эсэх"
+// (refused, or stayed illegally, are among its answers).
+var contractVisa = []string{"visaRefused", "illegalStay"}
+
+// dropContractVisa takes those out of the anket. One the student already sent keeps its answers, for staff to read.
+func dropContractVisa(f *advisorForm) {
+	sent := f.Status == "submitted" || f.Status == "approved"
+	f.Fields = slices.DeleteFunc(f.Fields, func(q formQuestion) bool {
+		return slices.Contains(contractVisa, q.Code) && (!sent || len(f.Answers[q.Code]) == 0)
+	})
+	if !sent {
+		for _, code := range contractVisa {
+			delete(f.Answers, code)
+		}
+	}
 }
 
 // Each imported template has one yes/no branch. Preserve the original option
@@ -353,7 +402,7 @@ func registrationForm(key string) bool {
 	case "admission_personal", "admission_education", "admission_family", "admission_language":
 		return true
 	}
-	return strings.HasPrefix(key, "admission_portal")
+	return false
 }
 
 // registering: one of the student's applications is at its online registration.
@@ -445,6 +494,11 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 	}
 	if in.Revision != f.Revision || f.Status == "submitted" || f.Status == "approved" {
 		return staleForm
+	}
+	if !slices.ContainsFunc(f.Fields, func(q formQuestion) bool { return slices.Contains(contractVisa, q.Code) }) && f.Key == "admission_history" {
+		for _, code := range contractVisa { // an app that opened the form while it still asked them
+			delete(in.Answers, code)
+		}
 	}
 	for _, q := range f.Fields {
 		if c := q.ShowIf; c != nil {

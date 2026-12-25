@@ -1993,7 +1993,7 @@
       "title": "Энэ сургуулийн онлайн бүртгэл",
       "options": [],
       "key": "interviewAt",
-      "type": "date",
+      "type": "datetime",
       "label": "Ярилцлагын огноо",
       "perItem": true
     },
@@ -2002,7 +2002,7 @@
       "title": "Энэ сургуулийн онлайн бүртгэл",
       "options": [],
       "key": "examAt",
-      "type": "date",
+      "type": "datetime",
       "label": "Шалгалтын огноо",
       "perItem": true
     },

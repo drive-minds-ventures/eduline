@@ -34,6 +34,8 @@ type application struct {
 	Outcome   *string  `json:"outcome"`
 	Items     []string `json:"items"` // "et:id" of every item of this school: the document box's groups
 	MovedAt   *string  `json:"movedAt"`
+	// Details: what the student should know at this step (registration.go).
+	Details []appDetail `json:"details"`
 }
 
 type appTrack struct {
@@ -53,6 +55,8 @@ type spaItem struct {
 	movedAt string
 	school  *string
 	place   SPAPlace
+	// interviewAt: Bitrix24's own interview date (D2 Mongolia).
+	interviewAt string
 }
 
 // GET /v1/applications → {linked, tracks}
@@ -84,7 +88,11 @@ func (m *Module) Applications(ctx context.Context, studentID string) (map[string
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
-	return map[string]any{"linked": true, "tracks": buildTracks(items)}, nil
+	tracks := buildTracks(items)
+	if err := m.addDetails(ctx, tracks, items); err != nil {
+		return nil, err
+	}
+	return map[string]any{"linked": true, "tracks": tracks}, nil
 }
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.
@@ -93,6 +101,9 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 	cmds := map[string]bitrix.Cmd{}
 	for _, p := range SPAProcesses {
 		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
+		if p.EntityTypeID == spD2MN {
+			sel = append(sel, f1046InterviewAt)
+		}
 		if journeyBilling {
 			switch p.EntityTypeID {
 			case 1046:
@@ -151,7 +162,7 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 				school = dealSchool
 			}
 			out = append(out, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: str(it["stageId"]),
-				movedAt: str(it["movedTime"]), school: school, place: place})
+				movedAt: str(it["movedTime"]), school: school, place: place, interviewAt: str(first(it[f1046InterviewAt]))})
 		}
 	}
 	return out, nil
@@ -287,7 +298,7 @@ func toApplication(items []spaItem) application {
 		}
 	}
 	a := application{Key: strconv.Itoa(lead.et) + ":" + strconv.FormatInt(lead.id, 10), School: lead.school,
-		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys}
+		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys, Details: []appDetail{}}
 	a.WaitingOn = nilIfBlank(lead.place.WaitingOn)
 	a.Action = nilIfBlank(lead.place.Action)
 	a.Outcome = nilIfBlank(lead.place.Outcome)

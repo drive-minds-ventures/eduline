@@ -202,7 +202,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
-	var groups []Group
+	var groups, property []Group
 	var at phase
 	linked := dealID != nil && m.d.Bitrix.Configured()
 	if linked && contactID != nil {
@@ -212,6 +212,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
 		groups = loadIndex().checklist(items, cumulative)
+		property = propertyGroups(items)
 		at = loadIndex().phaseOf(items, *dealID, deref(group), deref(applyFrom))
 	}
 	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
@@ -238,7 +239,11 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	// Keep the same application and school line IDs across the handoff to CRM.
 	// Do not also add sentLines: that would repeat each earlier upload.
 	if cumulative {
-		return append(append(early, schools...), groups...), linked, nil
+		return slices.Concat(early, schools, groups, property), linked, nil
+	}
+	var sentProperty []Requirement
+	if len(property) == 0 { // the step is over (or not reached): only what was sent for it
+		sentProperty = sentLines([]Group{{Lines: propertyLines()}}, files)
 	}
 	if !onStep3 || len(groups) > 0 || at.early() == duePast {
 		// Chosen schools keep their own upload lines as the CRM workflow advances.
@@ -246,16 +251,19 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		if onStep3 {
 			groups = append(groups, schools...)
 		}
-		if sent := sentLines(early, files); len(sent) > 0 {
+		if sent := append(sentLines(early, files), sentProperty...); len(sent) > 0 {
 			title := "Өмнө илгээсэн"
 			if len(groups) == 0 {
 				title = "Илгээсэн бичиг баримт"
 			}
 			groups = append(groups, Group{ID: appGroupID, Title: title, Lines: sent})
 		}
-		return groups, linked, nil
+		return append(groups, property...), linked, nil
 	}
-	return append(early, schools...), linked, nil
+	if len(sentProperty) > 0 {
+		property = []Group{{ID: appGroupID + "-property", Title: propertyTitle, Past: true, Lines: sentProperty}}
+	}
+	return slices.Concat(early, schools, property), linked, nil
 }
 
 // sentLines: the lines of gs the student already sent files for.

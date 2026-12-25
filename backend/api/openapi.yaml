@@ -121,12 +121,16 @@ components:
         outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
         items: { type: array, items: { type: string }, description: 'entityTypeId:id of every item of this university: the document box group ids' }
         movedAt: { type: [string, 'null'] }
+        details:
+          type: array
+          description: What the student should know at this step, one line each (the interview date, the registration number, where the property contract is made)
+          items: { type: object, required: [label, value], properties: { label: { type: string, example: Ярилцлага }, value: { type: string, example: '1-р сарын 15, 10:30' } } }
     KeyDate:
       type: object
       required: [kind, label, date, time, days, deadline, school]
       properties:
         kind: { type: string, enum: [interview, payment, documents, travel, class, expiry] }
-        label: { type: string, description: 'The Bitrix24 field name, in Mongolian' }
+        label: { type: string, description: 'What happens that day, in Mongolian (the Bitrix24 field name, or the school registration date staff filled in)' }
         date: { type: string, format: date, description: As written in Bitrix24 (Mongolian time) }
         time: { type: [string, 'null'], example: '10:30', description: HH:MM when the field has a time of day }
         days: { type: integer, description: 'Days from today in Mongolia; negative = late' }
@@ -5883,7 +5887,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}/{key}:
     put:
-      summary: "Keep a value beside a record (exam, materials, admissions, later…); null removes it. Admissions values copy into the deal's Bitrix24 fields where they have one"
+      summary: "Keep a value beside a record (exam, materials, admissions, later…); null removes it. On a D2 Mongolia application only the school registration (number, sent, exam and result dates) is kept. Admissions values copy into the deal's Bitrix24 fields where they have one"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
