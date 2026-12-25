@@ -295,5 +295,5 @@ func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement stri
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.
 func (b documentBoxes) Outstanding(ctx context.Context, studentID string) (int, error) {
 	box, err := b.m.Box(ctx, studentID)
-	return box.Outstanding, err
+	return box.PapersMissing(), err
 }
