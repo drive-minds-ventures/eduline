@@ -9168,6 +9168,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/refunds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** A refund's cases, what is known already and how its amount was worked out */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The refund */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundView"];
+                    };
+                };
+                /** @description not theirs to see */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such refund */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Set the amount to give back (the worked-out one, or another with a reason) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ruleId: string;
+                        answers: components["schemas"]["RefundAnswers"];
+                        /** @description left out: the worked-out amount */
+                        amount?: number | null;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundView"];
+                    };
+                };
+                /** @description no_case or too_much */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description refund_settled, or not theirs */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description missing_answers or reason_needed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/refunds/{id}/work-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the case gives for these answers (saves nothing) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ruleId: string;
+                        answers: components["schemas"]["RefundAnswers"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The working */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundWorking"];
+                    };
+                };
+                /** @description no_case */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/handovers": {
         parameters: {
             query?: never;
@@ -16727,6 +16888,8 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        /** @description 1 or 2: only that pay day's part; left out, everything still unpaid */
+                        part?: number;
                         /** Format: date */
                         paidOn?: string;
                         method?: components["schemas"]["FinPayMethod"];
@@ -16743,6 +16906,13 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["FinRunAnswer"];
                     };
+                };
+                /** @description part_paid or wrong_status */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -17953,6 +18123,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            mediation: components["schemas"]["FinMediationLine"][];
+                            vatPct: number;
                             rows: components["schemas"]["FinReportRow"][];
                             from: string;
                             to: string;
@@ -18651,6 +18823,293 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["TrainingTeacher"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a teacher (admin, the training centre's manager) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fullName: string;
+                        /** @description the staff member they are */
+                        accountId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeacherSetup"];
+                    };
+                };
+                /** @description already_teacher */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/teachers/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every teacher with their account and classes, and the staff who may become one */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Teachers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            teachers: components["schemas"]["TeacherSetup"][];
+                            staff: {
+                                accountId: string;
+                                name: string;
+                                inTeam: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/teachers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a teacher's name, account or whether they teach */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fullName?: string;
+                        /** @description empty takes the link away */
+                        accountId?: string;
+                        /** @enum {string} */
+                        status?: "active" | "inactive";
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeacherSetup"];
+                    };
+                };
+                /** @description no such teacher */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_teacher */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/training/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payments waiting on someone, in the classes the caller looks after */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ClassPayment"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/payments/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                action: "paid" | "unpaid" | "continue" | "stop";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark it paid (or not after all), or decide about an unpaid student: let them go on, or out */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    action: "paid" | "unpaid" | "continue" | "stop";
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        paidOn?: string;
+                        /** @description needed for continue and stop */
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassPayment"];
+                    };
+                };
+                /** @description not their class */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_paid, not_marked_by_staff or not_stopped */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Every student's payments for this class, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ClassPayment"][];
                         };
                     };
                 };
@@ -27987,6 +28446,120 @@ export interface components {
             items: components["schemas"]["AttendanceRecord"][];
             nextCursor: string;
         };
+        /** @description One case of giving money back, as the contract says */
+        RefundRule: {
+            id: string;
+            /** @enum {string} */
+            program: "d2mn" | "d4mn" | "d2kr" | "surgalt";
+            name: components["schemas"]["OrgText"];
+            clause: string;
+            /**
+             * @description share: keep keptPct; work: keep what the work cost; hours: keep the hours attended
+             * @enum {string}
+             */
+            way: "share" | "work" | "hours";
+            keptPct: number;
+            /** @description the VAT in the price isn't returned */
+            vat: boolean;
+            incomeTax: boolean;
+            fixed: number;
+            /** @description a yes-or-no question; fixed comes off on yes, always when empty */
+            fixedIf: string;
+            /** @enum {string} */
+            limit: "" | "days" | "month";
+            days: number;
+        };
+        RefundAnswers: {
+            paid: number;
+            /** @description the contract's day (days) or the day it was paid (month) */
+            startedOn: string;
+            askedOn: string;
+            fixedYes: boolean | null;
+            workCost: number | null;
+            hoursDone: number | null;
+            hoursTotal: number | null;
+        };
+        RefundWorking: {
+            /** @description answers still needed */
+            missing: string[];
+            steps: {
+                /** @enum {string} */
+                code: "paid" | "late" | "vat" | "income_tax" | "kept" | "hours" | "work" | "fixed";
+                amount: number;
+                rate?: number;
+                text?: string;
+            }[];
+            amount: number;
+            /** @description the deductions are more than was paid */
+            owes: number;
+            late: boolean;
+        };
+        RefundView: {
+            program: string;
+            rules: components["schemas"]["RefundRule"][];
+            answers: components["schemas"]["RefundAnswers"];
+            signedOn: string;
+            paidOn: string;
+            /** @enum {string} */
+            currency: "MNT" | "KRW";
+            saved: {
+                rule: components["schemas"]["RefundRule"];
+                answers: components["schemas"]["RefundAnswers"];
+                working: components["schemas"]["RefundWorking"];
+                suggested: number;
+                amount: number;
+                reason: string;
+                by: string;
+                /** Format: date-time */
+                at: string;
+            } | null;
+            approvers: string[];
+            vatPct: number;
+            incomeTaxPct: number;
+            canEdit: boolean;
+        };
+        /** @description One student's payment for one class (a stretch of 28 days or a month) */
+        ClassPayment: {
+            /** Format: int64 */
+            id: number;
+            /** Format: uuid */
+            classId: string;
+            className: string;
+            /** Format: uuid */
+            studentId: string;
+            fullName: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /** Format: date */
+            dueOn: string;
+            amount: number | null;
+            /** @enum {string} */
+            state: "paid" | "waiting" | "late" | "stopped" | "allowed";
+            /** Format: date-time */
+            paidAt: string | null;
+            paidBy: string;
+            byInvoice: boolean;
+            hasInvoice: boolean;
+            reason: string;
+            decidedBy: string;
+            canOperate: boolean;
+        };
+        TeacherSetup: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            /** Format: uuid */
+            accountId: string | null;
+            accountName: string;
+            /** @description the account can still sign in */
+            accountOk: boolean;
+            /** @description classes not finished yet */
+            classes: number;
+        };
         /** @enum {string} */
         FinBranch: "mn" | "kr";
         /** @enum {string} */
@@ -28014,10 +28587,24 @@ export interface components {
             /** @description branches whose money the person sees */
             branches: components["schemas"]["FinBranch"][];
             canRequestBudget: boolean;
+            /** @description every branch the person sees has someone who approves its budgets */
             approversSet: boolean;
+            /** @description branch → who approves its budgets now */
+            budgetApprovers: {
+                [key: string]: components["schemas"]["FinBudgetApprovers"];
+            };
             budgetCategories: string[];
             incomeCategories: string[];
             expenseCategories: string[];
+        };
+        FinBudgetApprovers: {
+            ids: string[];
+            names: string[];
+            /**
+             * @description settings: named in Finance; rules: the side's approver; directors: neither is there; empty: only admins can
+             * @enum {string}
+             */
+            from: "settings" | "rules" | "directors" | "";
         };
         FinInbox: {
             unpaidInvoices?: number;
@@ -28025,6 +28612,8 @@ export interface components {
             toApprove: number;
             toPay: number;
             payrollToApprove: number;
+            /** @description approved payrolls whose pay day has come */
+            payrollToPay: number;
             myOpen: number;
         };
         FinSettings: {
@@ -28067,12 +28656,22 @@ export interface components {
             hourlyWage: number;
             /** Format: int64 */
             monthlyBase: number;
+            /** @description 0: the company's rate */
             overtimeMultiplier: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description not used since Dec 2026
+             */
             latePerMinute: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description not used since Dec 2026
+             */
             latePerTime: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description not used since Dec 2026
+             */
             absencePerDay: number;
             deductions: components["schemas"]["FinDeduction"][];
         };
@@ -28301,13 +28900,26 @@ export interface components {
             base: number;
             /** Format: int64 */
             overtime: number;
+            /** @description a monthly salary's hour: salary / working hours of the month */
+            hourlyRate: number;
+            overtimeRate: number;
+            /** @description late and absent time of someone on a monthly salary */
+            missedHours: number;
+            /**
+             * Format: int64
+             * @description those hours at the hourly rate
+             */
+            missedPay: number;
             /** Format: int64 */
             bonus: number;
             /** Format: int64 */
             reversal: number;
             /** Format: int64 */
             additions: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description a fine in payrolls approved before Dec 2026
+             */
             latePenalty: number;
             /** Format: int64 */
             absencePenalty: number;
@@ -28376,6 +28988,29 @@ export interface components {
             /** Format: date-time */
             paidAt: string | null;
         };
+        FinMoney: {
+            currency: string;
+            /** Format: int64 */
+            amount: number;
+        };
+        FinPayout: {
+            part: number;
+            /**
+             * Format: date
+             * @description the pay day
+             */
+            on: string;
+            /** @description share of the take-home pay */
+            pct: number;
+            totals: components["schemas"]["FinMoney"][];
+            /** @description employee id → their part */
+            people: {
+                [key: string]: number;
+            };
+            unpaid: components["schemas"]["FinMoney"][];
+            /** Format: date */
+            paidOn: string | null;
+        };
         FinRunAnswer: {
             run: components["schemas"]["FinRun"];
             names: {
@@ -28413,6 +29048,8 @@ export interface components {
                 /** Format: int64 */
                 amount: number;
             }[];
+            /** @description the month's pay days, in order */
+            payouts: components["schemas"]["FinPayout"][];
             can: {
                 calculate: boolean;
                 approve: boolean;
@@ -28557,13 +29194,13 @@ export interface components {
             feePending: boolean;
             note: string;
             /**
-             * @description When the bonus is earned: at signing, or once the visa is approved (D2 Mongolia)
+             * @description When the bonus is earned: at signing, once the fee is paid, or once the visa is approved (the team's rule when the contract was added)
              * @enum {string}
              */
-            bonusBasis: "signed" | "visa";
+            bonusBasis: "signed" | "paid" | "visa";
             /**
              * Format: date-time
-             * @description basis visa: the visa was approved; null while waiting
+             * @description basis paid or visa: the day it came; null while waiting
              */
             bonusAt: string | null;
             /**
@@ -28575,6 +29212,8 @@ export interface components {
             bonusLostReason: string;
             /** @description the accountant keeps the bonus all the same */
             bonusKept: boolean;
+            /** @description cancelling the contract takes the bonus back */
+            bonusOnCancel: boolean;
             /** @description The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none */
             code: string;
         };
@@ -28812,6 +29451,21 @@ export interface components {
             /** @enum {string} */
             source: "contract" | "budget" | "payroll" | "manual";
             ref: string;
+        };
+        /** @description A mediation fee, listed both when it was agreed (signed: the visa came and the fee fell due) and when the money came (received). Only signed ones are in the totals */
+        FinMediationLine: {
+            /** @enum {string} */
+            when: "signed" | "received";
+            /** Format: date */
+            date: string;
+            team: string;
+            name: string;
+            /** Format: int64 */
+            dealId: number;
+            /** @description with VAT */
+            amount: number;
+            netOfVat: number;
+            currency: string;
         };
         FinSummary: {
             currency: string;
