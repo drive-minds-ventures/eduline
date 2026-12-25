@@ -156,6 +156,16 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		return nil
 	})
 	m.startRules(q)
+	q.Handle(KindDateReminders, func(ctx context.Context, _ json.RawMessage) error {
+		// Never retried, like the rules: the next run is the retry.
+		if n, err := m.SendReminders(ctx, time.Now()); err != nil {
+			slog.WarnContext(ctx, "crm: reminders", "sent", n, "err", err)
+		}
+		m.queueReminders(context.WithoutCancel(ctx), q, time.Now().Add(reminderEvery))
+		return nil
+	})
+	m.queueReminders(context.Background(), q, time.Now().Add(reminderEvery))
+	m.registerRetention(q)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
 		n, err := m.keepAlive(ctx)
 		if err != nil {

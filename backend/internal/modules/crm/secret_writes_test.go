@@ -13,8 +13,8 @@ import (
 )
 
 // A register or passport number typed in the admissions details is the student's own: it is kept sealed for the
-// contracts and sent on to the Bitrix24 contact, never shown back from the sealed copy.
-func TestAdmissionsNumbersSealedAndSent(t *testing.T) {
+// contracts and never sent to Bitrix24, whose old number stays there and is read until one is typed here.
+func TestAdmissionsNumbersStayHere(t *testing.T) {
 	key := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMTokenKey = key })}
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
@@ -45,60 +45,42 @@ func TestAdmissionsNumbersSealedAndSent(t *testing.T) {
 		}
 		return c[code]
 	}
-	var since int64 // the test database keeps earlier runs' jobs
-	if err := e.Pool.QueryRow(ctx, `select coalesce(max(id), 0) from app.jobs`).Scan(&since); err != nil {
-		t.Fatal(err)
-	}
-	queued := func() (n int) { // every job queued since (a worker may have run some already)
-		if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = $1 and id > $2`, crm.KindCRMSecret, since).Scan(&n); err != nil {
-			t.Fatal(err)
+	const passport, register = "UF_CRM_1779882735", "UF_CRM_1779882720"
+	e.InBitrix(t, "crm.contact.update", map[string]any{"id": contact, "fields": map[string]any{passport: "E0000001", register: "ОО00000001"}}, nil)
+	put := func(v map[string]any) {
+		t.Helper()
+		decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": v}), 200)
+		e.runJobs(t)
+		if live(passport) != "E0000001" || live(register) != "ОО00000001" {
+			t.Fatalf("Bitrix24's own numbers changed: %v %v", live(passport), live(register))
 		}
-		return n
 	}
-
-	// Start from none: the test database keeps earlier runs' rows.
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{"passportNo": "", "registrationNo": ""}}), 200)
-	e.runJobs(t)
-	if err := e.Pool.QueryRow(ctx, `select coalesce(max(id), 0) from app.jobs`).Scan(&since); err != nil {
-		t.Fatal(err)
-	}
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{
-		"passportNo": " E7654321 ", "registrationNo": "АБ99112233", "nameKorean": "바트"}}), 200)
-	if got := sealed("UF_CRM_1779882735"); got != `"E7654321"` {
+	put(map[string]any{"passportNo": "", "registrationNo": ""}) // the test database keeps earlier runs' rows
+	put(map[string]any{"passportNo": " E7654321 ", "registrationNo": "АБ99112233", "nameKorean": "바트"})
+	if got := sealed(passport); got != `"E7654321"` {
 		t.Fatalf("sealed passport: %q", got)
 	}
-	if got := sealed("UF_CRM_1779882720"); got != `"АБ99112233"` {
+	if got := sealed(register); got != `"АБ99112233"` {
 		t.Fatalf("sealed register: %q", got)
 	}
-	var plain int
-	e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = $1 and id > $2 and payload::text like '%E7654321%'`, crm.KindCRMSecret, since).Scan(&plain)
-	if queued() != 2 || plain != 0 {
-		t.Fatalf("jobs: %d queued, %d with the number in plain text", queued(), plain)
-	}
-	e.runJobs(t)
-	if live("UF_CRM_1779882735") != "E7654321" || live("UF_CRM_1779882720") != "АБ99112233" {
-		t.Fatalf("Bitrix24 contact: %v %v", live("UF_CRM_1779882735"), live("UF_CRM_1779882720"))
+
+	// Cleared: kept as cleared, or Bitrix24's old one would come back.
+	put(map[string]any{"passportNo": ""})
+	if got := sealed(passport); got != `""` {
+		t.Fatalf("after clearing: %q", got)
 	}
 
-	// Saving the other details again sends nothing.
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{
-		"passportNo": "E7654321", "registrationNo": "АБ99112233", "nameKorean": "바트 2"}}), 200)
-	if queued() != 2 {
-		t.Fatal("an unchanged number was sent again")
+	// A job an older server queued keeps its number here instead of sending it, and never over a newer one.
+	e.Exec(t, `delete from app.crm_secrets where entity_type_id = 3 and id = $1`, contact)
+	for _, number := range []string{"E5555555", "E6666666"} {
+		job := map[string]any{"contactId": contact, "field": passport, "at": 1,
+			"sealed": box.Seal([]byte(`"`+number+`"`), append(crm.SecretAD(3, contact, passport), "/send"...))}
+		if err := e.Deps.Jobs.Enqueue(ctx, crm.KindCRMSecret, job); err != nil {
+			t.Fatal(err)
+		}
+		e.runJobs(t)
 	}
-
-	// Two quick changes: only the newest reaches Bitrix24, whichever job runs first.
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{"passportNo": "E1111111"}}), 200)
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{"passportNo": "E2222222"}}), 200)
-	e.runJobs(t)
-	if live("UF_CRM_1779882735") != "E2222222" || sealed("UF_CRM_1779882735") != `"E2222222"` {
-		t.Fatalf("after two changes: %v", live("UF_CRM_1779882735"))
-	}
-
-	// Clearing it clears both.
-	decode[map[string]any](t, e.do(t, "PUT", path, admin, map[string]any{"value": map[string]any{"passportNo": ""}}), 200)
-	e.runJobs(t)
-	if v := live("UF_CRM_1779882735"); v != "" && v != nil || sealed("UF_CRM_1779882735") != "" {
-		t.Fatalf("after clearing: %v", v)
+	if got := sealed(passport); got != `"E5555555"` || live(passport) != "E0000001" {
+		t.Fatalf("an old job: sealed %q, Bitrix24 %v", got, live(passport))
 	}
 }

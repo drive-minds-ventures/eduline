@@ -9,7 +9,7 @@ func office() Office {
 	o := weekdays()
 	o.LunchFrom, o.LunchTo = "12:00", "13:00"
 	o.Holidays = []Holiday{{Date: "2026-12-29", Name: "x"}}
-	return o.in(KR)
+	return o.In(KR)
 }
 
 func at(s string) time.Time {
@@ -32,7 +32,7 @@ func TestIsWorking(t *testing.T) {
 		}
 	}
 	// The same moment in Ulaanbaatar is an hour earlier
-	if ub := weekdays().in(MN); ub.IsWorking(at("2026-12-28 09:30")) || !ub.IsWorking(at("2026-12-28 17:30")) {
+	if ub := weekdays().In(MN); ub.IsWorking(at("2026-12-28 09:30")) || !ub.IsWorking(at("2026-12-28 17:30")) {
 		t.Error("Ulaanbaatar goes by its own clock")
 	}
 }

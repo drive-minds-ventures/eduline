@@ -69,6 +69,15 @@ func them(label string) SPAStep { return SPAStep{Label: label, WaitingOn: WaitTh
 func end(label, outcome string) SPAStep {
 	return SPAStep{Label: label, Outcome: outcome}
 }
+
+// fullID is the stage's id in Bitrix24.
+func (s spaStage) fullID(et, category int) string {
+	if strings.Contains(s.ID, ":") {
+		return s.ID
+	}
+	return fmt.Sprintf("DT%d_%d:%s", et, category, s.ID)
+}
+
 func st(id string, s SPAStep) spaStage { return spaStage{ID: id, SPAStep: s} }
 
 // quiet marks a step that sends no push (SPAStep.Quiet).
@@ -104,7 +113,7 @@ var SPAProcesses = []SPAProcess{
 			// The property pledge is made on paper at the office: the app never mentions it.
 			st("UC_JJ0W19", quiet(us("Дотуур байрны бүртгэлд бэлдэж байна"))),
 			st("UC_IVPHZN", quiet(us("Дотуур байрны бүртгэлд бэлдэж байна"))),
-			st("UC_0CK6X6", quiet(us("Дотуур байранд бүртгүүлж байна"))),
+			st("UC_0CK6X6", you("Дотуур байрны журам уншиж, асуумж бөглөх", "")),
 			st("UC_0NQF10", you("Түвшин тогтоох шалгалт өгөх", "")),
 			st("UC_C8L9ZE", you("Дотуур байрны төлбөр төлөх", pay)),
 		}, Ends: []spaStage{
@@ -120,7 +129,7 @@ var SPAProcesses = []SPAProcess{
 			st("PREPARATION", you("Зуучлалын хөлс төлөх", pay)),
 			st("UC_DKSYXZ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
 			// The visa is out by then: Bitrix24's own e-mail at this stage says so (robots_d4_visa.go).
-			st("UC_PPYECO", news(us("Виз гарлаа, онгоцны тийз захиалж байна"))),
+			st("UC_PPYECO", news(you("Виз гарлаа: онгоцны тийз, тосох үйлчилгээгээ сонгох", ""))),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Виз гарлаа", OutcomeDone)),
 			st("FAIL", end("Виз гараагүй", OutcomeRejected)),
@@ -151,7 +160,7 @@ var SPAProcesses = []SPAProcess{
 			st("NEW", quiet(us("Бүртгэл эхэлсэн"))),
 			st("UC_DGBEVJ", you("Бичиг баримт бүрдүүлэх", docs)),
 			st("PREPARATION", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
-			st("UC_67QD00", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
+			st("UC_67QD00", you("Онлайн бүртгэлийн хураамж төлөх", "")),
 			st("UC_D3WEKG", them("Материал шуудангаар илгээсэн")),
 			st("CLIENT", you("Ярилцлагад орох", "")),
 			st("UC_EP0QW9", them("Сургуулийн хариу хүлээж байна")),
@@ -168,7 +177,7 @@ var SPAProcesses = []SPAProcess{
 			st("NEW", you("Визийн бичиг баримт бүрдүүлэх", docs)),
 			st("UC_N7DNTQ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
 			st("PREPARATION", news(you("Виз гарлаа: зуучлалын төлбөр төлөх", pay))),
-			st("UC_1U747V", us("Онгоцны тийз, хилээр гарах зөвлөгөө")),
+			st("UC_1U747V", you("Онгоцны тийз захиалах эсэхээ хариулах", "")),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Виз гарлаа", OutcomeDone)),
 			st("FAIL", end("Виз гараагүй", OutcomeRejected)),

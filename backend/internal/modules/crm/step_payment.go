@@ -96,6 +96,39 @@ func payFields(et int) []string {
 	return out
 }
 
+// receiptFields: the receipt fields of a smart process's payments.
+func receiptFields(et int) []string {
+	var out []string
+	for _, stage := range slices.Sorted(maps.Keys(payStages)) {
+		if s := payStages[stage]; s.Receipt != ReceiptCode && strings.HasPrefix(stage, fmt.Sprintf("DT%d_", et)) {
+			out = append(out, s.Receipt)
+		}
+	}
+	return out
+}
+
+// paidDates: the payment deadlines of a record that need no reminder, because the receipt is on the record or the
+// student has sent it and staff are checking it.
+func (m *Module) paidDates(ctx context.Context, studentID string, et int, id int64, it item) (map[string]bool, error) {
+	out := map[string]bool{}
+	for stage, s := range payStages {
+		if len(s.Deadlines) == 0 || !strings.HasPrefix(stage, fmt.Sprintf("DT%d_", et)) {
+			continue
+		}
+		paid := !bxEmpty(it[s.Receipt])
+		if !paid {
+			if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.student_documents
+				where student_id = $1 and requirement = $2 and status = 'uploaded' and deleted_at is null)`, studentID, s.ReceiptLine(et, id)).Scan(&paid); err != nil {
+				return nil, err
+			}
+		}
+		for _, d := range s.Deadlines {
+			out[d] = paid
+		}
+	}
+	return out, nil
+}
+
 // ReceiptGroup is the document box's receipt line of a record.
 type ReceiptGroup struct {
 	Stage string // the stage it belongs to

@@ -40,7 +40,7 @@ func (b *mailBox) to(addr string) []mail.Message {
 
 func (e env) runJobs(t *testing.T) {
 	t.Helper()
-	for range 50 {
+	for range 500 {
 		ran, err := e.Deps.Jobs.RunOnce(t.Context())
 		if err != nil {
 			t.Fatal(err)
@@ -222,6 +222,8 @@ func TestItemEmailsSentHere(t *testing.T) {
 		t.Skipf("demo item needs fields first: %s", res.Body)
 	}
 	decode[map[string]any](t, res, 200)
+	e.runJobs(t)
+	e.talkFirst(t, admin, id, contact, func() int { return len(box.to("item.mail@example.com")) })
 	e.runJobs(t)
 	got := box.to("item.mail@example.com")
 	if len(got) != 1 || got[0].Subject != "СУРГУУЛИЙН ХАРИУ ГАРЛАА" || strings.Contains(got[0].HTML, "{=") {

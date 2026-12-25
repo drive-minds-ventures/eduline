@@ -33,7 +33,7 @@ type AppAccess struct {
 }
 
 func appAccessFor(p Persona) AppAccess {
-	mgr, adm := IsManager(p), IsAdmin(p)
+	mgr, adm := IsManager(p) && !KTOutsider(p), IsAdmin(p)
 	training := adm || slices.Contains(p.Teams, "surgalt")
 	return AppAccess{Menu: mgr, Users: mgr, Posts: mgr, Announce: mgr, ChatInbox: mgr, Schools: adm, Groups: adm, Training: training}
 }

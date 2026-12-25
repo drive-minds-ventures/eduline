@@ -268,10 +268,7 @@ func TestContractDetailsCorrected(t *testing.T) {
 func TestAskedOnce(t *testing.T) {
 	e := openStops(t, 5, "C5:UC_ACIQ3T", "C5:PREPARATION")
 	e.Exec(t, `delete from app.crm_secrets where entity_type_id = 3 and id = $1`, e.contact)
-	if err := e.Deps.Bitrix.Call(t.Context(), "crm.contact.update", map[string]any{"id": e.contact,
-		"fields": map[string]any{"UF_CRM_1779882720": "", "ADDRESS": ""}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	e.InBitrix(t, "crm.contact.update", map[string]any{"id": e.contact, "fields": map[string]any{"UF_CRM_1779882720": "", "ADDRESS": ""}}, nil)
 	type form struct{ Answers map[string][]string }
 	decode[form](t, e.do(t, "PUT", "/v1/advisor-forms/admission_personal", e.student, map[string]any{"revision": 0, "submit": true,
 		"answers": map[string][]string{"registrationNo": {"УБ99112233"}, "addressMn": {"Дархан"}}}), 200)

@@ -172,6 +172,7 @@ export function OneStudent({ value, onChange }: { value: { id: string; name: str
         <Search size={15} aria-hidden />
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={k.pickStudent} aria-label={k.pickStudent} autoFocus />
       </label>
+      <p className="muted small">{k.pickOnly}</p>
       {q && found.isLoading && <Skeleton lines={2} />}
       {q && found.error && <KtError error={found.error} />}
       {q && found.data && (found.data.items.length === 0 ? <p className="muted small">{k.noStudents}</p> : (
@@ -246,6 +247,7 @@ function QueueTab({ me }: { me: KtMe }) {
                     <tr key={r.id} className={r.flightSoon ? 'kt-row-urgent' : ''} onClick={() => setOpen(r)}>
                       <td>
                         <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setOpen(r); }}><b>{r.studentName}</b></button>
+                        {r.process === 'resident' && <div><Badge tone="info" title={k.residentHint}>{k.resident}</Badge></div>}
                         {r.flightSoon && <div className="kt-urgent small"><AlertTriangle size={13} aria-hidden /> {k.flightSoon}</div>}
                       </td>
                       <td>{r.planSnapshot?.nameMn || '-'}{r.planNow && <div><Badge tone="warning">{k.priceChanged}</Badge></div>}</td>
@@ -401,6 +403,7 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
                 </div>
               )
             )}
+            {d.process === 'resident' && <Callout title={k.resident}>{k.residentHint}</Callout>}
             {!d.visitAt && open && warnDays > 0 && flightIn !== null && flightIn >= 0 && flightIn <= warnDays && <Callout tone="danger">{k.flightSoon}</Callout>}
             <dl className="fin-dl">
               <dt>{k.fPlan}</dt><dd>{d.planSnapshot ? <><b>{d.planSnapshot.nameMn}</b><div className="muted small">{planLine(k, d.planSnapshot)}</div></> : '-'}</dd>

@@ -11,6 +11,7 @@ package server
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/calendar"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/consent"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
@@ -53,6 +55,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/changereq"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
@@ -71,20 +74,22 @@ type App struct {
 	Journey  *journey.Module  // tests hand it Bitrix24 events directly (OnBitrixEvent)
 	Training *training.Module // tests run its payment sweep on a chosen day (SetClock, SweepPeriods)
 	KT       *kt.Module       // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
+	CRM      *crm.Module      // tests run its sweeps by hand (SendReminders)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
 func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
 	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
-	jour := journey.New(d, notif, mirror)
 	activity := crm.NewActivity(d, mirror)
+	jour := journey.New(d, notif, mirror, activity)
 	acc := accounts.New(d, mirror, activity)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif, mirror)
-	docs := documents.New(d, mirror, activity)
+	parents := consent.NewGate(d, notif, activity)
+	docs := documents.New(d, mirror, activity, parents)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard, activity, notif)
@@ -112,6 +117,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
 		staff.New(d, crmMod),
+		consent.New(parents, crmMod), // who under 18 waits for a parent, under /admin/v1/parent-consents
 		calendar.New(d, notif, activity, crmMod),
 		crmMod,               // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,                  // the staff dashboard's accounting, under /admin/v1/finance
@@ -124,6 +130,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	}
 
 	chatMod.RegisterJobs(d.Jobs)
+	docs.RegisterJobs(d.Jobs)
 	acc.RegisterJobs(d.Jobs)
 	jour.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
@@ -167,6 +174,14 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 			return httpx.NewError(http.StatusServiceUnavailable, "chat_fanout_unavailable", "")
 		}
 		return httpx.OK(w, map[string]any{"ok": true, "bitrix": d.Bitrix.Configured()})
+	}))
+	// A student's encrypted file (storage/sealed.go): the token is a short-lived link the server made after checking who asks.
+	r.Get(storage.LinkPath+"{token}", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		err := storage.ServeLink(w, r, d.Storage, chi.URLParam(r, "token"))
+		if errors.Is(err, storage.ErrNotFound) {
+			return httpx.NewError(http.StatusNotFound, "not_found", "This link has expired. Open the file again.")
+		}
+		return err
 	}))
 	r.Get("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
@@ -221,7 +236,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, TeamChat: teamChat, Training: trainingMod}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, CRM: crmMod, TeamChat: teamChat, Training: trainingMod}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).

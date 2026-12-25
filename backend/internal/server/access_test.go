@@ -61,6 +61,10 @@ var publicRoutes = map[string]bool{
 	// the random token in the address is the key.
 	"GET /v1/contract/confirm/{token}":  true,
 	"POST /v1/contract/confirm/{token}": true,
+	// A student's encrypted file, opened by the phone's browser, which can't send a token: the address is a sealed link the
+	// server made after checking who asks. It names one file and lasts minutes, like the bucket's own presigned links
+	// that it replaces (storage/sealed.go).
+	"GET /v1/file/{token}": true,
 	// The registration forms (crm/forms.go, replacing eduline-forms): public pages a student fills without an
 	// account. A personal link's token and a consultant link's tag are random keys; issue needs FORMS_ISSUE_KEY.
 	"GET /v1/forms":                true,

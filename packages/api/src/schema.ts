@@ -3218,6 +3218,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A child's invoices, unpaid first (guardian, read-only)
+         * @description What a step after the contract costs is on the child's applications (payment). KT bills are the student's own and are not here.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            invoices: components["schemas"]["ChildInvoice"][];
+                        };
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/guardian/children/{studentID}/contract": {
         parameters: {
             query?: never;
@@ -5148,6 +5205,54 @@ export interface paths {
                 };
                 /** @description storage_unavailable: the contract could not be kept in storage */
                 503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/file/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A student's encrypted file, by a short-lived link
+         * @description The API answers such a link (url) where it would answer the bucket's own one, when files are encrypted at rest. Open it as it is; it lasts minutes and names one file.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description The link has expired or isn't one */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7655,7 +7760,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read ••• */
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read •••. resultWaits: refused by the school or the embassy, and the student has not been told by a person yet */
         get: {
             parameters: {
                 query?: never;
@@ -9200,6 +9305,97 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/talked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The consultant has told the student about the refusal: the app shows it and its e-mail goes out */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The record, as GET answers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/student-steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every step a student can be shown after the contract, grouped, with its default words. What the company changed is the setting messages.steps */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Steps */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            groups: components["schemas"]["StudentStepGroup"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16143,6 +16339,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/document-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whose documents are old enough to delete, and what was deleted (admins)
+         * @description The same list whether the deletion (setting privacy.delete_documents) is on or not. Nothing is deleted while it is off, nor in a student's first waitDays on the list.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentRetention"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/document-retention/{contactID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keep one student's old documents, or put them back on the list (admins) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Bitrix24 contact */
+                    contactID: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        keep: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The list now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentRetention"];
+                    };
+                };
+                /** @description The student isn't on the list (not_listed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/admin/refresh-portal": {
         parameters: {
             query?: never;
@@ -16219,6 +16507,161 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/parent-consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Students under 18 whose identity documents wait for a parent's agreement
+         * @description Only the students the caller may open. A student is listed when the app refused an identity document from them, or when they had sent one before the rule and no parent has agreed yet (earlier).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Waiting students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: (components["schemas"]["ParentConsent"] & {
+                                /** Format: uuid */
+                                studentId: string;
+                                name: string;
+                                phone: string | null;
+                                /** Format: date */
+                                birthDate: string;
+                                /** Format: int64 */
+                                dealId: number | null;
+                            })[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/parent-consents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The student */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Has a parent agreed to this student sending identity documents? */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The student */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agreement now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParentConsent"];
+                    };
+                };
+            };
+        };
+        /**
+         * Write down that a parent agreed (on paper, at the office, by phone)
+         * @description Consultants and admins, for a student they may open. The student is told they can send the documents.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The student */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        parentName: string;
+                        /** @enum {string} */
+                        relation: "mother" | "father" | "other";
+                        /** @enum {string} */
+                        how: "paper" | "office" | "phone";
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The agreement now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParentConsent"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Take back an agreement staff wrote down
+         * @description Files already sent stay; new identity documents wait again. An agreement given in the app is taken back by removing the parent's link.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The student */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agreement now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParentConsent"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -28615,7 +29058,7 @@ export interface components {
             /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
             parts?: components["schemas"]["ApplicationPart"][];
         };
-        /** @description How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app */
+        /** @description How to pay a step whose action is pay. Left out where the fee has an invoice in the app */
         StepPayment: {
             /**
              * @description eduline = Eduline's own fee, with the amount and account; school = the school's fee, by the school's invoice
@@ -28637,6 +29080,43 @@ export interface components {
             deadline?: string;
             /** @description The document box line that takes the receipt (POST /v1/documents/uploads requirement) */
             receipt: string;
+        };
+        ChildInvoice: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            reference: string;
+            amount: number;
+            /** @example MNT */
+            currency: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            /** @description The account to transfer to, while it is unpaid */
+            transfer: {
+                bank: string;
+                beneficiary: string;
+                account: string;
+            } | null;
+        };
+        StudentStepGroup: {
+            process: number;
+            title: string;
+            milestone: string;
+            steps: {
+                /** @example DT1042_19:CLIENT */
+                stageId: string;
+                /** @description The stage's name in Bitrix24 */
+                staffName: string;
+                /** @description What the student reads by default */
+                label: string;
+                /** @enum {string} */
+                waitingOn: "" | "you" | "us" | "them";
+                ended: boolean;
+                /** @description An alert goes out when the student gets here */
+                alert: boolean;
+            }[];
         };
         StudentNotice: {
             /** @example kr_number_fee */
@@ -33470,6 +33950,76 @@ export interface components {
             /** Format: date */
             toOn?: string | null;
         };
+        DocumentRetention: {
+            on: boolean;
+            years: number;
+            waitDays: number;
+            /** @description Our copy of the CRM is up to date; nothing is deleted while it isn't */
+            ready: boolean;
+            items: {
+                /** Format: int64 */
+                contactId: number;
+                /** Format: uuid */
+                studentId: string | null;
+                /** Format: int64 */
+                dealId: number | null;
+                name: string;
+                /**
+                 * Format: date
+                 * @description When their last record ended, or their newest file if later
+                 */
+                endedOn: string;
+                files: number;
+                /** Format: date */
+                listedAt: string | null;
+                /** Format: date */
+                deletesOn: string | null;
+                keep: boolean;
+                keepReason: string;
+            }[];
+            /** @description The newest 200 */
+            deleted: {
+                /** Format: int64 */
+                contactId: number;
+                name: string;
+                /** @description What the document was */
+                label: string;
+                /** @enum {string} */
+                source: "app" | "card";
+                /** Format: date */
+                endedOn: string;
+                /** Format: date */
+                deletedAt: string;
+            }[];
+            deletedCount: number;
+        };
+        /** @description A parent's agreement to a student under 18 sending a passport or another identity document. */
+        ParentConsent: {
+            /** @description The student is under 18 (a student with no birth date isn't known to be) */
+            needed: boolean;
+            given: boolean;
+            /**
+             * @description app: a parent is linked in the app. staff: written down by staff
+             * @enum {string}
+             */
+            by: "" | "app" | "staff";
+            /** @description They had sent an identity document before the rule and may go on */
+            earlier: boolean;
+            /** @description A parent was invited in the app and hasn't joined yet */
+            invited: boolean;
+            parentName: string;
+            relation: string;
+            /** @enum {string} */
+            how: "" | "paper" | "office" | "phone";
+            note: string;
+            /** Format: date-time */
+            at: string | null;
+            /**
+             * Format: date-time
+             * @description When the app last held an identity document back
+             */
+            askedAt: string | null;
+        };
         /** @description A student's KT number (one open at a time). commissionAmount and commissionCurrency are sent to admins only. */
         KtDeal: {
             /** Format: uuid */
@@ -33538,6 +34088,11 @@ export interface components {
             bitrixError: string;
             /** @description Send it back with PATCH and the queue steps */
             version: number;
+            /**
+             * @description arrival: gets the number before flying to Korea. resident: already lives in Korea (over 6 months) and takes an ordinary contract number
+             * @enum {string}
+             */
+            process: "arrival" | "resident";
             pastNumbers?: components["schemas"]["KtPastNumber"][];
             /** Format: date-time */
             createdAt: string;

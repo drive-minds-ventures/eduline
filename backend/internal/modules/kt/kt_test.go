@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -304,6 +305,7 @@ func TestDeals(t *testing.T) {
 
 // fakeFeed stands in for Bitrix24: KT items to read, flight dates by contact, and a record of every write.
 type fakeFeed struct {
+	notAsked   []string
 	items      []kt.Item
 	flights    map[int64]time.Time
 	requested  []int64     // contacts KTRequest was called for
@@ -323,6 +325,11 @@ func (f *fakeFeed) KTItemsOf(_ context.Context, contact int64) ([]kt.Item, error
 		}
 	}
 	return out, nil
+}
+
+// KTAsked: everyone but notAsked has asked for a KT number.
+func (f *fakeFeed) KTAsked(_ context.Context, student string) (bool, error) {
+	return !slices.Contains(f.notAsked, student), nil
 }
 
 func (f *fakeFeed) KTFlight(_ context.Context, contact int64) (*time.Time, error) {

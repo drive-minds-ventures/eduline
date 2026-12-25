@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/consent"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -450,5 +451,5 @@ func ActivateInvite(ctx context.Context, tx pgx.Tx, id, account string) error {
 	if tag.RowsAffected() != 1 {
 		return ErrInvalidSignupInvite
 	}
-	return nil
+	return consent.Settle(ctx, tx, `(select student_id from app.guardian_links where id = $1)`, id, account)
 }

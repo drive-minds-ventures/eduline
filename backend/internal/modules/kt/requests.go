@@ -27,6 +27,14 @@ const requestRoute = "/partners/kt"
 // maxAppRequests: a student who cancelled can ask again once; after that the agent sorts it out with them.
 const maxAppRequests = 2
 
+// processOf (alias s): a student who applies from Mongolia gets the number before the flight ('arrival'); one who applies
+// from Korea has lived there more than 6 months and gets an ordinary contract number ('resident'), so nothing about a
+// flight or a Bitrix24 arrival item applies to their request.
+const (
+	processOf       = `case when s.apply_from = 'kr' then 'resident' else 'arrival' end`
+	processResident = "resident"
+)
+
 // requestInfo tells the app whether to show the Request button, and if not, why.
 type requestInfo struct {
 	CanRequest bool `json:"canRequest"`
@@ -78,7 +86,7 @@ func (m *Module) requestState(ctx context.Context, q querier, studentID string, 
 		out.Reason = "no_contract"
 	case applyFrom == "kr" && !r.FromKorea:
 		out.Reason = "from_korea"
-	case len(r.StageIDs) > 0 && (stage == nil || !contains(r.StageIDs, *stage)):
+	case applyFrom != "kr" && len(r.StageIDs) > 0 && (stage == nil || !contains(r.StageIDs, *stage)):
 		out.Reason = "stage"
 	case cancelled >= maxAppRequests:
 		out.Reason = "ask_agent"
@@ -228,15 +236,19 @@ func (m *Module) createRequest(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		var process string
+		if err := tx.QueryRow(ctx, `select `+processOf+` from app.students s where s.account_id = $1`, p.AccountID).Scan(&process); err != nil {
+			return err
+		}
 		sync := "none"
-		if s.Bitrix.Write {
+		if s.Bitrix.Write && process != processResident { // Bitrix24 takes the request on an arriving student's item only
 			sync = "pending"
 		}
 		if err := tx.QueryRow(ctx, `
 			insert into app.kt_deals (student_id, status, plan_id, plan_snapshot, sim_type, request_note, consent_at, consent_text,
-			  source, created_by, bitrix_sync)
-			values ($1, 'requested', $2, $3, $4, $5, $6, $7, 'app', $1, $8) returning id::text`,
-			p.AccountID, pl.ID, snap, simType, in.Note, m.now(), s.Requests.ConsentText, sync).Scan(&id); err != nil {
+			  source, created_by, bitrix_sync, process)
+			values ($1, 'requested', $2, $3, $4, $5, $6, $7, 'app', $1, $8, $9) returning id::text`,
+			p.AccountID, pl.ID, snap, simType, in.Note, m.now(), s.Requests.ConsentText, sync, process).Scan(&id); err != nil {
 			return uniqueError(err)
 		}
 		if sync == "pending" {
@@ -244,11 +256,15 @@ func (m *Module) createRequest(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if err := audit.Log(ctx, tx, p.AccountID, "kt.request", id, map[string]any{"planId": pl.ID, "simType": simType}); err != nil {
+		if err := audit.Log(ctx, tx, p.AccountID, "kt.request", id, map[string]any{"planId": pl.ID, "simType": simType, "process": process}); err != nil {
 			return err
 		}
+		body := "KT-ийн агент тантай холбогдож, KT-д очих цагийг товлоно."
+		if process == processResident {
+			body = "KT-ийн агент тантай холбогдож, Солонгост дугаараа хэрхэн авахыг тохирно."
+		}
 		return m.notif.NotifyTx(ctx, tx, p.AccountID, "app", "KT-ийн хүсэлт тань ирлээ",
-			"KT-ийн агент тантай холбогдож, KT-д очих цагийг товлоно.", map[string]any{"route": requestRoute, "ktDealId": id})
+			body, map[string]any{"route": requestRoute, "ktDealId": id})
 	})
 	if err != nil {
 		return err

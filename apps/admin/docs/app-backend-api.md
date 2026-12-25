@@ -126,6 +126,10 @@ The rest come from tables that already exist in `backend/migrations/00001_init.s
 `app.messages`, `app.posts`, `app.announcements`, `app.schools`, `app.groups`, `app.packages`). Two small additions
 help: `bitrixContactId` as a filter on `/admin/v1/students` (the student card looks a student up by their Bitrix24
 contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on `/admin/v1/chat/conversations`.
+| A parent's agreement (under 18) | `GET /admin/v1/parent-consents` (who waits) · `GET·PUT·DELETE /admin/v1/parent-consents/{id}` | ✅ |
+| Old documents (admins) | `GET /admin/v1/crm/document-retention` · `PUT …/{contactId}` `{keep, reason}` | ✅ |
+| "Ярилцсан" after a refusal | `POST /admin/v1/crm/record/{et}/{id}/talked` | ✅ |
+| What the student reads at each step | `GET /admin/v1/crm/student-steps`; changes are the setting `messages.steps` | ✅ |
 
 ## Who may do what (in the dashboard)
 
@@ -139,6 +143,10 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 | Санхүү: ask for a budget | team managers, directors (team `mgmt`), accountants, approvers, admins |
 | Санхүү: approve budget requests / payroll | the approvers set per branch in Санхүү → Тохиргоо (budgets default to `refunds.approvers`, payroll to directors and admins) |
 | Санхүү: pay, hours, rules, contracts, ledger, reports | accountants of that branch (team `acc_mn` / `acc_kr`, or dashboard role accountant for both) |
+
+KT's own people (team KT and no other, not admins, whatever their role) are outsiders: search, lists and direct links
+give them only students who asked for a KT number, wrote to KT or agreed to one (`crm/student_access.go`). A consultant records
+an agreement by ticking the "wants a Korean number" field on the student's record.
 
 On top of these, the person's own API role (`admin`, `consultant`, `editor`, `viewer`; Тохиргоо → Ажилтнууд)
 decides what the API lets them change: viewers only read.

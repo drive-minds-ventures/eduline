@@ -151,6 +151,9 @@ func (m *Module) openChat(w http.ResponseWriter, r *http.Request) error {
 	if uuid.Validate(in.StudentID) != nil {
 		return httpx.ErrNotFound
 	}
+	if err := m.mayReach(r.Context(), a, in.StudentID); err != nil {
+		return err
+	}
 	id, err := m.chat.ConversationFor(r.Context(), in.StudentID, chat.KTProgram)
 	if err != nil {
 		return err

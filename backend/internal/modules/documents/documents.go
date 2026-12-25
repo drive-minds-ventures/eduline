@@ -5,6 +5,7 @@ package documents
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/consent"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -39,10 +41,11 @@ type Module struct {
 	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
 	items func(ctx context.Context, contactID int64) ([]bxItem, error)
 	tell  *crm.Activity // tells the consultant what the student sent
+	gate  *consent.Gate // identity documents of someone under 18 wait for a parent
 }
 
-func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity) *Module {
-	m := &Module{d: d, crm: bx, tell: tell}
+func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity, gate *consent.Gate) *Module {
+	m := &Module{d: d, crm: bx, tell: tell, gate: gate}
 	m.items = m.bitrixItems
 	return m
 }
@@ -154,6 +157,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative, sta
 		return Box{}, err
 	}
 	groups = joinTwins(groups, files, requested, papers)
+	agreed, err := consent.Of(ctx, m.d.DB, studentID)
+	if err != nil {
+		return Box{}, err
+	}
 	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
 		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Past: g.Past, Items: []BoxLine{}}
@@ -165,6 +172,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative, sta
 			}
 			if ol.NeededFor == nil {
 				ol.NeededFor = []string{}
+			}
+			if agreed.Blocks() && !ol.Received && len(ol.Files) == 0 && consent.Identity(l.Label) {
+				// The installed app shows an upload's refusal as "check your internet", so the line itself says why.
+				ol.Detail = strings.TrimSpace(consent.LineNote + "\n" + ol.Detail)
 			}
 			if !ol.Received && len(ol.Files) > 0 {
 				ol.Received = true
@@ -415,6 +426,11 @@ func (m *Module) startUpload(w http.ResponseWriter, r *http.Request) error {
 	if label == "" {
 		return httpx.NewError(http.StatusUnprocessableEntity, "unknown_requirement", "This document isn't on your list.")
 	}
+	if consent.Identity(label) {
+		if err := m.gate.Check(r.Context(), p.AccountID, label); err != nil {
+			return err
+		}
+	}
 
 	key := storage.Key("students", p.AccountID, in.Filename)
 	url, err := m.d.Storage.PresignPut(r.Context(), key, 15*time.Minute)
@@ -476,6 +492,9 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
 			return err
 		}
+		if err := jobs.EnqueueTx(r.Context(), tx, kindSeal, id); err != nil {
+			return err
+		}
 		if err := tellStaff(tx); err != nil {
 			return err
 		}
@@ -485,6 +504,35 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Don't write the Bitrix24 yes/no field: ticking it is the staff's "checked and accepted", and triggers watch some.
 	return httpx.OK(w, map[string]any{"id": id, "status": "uploaded"})
+}
+
+// kindSeal encrypts a file the phone sent straight to the bucket (storage/sealed.go; nothing to do when that is off).
+const kindSeal = "document.seal"
+
+func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(kindSeal, func(ctx context.Context, payload json.RawMessage) error {
+		var id string
+		if err := json.Unmarshal(payload, &id); err != nil {
+			return nil //nolint:nilerr // a broken payload can't be retried into shape: drop it
+		}
+		var key string
+		err := m.d.DB.QueryRow(ctx, `select object_key from app.student_documents where id = $1 and deleted_at is null`, id).Scan(&key)
+		if db.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := storage.SealObject(ctx, m.d.Storage, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		// Taken back while it was being sealed: the sealed copy goes too.
+		var gone bool
+		if err := m.d.DB.QueryRow(ctx, `select not exists (select 1 from app.student_documents where id = $1 and deleted_at is null)`, id).Scan(&gone); err != nil || !gone {
+			return err
+		}
+		return m.d.Storage.Delete(ctx, key)
+	})
 }
 
 // GET /v1/documents/{id}/file → {url}: a short-lived link to view the student's own file.

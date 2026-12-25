@@ -79,6 +79,7 @@ func studentSchoolLimit(ctx context.Context, q interface {
 
 // Notifier sends the student an alert (notifications.Module.Notify).
 type Notifier interface {
+	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
 	Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error
 }
 

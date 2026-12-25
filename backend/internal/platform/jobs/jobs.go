@@ -109,6 +109,16 @@ func EnqueueTx(ctx context.Context, tx pgx.Tx, kind string, payload any) error {
 	return err
 }
 
+// EnqueueAtTx is EnqueueTx for a job due at a time.
+func EnqueueAtTx(ctx context.Context, tx pgx.Tx, kind string, payload any, at time.Time) error {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `insert into app.jobs (kind, payload, run_at) values ($1, $2, $3)`, kind, b, at)
+	return err
+}
+
 func (q *Queue) Handle(kind string, h Handler) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

@@ -262,15 +262,20 @@ func TestRequests(t *testing.T) {
 	// Settings: closed, from Korea, a Bitrix24 stage.
 	k := f.signed(t, "Ану", "Бат")
 	f.env.Exec(t, `update app.students set apply_from = 'kr' where account_id = $1`, k.id)
-	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "from_korea" {
+	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["canRequest"] != true {
 		t.Fatalf("from Korea = %v", r)
 	}
 	f.call(t, f.agent, "PUT", "/admin/v1/kt/settings", map[string]any{"requests": map[string]any{"open": false}}, 403)
 	f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"requests": map[string]any{"open": true, "requireContract": true,
 		"fromKorea": true, "stageIds": []string{"DT1042_41:VISA"}, "consentText": "", "cancelReasons": []string{"Бусад"}, "flightWarnDays": 7}}, 400)
 	f.call(t, f.admin, "PUT", "/admin/v1/kt/settings", map[string]any{"requests": map[string]any{"open": true, "requireContract": true,
-		"fromKorea": true, "stageIds": []string{"C25:VISA"}, "consentText": "Зөвшөөрч байна.", "cancelReasons": []string{"Бусад"}, "flightWarnDays": 7}}, 200)
-	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "stage" || r["consentText"] != "Зөвшөөрч байна." {
+		"fromKorea": false, "stageIds": []string{"C25:VISA"}, "consentText": "Зөвшөөрч байна.", "cancelReasons": []string{"Бусад"}, "flightWarnDays": 7}}, 200)
+	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "from_korea" || r["consentText"] != "Зөвшөөрч байна." {
+		t.Fatalf("stage rule = %v", r)
+	}
+	// The stage rule is about students who are about to fly.
+	f.env.Exec(t, `update app.students set apply_from = 'mn' where account_id = $1`, k.id)
+	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "stage" {
 		t.Fatalf("stage rule = %v", r)
 	}
 	f.env.Exec(t, `delete from app.bitrix_stages where entity_type_id = 2 and item_id = 777001`)
@@ -284,6 +289,37 @@ func TestRequests(t *testing.T) {
 	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "closed" {
 		t.Fatalf("closed = %v", r)
 	}
+}
+
+// A student who applies from Korea has lived there more than 6 months: their request is marked so, and nothing about a
+// flight or a Bitrix24 item of an arriving student is done for it. KT's agent can't start with who never asked.
+func TestResidentRequest(t *testing.T) {
+	f := setup(t)
+	f.env.Exec(t, `insert into app.kt_settings (key, value) values ('bitrix', '{"write": true}')`)
+	id := f.plan(t, nil)
+	k, mn := f.signed(t, "Ану", "Бат"), f.signed(t, "Болд", "Бат")
+	contact := 500_000_000 + int64(f.count(t, `select (random() * 90000000)::int`))
+	f.env.Exec(t, `update app.students set apply_from = 'kr', bitrix_contact_id = $2 where account_id = $1`, k.id, contact)
+	f.feed.flights[contact] = f.now.Add(48 * time.Hour)
+	f.request(t, k, id)
+	f.request(t, mn, id)
+	rows := map[string]map[string]any{}
+	for _, x := range items(f.call(t, f.agent, "GET", "/admin/v1/kt/queue", nil, 200)) {
+		rows[x.(map[string]any)["studentId"].(string)] = x.(map[string]any)
+	}
+	if rows[k.id]["process"] != "resident" || rows[k.id]["bitrixSync"] != "none" || rows[mn.id]["process"] != "arrival" || rows[mn.id]["bitrixSync"] != "pending" {
+		t.Fatalf("queue = %v", rows)
+	}
+	before := f.ktMessages(t, k)
+	f.runHourly(t)
+	if n := f.ktMessages(t, k); n != before {
+		t.Fatal("a student living in Korea was told about a flight")
+	}
+
+	f.feed.notAsked = []string{k.id}
+	f.call(t, f.agent, "POST", "/admin/v1/kt/deals", map[string]any{"studentId": k.id, "koreanNumber": "010-7777-1212"}, 403)
+	f.call(t, f.agent, "POST", "/admin/v1/kt/chats", map[string]any{"studentId": k.id}, 403)
+	f.call(t, f.admin, "POST", "/admin/v1/kt/chats", map[string]any{"studentId": k.id}, 200)
 }
 
 /* ───────────── The queue ───────────── */

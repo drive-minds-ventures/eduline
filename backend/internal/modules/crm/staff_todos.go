@@ -177,5 +177,5 @@ func (m *Module) appContract(ctx context.Context, deal int64) (map[string]any, e
 
 // ownSource: a to-do of the app's own, given to everyone it concerns, against one of a robot's.
 func ownSource(source string) bool {
-	return slices.ContainsFunc([]string{signedTodo, emailTodo, "form:", choicesTodo, papersTodo, meetingTodo, matchTodo}, func(p string) bool { return strings.HasPrefix(source, p) })
+	return slices.ContainsFunc([]string{signedTodo, emailTodo, "form:", choicesTodo, papersTodo, meetingTodo, matchTodo, talkTodo}, func(p string) bool { return strings.HasPrefix(source, p) })
 }

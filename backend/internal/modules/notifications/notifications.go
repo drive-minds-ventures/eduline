@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/alerts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -24,9 +25,12 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/push"
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d   *deps.Deps
+	now func() time.Time
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+func New(d *deps.Deps) *Module { return &Module{d: d, now: time.Now} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Put("/devices", httpx.H(m.putDevice))
@@ -53,27 +57,20 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 // Notify is the only way to notify a user. source: app | bitrix | admin | chat.
 // data["route"] tells the app which screen to open when the alert is tapped.
 func (m *Module) Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error {
-	if data == nil {
-		data = map[string]any{}
-	}
-	var id int64
-	if err := m.d.DB.QueryRow(ctx, `
-		insert into app.notifications (account_id, source, title, body, data) values ($1, $2, $3, $4, $5) returning id`,
-		accountID, source, title, body, data).Scan(&id); err != nil {
-		return err
-	}
-	return m.d.Jobs.Enqueue(ctx, jobs.KindPushSend, sendJob{NotificationID: id})
+	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		return m.NotifyTx(ctx, tx, accountID, source, title, body, data)
+	})
 }
 
 // NotifyTx is Notify inside the caller's transaction: the inbox row and the push exist only if it commits.
+// alerts.With(data, …) says more about the alert: its kind, the record's stage it tells about, when it is of no use.
 func (m *Module) NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error {
-	if data == nil {
-		data = map[string]any{}
-	}
+	data, meta := alerts.Take(data)
 	var id int64
 	if err := tx.QueryRow(ctx, `
-		insert into app.notifications (account_id, source, title, body, data) values ($1, $2, $3, $4, $5) returning id`,
-		accountID, source, title, body, data).Scan(&id); err != nil {
+		insert into app.notifications (account_id, source, title, body, data, alert_kind, about, expires_at)
+		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8) returning id`,
+		accountID, source, title, body, data, meta.Kind, meta.About, meta.Expires).Scan(&id); err != nil {
 		return err
 	}
 	return jobs.EnqueueTx(ctx, tx, jobs.KindPushSend, sendJob{NotificationID: id})
@@ -82,18 +79,16 @@ func (m *Module) NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, tit
 // NotifyManyTx is NotifyTx for every account a select returns (one column of account ids; its own parameters in
 // args, $1 on), written with one statement however many there are.
 func (m *Module) NotifyManyTx(ctx context.Context, tx pgx.Tx, accounts string, args []any, source, title, body string, data map[string]any) error {
-	if data == nil {
-		data = map[string]any{}
-	}
+	data, meta := alerts.Take(data)
 	n := len(args)
 	_, err := tx.Exec(ctx, `
 		with n as (
-			insert into app.notifications (account_id, source, title, body, data)
-			select x.account_id, $`+strconv.Itoa(n+1)+`, $`+strconv.Itoa(n+2)+`, $`+strconv.Itoa(n+3)+`, $`+strconv.Itoa(n+4)+`
+			insert into app.notifications (account_id, source, title, body, data, alert_kind)
+			select x.account_id, $`+strconv.Itoa(n+1)+`, $`+strconv.Itoa(n+2)+`, $`+strconv.Itoa(n+3)+`, $`+strconv.Itoa(n+4)+`, nullif($`+strconv.Itoa(n+5)+`, '')
 			from (`+accounts+`) x(account_id)
 			returning id
 		)
-		`+jobs.PushBatches, append(args, source, title, body, data)...)
+		`+jobs.PushBatches, append(args, source, title, body, data, meta.Kind)...)
 	return err
 }
 
@@ -107,6 +102,8 @@ type sendJob struct {
 const maxPerSend = 100
 
 // sendJob pushes the notifications that haven't gone out yet, so a second run picks up where the first stopped.
+// An alert that can wait does until its person's office opens (send_after, and a job of its own then); one that says
+// nothing true any more by then is dropped (gate.go).
 func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 	var j sendJob
 	if err := json.Unmarshal(payload, &j); err != nil {
@@ -116,33 +113,24 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 	if len(ids) == 0 {
 		ids = []int64{j.NotificationID}
 	}
-	rows, err := m.d.DB.Query(ctx, `select n.id, n.title, n.body, n.data, array(select token from app.devices d where d.account_id = n.account_id)
-		from app.notifications n where n.id = any($1) and n.push_status = 'pending' order by n.id`, ids)
-	if err != nil {
+	list, err := m.claim(ctx, ids, m.now())
+	if err != nil || len(list) == 0 {
 		return err
 	}
-	type pending struct {
-		id          int64
-		title, body string
-		data        map[string]any
-		tokens      []string
-	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pending, error) {
-		var p pending
-		err := r.Scan(&p.id, &p.title, &p.body, &p.data, &p.tokens)
-		return p, err
-	})
-	if err != nil {
-		return err
-	}
-	var skipped []int64
+	// What didn't go out is free again for the queue's next try. What did is no longer pending.
+	defer func() {
+		all := make([]int64, 0, len(list))
+		for _, p := range list {
+			all = append(all, p.id)
+		}
+		if _, err := m.d.DB.Exec(context.WithoutCancel(ctx), `update app.notifications set claimed_at = null
+			where id = any($1) and push_status = 'pending'`, all); err != nil {
+			slog.Error("push: release", "err", err)
+		}
+	}()
 	var checks []receiptsJob
 	var msgs []push.Message
 	for _, p := range list {
-		if len(p.tokens) == 0 {
-			skipped = append(skipped, p.id)
-			continue
-		}
 		// One request at a time, a notification never split over two: what went out is written down before the next.
 		if len(msgs) > 0 && len(msgs)+len(p.tokens) > maxPerSend {
 			if err := m.push(ctx, checks, msgs); err != nil {
@@ -155,14 +143,6 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 			msgs = append(msgs, push.Message{To: t, Title: p.title, Body: p.body, Data: p.data})
 		}
 		checks = append(checks, receiptsJob{NotificationID: p.id, Total: len(p.tokens)})
-	}
-	if len(skipped) > 0 {
-		if _, err := m.d.DB.Exec(ctx, `update app.notifications set push_status = 'skipped' where id = any($1)`, skipped); err != nil {
-			return err
-		}
-	}
-	if len(msgs) == 0 {
-		return nil
 	}
 	return m.push(ctx, checks, msgs)
 }

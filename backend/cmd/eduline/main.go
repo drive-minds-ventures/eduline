@@ -196,6 +196,9 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey, UseSSL: cfg.S3UseSSL,
 		PublicEndpoint: cfg.S3PublicEndpoint,
 	})
+	if err == nil {
+		store, err = storage.NewSealed(store, cfg.FileKey, cfg.PublicURL)
+	}
 	if err != nil {
 		pool.Close()
 		return nil, err

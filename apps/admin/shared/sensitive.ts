@@ -5,6 +5,7 @@ export const SENSITIVE_CODES: Record<string, SensitiveGroup> = {
   UF_CRM_1779882720: 'identity',      // Contact: Регистрийн дугаар
   UF_CRM_1779882735: 'identity',      // Contact: Гадаад пасспортын дугаар
   UF_CRM_1782113268: 'financial',     // Deal: Данс
+  UF_CRM_23_ACCOUNT: 'financial',     // Refund: Буцаах данс
   UF_CRM_1782113338: 'financial',     // Deal: Банк
   UF_CRM_9_1788074866: 'credentials', // Хэлний бэлтгэл: Нэвтрэх нэр, нууц үг
   UF_CRM_1779887855: 'immigration',   // Deal: БНСУ-руу виз мэдүүлж байсан эсэх
@@ -35,6 +36,9 @@ export const PATTERNS: [RegExp, SensitiveGroup][] = [
   [/хууль бус|G1|яс үндэс|ethnic|виз мэдүүлж байсан/i, 'immigration'],
 ];
 
+/** Text fields of these groups never go to Bitrix24: it gets a note, the value is sealed on our server (crm/kept.go). */
+export const TEXT_STAYS_HERE: SensitiveGroup[] = ['identity', 'financial', 'credentials'];
+
 /** Which sensitive group a field belongs to, or null. Checkbox fields (document checklists) are never sensitive. */
 export function sensitiveGroup(code: string, label = '', type = ''): SensitiveGroup | null {
   if (SENSITIVE_CODES[code]) return SENSITIVE_CODES[code];
@@ -48,7 +52,9 @@ export function sensitiveGroup(code: string, label = '', type = ''): SensitiveGr
  * to any other file field (the student's materials, visa papers, and any field added later) stays on our server:
  * passport, ARC card and bank scans must not reach Bitrix24 (contract, Annex 3, 7б). Codes are from
  * docs/bitrix-architecture/fields.csv. Not here on purpose: UF_CRM_9_COLL_PROOF, the photo that proves the collateral
- * can be released, is often of the residence card or a passport page.
+ * can be released, is often of the residence card or a passport page; the schools' invitations (they print the passport
+ * number) and the property pledge contracts (the owner's register number and address). No robot or trigger there uses
+ * those (automation-robots.csv).
  */
 export const FILES_TO_BITRIX: Record<string, string[]> = {
   1042: [
@@ -56,8 +62,6 @@ export const FILES_TO_BITRIX: Record<string, string[]> = {
     'UF_CRM_9_1787827741481', // Сургалтын төлбөр төлсөн баримт
     'UF_CRM_9_1787827791660', // Дотуур байрны нэхэмжлэл
     'UF_CRM_9_1787827811776', // Дотуур байрны төлбөр төлсөн баримт
-    'UF_CRM_9_1787829180581', // Сургуулийн урилга
-    'UF_CRM_9_1787832157192', // Үл хөдлөх хөрөнгийн барьцааны гэрээ
     'UF_CRM_9_1788082864',    // Онгоцны тийз
     'UF_CRM_9_1789658306997', // Дотуур байрны журамтай танилцсан бичиг
     'UF_CRM_9_1789659049404', // ТОПИК онооны сертификат
@@ -66,9 +70,7 @@ export const FILES_TO_BITRIX: Record<string, string[]> = {
     'UF_CRM_9_DORM_RECEIPT',  // Дотуур байрны төлбөр төлсөн баримт
   ],
   1046: [
-    'UF_CRM_11_1786435762',    // Сургуулийн урилга
     'UF_CRM_11_1792013666372', // Сургалтын төлбөр төлсөн баримт
-    'UF_CRM_11_1792220333406', // Үл хөдлөхийн гэрээ
     'UF_CRM_11_1792220886542', // Сургуулийн тэнцсэн бичиг
   ],
   1080: ['UF_CRM_23_RECEIPT'], // Буцаалтын баримт

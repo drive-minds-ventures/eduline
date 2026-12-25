@@ -14,6 +14,7 @@ import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
 import { MatchQuestion } from './MatchQuestion';
 import { DocumentScreening } from './DocumentScreening';
+import { ParentConsent } from './ParentConsent';
 import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm, LanguageSchoolChoice } from '@eduline/api';
 import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
 import { useKtT } from '../ktText';
@@ -319,6 +320,7 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}{s.appVersion ? ` · ${a.appBuild(APP_PLATFORM[s.appPlatform ?? 'web'], s.appVersion)}` : ''}</span>
       </div>}
+      {!inline && <ParentConsent studentId={s.id} />}
       {!inline && d.kt && <KtLineView kt={d.kt} />}
       {!inline && <StudentSchoolChoices et={et} id={id} hideEmpty={s.group === 'language'} />}
       {!inline && <StudentLanguageSchool et={et} id={id} />}

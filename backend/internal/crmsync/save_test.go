@@ -162,7 +162,7 @@ func (s saver) work(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !worked || s.waiting(t) > 0 && s.failing() {
+		if !worked || s.failing() && get[int](t, s.env, `select count(*) from app.crm_unsent where status = 'waiting' and attempts > 0`) > 0 {
 			return
 		}
 	}

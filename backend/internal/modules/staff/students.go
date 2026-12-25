@@ -103,6 +103,13 @@ func (m *Module) listStudents(w http.ResponseWriter, r *http.Request) error {
 	where := []string{"a.deleted_at is null"}
 	args := []any{}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
+	ktOnly, err := crm.OnlyKTStudents(r, m.d.DB)
+	if err != nil {
+		return err
+	}
+	if ktOnly {
+		where = append(where, crm.KTStudents)
+	}
 
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		like := arg("%" + strings.ToLower(v) + "%")
@@ -160,6 +167,9 @@ func (m *Module) listStudents(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if ktOnly {
+			s = s.forKT()
+		}
 		items = append(items, s)
 	}
 	if err := rows.Err(); err != nil {
@@ -191,6 +201,12 @@ func decodeCursor(c string) (time.Time, string, bool) {
 	return at, id, true
 }
 
+// forKT leaves what a KT agent needs to reach a student: the name, phone and e-mail.
+func (s AppStudent) forKT() AppStudent {
+	return AppStudent{ID: s.ID, Email: s.Email, Phone: s.Phone, FirstName: s.FirstName, LastName: s.LastName, Programs: []string{},
+		ApplyFrom: s.ApplyFrom, BitrixStatus: s.BitrixStatus, CreatedAt: s.CreatedAt}
+}
+
 func (m *Module) loadStudent(ctx context.Context, id string) (AppStudent, error) {
 	if uuid.Validate(id) != nil {
 		return AppStudent{}, httpx.ErrNotFound
@@ -207,6 +223,11 @@ func (m *Module) getStudent(w http.ResponseWriter, r *http.Request) error {
 	s, err := m.loadStudent(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		return err
+	}
+	if ktOnly, err := crm.OnlyKTPerson(r, m.d.DB); err != nil {
+		return err
+	} else if ktOnly {
+		s = s.forKT()
 	}
 	return httpx.OK(w, s)
 }
@@ -315,14 +336,16 @@ func (m *Module) requireProgramManager(ctx context.Context, p auth.Principal) er
 		return nil
 	}
 	var dashRole string
-	err := m.d.DB.QueryRow(ctx, `select dashboard_role from app.staff_members where account_id = $1 and active`, p.AccountID).Scan(&dashRole)
+	var kt bool // KT's own people aren't Eduline's managers (crm.KTOutsider)
+	err := m.d.DB.QueryRow(ctx, `select dashboard_role, teams = array['kt'] from app.staff_members where account_id = $1 and active`,
+		p.AccountID).Scan(&dashRole, &kt)
 	if db.IsNoRows(err) {
 		return httpx.ErrForbidden
 	}
 	if err != nil {
 		return err
 	}
-	if dashRole != "manager" && dashRole != "admin" {
+	if dashRole != "admin" && (dashRole != "manager" || kt) {
 		return httpx.ErrForbidden
 	}
 	return nil

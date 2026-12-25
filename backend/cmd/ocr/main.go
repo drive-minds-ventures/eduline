@@ -45,6 +45,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return errors.New("invalid OCR storage configuration")
 	}
+	if store, err = storage.NewSealed(store, s.FileKey, ""); err != nil {
+		return err
+	}
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return errors.New("invalid DATABASE_URL")

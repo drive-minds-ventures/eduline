@@ -433,7 +433,7 @@ func TestEveryRobotStage(t *testing.T) {
 	}
 	for _, p := range page.Pipelines {
 		for _, st := range p.Stages {
-			if !st.RunsHere {
+			if !st.RunsHere || st.Stage == "" { // no stage: it runs on a changed field (robots_on_change_test.go)
 				continue
 			}
 			where[st.Stage] = place{p.EntityTypeID, p.CategoryID, st.Template}

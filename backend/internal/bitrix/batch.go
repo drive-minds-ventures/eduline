@@ -186,6 +186,7 @@ func sortedKeys(m map[string]any) []string {
 // field (id, title, stageId, contactId…), so every item looks empty. With "*" in select the system fields come
 // back again, with the UF_ fields under their original names. Other params are returned unchanged.
 func withAllSystemFields(method string, params any) any {
+	params = withoutSensitive(method, params) // every call goes through here (sensitive.go)
 	if !strings.HasPrefix(method, "crm.item.") {
 		return params
 	}

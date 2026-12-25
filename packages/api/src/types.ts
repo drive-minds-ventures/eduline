@@ -313,3 +313,7 @@ export type PaperItem = Schemas['PaperItem'];
 export type PaperBatch = Schemas['PaperBatch'];
 export type KoreaTerm = Schemas['KoreaTerm'];
 export type JourneyAlert = Schemas['JourneyAlert'];
+
+export type ParentConsent = Schemas['ParentConsent'];
+export type StudentStepGroup = Schemas['StudentStepGroup'];
+export type DocumentRetention = Schemas['DocumentRetention'];

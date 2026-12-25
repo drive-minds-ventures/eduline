@@ -38,6 +38,11 @@ func (m *Module) KTItemsOf(ctx context.Context, contactID int64) ([]kt.Item, err
 	return m.ktItems(ctx, map[string]any{"contactId": contactID})
 }
 
+// KTAsked: see KTStudents.
+func (m *Module) KTAsked(ctx context.Context, studentID string) (bool, error) {
+	return AskedForKT(ctx, m.d.DB, studentID)
+}
+
 func (m *Module) ktItems(ctx context.Context, extra map[string]any) ([]kt.Item, error) {
 	var out []kt.Item
 	for _, p := range ktPipelines {

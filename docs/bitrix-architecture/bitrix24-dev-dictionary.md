@@ -1275,6 +1275,8 @@ These are started on create/edit or manually / by API rather than by entering a 
 | 725 | SPA 1042 Хэлний бэлтгэл | Хэлний бэлтгэл D4: шалгалтын өдөр, дотуур байрны нэхэмжлэл | 2 | 6 |
 | 727 | Deal | Сөүл 4.1 гэрээний имэйл (eduline-forms эхлүүлнэ) | 0 | 2 |
 
+Our app has its own copy of 713, 715, 723 and 725 (`backend/internal/modules/crm/robots_on_change.go`), each with its own switch in Settings → Automation, off until it is switched on there and off on the portal the same day. Their e-mail texts (`1046-713-0`, `1046-715-0`, `1042-725-0`, `1042-725-1`) are our own: this repository doesn't hold the portal's.
+
 Template **727** is started by the eduline-forms worker with `bizproc.workflow.start` right after it writes the confirm link (C9 4.1 contract e-mail). It takes no parameters. C7 WON (template 355) was edited in the Workflow Designer, so the robot editor shows it empty *(handoff)*; its steps are still in the export and in the CSV.
 
 ### Stage robot templates

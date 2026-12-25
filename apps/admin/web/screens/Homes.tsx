@@ -40,6 +40,7 @@ import { useJT, type JourneyText } from '../journeyText';
 import { ServiceMoney } from '../components/ServiceMoney';
 import { FeedbackFold } from '../components/Feedback';
 import { isLate, lateClass } from '../stageDays';
+import { ParentWaiting } from '../components/ParentConsent';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 
@@ -246,6 +247,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
       <div className="folds">
         <UpcomingFold team={team} mine Fold={Fold} />
         <FeedbackFold Fold={Fold} />
+        <ParentWaiting Fold={Fold} />
         {rows.length > 0 && (
           <Fold title={t.stageSpread} hint={ux.studentCount(countStudents(rows))}>
             <div className="fold-cards">
@@ -526,6 +528,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <div className="folds">
         {team.workspace === 'consultant' && <UpcomingFold team={team} Fold={Fold} />}
         <FeedbackFold Fold={Fold} />
+        {team.workspace === 'consultant' && <ParentWaiting Fold={Fold} />}
         {longest.length > 0 && (
           <Fold title={t.longestDeals}>
             <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />

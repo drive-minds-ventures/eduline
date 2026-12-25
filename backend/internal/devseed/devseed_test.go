@@ -326,6 +326,14 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					if !ok {
 						t.Fatalf("%s has no step", stage(id))
 					}
+					want, push := place.Label, place.Label
+					if crm.NeedsTalk(stage(id)) { // a refusal: their consultant tells them first
+						want, push = "Зөвлөх тань тантай ярилцана", crm.TalkBody
+						// They read the last one: two answers on one unread message are one talk.
+						if _, err := env.Deps.DB.Exec(ctx, `update app.notifications set read_at = now() where account_id = $1`, account); err != nil {
+							t.Fatal(err)
+						}
+					}
 					var before int64
 					if err := env.Deps.DB.QueryRow(ctx, lastPush, account).Scan(&before, nil); err != nil {
 						t.Fatal(err)
@@ -339,8 +347,8 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					if id == "SUCCESS" && mi < len(crm.SPAProcessOf(et).Milestones)-1 {
 						continue // the next pipeline's record leads now
 					}
-					if got := shown(); len(got) != 1 || got[0] != place.Label {
-						t.Errorf("%s: the app says %v, want %q", stage(id), got, place.Label)
+					if got := shown(); len(got) != 1 || got[0] != want {
+						t.Errorf("%s: the app says %v, want %q", stage(id), got, want)
 					}
 					if i == 0 {
 						continue // a record that was only just made
@@ -353,8 +361,8 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					switch {
 					case place.Quiet && last != before:
 						t.Errorf("%s: pushed %q, want nothing", stage(id), body)
-					case !place.Quiet && (last == before || body != place.Label):
-						t.Errorf("%s: push %q (new: %v), want %q", stage(id), body, last != before, place.Label)
+					case !place.Quiet && (last == before || body != push):
+						t.Errorf("%s: push %q (new: %v), want %q", stage(id), body, last != before, push)
 					}
 				}
 			}

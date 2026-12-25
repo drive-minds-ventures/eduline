@@ -489,8 +489,9 @@ func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, err
 	return json.Marshal(all)
 }
 
-// saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had,
-// and a record that's gone takes its own along. The school logins kept there (crm/kept.go) are only ours: they stay.
+// saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had from
+// it, and a record that's gone takes its own along. A number typed on our side (ours) never goes to Bitrix24, so what
+// Bitrix24 has is older: ours stays. The school logins kept there (crm/kept.go) are only ours: they stay.
 func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, missing []int64) error {
 	var ids, sealedIDs []int64
 	var codes []string
@@ -506,7 +507,7 @@ func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, m
 		}
 	}
 	ids = append(ids, missing...)
-	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2) and field = any($3)`, et, ids, neverContact); err != nil {
+	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2) and field = any($3) and not ours`, et, ids, neverContact); err != nil {
 		return err
 	}
 	if len(sealed) == 0 {
@@ -514,7 +515,7 @@ func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, m
 	}
 	_, err := tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed)
 		select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)
-		on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now()`,
+		on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now() where not app.crm_secrets.ours`,
 		et, sealedIDs, codes, sealed)
 	return err
 }

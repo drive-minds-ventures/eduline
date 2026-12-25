@@ -325,7 +325,7 @@ components:
           items: { $ref: '#/components/schemas/ApplicationPart' }
     StepPayment:
       type: object
-      description: 'How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app'
+      description: 'How to pay a step whose action is pay. Left out where the fee has an invoice in the app'
       required: [to, receipt]
       properties:
         to: { type: string, enum: [eduline, school], description: 'eduline = Eduline''s own fee, with the amount and account; school = the school''s fee, by the school''s invoice' }
@@ -337,6 +337,44 @@ components:
         note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name' }
         deadline: { type: string, format: date }
         receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
+    ChildInvoice:
+      type: object
+      required: [id, description, reference, amount, currency, createdAt, paidAt, transfer]
+      properties:
+        id: { type: string, format: uuid }
+        description: { type: string }
+        reference: { type: string }
+        amount: { type: integer }
+        currency: { type: string, example: MNT }
+        createdAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        transfer:
+          type: [object, 'null']
+          description: The account to transfer to, while it is unpaid
+          required: [bank, beneficiary, account]
+          properties:
+            bank: { type: string }
+            beneficiary: { type: string }
+            account: { type: string }
+    StudentStepGroup:
+      type: object
+      required: [process, title, milestone, steps]
+      properties:
+        process: { type: integer }
+        title: { type: string }
+        milestone: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [stageId, staffName, label, waitingOn, ended, alert]
+            properties:
+              stageId: { type: string, example: 'DT1042_19:CLIENT' }
+              staffName: { type: string, description: The stage's name in Bitrix24 }
+              label: { type: string, description: What the student reads by default }
+              waitingOn: { type: string, enum: ['', you, us, them] }
+              ended: { type: boolean }
+              alert: { type: boolean, description: An alert goes out when the student gets here }
     StudentNotice:
       type: object
       required: [key, title, text]
@@ -4472,10 +4510,64 @@ components:
         number: { type: string }
         fromOn: { type: [string, 'null'], format: date }
         toOn: { type: [string, 'null'], format: date }
+    DocumentRetention:
+      type: object
+      required: [on, years, waitDays, ready, items, deleted, deletedCount]
+      properties:
+        on: { type: boolean }
+        years: { type: integer }
+        waitDays: { type: integer }
+        ready: { type: boolean, description: Our copy of the CRM is up to date; nothing is deleted while it isn't }
+        items:
+          type: array
+          items:
+            type: object
+            required: [contactId, studentId, dealId, name, endedOn, files, listedAt, deletesOn, keep, keepReason]
+            properties:
+              contactId: { type: integer, format: int64 }
+              studentId: { type: [string, 'null'], format: uuid }
+              dealId: { type: [integer, 'null'], format: int64 }
+              name: { type: string }
+              endedOn: { type: string, format: date, description: 'When their last record ended, or their newest file if later' }
+              files: { type: integer }
+              listedAt: { type: [string, 'null'], format: date }
+              deletesOn: { type: [string, 'null'], format: date }
+              keep: { type: boolean }
+              keepReason: { type: string }
+        deleted:
+          type: array
+          description: The newest 200
+          items:
+            type: object
+            required: [contactId, name, label, source, endedOn, deletedAt]
+            properties:
+              contactId: { type: integer, format: int64 }
+              name: { type: string }
+              label: { type: string, description: What the document was }
+              source: { type: string, enum: [app, card] }
+              endedOn: { type: string, format: date }
+              deletedAt: { type: string, format: date }
+        deletedCount: { type: integer }
+    ParentConsent:
+      type: object
+      description: A parent's agreement to a student under 18 sending a passport or another identity document.
+      required: [needed, given, by, earlier, invited, parentName, relation, how, note, at, askedAt]
+      properties:
+        needed: { type: boolean, description: The student is under 18 (a student with no birth date isn't known to be) }
+        given: { type: boolean }
+        by: { type: string, enum: ['', app, staff], description: 'app: a parent is linked in the app. staff: written down by staff' }
+        earlier: { type: boolean, description: They had sent an identity document before the rule and may go on }
+        invited: { type: boolean, description: A parent was invited in the app and hasn't joined yet }
+        parentName: { type: string }
+        relation: { type: string }
+        how: { type: string, enum: ['', paper, office, phone] }
+        note: { type: string }
+        at: { type: [string, 'null'], format: date-time }
+        askedAt: { type: [string, 'null'], format: date-time, description: When the app last held an identity document back }
     KtDeal:
       type: object
       description: 'A student''s KT number (one open at a time). commissionAmount and commissionCurrency are sent to admins only.'
-      required: [id, studentId, studentName, status, planId, planSnapshot, simType, visitAt, visitPlace, koreanNumber, connectionFee, connectionFeeCurrency, feeWaived, signedOn, simHandedOn, esimSentOn, contractMonths, contractEndsOn, hasCommission, bitrixEntityType, bitrixItemId, source, note, requestNote, consentAt, cancelReason, cancelledBy, flightAt, bitrixSync, bitrixError, version, createdAt, updatedAt]
+      required: [id, studentId, studentName, status, planId, planSnapshot, simType, visitAt, visitPlace, koreanNumber, connectionFee, connectionFeeCurrency, feeWaived, signedOn, simHandedOn, esimSentOn, contractMonths, contractEndsOn, hasCommission, bitrixEntityType, bitrixItemId, source, note, requestNote, consentAt, cancelReason, cancelledBy, flightAt, bitrixSync, bitrixError, version, process, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -4510,6 +4602,7 @@ components:
         bitrixSync: { type: string, enum: [none, pending, done, failed], description: Writing the request or number to Bitrix24 }
         bitrixError: { type: string }
         version: { type: integer, description: Send it back with PATCH and the queue steps }
+        process: { type: string, enum: [arrival, resident], description: 'arrival: gets the number before flying to Korea. resident: already lives in Korea (over 6 months) and takes an ordinary contract number' }
         pastNumbers: { type: array, items: { $ref: '#/components/schemas/KtPastNumber' } }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -5403,6 +5496,19 @@ paths:
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
         '502': { description: Bitrix24 unavailable }
+  /v1/guardian/children/{studentID}/payments:
+    get:
+      summary: A child's invoices, unpaid first (guardian, read-only)
+      description: What a step after the contract costs is on the child's applications (payment). KT bills are the student's own and are not here.
+      tags: [guardians]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Invoices
+          content: { application/json: { schema: { type: object, required: [invoices], properties: { invoices: { type: array, items: { $ref: '#/components/schemas/ChildInvoice' } } } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
   /v1/guardian/children/{studentID}/contract:
     get:
       summary: "A child's contract and both signatures (guardian, read-only)"
@@ -5929,6 +6035,16 @@ paths:
         '410': { description: 'contract_changed: staff regenerated the contract; open it again from the app' }
         '502': { description: 'Bitrix24 unavailable, and the contract is not in our storage yet' }
         '503': { description: 'storage_unavailable: the contract could not be kept in storage' }
+  /v1/file/{token}:
+    get:
+      summary: A student's encrypted file, by a short-lived link
+      description: The API answers such a link (url) where it would answer the bucket's own one, when files are encrypted at rest. Open it as it is; it lasts minutes and names one file.
+      tags: [app]
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { description: The link has expired or isn't one }
   /v1/contract/file/{token}:
     get:
       summary: "A contract our app made at stage 4.1 (CRM_CONTRACTS), behind the deal's UF_CRM_CONTRACT_PDF_URL (no bearer token: the random token is the key, as Bitrix24's public document link was)"
@@ -6518,7 +6634,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read •••"
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage, the dashboard's log and what the student did in the app (activity: StudentActivity rows). syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it). hiddenMissing: by stage, the names of required fields that are empty and that this person may not see. log: the values of fields hidden from this person read •••. resultWaits: refused by the school or the embassy, and the student has not been told by a person yet"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -6973,6 +7089,25 @@ paths:
         '400': { description: empty }
         '403': { description: forbidden }
         '503': { description: writes_off }
+  /admin/v1/crm/record/{et}/{id}/talked:
+    post:
+      summary: "The consultant has told the student about the refusal: the app shows it and its e-mail goes out"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: 'The record, as GET answers', content: { application/json: { schema: { type: object } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+  /admin/v1/crm/student-steps:
+    get:
+      summary: "Every step a student can be shown after the contract, grouped, with its default words. What the company changed is the setting messages.steps"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Steps
+          content: { application/json: { schema: { type: object, required: [groups], properties: { groups: { type: array, items: { $ref: '#/components/schemas/StudentStepGroup' } } } } } }
   /admin/v1/crm/bitrix/disconnect:
     post:
       summary: Forget the person's Bitrix24 token (their changes go through the webhook until they sign in again)
@@ -8408,6 +8543,24 @@ paths:
       tags: [admin, crm]
       responses:
         '200': { description: Cleared, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+  /admin/v1/crm/document-retention:
+    get:
+      summary: Whose documents are old enough to delete, and what was deleted (admins)
+      description: The same list whether the deletion (setting privacy.delete_documents) is on or not. Nothing is deleted while it is off, nor in a student's first waitDays on the list.
+      tags: [admin, crm]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentRetention' } } } }
+  /admin/v1/crm/document-retention/{contactID}:
+    put:
+      summary: Keep one student's old documents, or put them back on the list (admins)
+      tags: [admin, crm]
+      parameters: [{ name: contactID, in: path, required: true, schema: { type: integer, format: int64 }, description: Bitrix24 contact }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [keep], properties: { keep: { type: boolean }, reason: { type: string, maxLength: 500 } } } } }
+      responses:
+        '200': { description: The list now, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentRetention' } } } }
+        '409': { description: The student isn't on the list (not_listed) }
   /admin/v1/crm/admin/refresh-portal:
     post:
       summary: Reload pipelines, stages and fields from Bitrix24 now (dashboard admin)
@@ -8428,6 +8581,65 @@ paths:
                 required: [checks]
                 properties:
                   checks: { type: array, items: { type: object, required: [id, ok, detail], properties: { id: { type: string }, ok: { type: [boolean, 'null'] }, detail: { type: string } } } }
+  /admin/v1/parent-consents:
+    get:
+      tags: [admin]
+      summary: Students under 18 whose identity documents wait for a parent's agreement
+      description: Only the students the caller may open. A student is listed when the app refused an identity document from them, or when they had sent one before the rule and no parent has agreed yet (earlier).
+      responses:
+        '200':
+          description: Waiting students
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/ParentConsent' }
+                        - type: object
+                          required: [studentId, name, phone, birthDate, dealId]
+                          properties:
+                            studentId: { type: string, format: uuid }
+                            name: { type: string }
+                            phone: { type: [string, 'null'] }
+                            birthDate: { type: string, format: date }
+                            dealId: { type: [integer, 'null'], format: int64 }
+  /admin/v1/parent-consents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: The student }
+    get:
+      tags: [admin]
+      summary: Has a parent agreed to this student sending identity documents?
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
+    put:
+      tags: [admin]
+      summary: Write down that a parent agreed (on paper, at the office, by phone)
+      description: Consultants and admins, for a student they may open. The student is told they can send the documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parentName, relation, how]
+              properties:
+                parentName: { type: string, maxLength: 200 }
+                relation: { type: string, enum: [mother, father, other] }
+                how: { type: string, enum: [paper, office, phone] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
+    delete:
+      tags: [admin]
+      summary: Take back an agreement staff wrote down
+      description: Files already sent stay; new identity documents wait again. An agreement given in the app is taken back by removing the parent's link.
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
   /admin/v1/students/{id}/guardians:
     get:
       summary: Every guardian link of a student, removed ones too (consultant)

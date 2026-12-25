@@ -72,8 +72,8 @@ func weekdays() Office {
 var Setting = orgset.Table(orgset.Def{Key: "office.hours", Group: "office",
 	Label: orgset.Text{MN: "Оффисын ажлын цаг", EN: "Office hours", KO: "사무실 근무 시간"},
 	Hint: orgset.Text{
-		MN: "Сурагч апп-аас энэ цагт л уулзалт захиална. Цаг нь тухайн хотын цагаар. Захиалсан уулзалт хэвээр үлдэнэ.",
-		EN: "Students book meetings in the app only inside these hours, in that city's own time. Meetings already booked stay."},
+		MN: "Сурагч апп-аас энэ цагт л уулзалт захиална. Яаралтай бус мэдэгдэл ч энэ цагт очно. Цаг нь тухайн хотын цагаар. Захиалсан уулзалт хэвээр үлдэнэ.",
+		EN: "Students book meetings in the app only inside these hours, in that city's own time. Alerts that can wait go out in these hours too. Meetings already booked stay."},
 }, "office_hours", Offices{MN: weekdays(), KR: weekdays()}, func(o Offices) error {
 	if err := o.MN.check(); err != nil {
 		return fmt.Errorf("Улаанбаатар: %w", err) //nolint:staticcheck // shown to the person as it is
@@ -140,12 +140,13 @@ type querier interface {
 func Load(ctx context.Context, q querier, office string) (Office, error) {
 	all, err := Setting.Get(ctx, q)
 	if office == KR {
-		return all.KR.in(KR), err
+		return all.KR.In(KR), err
 	}
-	return all.MN.in(MN), err
+	return all.MN.In(MN), err
 }
 
-func (o Office) in(office string) Office {
+// In puts an office's hours on its own clock.
+func (o Office) In(office string) Office {
 	o.loc = zones[office]
 	return o
 }

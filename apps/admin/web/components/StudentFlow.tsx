@@ -33,7 +33,8 @@ import { todayIn } from '../../shared/dates';
 import { useT } from '../i18n';
 import { usePortal, fieldDef, stageInfo, useLocalState, daysSince, type Me } from '../lib';
 import { useTask, isWaitStage } from '../taskText';
-import { turnOf } from '../../shared/turns';
+import { turnOf, type StepWords } from '../../shared/turns';
+import { useOrgSetting } from '../rules';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
@@ -715,7 +716,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const plain = useMode().mode === 'simple' && !!onToggle;
   const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
   const days = live ? daysSince(rec.movedTime) : null;
-  const turn = turnOf(rec.stageId);
+  const turn = turnOf(rec.stageId, useOrgSetting<StepWords>('messages.steps', {}));
   const mood = !live ? (failed ? 'failed' : 'done') : days !== null && isLate(rec.stageId, days) ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
   const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
 

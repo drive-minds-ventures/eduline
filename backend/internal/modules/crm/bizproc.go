@@ -251,6 +251,9 @@ func (m *Module) runBizproc(ctx context.Context) error {
 			}
 		}
 	}
+	if err := m.runChangeFlows(ctx, switches, time.Now()); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -571,7 +574,7 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 // stageGuard: a change is saved only while the record is at the entry's stage, as a robot's step is dropped once it
 // moves on. A passed stage's (Passed) is saved anyway: Bitrix24 made it on entry, before the record left.
 func stageGuard(e ruleEntry) string {
-	if e.Passed {
+	if e.Passed || e.Anywhere {
 		return ""
 	}
 	return e.Stage
