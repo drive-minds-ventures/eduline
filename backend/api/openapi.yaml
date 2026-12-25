@@ -121,6 +121,20 @@ components:
         outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
         items: { type: array, items: { type: string }, description: 'entityTypeId:id of every item of this university: the document box group ids' }
         movedAt: { type: [string, 'null'] }
+        parts:
+          type: array
+          description: 'University from Korea, while applying: the school''s two records side by side, the papers from Mongolia and the application. Left out when there is only one'
+          items: { $ref: '#/components/schemas/ApplicationPart' }
+    ApplicationPart:
+      type: object
+      required: [key, title, step, waitingOn, action, outcome]
+      properties:
+        key: { type: string, example: '1050:123', description: 'entityTypeId:id, also the document box group' }
+        title: { type: string, example: Монголоос ирэх бичиг баримт }
+        step: { type: string }
+        waitingOn: { type: [string, 'null'], enum: [you, us, them, null] }
+        action: { type: [string, 'null'], enum: [documents, pay, null] }
+        outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
     KeyDate:
       type: object
       required: [kind, label, date, time, days, deadline, school]
@@ -722,7 +736,9 @@ components:
       oneOf:
         - type: object
           required: [linked]
-          properties: { linked: { type: boolean, const: false } }
+          properties:
+            linked: { type: boolean, const: false }
+            checkingDetails: { type: boolean, description: 'The phone number is on another card: staff check first whether it is the same person, so there is no consultant yet' }
         - type: object
           required: [linked, deal]
           properties:
@@ -4283,6 +4299,19 @@ paths:
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
         '502': { description: Bitrix24 unavailable }
+  /v1/guardian/children/{studentID}/key-dates:
+    get:
+      summary: A child's interviews, deadlines and flight, as the child sees them on /v1/key-dates (guardian, read-only)
+      tags: [guardians]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Dates, soonest first
+          content: { application/json: { schema: { type: object, required: [dates], properties: { dates: { type: array, items: { $ref: '#/components/schemas/KeyDate' } } } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
+        '502': { description: Bitrix24 unavailable }
   /v1/guardian/children/{studentID}/contract:
     get:
       summary: "A child's contract and both signatures (guardian, read-only)"
@@ -4340,7 +4369,14 @@ paths:
       responses:
         '200':
           description: Meetings, soonest first
-          content: { application/json: { schema: { type: object, required: [meetings], properties: { meetings: { type: array, items: { $ref: '#/components/schemas/Meeting' } } } } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [meetings, canBook]
+                properties:
+                  meetings: { type: array, items: { $ref: '#/components/schemas/Meeting' } }
+                  canBook: { type: boolean, description: 'There is a consultant with a calendar here to book. false before one is assigned, or when theirs is not in the dashboard' }
     post:
       summary: Book a meeting with my consultant at one of the free slots (student). One upcoming meeting at a time.
       tags: [calendar]

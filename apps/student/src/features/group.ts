@@ -5,6 +5,8 @@ import {
   Building2,
   Calendar,
   ChartColumn,
+  CreditCard,
+  FileText,
   GraduationCap,
   MessageSquare,
   Heart,
@@ -77,6 +79,13 @@ const homeCopy: Record<Group, HomeCopy> = {
     ],
   },
 };
+
+/** Quick actions after the contract (language, higher). */
+export const afterContractActions: QuickAction[] = [
+  { label: 'Материал', icon: FileText, ...blue, href: '/documents' },
+  { label: 'Төлбөр', icon: CreditCard, ...green, href: '/payments' },
+  { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, href: '/chat' },
+];
 
 const degreeLabel = { ba: 'Бакалавр', ma: 'Магистр', phd: 'Доктор' } as const;
 
