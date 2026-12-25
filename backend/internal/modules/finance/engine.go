@@ -20,9 +20,10 @@ type PayRule struct {
 	// HourlyWage × regular hours, plus MonthlyBase (either may be 0).
 	HourlyWage  int64 `json:"hourlyWage"`
 	MonthlyBase int64 `json:"monthlyBase"`
-	// Overtime hours are paid at HourlyWage × OvertimeMultiplier (e.g. 1.5).
+	// Overtime hours are paid at the hourly rate × OvertimeMultiplier; 0 = the company's rate (policy.go).
 	OvertimeMultiplier float64 `json:"overtimeMultiplier"`
-	// Lateness: per minute late and per time late. AbsencePerDay: per day absent without leave.
+	// Fines, no longer used (Cyberio, 25 Dec 2026: no fine, only the missed time comes off). Kept so that payrolls
+	// approved with them still read back.
 	LatePerMinute int64 `json:"latePerMinute"`
 	LatePerTime   int64 `json:"latePerTime"`
 	AbsencePerDay int64 `json:"absencePerDay"`
@@ -295,16 +296,23 @@ type PayLine struct {
 
 	Timesheet Timesheet `json:"timesheet"`
 
-	Base            int64 `json:"base"`
-	Overtime        int64 `json:"overtime"`
-	Bonus           int64 `json:"bonus"`
-	Reversal        int64 `json:"reversal"` // ≤ 0
-	Additions       int64 `json:"additions"`
-	LatePenalty     int64 `json:"latePenalty"`
-	AbsencePenalty  int64 `json:"absencePenalty"`
-	OtherDeductions int64 `json:"otherDeductions"`
-	CarriedIn       int64 `json:"carriedIn"` // ≤ 0: what an earlier month left owing, taken off this one
-	Gross           int64 `json:"gross"`
+	Base     int64 `json:"base"`
+	Overtime int64 `json:"overtime"`
+	// HourlyRate: the person's wage, or the monthly salary ÷ the month's working hours. OvertimeRate: the multiplier used.
+	HourlyRate   float64 `json:"hourlyRate"`
+	OvertimeRate float64 `json:"overtimeRate"`
+	// Time missed (late minutes, absent days) and what it takes off a monthly salary. Someone paid by the hour already
+	// isn't paid for it.
+	MissedHours     float64 `json:"missedHours"`
+	MissedPay       int64   `json:"missedPay"`
+	Bonus           int64   `json:"bonus"`
+	Reversal        int64   `json:"reversal"` // ≤ 0
+	Additions       int64   `json:"additions"`
+	LatePenalty     int64   `json:"latePenalty"` // fines in payrolls approved before Dec 2026; 0 since
+	AbsencePenalty  int64   `json:"absencePenalty"`
+	OtherDeductions int64   `json:"otherDeductions"`
+	CarriedIn       int64   `json:"carriedIn"` // ≤ 0: what an earlier month left owing, taken off this one
+	Gross           int64   `json:"gross"`
 	// CarriedOut (≥ 0): when more comes off than was earned, gross and net are 0 and this is taken off the next payroll.
 	CarriedOut int64 `json:"carriedOut"`
 
@@ -405,6 +413,18 @@ type Input struct {
 	Prior                      []PriorMonth
 	Cancelled                  map[int64]time.Time // every cancelled contract → when
 	Owed                       Owed                // left over from the person's last settled payroll
+	Policy                     PayPolicy
+}
+
+// weekdays: Monday to Friday in the period. Public holidays count as working days, so they don't make an hour dearer.
+func weekdays(p Period) int {
+	n := 0
+	for d := p.Start; d.Before(p.End); d = d.AddDate(0, 0, 1) {
+		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
+			n++
+		}
+	}
+	return n
 }
 
 // Compute works out one person's month.
@@ -419,13 +439,23 @@ func Compute(in Input) PayLine {
 		r := in.Rule
 		l.Currency = r.Currency
 		l.Base = round(float64(r.HourlyWage)*ts.RegularHours) + r.MonthlyBase
-		mult := r.OvertimeMultiplier
-		if mult == 0 {
-			mult = 1
+		l.OvertimeRate = r.OvertimeMultiplier
+		if l.OvertimeRate == 0 {
+			l.OvertimeRate = max(in.Policy.OvertimeRate, 1)
 		}
-		l.Overtime = round(float64(r.HourlyWage) * ts.OvertimeHours * mult)
-		l.LatePenalty = r.LatePerMinute*int64(ts.LateMinutes) + r.LatePerTime*int64(ts.LateCount)
-		l.AbsencePenalty = round(float64(r.AbsencePerDay) * ts.AbsentDays)
+		dayHours := in.Policy.DayHours
+		if dayHours <= 0 {
+			dayHours = 8
+		}
+		l.HourlyRate = float64(r.HourlyWage)
+		if r.HourlyWage == 0 {
+			if days := weekdays(in.Period); days > 0 {
+				l.HourlyRate = float64(r.MonthlyBase) / (float64(days) * dayHours)
+			}
+			l.MissedHours = float64(ts.LateMinutes)/60 + ts.AbsentDays*dayHours
+			l.MissedPay = min(round(l.HourlyRate*l.MissedHours), l.Base)
+		}
+		l.Overtime = round(l.HourlyRate * ts.OvertimeHours * l.OvertimeRate)
 		if r.HourlyWage > 0 && ts.RegularHours == 0 {
 			l.Warnings = append(l.Warnings, "no_hours")
 		}
@@ -474,7 +504,7 @@ func Compute(in Input) PayLine {
 		}
 	}
 
-	l.Gross = l.Base + l.Overtime + l.Bonus + l.Reversal + l.Additions + l.CarriedIn - l.LatePenalty - l.AbsencePenalty - l.OtherDeductions
+	l.Gross = l.Base + l.Overtime + l.Bonus + l.Reversal + l.Additions + l.CarriedIn - l.MissedPay - l.OtherDeductions
 	if l.Gross < 0 {
 		// It comes off before tax, as it would have this month, so tax over the two months comes out right.
 		l.Warnings = append(l.Warnings, "negative_gross")

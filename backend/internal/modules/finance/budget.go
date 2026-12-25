@@ -75,7 +75,7 @@ func actionsFor(a access, b BudgetRequest) []string {
 	mine := b.RequestedBy == a.AccountID
 	switch b.Status {
 	case "pending":
-		if (slices.Contains(a.BudgetApprover, b.Branch) || a.Admin) && !mine {
+		if a.approvesBudget(b) {
 			can = append(can, "approve", "reject")
 		}
 		if mine {
@@ -95,7 +95,7 @@ func actionsFor(a access, b BudgetRequest) []string {
 }
 
 func (a access) seesBudget(b BudgetRequest) bool {
-	return b.RequestedBy == a.AccountID || a.seesBranch(b.Branch)
+	return b.RequestedBy == a.AccountID || a.seesBranch(b.Branch) || a.approvesBudget(b)
 }
 
 // GET /finance/budget?status=&branch=&mine=1&from=&to=

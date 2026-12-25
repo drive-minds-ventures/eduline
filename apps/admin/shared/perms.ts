@@ -8,7 +8,7 @@
 //
 // Queue teams (accounting, documents, KT phones) work on other people's students by design, so their stage
 // queues are not limited to their own records.
-import { TEAMS, SEASON_SCOPE, type Role, type Scope, type SensitiveGroup, type Team } from './teams';
+import { TEAMS, SEASON_SCOPE, SP, REFUND_TYPE, REFUND_SEOUL_FEE, type Role, type Scope, type SensitiveGroup, type Team } from './teams';
 
 export interface Persona {
   email: string;
@@ -16,6 +16,9 @@ export interface Persona {
   teams: string[];
   role: Role;
   bitrixUserId: number | null;
+  /** A refund approver doesn't see the other side's refunds: 'kr' Seoul's service fees, 'mn' every other one (the API
+   *  works it out from Settings → Rules → Refunds). */
+  hideRefunds?: string;
   /** Set when an admin is viewing the dashboard as someone else. */
   viewAs?: { label: string };
 }
@@ -108,14 +111,23 @@ const matches = (s: Scope, r: RecordRef) =>
 const ownOk = (s: Scope, p: Persona, r: RecordRef) =>
   !s.own || (p.bitrixUserId !== null && r.assignedById !== undefined && r.assignedById !== null && Number(r.assignedById) === p.bitrixUserId);
 
+/** The other approver's refund (Cyberio, 25 Dec 2026: "Hide the other's refunds"). Their own student's stays. */
+export function refundHidden(p: Persona, r: RecordRef): boolean {
+  if (!p.hideRefunds || r.entityTypeId !== SP.REFUND) return false;
+  if (p.bitrixUserId !== null && r.assignedById !== undefined && r.assignedById !== null && Number(r.assignedById) === p.bitrixUserId) return false;
+  return optionIds(r.values?.[REFUND_TYPE]).includes(REFUND_SEOUL_FEE) === (p.hideRefunds === 'kr');
+}
+
 /** Queue teams may read the whole pipeline (to see where a student went next), but list and edit only their stages;
  *  their managers edit at every stage of those pipelines. */
 export function canRead(p: Persona, r: RecordRef): boolean {
+  if (p.role !== 'admin' && refundHidden(p, r)) return false;
   if (editsAll(p)) return true;
   return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r));
 }
 
 export function canEdit(p: Persona, r: RecordRef): boolean {
+  if (p.role !== 'admin' && refundHidden(p, r)) return false;
   if (editsAll(p)) return true;
   return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r) && s.access === 'edit' && (!s.stages || p.role === 'manager' || (!!r.stageId && s.stages.includes(r.stageId))));
 }

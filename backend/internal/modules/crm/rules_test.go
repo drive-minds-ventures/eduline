@@ -16,6 +16,7 @@ type ruleCases struct {
 		Teams           []string `json:"teams"`
 		Role            Role     `json:"role"`
 		BitrixUserID    *int64   `json:"bitrixUserId"`
+		HideRefunds     string   `json:"hideRefunds"`
 		Scopes          []Scope  `json:"scopes"`
 		SensitiveGroups []string `json:"sensitiveGroups"`
 	} `json:"personas"`
@@ -53,7 +54,7 @@ func loadCases(t *testing.T) ruleCases {
 
 func (c ruleCases) persona(i int) Persona {
 	p := c.Personas[i]
-	return Persona{Email: "case@test.local", Name: "Case", Teams: p.Teams, Role: p.Role, BitrixUserID: p.BitrixUserID}
+	return Persona{Email: "case@test.local", Name: "Case", Teams: p.Teams, Role: p.Role, BitrixUserID: p.BitrixUserID, HideRefunds: p.HideRefunds}
 }
 
 func TestScopesAndSensitiveGroupsMatchTypeScript(t *testing.T) {

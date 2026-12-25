@@ -10,7 +10,7 @@
 //   - accountants: members of acc_mn / acc_kr (that branch), or dashboard role "accountant" (both branches)
 //   - the general director: team mgmt (reads everything, approves payroll by default)
 //   - team managers: dashboard role "manager" (ask for budgets)
-//   - approvers: Settings → who approves budgets and payroll in each branch (Нурсауле in Mongolia, Индра in Seoul)
+//   - approvers: who approves budgets (approvers.go: Нурсауле in Mongolia, Индра in Seoul) and payroll (Settings) in each branch
 //   - admins: everything
 package finance
 
@@ -26,6 +26,7 @@ import (
 	_ "time/tzdata" // branch time zones, even on an image without zoneinfo
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -37,12 +38,26 @@ import (
 // ContractFeed reads signed and cancelled contracts from Bitrix24 (implemented by the crm module).
 type ContractFeed interface {
 	ContractDeals(ctx context.Context, since time.Time, open, pending []int64) ([]DealSignal, error)
-	// BonusSignals: what the students' university applications mean for these D2 deals' bonuses.
+	// BonusSignals: what the students' applications and visas mean for these deals' bonuses.
 	BonusSignals(ctx context.Context, deals []int64) ([]BonusSignal, error)
+	// MediationFees: Mongolia's mediation fees that are agreed, paid or not.
+	MediationFees(ctx context.Context) ([]MediationFee, error)
 }
 
-// BonusSignal: VisaAt = accepted by a university and the visa approved (Mongolia's bonus is earned); LostAt = accepted
-// by LostReason's universities and enrolling in none (Seoul's bonus is taken back). Deals with neither aren't listed.
+// MediationFee: AgreedAt = when it became due (the student reached the fee's step), PaidAt = when it was paid. ItemID
+// is the visa record it was read from. A student pays it once per deal.
+type MediationFee struct {
+	DealID   int64
+	ItemID   int64
+	Team     string
+	Amount   int64 // with VAT
+	Currency string
+	AgreedAt time.Time
+	PaidAt   *time.Time
+}
+
+// BonusSignal: VisaAt = the visa is approved; LostAt = accepted by LostReason's universities and enrolling in none.
+// Which of them counts is the team's rule (bonus_rules.go). Deals with neither aren't listed.
 type BonusSignal struct {
 	DealID     int64
 	VisaAt     *time.Time
@@ -199,6 +214,7 @@ type access struct {
 	PayrollApprover []string `json:"payrollApprover"`
 	// Their Bitrix24 user, so a pay record linked only by Bitrix24 user still counts as their own.
 	BitrixUserID *int64 `json:"-"`
+	budgetBy     map[string]BudgetApprovers
 }
 
 func (a access) keepsBooks(b string) bool { return a.Admin || slices.Contains(a.Accountant, b) }
@@ -281,8 +297,11 @@ func (m *Module) loadAccess(ctx context.Context, p auth.Principal) (access, erro
 	if err != nil {
 		return a, err
 	}
+	if a.budgetBy, err = m.budgetApprovers(ctx, s); err != nil {
+		return a, err
+	}
 	for _, b := range branches {
-		if s.Approvers.Budget.has(b, a.AccountID) {
+		if slices.Contains(a.budgetBy[b].IDs, a.AccountID) {
 			a.BudgetApprover = append(a.BudgetApprover, b)
 		}
 		if s.Approvers.Payroll.has(b, a.AccountID) || (len(s.Approvers.Payroll[b]) == 0 && (a.Admin || a.Director)) {
@@ -478,7 +497,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 		"invoicesEnabled": m.d.Config.QPay.Mode != "" && m.d.Config.QPay.Mode != "off",
 		"access":          a, "branches": a.seenBranches(), "canRequestBudget": a.canRequestBudget(),
 		"budgetCategories": s.BudgetCategories, "incomeCategories": s.IncomeCategories, "expenseCategories": s.ExpenseCategories,
-		"approversSet": len(s.Approvers.Budget["mn"]) > 0 && len(s.Approvers.Budget["kr"]) > 0,
+		"approversSet": a.budgetBy["mn"].From != "" && a.budgetBy["kr"].From != "", "budgetApprovers": a.budgetBy,
 	})
 }
 
@@ -486,21 +505,28 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	ctx := r.Context()
-	out := map[string]int{"toApprove": 0, "toPay": 0, "payrollToApprove": 0, "myOpen": 0}
-	approveIn := a.BudgetApprover
-	if a.Admin {
-		approveIn = branches
-	}
+	out := map[string]int{"toApprove": 0, "toPay": 0, "payrollToApprove": 0, "myOpen": 0, "payrollToPay": 0}
 	payIn := a.Accountant
 	if a.Admin {
 		payIn = branches
 	}
-	var n int
-	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_budget_requests where status = 'pending' and branch = any($1) and requested_by::text <> $2`,
-		approveIn, a.AccountID).Scan(&n); err != nil {
+	rows, err := m.d.DB.Query(ctx, `select branch, requested_by::text from app.fin_budget_requests where status = 'pending'`)
+	if err != nil {
 		return err
 	}
-	out["toApprove"] = n
+	pending, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b BudgetRequest, err error) {
+		err = r.Scan(&b.Branch, &b.RequestedBy)
+		return b, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, b := range pending {
+		if a.approvesBudget(b) {
+			out["toApprove"]++
+		}
+	}
+	var n int
 	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_budget_requests where status = 'approved' and branch = any($1) and requested_by::text <> $2`,
 		payIn, a.AccountID).Scan(&n); err != nil {
 		return err
@@ -511,6 +537,14 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out["payrollToApprove"] = n
+	// Payrolls with a pay day that has come and isn't recorded as paid.
+	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_payroll_runs r where r.status = 'approved' and r.branch = any($1) and exists (
+		select 1 from jsonb_array_elements(r.payouts) with ordinality x(p, n) where (x.p ->> 'on')::date <= $2::date
+		and not exists (select 1 from app.fin_payments f where f.payroll_run_id = r.id and f.voided_at is null and (f.payout is null or f.payout = x.n)))`,
+		payIn, m.now().In(Zone("mn")).Format("2006-01-02")).Scan(&n); err != nil {
+		return err
+	}
+	out["payrollToPay"] = n
 	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_budget_requests where status in ('pending', 'approved') and requested_by::text = $1`, a.AccountID).Scan(&n); err != nil {
 		return err
 	}

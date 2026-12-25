@@ -19,7 +19,10 @@ type Persona struct {
 	Teams        []string `json:"teams"`
 	Role         Role     `json:"role"`
 	BitrixUserID *int64   `json:"bitrixUserId"`
-	ViewAs       *struct {
+	// HideRefunds: a refund approver doesn't see the other side's refunds: "kr" Seoul's service fees, "mn" every other
+	// one, "" nothing hidden (platform/approvers).
+	HideRefunds string `json:"hideRefunds,omitempty"`
+	ViewAs      *struct {
 		Label string `json:"label"`
 	} `json:"viewAs,omitempty"`
 }
@@ -211,9 +214,25 @@ func ownOK(s Scope, p Persona, r RecordRef) bool {
 	return !s.Own || (p.BitrixUserID != nil && r.AssignedByID != nil && *r.AssignedByID == *p.BitrixUserID)
 }
 
+// refundHidden: the other approver's refund (Cyberio, 25 Dec 2026: "Hide the other's refunds"). Their own student's stays.
+// Mirrors refundHidden in apps/admin/shared/perms.ts.
+func refundHidden(p Persona, r RecordRef) bool {
+	if p.HideRefunds == "" || r.EntityTypeID != spRefund {
+		return false
+	}
+	if p.BitrixUserID != nil && r.AssignedByID != nil && *p.BitrixUserID == *r.AssignedByID {
+		return false
+	}
+	seoul := slices.Contains(optionIDs(r.Values[f1080RefundType]), strconv.Itoa(refundSeoulFee))
+	return seoul == (p.HideRefunds == "kr")
+}
+
 // CanRead: queue teams may read the whole pipeline (to see where a student went next), but list and
 // edit only their stages; their managers edit at every stage of those pipelines.
 func CanRead(p Persona, r RecordRef) bool {
+	if p.Role != RoleAdmin && refundHidden(p, r) {
+		return false
+	}
 	if EditsAll(p) {
 		return true
 	}
@@ -226,6 +245,9 @@ func CanRead(p Persona, r RecordRef) bool {
 }
 
 func CanEdit(p Persona, r RecordRef) bool {
+	if p.Role != RoleAdmin && refundHidden(p, r) {
+		return false
+	}
 	if EditsAll(p) {
 		return true
 	}

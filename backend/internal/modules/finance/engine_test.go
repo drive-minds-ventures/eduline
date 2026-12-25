@@ -75,14 +75,46 @@ func TestComputeWagesAndDeductions(t *testing.T) {
 		Deductions: []Deduction{{Name: "НДШ", Pct: 11.5, Base: "gross"}, {Name: "ХХОАТ", Pct: 10, Base: "remaining"}}}
 	l := Compute(Input{EmployeeID: "e", Rule: rule, Period: MonthPeriod(at(2026, 11, 1), seoul),
 		Timesheet: Timesheet{RegularHours: 160, OvertimeHours: 4, LateMinutes: 30, LateCount: 2, OtherAdditions: 50_000}})
-	// 1,600,000 + 60,000 overtime + 50,000 − (15,000 + 4,000) lateness
-	if l.Gross != 1_691_000 {
-		t.Fatalf("gross = %d", l.Gross)
+	// 1,600,000 + 60,000 overtime + 50,000. No fine for lateness, and an hourly wage already leaves the minutes out.
+	if l.Gross != 1_710_000 || l.LatePenalty != 0 || l.MissedPay != 0 {
+		t.Fatalf("gross = %d late %d missed %d", l.Gross, l.LatePenalty, l.MissedPay)
 	}
-	ndsh := round(1_691_000 * 0.115)              // 194,465
-	hhoat := round(float64(1_691_000-ndsh) * 0.1) // 149,654 (rounded)
-	if l.Deductions[0].Amount != ndsh || l.Deductions[1].Amount != hhoat || l.Net != 1_691_000-ndsh-hhoat {
+	ndsh := round(1_710_000 * 0.115)
+	hhoat := round(float64(1_710_000-ndsh) * 0.1)
+	if l.Deductions[0].Amount != ndsh || l.Deductions[1].Amount != hhoat || l.Net != 1_710_000-ndsh-hhoat {
 		t.Fatalf("deductions = %+v net = %d", l.Deductions, l.Net)
+	}
+}
+
+// On a monthly salary, the time missed comes off at the salary's hourly rate, and overtime is paid at it.
+func TestMissedTimeOnASalary(t *testing.T) {
+	rule := &PayRule{Currency: "MNT", MonthlyBase: 1_680_000, LatePerMinute: 500, AbsencePerDay: 100_000}
+	in := Input{Rule: rule, Period: MonthPeriod(at(2026, 11, 1), seoul), Policy: PayPolicy{OvertimeRate: 1.5, DayHours: 8}, // 21 weekdays: 168 hours, 10,000 an hour
+		Timesheet: Timesheet{LateMinutes: 90, LateCount: 3, AbsentDays: 1, OvertimeHours: 2}}
+	l := Compute(in)
+	if l.HourlyRate != 10_000 || l.MissedHours != 9.5 || l.MissedPay != 95_000 || l.Overtime != 30_000 || l.LatePenalty != 0 || l.AbsencePenalty != 0 || l.Gross != 1_615_000 {
+		t.Fatalf("%+v", l)
+	}
+	in.Policy.DayHours, in.Policy.OvertimeRate = 7, 2
+	if l = Compute(in); l.MissedHours != 8.5 || l.Overtime != round(1_680_000.0/147*2*2) {
+		t.Fatalf("other hours: %+v", l)
+	}
+	rule.OvertimeMultiplier = 1 // this person's own rate
+	if l = Compute(in); l.OvertimeRate != 1 {
+		t.Fatalf("own rate: %+v", l)
+	}
+	in.Timesheet = Timesheet{AbsentDays: 40}
+	if l = Compute(in); l.Gross != 0 || l.CarriedOut != 0 {
+		t.Fatalf("more missed than the month has: %+v", l)
+	}
+}
+
+func TestPartsAddUp(t *testing.T) {
+	p := []Payout{{Pct: 33}, {Pct: 67}}
+	for _, net := range []int64{0, 1, 2, 999_999, -5} {
+		if partOf(net, p, 0)+partOf(net, p, 1) != max(net, 0) {
+			t.Fatalf("%d: %d + %d", net, partOf(net, p, 0), partOf(net, p, 1))
+		}
 	}
 }
 
