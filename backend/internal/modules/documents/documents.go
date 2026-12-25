@@ -239,7 +239,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	// Keep the same application and school line IDs across the handoff to CRM.
 	// Do not also add sentLines: that would repeat each earlier upload.
 	if cumulative {
-		return slices.Concat(early, schools, groups, property), linked, nil
+		return slices.Concat(property, early, schools, groups), linked, nil
 	}
 	var sentProperty []Requirement
 	if len(property) == 0 { // the step is over (or not reached): only what was sent for it
@@ -258,7 +258,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			}
 			groups = append(groups, Group{ID: appGroupID, Title: title, Lines: sent})
 		}
-		return append(groups, property...), linked, nil
+		return append(property, groups...), linked, nil // the step they are on comes first
 	}
 	if len(sentProperty) > 0 {
 		property = []Group{{ID: appGroupID + "-property", Title: propertyTitle, Past: true, Lines: sentProperty}}

@@ -498,6 +498,8 @@ function useWaiting() {
 }
 
 // ---------------- next step
+const PROPERTY_STAGE = 'DT1046_25:UC_BKCXGD', PROPERTY_SCAN = 'UF_CRM_11_1792220333406';
+
 function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boolean }) {
   const { t } = useT();
   const ux = useUX();
@@ -537,7 +539,26 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const through = pipe && next ? nextStage(pipe, r.stageId) : undefined;
   const rule = next ? entryRule(portal, r.entityTypeId, through?.id ?? next.id, r.stageId) : null;
   const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && (canFill(n.code) || isFile(n.code)) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  // Soongsil's signed property contract: Bitrix24 waits only for the answer that it was made, so its scan is asked here
+  const scan = r.stageId === PROPERTY_STAGE && PROPERTY_SCAN in r.values && !skips.fields.has(PROPERTY_SCAN) && !req.includes(PROPERTY_SCAN) ? PROPERTY_SCAN : undefined;
   const broken = guardsBroken(rule, { ...r.values, ...draft });
+
+  // The guided form's last page: files this step can take, none of them required
+  const files = [...autoNeeds.map((n) => n.code).filter(isFile), ...(scan ? [scan] : [])];
+  const fileRows = (codes: string[]) => (
+    <div className="req-list">
+      {codes.map((code) => {
+        const ok = !isEmpty(r.values[code], 'file');
+        return (
+          <div key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
+            <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+            <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} /></span>
+            <span className="req-input"><FileField r={r} code={code} /></span>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   // A visa risk the server found in answers not saved yet; the saved ones come with the contract's details
   const [risk, setRisk] = useState<string[]>();
@@ -599,6 +620,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
         ) : (
           <div className="guided-q">
             <ContractInfo id={r.id} state={contract} />
+            {files.length > 0 && fileRows(files)}
             {questions.length > 0 && <p className="guided-done"><CircleCheck size={18} /> {t.allAnswered}</p>}
             <div className="guided-nav">
               {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
@@ -678,6 +700,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               </div>
             </div>
           )}
+          {scan && fileRows([scan])}
           <ContractInfo id={r.id} state={contract} />
           <RegistrationInfo r={r} />
           {rule?.byForms && rule.need.length === 0 && <p className="muted small">{t.movesByForms}</p>}
