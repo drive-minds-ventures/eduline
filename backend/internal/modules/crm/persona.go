@@ -29,6 +29,7 @@ type Actual struct {
 	Teams        []string
 	BitrixUserID *int64
 	Lang         *string
+	Sensitive    []string // their own groups of sensitive fields, whoever they are viewing as
 }
 
 func (a Actual) IsAdmin() bool { return a.Role == RoleAdmin }
@@ -54,14 +55,14 @@ func personaFrom(ctx context.Context) Persona {
 func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actual, Persona, error) {
 	p := auth.MustFrom(r.Context())
 	a := Actual{AccountID: p.AccountID, AppRole: p.StaffRole}
-	var role string
+	var role, director, side string
 	err := pool.QueryRow(ctx, `
 		select coalesce(a.email, ''), coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)),
 		       s.dashboard_role, s.teams,
 		       coalesce(s.bitrix_user_id, (select t.bitrix_user_id from app.crm_bitrix_tokens t where t.account_id = a.id)),
-		       s.lang
+		       s.lang, s.director_access, s.cc_side
 		from app.staff_members s join app.accounts a on a.id = s.account_id
-		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Email, &a.Name, &role, &a.Teams, &a.BitrixUserID, &a.Lang)
+		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Email, &a.Name, &role, &a.Teams, &a.BitrixUserID, &a.Lang, &director, &side)
 	if db.IsNoRows(err) {
 		return Actual{}, Persona{}, httpx.ErrForbidden
 	}
@@ -75,11 +76,12 @@ func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actu
 	if a.Teams == nil {
 		a.Teams = []string{}
 	}
-	persona := Persona{Email: a.Email, Name: a.Name, Teams: a.Teams, Role: a.Role, BitrixUserID: a.BitrixUserID}
+	persona := Persona{Email: a.Email, Name: a.Name, Teams: a.Teams, Role: a.Role, BitrixUserID: a.BitrixUserID,
+		Overview: director == "overview" && slices.Contains(a.Teams, "mgmt"), CCSide: side}
 	if a.IsAdmin() {
 		if c, err := r.Cookie(ViewAsCookie); err == nil {
 			if v := parseViewAs(c.Value); v != nil {
-				persona.Teams, persona.Role, persona.BitrixUserID = v.Teams, v.Role, v.BitrixUserID
+				persona.Teams, persona.Role, persona.BitrixUserID, persona.Overview, persona.CCSide = v.Teams, v.Role, v.BitrixUserID, false, ""
 				persona.ViewAs = &struct {
 					Label string `json:"label"`
 				}{v.Label}
@@ -89,6 +91,12 @@ func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actu
 	if persona.HideRefunds, err = hiddenRefunds(ctx, pool, persona); err != nil {
 		return Actual{}, Persona{}, err
 	}
+	matrix, err := sensitiveSetting.Get(ctx, pool)
+	if err != nil {
+		return Actual{}, Persona{}, err
+	}
+	a.Sensitive = groupsOf(matrix, Persona{Teams: a.Teams, Role: a.Role})
+	persona.Sensitive = groupsOf(matrix, persona)
 	return a, persona, nil
 }
 

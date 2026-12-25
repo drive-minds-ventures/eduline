@@ -1,5 +1,5 @@
-// Package workday counts working days: Monday to Friday. There is no table of public holidays yet; when there is one,
-// this is the place to skip them.
+// Package workday counts working days the way Bitrix24's robots do: Monday to Friday, without the holidays. Deadlines of
+// ours go by an office's own calendar instead: platform/workhours.
 package workday
 
 import "time"

@@ -99,6 +99,25 @@ func (c caller) sees(t task) bool {
 	return crm.IsAdmin(c.persona) || c.is(t.AssigneeID) || c.is(t.CreatedBy) || c.inTeam(t.Team)
 }
 
+// hidesStudent: a consultant's board has their whole team's tasks, but not one about a colleague's student
+// (consultants see only their own students).
+func (m *Module) hidesStudent(ctx context.Context, c caller, t task, opens map[[2]int64]bool) bool {
+	if t.EntityTypeID == nil || t.ItemID == nil || crm.IsManager(c.persona) || c.is(t.AssigneeID) || c.is(t.CreatedBy) {
+		return false
+	}
+	if team := crm.TeamByID(t.Team); team == nil || team.Workspace != "consultant" {
+		return false
+	}
+	key := [2]int64{int64(*t.EntityTypeID), *t.ItemID}
+	open, asked := opens[key]
+	if !asked {
+		_, err := m.records.TaskRecord(ctx, c.persona, *t.EntityTypeID, *t.ItemID)
+		open = err == nil
+		opens[key] = open
+	}
+	return !open
+}
+
 func (c caller) manages(t task) bool {
 	return crm.IsAdmin(c.persona) || (crm.IsManager(c.persona) && c.inTeam(t.Team))
 }
@@ -170,7 +189,7 @@ func (c caller) read(ctx context.Context, q querier, where string, args ...any) 
 }
 
 // one reads a task the caller may see; anything else is a 404.
-func (c caller) one(ctx context.Context, q querier, id, lock string) (task, error) {
+func (m *Module) one(ctx context.Context, c caller, q querier, id, lock string) (task, error) {
 	if uuid.Validate(id) != nil {
 		return task{}, httpx.ErrNotFound
 	}
@@ -178,7 +197,7 @@ func (c caller) one(ctx context.Context, q querier, id, lock string) (task, erro
 	if err != nil {
 		return task{}, err
 	}
-	if len(list) == 0 || !c.sees(list[0]) {
+	if len(list) == 0 || !c.sees(list[0]) || m.hidesStudent(ctx, c, list[0], map[[2]int64]bool{}) {
 		return task{}, httpx.ErrNotFound
 	}
 	return list[0], nil
@@ -226,8 +245,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out := []task{}
+	opens := map[[2]int64]bool{}
 	for _, t := range list {
-		if c.sees(t) {
+		if c.sees(t) && !m.hidesStudent(r.Context(), c, t, opens) {
 			out = append(out, t)
 		}
 	}
@@ -247,7 +267,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	t, err := c.one(r.Context(), m.d.DB, chi.URLParam(r, "id"), "")
+	t, err := m.one(r.Context(), c, m.d.DB, chi.URLParam(r, "id"), "")
 	if err != nil {
 		return err
 	}
@@ -504,7 +524,7 @@ func (m *Module) patch(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var out task
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		t, err := c.one(ctx, tx, chi.URLParam(r, "id"), ` for update of t`)
+		t, err := m.one(ctx, c, tx, chi.URLParam(r, "id"), ` for update of t`)
 		if err != nil {
 			return err
 		}
@@ -607,7 +627,7 @@ func (m *Module) change(w http.ResponseWriter, r *http.Request, do func(context.
 	}
 	ctx := r.Context()
 	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		t, err := c.one(ctx, tx, chi.URLParam(r, "id"), ` for update of t`)
+		t, err := m.one(ctx, c, tx, chi.URLParam(r, "id"), ` for update of t`)
 		if err != nil {
 			return err
 		}

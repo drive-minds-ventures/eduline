@@ -11,7 +11,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/orgset"
-	"github.com/drive-minds-ventures/eduline/backend/internal/platform/workday"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/workhours"
 )
 
 type querier interface {
@@ -59,7 +59,10 @@ func Deadline(ctx context.Context, q querier, et int, items []int64) (string, er
 	if err != nil {
 		return "", err
 	}
-	return workday.Add(at.In(ulaanbaatar), int(days)).Format(time.DateOnly), nil
+	// The Ulaanbaatar office's calendar: weekends and the holidays it entered don't count.
+	office, err := workhours.Load(ctx, q, workhours.MN)
+	if err != nil {
+		return "", err
+	}
+	return office.AddWorkingDays(at.In(office.Location()), int(days)).Format(time.DateOnly), nil
 }
-
-var ulaanbaatar = time.FixedZone("Asia/Ulaanbaatar", 8*60*60)

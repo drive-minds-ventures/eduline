@@ -1,5 +1,6 @@
 // Цалин: one branch's month in four steps (hours → calculate → approve → paid). The table shows each person's
 // pay; clicking a row opens how it was worked out (tiers, the contracts counted, bonus taken back for cancellations).
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, HandCoins, RotateCcw } from 'lucide-react';
@@ -7,7 +8,7 @@ import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin } from '../financeText';
 import {
-  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, saveXlsx, useEmployees,
+  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, useEmployees,
   type Branch, type FinMe, type PayLine, type Payout, type RunAnswer, type Timesheet,
 } from '../finance';
 import { hoursDiffer, useClockHours } from '../clock';
@@ -79,13 +80,14 @@ export function PayrollTab({ me }: { me: FinMe }) {
     } finally { setBusy(false); }
   };
 
+  const file = useExport(true);
   const exportXlsx = () => {
     if (!run) return;
     const head = [f.colName, f.colHours, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, w.missedCol, f.colPenalty, f.hDeduct, f.colCarriedIn, f.colGross,
       ...dedNames(run.lines), f.colNet, ...(parts.length > 1 ? parts.map((p) => p.on) : []), f.colCarriedOut, f.fCurrency];
     const rows = run.lines.map((l) => [l.name, l.timesheet.regularHours, l.timesheet.overtimeHours, l.base, l.overtime, l.bonus, l.reversal, l.additions,
       l.missedHours || 0, (l.missedPay || 0) + l.latePenalty + l.absencePenalty, l.otherDeductions, l.carriedIn || 0, l.gross, ...dedNames(run.lines).map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, ...(parts.length > 1 ? parts.map((p) => p.people[l.employeeId] ?? 0) : []), l.carriedOut || 0, l.currency]);
-    saveXlsx(`payroll-${branch}-${month}`, `${f.tabs.payroll} · ${f.branch[branch]} · ${month}`, `${f.runStatus[run.status]}${run.approvedBy ? ` · ${f.approvedBy(name(run.approvedBy), day(run.approvedAt))}` : ''}`, [head, ...rows]);
+    file.save(`payroll-${branch}-${month}`, `${f.tabs.payroll} · ${f.branch[branch]} · ${month}`, `${f.runStatus[run.status]}${run.approvedBy ? ` · ${f.approvedBy(name(run.approvedBy), day(run.approvedAt))}` : ''}`, [head, ...rows]);
   };
 
   return (
@@ -95,7 +97,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
         <MonthPicker month={month} setMonth={setMonth} />
         {run && <Badge tone={run.status === 'paid' ? 'success' : run.status === 'approved' ? 'brand' : run.status === 'draft' ? 'warning' : 'neutral'}>{f.runStatus[run.status]}</Badge>}
         <span className="grow" />
-        {run && run.lines.length > 0 && <button className="btn" onClick={exportXlsx}><Download size={16} />{f.exportPayroll}</button>}
+        {file.allowed && run && run.lines.length > 0 && <button className="btn" onClick={exportXlsx}><Download size={16} />{f.exportPayroll}</button>}
       </div>
 
       <ol className="fin-stepper">

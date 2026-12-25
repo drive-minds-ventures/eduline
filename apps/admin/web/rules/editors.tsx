@@ -5,6 +5,7 @@ import { SchoolInfoChange } from '../components/SchoolInfoParts';
 import type { OrgSetting } from '@eduline/api';
 import { DISCOUNT_EDITOR } from '../components/Discount';
 import { MONEY_EDITORS } from './money';
+import { OFFICE_EDITORS } from './officeEditors';
 
 export interface RuleEditor {
   /** The value in a line or two, for the list and the "now / new" question. */
@@ -16,6 +17,7 @@ export interface RuleEditor {
 
 export const RULE_EDITORS: Record<string, RuleEditor> = {
   ...MONEY_EDITORS,
+  ...OFFICE_EDITORS,
   get discount_window() { return DISCOUNT_EDITOR; }, // read late: Discount.tsx itself opens the rule dialog
 };
 

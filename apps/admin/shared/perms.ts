@@ -19,6 +19,10 @@ export interface Persona {
   /** A refund approver doesn't see the other side's refunds: 'kr' Seoul's service fees, 'mn' every other one (the API
    *  works it out from Settings → Rules → Refunds). */
   hideRefunds?: string;
+  /** The sensitive groups the person sees, as the API works them out from the settings; without it, the teams' defaults. */
+  sensitive?: SensitiveGroup[];
+  /** A director who sees every team's overview and lists besides the approvals (set per person in Settings → Staff). */
+  overview?: boolean;
   /** Set when an admin is viewing the dashboard as someone else. */
   viewAs?: { label: string };
 }
@@ -59,13 +63,14 @@ export function whereOk(s: Scope, r: RecordRef): boolean {
 export const editsAll = (p: Persona) => p.role === 'admin'
   || (p.role === 'manager' && TEAMS.some((t) => p.teams.includes(t.id) && (t.workspace === 'consultant' || t.id === 'mgmt')));
 
-const ALL_GROUPS: SensitiveGroup[] = ['identity', 'financial', 'credentials', 'immigration'];
+export const ALL_GROUPS: SensitiveGroup[] = ['identity', 'financial', 'credentials', 'immigration', 'property'];
 
 const key = (s: { entityTypeId: number; categoryId: number }) => `${s.entityTypeId}:${s.categoryId}`;
 
-/** A team's pipelines as this person may use them: consultants get only their own records. */
+/** A team's pipelines as this person may use them: consultants get only their own records. The Customer Center's people
+ *  share one inbox: whoever is free picks someone up. */
 export function teamScopes(p: Persona, t: Team): Scope[] {
-  const own = p.role !== 'admin' && p.role !== 'manager' && t.kind === 'consultant';
+  const own = p.role !== 'admin' && p.role !== 'manager' && t.kind === 'consultant' && t.workspace !== 'intake';
   const out: Scope[] = t.scopes.map((s) => ({ ...s, ...(own ? { own: true } : {}) }));
   if (p.role === 'manager' && t.kind === 'consultant') out.push(...peekScopes(p));
   return out;
@@ -134,11 +139,15 @@ export function canEdit(p: Persona, r: RecordRef): boolean {
 
 export function sensitiveGroupsFor(p: Persona): SensitiveGroup[] {
   if (editsAll(p)) return ALL_GROUPS;
+  if (p.sensitive) return p.sensitive;
   const out = new Set<SensitiveGroup>();
   for (const id of p.teams) for (const g of TEAMS.find((x) => x.id === id)?.sensitive || []) out.add(g);
   return [...out];
 }
 
+/** Who may take a list or a report out as a file; the server refuses the rest and writes each download down. Accountants
+ *  only their finance reports. Mirrors CanExport in crm/exports.go. */
+export const canExport = (p: Persona, finance = false) => isManager(p) || (finance && p.role === 'accountant');
 export const isManager = (p: Persona) => p.role === 'manager' || p.role === 'admin';
 /**
  * Who may confirm that a student paid their fee (a consultant pipeline's deal to its success stage, which finance
@@ -158,7 +167,7 @@ export const canChangeFee = (p: Persona) => isManager(p) || p.role === 'accounta
 export const isSeoulDeal = (r: { entityTypeId: number; categoryId?: number | null }) => r.entityTypeId === 2 && Number(r.categoryId) === 9;
 export const isAdmin = (p: Persona) => p.role === 'admin';
 /** A consultant who only sees their own students. */
-export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && !isManager(p);
+export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && t.workspace !== 'intake' && !isManager(p);
 
 /**
  * Mobile-app admin (data that lives in the app backend, not Bitrix24). Managers and admins run the app's content

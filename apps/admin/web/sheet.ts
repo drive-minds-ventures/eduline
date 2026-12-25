@@ -1,4 +1,5 @@
 // Spreadsheet logic: datasets, the built-in views, reading values, filtering, sorting, grouping, CSV.
+import { usualDays } from './stageDays';
 import { useQueries } from '@tanstack/react-query';
 import { api } from './api';
 import { daysSince, money, stageInfo, stageColor, type Row, type User, type Me } from './lib';
@@ -108,7 +109,7 @@ export function presetsFor(team: Team, portal: Portal | undefined, datasets: Dat
     }
   }
   const first = out[0]?.dataset || '2';
-  out.push({ id: 'q-long', icon: 'alarm-clock', kind: 'hand', phase: null, group: '', name: l('3+ хоног хүлээсэн', 'Waiting 3+ days', '3일 이상 대기'), dataset: first, filters: [{ field: 'DAYS_IN_STAGE', op: 'gte', value: 3 }], columns: ['PHONE', 'STAGE', 'DAYS_IN_STAGE', 'ASSIGNED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } });
+  out.push({ id: 'q-long', icon: 'alarm-clock', kind: 'hand', phase: null, group: '', name: l(`${usualDays()}+ хоног хүлээсэн`, `Waiting ${usualDays()}+ days`, `${usualDays()}일 이상 대기`), dataset: first, filters: [{ field: 'DAYS_IN_STAGE', op: 'gte', value: usualDays() }], columns: ['PHONE', 'STAGE', 'DAYS_IN_STAGE', 'ASSIGNED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } });
   return out;
 }
 

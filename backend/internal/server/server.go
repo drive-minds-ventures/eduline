@@ -112,7 +112,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
 		staff.New(d, crmMod),
-		calendar.New(d, notif, activity),
+		calendar.New(d, notif, activity, crmMod),
 		crmMod,               // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,                  // the staff dashboard's accounting, under /admin/v1/finance
 		ktMod,                // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent

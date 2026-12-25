@@ -2,6 +2,7 @@
 // or given an "until" day); offers are messages to students with a KT number; the commission report is for admins and
 // accounting; settings are read by the KT agent and changed by admins, and the pay-to account changes only through a
 // logged request that waits 24 hours (and a second admin's approval when there are two or more).
+import { useExport } from '../exports';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Download, Pencil, Plus, Send, X } from 'lucide-react';
@@ -9,7 +10,6 @@ import { api } from '../api';
 import { Badge, Callout, Card, EmptyState, Modal, Segmented, Skeleton, Stat, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import { useKtT } from '../ktText';
-import { saveXlsx } from '../finance';
 import {
   K, PLAN_KINDS, feeText, localNumber, money, seoulToday, whenText, won,
   useKtCommission, useKtOffers, useKtPayTo, useKtPlans, useKtSettings,
@@ -291,6 +291,7 @@ function OfferComposer() {
 
 export function CommissionTab() {
   const k = useKtT();
+  const file = useExport(true);
   const [from, setFrom] = useState(`${seoulToday().slice(0, 7)}-01`);
   const [to, setTo] = useState(seoulToday());
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to;
@@ -300,11 +301,11 @@ export function CommissionTab() {
     if (!r) return;
     const rows: (string | number)[][] = [[k.colStudent, k.colNumber, k.colPlan, k.colStatus, k.colSignedOn, k.colCommission, k.commissionCurrency]];
     for (const it of r.items) rows.push([it.student, localNumber(it.koreanNumber), it.plan || '', k.status[it.status] || it.status, it.signedOn, it.amount ?? '', it.currency || '']);
-    saveXlsx(`kt-commission-${r.from}-${r.to}`, `${k.title} · ${k.tabs.commission}`, `${r.from} – ${r.to}`, rows);
+    file.save(`kt-commission-${r.from}-${r.to}`, `${k.title} · ${k.tabs.commission}`, `${r.from} – ${r.to}`, rows);
   };
   return (
     <Card title={k.tabs.commission} count={r ? r.items.length : undefined}
-      actions={r && r.items.length > 0 ? <button className="btn btn-sm" onClick={exportXlsx}><Download size={14} />{k.export}</button> : undefined}>
+      actions={file.allowed && r && r.items.length > 0 ? <button className="btn btn-sm" onClick={exportXlsx}><Download size={14} />{k.export}</button> : undefined}>
       <div className="stack card-note">
         <p className="muted small">{k.reportHint}</p>
         <div className="row-actions">

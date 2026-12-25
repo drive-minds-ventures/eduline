@@ -1,3 +1,4 @@
+import { isLate } from '../stageDays';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from 'lucide-react';
@@ -59,7 +60,7 @@ export function WorkRow({ r, aside, action, showPipeline, below, also, sub, tag,
         </div>
         <div className="wrow-stage">
           <StageBadge info={info} showStep />
-          {note ?? (showDays(r) && <span className={`wrow-days ${d >= 7 ? 'text-warning' : ''}`}>{t.days(d)}</span>)}
+          {note ?? (showDays(r) && <span className={`wrow-days ${isLate(r.stageId, d) ? 'text-warning' : ''}`}>{t.days(d)}</span>)}
         </div>
         <div className="wrow-aside" onClick={(e) => { if (action === undefined) return; e.stopPropagation(); }}>{aside}</div>
         <div className="wrow-action" onClick={(e) => { if (action !== undefined) e.stopPropagation(); }}>{action ?? <ChevronRight size={18} className="muted" aria-hidden />}</div>
@@ -82,7 +83,7 @@ export function WorkRow({ r, aside, action, showPipeline, below, also, sub, tag,
                     : <span className="wrow-tag">{pipelineShort(portal, x.entityTypeId, x.categoryId)}</span>}
                 </button>
                 <StageBadge info={xi} showStep />
-                <span className={`wrow-days ${xd >= 7 ? 'text-warning' : ''}`}>{showDays(x) ? t.days(xd) : ''}</span>
+                <span className={`wrow-days ${isLate(x.stageId, xd) ? 'text-warning' : ''}`}>{showDays(x) ? t.days(xd) : ''}</span>
                 <span className="wrow-also-next" onClick={(e) => e.stopPropagation()}><NextAction r={x} /></span>
               </li>
             );

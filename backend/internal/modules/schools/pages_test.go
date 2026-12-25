@@ -228,6 +228,10 @@ func TestEditSchoolRequirements(t *testing.T) {
 		}
 	}
 
+	e.do("GET", "/admin/v1/schools/export", nil, 403) // an editor; only managers and admins take lists out
+	boss, _ := e.env.SeedStaff(t, auth.RoleEditor)
+	e.env.SetDashboard(t, boss, "manager", "d2mn")
+	e.tok = e.env.Token(t, boss)
 	out := e.do("GET", "/admin/v1/schools/export", nil, 200)
 	if n := len(out["schools"].([]any)); n < 77 {
 		t.Fatalf("export: %d schools", n)

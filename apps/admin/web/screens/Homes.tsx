@@ -38,6 +38,8 @@ import { UpcomingFold } from './Calendar';
 import { laterPipeline, useAlerts, type Alert } from '../journey';
 import { useJT, type JourneyText } from '../journeyText';
 import { ServiceMoney } from '../components/ServiceMoney';
+import { FeedbackFold } from '../components/Feedback';
+import { isLate, lateClass } from '../stageDays';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 
@@ -67,7 +69,6 @@ interface Followups {
 }
 
 const isDeal = (r: Row) => r.entityTypeId === 2;
-const STALE_DAYS = 7;
 const TOP = 5;
 
 type Rec = { entityTypeId: number; id: number };
@@ -244,6 +245,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
 
       <div className="folds">
         <UpcomingFold team={team} mine Fold={Fold} />
+        <FeedbackFold Fold={Fold} />
         {rows.length > 0 && (
           <Fold title={t.stageSpread} hint={ux.studentCount(countStudents(rows))}>
             <div className="fold-cards">
@@ -295,7 +297,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
 }
 
 /** The overview's four numbers, counted in students (one student can have a deal and several smart-process items):
- *  open, new this week, moved this week, and deals with no move for STALE_DAYS. The manager sees the team's, a
+ *  open, new this week, moved this week, and deals with no move for too long (stageDays.ts). The manager sees the team's, a
  *  consultant their own. */
 export function weekStats(rows: Row[]) {
   const week = Date.now() - 7 * 864e5;
@@ -304,7 +306,7 @@ export function weekStats(rows: Row[]) {
     fresh: countStudents(rows.filter((r) => Date.parse(r.createdTime || '') >= week)),
     moved: countStudents(rows.filter((r) => Date.parse(r.movedTime || '') >= week)),
     // Waiting only means something in the deal phase; SPA timing follows university deadlines instead
-    stale: countStudents(rows.filter((r) => isDeal(r) && daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS)),
+    stale: countStudents(rows.filter((r) => isDeal(r) && isLate(r.stageId, daysSince(r.movedTime || r.updatedTime)))),
   };
 }
 
@@ -353,7 +355,7 @@ function StageBars({ rows, portal, onPick, title, count, actions, className }: {
     const m = new Map<string, { n: number; stale: number }>();
     for (const r of rows) {
       const g = m.get(r.stageId) || { n: 0, stale: 0 };
-      g.n++; if (daysSince(r.movedTime || r.updatedTime) >= 7) g.stale++;
+      g.n++; if (isLate(r.stageId, daysSince(r.movedTime || r.updatedTime))) g.stale++;
       m.set(r.stageId, g);
     }
     return [...m.entries()].map(([id, g]) => ({ id, ...g, info: stageInfo(portal, id) }))
@@ -474,16 +476,16 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const rows = q.data?.rows || [];
   const week = Date.now() - 7 * 864e5;
   const people = useMemo(() => {
-    const m = new Map<number, { id: number; active: Set<string>; stale: Set<string>; moved: Set<string>; oldest: number }>();
+    const m = new Map<number, { id: number; active: Set<string>; stale: Set<string>; moved: Set<string>; oldest: number; tone: string }>();
     for (const r of rows) {
       const id = r.assignedById || 0;
-      const p = m.get(id) || { id, active: new Set(), stale: new Set(), moved: new Set(), oldest: 0 };
+      const p = m.get(id) || { id, active: new Set(), stale: new Set(), moved: new Set(), oldest: 0, tone: 'muted' };
       const d = isDeal(r) ? daysSince(r.movedTime || r.updatedTime) : 0;
       const k = studentKey(r);
-      p.active.add(k); if (d >= STALE_DAYS) p.stale.add(k); if (Date.parse(r.movedTime || '') >= week) p.moved.add(k); p.oldest = Math.max(p.oldest, d);
+      p.active.add(k); if (isDeal(r) && isLate(r.stageId, d)) p.stale.add(k); if (Date.parse(r.movedTime || '') >= week) p.moved.add(k); if (d > p.oldest) { p.oldest = d; p.tone = lateClass(r.stageId, d) || 'muted'; }
       m.set(id, p);
     }
-    return [...m.values()].map((p) => ({ id: p.id, active: p.active.size, stale: p.stale.size, moved: p.moved.size, oldest: p.oldest }))
+    return [...m.values()].map((p) => ({ id: p.id, active: p.active.size, stale: p.stale.size, moved: p.moved.size, oldest: p.oldest, tone: p.tone }))
       .sort((a, b) => b.stale - a.stale || b.active - a.active);
   }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const longest = rows.filter(isDeal).sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)).slice(0, 8);
@@ -514,7 +516,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
                   <td className="num">{p.active}</td>
                   <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
                   <td className="num">{p.moved}</td>
-                  <td><span className={p.oldest >= 14 ? 'text-danger' : p.oldest >= 7 ? 'text-warning' : 'muted'}>{t.days(p.oldest)}</span></td>
+                  <td><span className={p.tone}>{t.days(p.oldest)}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -523,6 +525,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       </Card>
       <div className="folds">
         {team.workspace === 'consultant' && <UpcomingFold team={team} Fold={Fold} />}
+        <FeedbackFold Fold={Fold} />
         {longest.length > 0 && (
           <Fold title={t.longestDeals}>
             <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />
@@ -553,19 +556,12 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
 }
 
 // =====================================================================================
-// Queue teams: payments, KT phones, intake. "What's waiting for me, oldest first?"
+// Queue teams: payments, KT phones. "What's waiting for me, oldest first?"
 // =====================================================================================
 const AMOUNT_FIELDS = ['UF_CRM_1787839771845'];
 const FEE_TYPE_FIELDS = ['UF_CRM_1789377157591', 'UF_CRM_1787840057199'];
 /** Хөнгөлөлт % (Урамшуулал): D2 Korea's discount, which replaced its fee-type list */
 const DISCOUNT_FIELD = 'UF_CRM_1795152770637';
-/** Customer Center: what the caller asked about. The type, then the matching topic list, then the note. */
-const INQUIRY_TYPE = 'UF_CRM_1779951654';
-const INQUIRY_TOPICS = ['UF_CRM_1779951697', 'UF_CRM_1779951728', 'UF_CRM_1779951760', 'UF_CRM_1779951784', 'UF_CRM_1779951833'];
-const INTAKE_ROUTES = [
-  { stage: 'C1:UC_FIUPZ1', label: 'D2' }, { stage: 'C1:UC_Z57UA5', label: 'D4' }, { stage: 'C1:UC_VYB9IX', label: 'KR' },
-];
-
 /** "4. Нягтлан буцаах": the money goes back to the student, so nothing here was "paid" by them. */
 export const isRefund = (r: Pick<Row, 'entityTypeId'>) => r.entityTypeId === SP.REFUND;
 
@@ -593,17 +589,15 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const portal = usePortal().data;
   const users = useUsers().data;
   const [stage, setStage] = useState<string>('');
-  const [mine, setMine] = useState(false);
   const open = useOpenRecord();
   const ws = team.workspace;
   const columns = useMemo(() => {
     if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD, ...REFUND_AMOUNT];
     if (ws === 'approvals') return REFUND_AMOUNT;
-    if (ws === 'intake') return [INQUIRY_TYPE, ...INQUIRY_TOPICS, 'COMMENTS'];
     return [];
   }, [ws]);
   // The list shows the longest wait first, so when it is too long to load whole those are the ones to load
-  const query = qs({ team: team.id, columns: columns.join(','), mine, oldest: 1 });
+  const query = qs({ team: team.id, columns: columns.join(','), oldest: 1 });
   const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: 60_000 });
   // Whoever says they paid comes first: that money can be checked now
   const rows = useMemo(() => [...(q.data?.rows || [])].sort((a, b) => Number(!!b.fee?.saidAt) - Number(!!a.fee?.saidAt) || daysSince(b.movedTime) - daysSince(a.movedTime)), [q.data]);
@@ -614,7 +608,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     return [...m.entries()].map(([id, n]) => ({ id, n, info: stageInfo(portal, id) }))
       .sort((a, b) => (a.info.pipeline?.categoryId ?? 0) - (b.info.pipeline?.categoryId ?? 0) || (a.info.stage?.sort ?? 0) - (b.info.stage?.sort ?? 0));
   }, [rows, portal]);
-  const isLong = (r: Row) => daysSince(r.movedTime) >= 3;
+  const isLong = (r: Row) => isLate(r.stageId, daysSince(r.movedTime));
   const feeWords = useFeeText();
   const said = ws === 'payments' ? rows.filter((r) => r.fee?.saidAt).length : 0;
   const shown = stage === 'long' ? rows.filter(isLong) : stage === 'said' ? rows.filter((r) => r.fee?.saidAt) : stage ? rows.filter((r) => r.stageId === stage) : rows;
@@ -648,19 +642,12 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     payments: { title: t.paymentsTitle, lead: t.paymentsLead, list: t.listPayments },
     documents: { title: '', lead: '', list: '' }, // has its own page (Documents.tsx)
     phones: { title: t.phonesTitle, lead: t.phonesLead, list: t.listPhones },
-    intake: { title: t.intakeTitle, lead: t.intakeLead, list: t.listIntake },
+    intake: { title: '', lead: '', list: '' }, // its own screen (Customers.tsx)
     schools: { title: t.schoolsTitle, lead: t.schoolsLead, list: t.listSchools },
     collateral: { title: t.collateralTitle, lead: t.collateralLead, list: t.listCollateral },
     approvals: { title: t.approvalsTitle, lead: t.approvalsLead, list: t.listApprovals },
     consultant: { title: '', lead: '', list: '' },
   }[ws];
-  const enumLabel = (r: Row, code: string) => {
-    const v = r.values?.[code];
-    if (v === undefined || v === null || v === '') return '';
-    return fieldDef(portal, r.entityTypeId, code)?.items?.find((x) => x.id === String(v))?.value || '';
-  };
-  // Who a request belongs to matters only when the list mixes people
-  const mixedOwners = new Set(rows.map((r) => r.assignedById)).size > 1;
 
   const amountOf2 = (r: Row) => { const [n, cur] = amountOf(r); return n ? (cur ? `${n}|${cur}` : n) : undefined; };
   // A changed contract (components/ChangeSchool.tsx): what was paid before counts, or partly goes back
@@ -689,32 +676,11 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       if (c) return <div className="aside-stack"><b className="tnum">{money(`${c.back || c.due}|${amountOf(r)[1]}`)}</b><span className="muted small">{c.back ? sw.giveBack : sw.left}</span></div>;
       return <div className="aside-stack"><b className="tnum">{money(amount)}</b>{fee && <span className="muted small">{fee}</span>}</div>;
     }
-    if (ws === 'intake' && mixedOwners) return <span className="muted small">{users?.find((u) => u.id === r.assignedById)?.name}</span>;
     return null;
   };
-  const sub = (r: Row) => {
-    if (ws !== 'intake') return undefined;
-    const type = enumLabel(r, INQUIRY_TYPE);
-    const topic = INQUIRY_TOPICS.map((c) => enumLabel(r, c)).find(Boolean);
-    const note = String(r.values?.COMMENTS || '').replace(/<[^>]+>|\[[^\]]+\]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!type && !topic && !note) return null;
-    return <span className="inquiry">{type && <b>{type}</b>}{topic && <span>{type ? ' › ' : ''}{topic}</span>}{note && <span className="inquiry-note">{(type || topic) ? ' · ' : ''}“{note.length > 90 ? `${note.slice(0, 90)}…` : note}”</span>}</span>;
-  };
-
   const action = (r: Row) => {
     const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
     if (!pipe || !r.canEdit) return undefined;
-    if (ws === 'intake') {
-      return (
-        <div className="row-actions route-actions">
-          <div className="route-group" role="group" aria-label={t.routeLabel}>
-            <span className="route-label">{t.routeLabel}</span>
-            {INTAKE_ROUTES.map((x) => <QuickMove key={x.stage} r={r} stageId={x.stage} label={x.label} tone="default" />)}
-          </div>
-          <QuickMove r={r} stageId="C1:WON" label={t.informed} tone="default" />
-        </div>
-      );
-    }
     // Every button below gives Bitrix24 the answer its own trigger waits for (the number and fee, "Материал бүрэн",
     // the fee date), so the robots behind the stage send the right e-mails (shared/process.ts).
     if (ws === 'phones' && pipe.stages.some((s) => s.semantics === 'success') && r.stageId.endsWith(':NEW')) {
@@ -766,8 +732,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       {ws === 'payments' && <UnpaidList me={me} />}
       {ws === 'approvals' && <AwaySwitch />}
       {(ws === 'payments' || ws === 'approvals') && <ServiceMoney />}
-      <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
-        actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
+      <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}>
         {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}
         {(stages.length > 1 || said > 0 || (long > 0 && long < rows.length)) && (
           <>
@@ -810,10 +775,11 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
         )}
         <ListNote lists={[q.data]} />
         {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
-          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline tag={ws === 'payments' && <FeeBadge fee={r.fee} />} sub={sub(r)} aside={aside(r)} action={action(r)} />}
+          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline tag={ws === 'payments' && <FeeBadge fee={r.fee} />} aside={aside(r)} action={action(r)} />}
             empty={<CaughtUp>{t.allClear}</CaughtUp>} />
         )}
       </Card>
+      {(ws === 'approvals' || ws === 'collateral') && <div className="folds"><FeedbackFold Fold={Fold} record={ws === 'collateral'} /></div>}
     </div>
   );
 }

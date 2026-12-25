@@ -65,12 +65,16 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
-	weekAgo := time.Now().Add(-7 * 24 * time.Hour)
+	days, err := stageDaysSetting.Get(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
 	out := make([]workRow, 0, len(list.Rows))
 	for _, r := range list.Rows {
 		wr := workRow{Row: r}
-		if t, err := time.Parse(time.RFC3339, str(r.UpdatedTime)); err == nil && t.Before(weekAgo) {
-			wr.Stale = true
+		if t, err := time.Parse(time.RFC3339, str(r.UpdatedTime)); err == nil {
+			limit := days.of(r.StageID)
+			wr.Stale = limit > 0 && time.Since(t) > time.Duration(limit)*24*time.Hour
 		}
 		out = append(out, wr)
 	}

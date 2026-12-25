@@ -291,7 +291,7 @@ func setFormRules(f *advisorForm) {
 // Both the signed-in person and their active persona must be allowed the whole answer set.
 func canReviewForm(ctx context.Context, fields []formQuestion) bool {
 	a := actualFrom(ctx)
-	actual := SensitiveGroupsFor(Persona{Role: a.Role, Teams: a.Teams})
+	actual := SensitiveGroupsFor(Persona{Role: a.Role, Teams: a.Teams, Sensitive: a.Sensitive})
 	visible := SensitiveGroupsFor(personaFrom(ctx))
 	for _, q := range fields {
 		group := formGroup(q)

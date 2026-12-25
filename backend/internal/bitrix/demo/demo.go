@@ -996,18 +996,33 @@ var moveTo = map[string]string{
 	"DT1038_51:SUCCESS": "DT1038_53:NEW", "DT1038_53:SUCCESS": "DT1038_55:NEW",
 }
 
+// customerTo: the customer centre's hand-over stages, whose robots (463, 635, 637) copy the deal to the team.
+var customerTo = map[string]string{"C1:UC_VYB9IX": "C9:PREPARATION", "C1:UC_Z57UA5": "C5:NEW", "C1:UC_FIUPZ1": "C7:NEW"}
+
 func (p *Portal) nextPipeline(et int, it record) {
 	if p.copyRobotsOff {
 		return
 	}
+	var cat int
 	stage := jsStr(it["stageId"])
+	if et == 2 {
+		if to := customerTo[stage]; to != "" {
+			f := maps.Clone(it)
+			for _, k := range []string{"id", "createdTime", "updatedTime"} {
+				delete(f, k)
+			}
+			copied := p.add(2, f)
+			_, _ = fmt.Sscanf(to, "C%d:", &cat)
+			copied["categoryId"], copied["stageId"], copied["movedTime"] = cat, to, p.nowISO()
+		}
+		return
+	}
 	to, isCopy := copyTo[stage]
 	if !isCopy {
 		if to = moveTo[stage]; to == "" {
 			return
 		}
 	}
-	var cat int
 	if _, err := fmt.Sscanf(to, "DT%d_%d:", &et, &cat); err != nil {
 		return
 	}

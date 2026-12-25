@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -125,6 +126,13 @@ func (m *Module) adminUndo(w http.ResponseWriter, r *http.Request) error {
 // GET /admin/v1/schools/export: every school with its pages and required papers, as one JSON file. School data only:
 // nothing about students or staff.
 func (m *Module) adminExport(w http.ResponseWriter, r *http.Request) error {
+	a, p, err := crm.LoadPersona(r.Context(), m.d.DB, r)
+	if err != nil {
+		return err
+	}
+	if !crm.CanExport(p, false) {
+		return crm.ErrExport
+	}
 	var schools json.RawMessage
 	if err := m.d.DB.QueryRow(r.Context(), `
 		select coalesce(jsonb_agg(jsonb_build_object('slug', s.slug, 'name', s.name, 'nameKo', s.name_ko, 'city', s.city, 'kind', s.kind,
@@ -136,6 +144,13 @@ func (m *Module) adminExport(w http.ResponseWriter, r *http.Request) error {
 				from app.school_requirements q where q.school_id = rs.school_id and q.degree = rs.degree), '[]'))
 				from app.school_requirement_sets rs where rs.school_id = s.id), '{}')) order by s.slug), '[]')
 		from app.schools s`).Scan(&schools); err != nil {
+		return err
+	}
+	var list []json.RawMessage
+	if err := json.Unmarshal(schools, &list); err != nil {
+		return err
+	}
+	if err := crm.LogExport(r.Context(), m.d.DB, a, p, "Их сургуулиуд", "json", len(list), false); err != nil {
 		return err
 	}
 	now := time.Now().UTC()

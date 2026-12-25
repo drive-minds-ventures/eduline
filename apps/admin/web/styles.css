@@ -3267,3 +3267,68 @@ button.swap-row { cursor: pointer; }
   .jtabs button { flex: 0 0 104px; }
   .jrow { flex-wrap: wrap; padding: 10px 14px; }
 }
+/* Customer centre, complaints and thanks (screens/Customers.tsx, components/Feedback.tsx) */
+.cc-list, .fb-list { list-style: none; margin: 0; padding: 0; }
+.cc-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 14px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.cc-row:first-child { border-top: 0; }
+.fold .cc-row { padding: 10px 12px; }
+.cc-who { display: grid; gap: 2px; min-width: 0; }
+.cc-who > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-who svg { vertical-align: -2px; }
+.cc-wait { font-size: 13px; font-weight: 600; color: var(--text-2); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.cc-wait.today-late { color: var(--danger); }
+.cc-take { border-color: var(--brand); color: var(--brand); }
+.cc-late { margin: 0; padding: 0 20px 10px; color: var(--danger); font-weight: 600; font-size: 14px; }
+.cc-old { padding: 4px 8px; }
+.cc-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cc-contact > :last-child { margin-left: auto; }
+.cc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-chip, .cc-end { font: inherit; font-size: 14px; min-height: 38px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; }
+.cc-chip:hover, .cc-end:hover { border-color: var(--brand); }
+.cc-chip.on, .cc-end.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand); font-weight: 620; }
+.cc-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cc-end { min-height: 48px; font-weight: 600; }
+.cc-next { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.fb { padding: 4px 10px; }
+.fb-list { display: grid; gap: 12px; }
+.fb-list p { margin: 4px 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .cc-row { grid-template-columns: auto minmax(0, 1fr) auto; padding: 12px 14px; }
+  .cc-wait { grid-column: 2; grid-row: 2; justify-self: start; padding-left: 0; }
+  .cc-wait.today-late { padding-left: 10px; }
+}
+
+/* Editors of the shaped settings (rules/officeEditors.tsx) */
+.rule-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.rule-lines b { margin-right: 4px; }
+.rule-line { display: flex; align-items: end; gap: 8px; margin-bottom: 6px; }
+.rule-line .form-row { margin: 0; }
+.rule-line .grow { flex: 1; min-width: 0; }
+.rule-add { justify-self: start; align-self: start; width: max-content; }
+.rule-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; max-width: 460px; }
+.rule-matrix th, .rule-matrix td { padding: 9px 10px; white-space: normal; text-align: center; }
+.rule-matrix th:first-child, .rule-matrix td:first-child { text-align: left; }
+.rule-phase { display: grid; gap: 6px; }
+.rule-phase h3 { font-size: 14px; margin: 8px 0 2px; display: flex; align-items: center; gap: 8px; }
+.rule-fold { border: 1px solid var(--border); border-radius: 10px; }
+.rule-fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.rule-fold[open] .rule-chev { transform: rotate(90deg); }
+.rule-own-n { margin-left: auto; font-size: 13px; color: var(--brand); font-weight: 600; }
+.rule-pipe { padding: 4px 12px 12px; }
+.rule-stage { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 8px; font-size: 14px; border-left: 3px solid transparent; }
+.rule-stage > span:first-child { flex: 1; min-width: 0; color: var(--text-2); }
+.rule-own { border-left-color: var(--brand); }
+.rule-own > span:first-child { color: var(--text); font-weight: 600; }
+.rule-stage input { width: 64px; text-align: right; }
+.rule-days { width: 80px; }
+@media (max-width: 640px) { .rule-line { flex-wrap: wrap; } }
+/* Dates a team shares, on the student's card (components/TeamDates.tsx) */
+.td-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.td-list li { display: flex; align-items: center; gap: 10px; }
+.td-list b { white-space: nowrap; }
+.td-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rule-line input[type='date'] { width: 160px; flex: none; }
+.rule-line input.grow { flex: 1 1 0; width: auto; }
+.cal-actions { display: flex; align-items: center; gap: 10px; }
+.cal-actions > * { flex: none; }
+@media (max-width: 640px) { .cal-actions { flex-wrap: wrap; } }

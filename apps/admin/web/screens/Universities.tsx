@@ -1,6 +1,7 @@
 // University lists: who applied where in an intake, and how it went (it replaces management's Google Sheet, one tab per
 // university). First every university (or consultant) with its counts, then one list. What a student's card says comes
 // in locked; the blanks are filled in here, one question at a time if people like. Windows: UniversityForms.tsx.
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ChevronLeft, ChevronRight, ClipboardPaste, FileSpreadsheet, Lock, School, UserPlus } from 'lucide-react';
@@ -153,7 +154,8 @@ function List({ rows, me, all, staff, schools, intake, by, x }: {
   const which = (r: UniRow) => whichApplication(rows, r, x.o.round);
   const showPerson = all && by === 'school';
   const current = editing ? rows.find((r) => r.key === editing) : undefined;
-  const canExcel = by === 'school' && !!rows[0]?.school && rows.some((r) => r.canEdit) && !!intake;
+  const mayTake = useExport().allowed;
+  const canExcel = by === 'school' && !!rows[0]?.school && rows.some((r) => r.canEdit) && !!intake && mayTake;
 
   return (
     <>

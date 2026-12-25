@@ -33,6 +33,25 @@ still exists. If the contract one doesn't, nobody can sign, and Тохиргоо
 renamed stage needs nothing. Making the contract file, its e-mails, the invoice and the fee step still go by the stage IDs
 in the code: replacing 4.1 or 4.2 needs a developer too.
 
+### The customer centre: before anyone has a consultant
+
+People who wrote on Facebook, called or walked in wait in CUSTOMER CENTER (`C1`) and show on **Харилцагч**, as two lists.
+Nothing here reaches the student's app until the deal is in a team's pipeline.
+
+| List | Who comes in | Goes to |
+|---|---|---|
+| Монгол | "Eduline LLC", "Eduline Language Center", phone calls, walk-ins, and any channel nobody has set | D2 Монгол, D4, Сургалт |
+| Сөүл | "Eduline SEOUL", and callers registered by hand | D2 Солонгос |
+
+1. Someone presses «Би авъя» (ours only: `app.customer_intakes`; no stage moves).
+2. They note the service or level, the goal and a note. The words go to the deal's comment.
+3. «Зөвлөгөө авна»: team and consultant. The deal moves to the C1 transfer stage and is copied to the team's pipeline with
+   that consultant. Сургалт has no transfer stage in C1, so its deal is made directly and the C1 deal is closed as won.
+   «Зөвхөн асуулт байсан»: closed with a reason, as won or lost.
+
+Over 60 office minutes without an answer turns red. After 7 quiet days a chat moves to «Хуучин чат»; its stage in Bitrix24
+stays. ХҮЛЭЭЛГЭ and ТОДРУУЛГА have no working robots and nobody has to use them; deals in them show with the stage's name.
+
 ### Who the app links to a card
 
 - A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such
@@ -311,7 +330,9 @@ stage in Bitrix24 is silent until it is added, or picked as the consultation or 
 
 The dashboard's tags follow the same table: "Сурагчаас хүлээж байна" where the app says "Таны ээлж", "Хүлээж буй" where the
 school or the embassy has to answer, "Таны ээлж" where it is Eduline's work (`apps/admin/shared/turns.ts`, checked against
-`crm/spa_steps.go` by `TestTurnsMatchTheApp`). After 7 days in a stage the tag is "Удааширсан" whoever it waits for.
+`crm/spa_steps.go` by `TestTurnsMatchTheApp`). After too many days in
+a stage the tag is "Удааширсан" whoever it waits for: 7, or the stage's own number (Тохиргоо → Дүрэм,
+`times.stage_days`; 0 = never, for stages where students stay for months).
 
 ## 3. Key dates (Чухал огноо)
 

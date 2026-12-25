@@ -22,7 +22,12 @@ type Persona struct {
 	// HideRefunds: a refund approver doesn't see the other side's refunds: "kr" Seoul's service fees, "mn" every other
 	// one, "" nothing hidden (platform/approvers).
 	HideRefunds string `json:"hideRefunds,omitempty"`
-	ViewAs      *struct {
+	// Sensitive: the groups of sensitive fields the person sees, from the settings (access.go). nil = the teams' defaults.
+	Sensitive []string `json:"sensitive,omitempty"`
+	// Overview: a director who sees every team's overview and lists, not only what waits for their approval.
+	Overview bool   `json:"overview,omitempty"`
+	CCSide   string `json:"-"` // which customer centre list they work, when an admin said so (CustomerSides)
+	ViewAs   *struct {
 		Label string `json:"label"`
 	} `json:"viewAs,omitempty"`
 }
@@ -38,7 +43,7 @@ type RecordRef struct {
 	Values map[string]any
 }
 
-var allGroups = []string{"identity", "financial", "credentials", "immigration"}
+var allGroups = []string{"identity", "financial", "credentials", "immigration", "property"}
 
 func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
 
@@ -86,9 +91,10 @@ func isFeePipeline(et, cat int) bool {
 	return et == 2 && ok
 }
 
-// teamScopes is a team's pipelines as this person may use them: consultants get only their own records.
+// teamScopes is a team's pipelines as this person may use them: consultants get only their own records. The Customer
+// Center's people share one inbox: whoever is free picks someone up.
 func teamScopes(p Persona, t *Team) []Scope {
-	own := p.Role != RoleAdmin && p.Role != RoleManager && t.Kind == "consultant"
+	own := p.Role != RoleAdmin && p.Role != RoleManager && t.Kind == "consultant" && t.Workspace != "intake"
 	out := make([]Scope, 0, len(t.Scopes))
 	for _, s := range t.Scopes {
 		s.Own = own
@@ -264,6 +270,9 @@ func CanEdit(p Persona, r RecordRef) bool {
 func SensitiveGroupsFor(p Persona) []string {
 	if EditsAll(p) {
 		return slices.Clone(allGroups)
+	}
+	if p.Sensitive != nil {
+		return slices.Clone(p.Sensitive)
 	}
 	out := []string{}
 	for _, id := range p.Teams {

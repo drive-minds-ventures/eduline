@@ -1,6 +1,7 @@
 // Training Phase 1 CRM (/flow/deal inside surgalt):
 // 4-stage Postgres admissions & re-enrollment funnel (reusing .jtabs, .lanes, .lane-stage, .today-row).
 // Managers/admins can toggle to the legacy Bitrix24 C3 FlowScreen in place without double headers.
+import { usualDays } from '../stageDays';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -197,7 +198,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
     for (const r of originFiltered) {
       const g = m.get(r.stage)!;
       g.n += 1;
-      if (r.waitDays != null && r.waitDays >= 7) g.stale += 1;
+      if (r.waitDays != null && r.waitDays >= usualDays()) g.stale += 1;
       if (r.returning) g.returning += 1;
       if (r.stage === 'payment' && !r.s.paidAt && r.s.paymentReportedAt) g.reported += 1;
     }

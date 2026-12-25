@@ -11,11 +11,15 @@ export const APP_ROLES: AppRole[] = ['viewer', 'consultant', 'editor', 'admin'];
 export interface StaffRow {
   id: string; email: string; name: string; teams: string; role: Role; bitrix_user_id: number | null;
   active: number; lang: string | null; appRole?: AppRole;
+  /** Which customer centre list: '' = by team. */
+  ccSide: string;
+  /** What a director sees besides what waits for approval. */
+  directorAccess: string;
 }
 
 interface GoMember {
   id: string; email: string; name: string; role: AppRole; dashboardRole: Role; teams: string[];
-  bitrixUserId: number | null; lang: string | null; active: boolean;
+  bitrixUserId: number | null; lang: string | null; active: boolean; ccSide: string; directorAccess: string;
 }
 
 /** The staff list: the Go API's staff members (GET /admin/v1/staff, admins only). */
@@ -24,7 +28,7 @@ export async function loadStaff(): Promise<{ staff: StaffRow[] }> {
   return {
     staff: r.staff.map((m) => ({
       id: m.id, email: m.email, name: m.name, teams: m.teams.join(','), role: m.dashboardRole, bitrix_user_id: m.bitrixUserId,
-      active: m.active ? 1 : 0, lang: m.lang, appRole: m.role,
+      active: m.active ? 1 : 0, lang: m.lang, appRole: m.role, ccSide: m.ccSide, directorAccess: m.directorAccess,
     })),
   };
 }

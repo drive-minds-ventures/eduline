@@ -1,13 +1,14 @@
 // The cash report (Орсон, гарсан мөнгө): money that actually moved, by the day it moved, beside the income report
 // (which stays by signing date). Fees confirmed in the dashboard, paid budget requests and paid payrolls land here by
 // themselves; accountants record the rest (fees paid in Mongolia, refunds, other) and void wrong lines with a reason.
+import { useExport } from '../exports';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Plus } from 'lucide-react';
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useToast } from '../components/ui';
 import { useFin } from '../financeText';
-import { F, PAY_METHODS, branchCurrency, branchToday, fmt, saveXlsx, type Branch, type PayMethod, type FinMe, type Payment, type PaymentTotal } from '../finance';
+import { F, PAY_METHODS, branchCurrency, branchToday, fmt, type Branch, type PayMethod, type FinMe, type Payment, type PaymentTotal } from '../finance';
 
 function useRun() {
   const qc = useQueryClient();
@@ -40,7 +41,8 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
   const names = q.data?.names || {};
   const who = (id: string | null) => (id ? names[id] || '' : '');
   const signed = (p: Payment) => (p.direction === 'out' ? -p.amount : p.amount);
-  const download = () => saveXlsx(`cash-${from}-${to}`, f.rep.cash, subtitle, [
+  const file = useExport(true);
+  const download = () => file.save(`cash-${from}-${to}`, f.rep.cash, subtitle, [
     [f.colDate, f.colBranch, f.colDirection, f.colCategory, f.colDesc, f.payMethod, f.payRef, '№', 'Bitrix24', f.colAmount, f.colCurrency, f.payBy, f.payVoided],
     ...rows.map((p) => [p.paidOn, f.branch[p.branch], p.direction === 'in' ? f.payIn : f.payOut, f.payKind[p.kind] || p.kind, p.description, f.pm[p.method] || p.method,
       p.reference, p.invoiceRef ?? '', p.bitrixDealId ?? '', signed(p), p.currency, who(p.createdBy), p.voidedAt ? `${p.voidedAt.slice(0, 10)} ${p.voidReason}` : '']),
@@ -59,7 +61,7 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
         <label className="check-row small"><input type="checkbox" checked={voided} onChange={(e) => setVoided(e.target.checked)} /> {f.payShowVoided}</label>
         <span className="grow" />
         {canAdd && <button className="btn" onClick={() => setAdding(true)}><Plus size={16} />{f.payAdd}</button>}
-        <button className="btn btn-primary" disabled={!rows.length} onClick={download}>{f.download}</button>
+        <button className="btn btn-primary" disabled={!file.allowed || !rows.length} onClick={download}>{f.download}</button>
       </div>
       <Card flush>
         {!rows.length ? <EmptyState /> : (

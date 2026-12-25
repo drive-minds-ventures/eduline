@@ -5,6 +5,7 @@ import { TEAMS } from '../shared/teams';
 import { nice } from '../shared/text';
 import { daysSince, fieldDef, type Row } from './lib';
 import { isEmpty, NEEDS_ATTENTION, type Portal } from '../shared/portal';
+import { isLate, isVeryLate } from './stageDays';
 import type { UXText } from './uxText';
 
 export type Waiting = 'fee' | 'docs';
@@ -21,7 +22,6 @@ export function waitingOn(r: { entityTypeId: number; categoryId: number; stageId
 
 export type Kind = 'reach' | 'fill' | 'move' | 'waiting' | 'quiet';
 export const NEW_DAYS = 3;
-export const STALE_DAYS = 7;
 const isDeal = (r: Row) => r.entityTypeId === 2;
 export const isNew = (r: Row) => isDeal(r) && daysSince(r.createdTime) <= NEW_DAYS;
 const idle = (r: Row) => daysSince(r.movedTime || r.updatedTime);
@@ -31,7 +31,7 @@ const needsAttention = (r: Row) => r.canEdit && r.stageId === NEEDS_ATTENTION;
 
 export function kindOf(r: Row): Kind {
   if (waitingOn(r)) return 'waiting';
-  if (isDeal(r) && (isNew(r) || idle(r) >= STALE_DAYS)) return 'reach';
+  if (isDeal(r) && (isNew(r) || isLate(r.stageId, idle(r)))) return 'reach';
   if (r.next && r.missing?.length) return 'fill';
   if (r.next || needsAttention(r)) return 'move';
   return 'quiet';
@@ -47,7 +47,7 @@ export function describe(r: Row, portal: Portal | undefined, ux: UXText): Step {
   if (kind === 'reach') {
     if (isNew(r)) return { kind, text: ux.doNew, when: ux.whenNew };
     const d = idle(r);
-    return { kind, text: ux.doStale(d), when: ux.whenIdle(d), late: d >= 14 };
+    return { kind, text: ux.doStale(d), when: ux.whenIdle(d), late: isVeryLate(r.stageId, d) };
   }
   if (kind === 'fill') {
     const labels = (r.missing || []).map((c) => fieldDef(portal, r.entityTypeId, c)?.label || c).map((l) => nice(l));

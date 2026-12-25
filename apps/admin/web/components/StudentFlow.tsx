@@ -9,6 +9,7 @@
 import { DiscountBand } from './Discount';
 import { ChangeSchoolButton, FeeCredit, NewContractButton, OtherContract, feeLeft } from './ChangeSchool';
 import { useSwapText } from '../swapText';
+import { isLate } from '../stageDays';
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
 import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
@@ -715,7 +716,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
   const days = live ? daysSince(rec.movedTime) : null;
   const turn = turnOf(rec.stageId);
-  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
+  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && isLate(rec.stageId, days) ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
   const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
 
   const go = async (s: FlowStep) => {

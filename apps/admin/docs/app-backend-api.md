@@ -390,6 +390,20 @@ form, POST with `preview` for the money only) and `new-contract` (replaces `reap
 on unpaid and `/admin/v1/crm/agency-prices` the agency packages. Refusals: `discount_closed`, `discount_late`, `never_register`
 (nobody goes past it), `schools_locked`, `deal_locked`, `too_many_schools`.
 
+## Харилцагч (customer centre, `/customers`)
+
+`/admin/v1/crm/customers`: `GET ?side=mn|kr`, `GET /old`, `/options`, `/lookup`, `POST` (a caller or walk-in),
+`POST /{id}/take|release|side|finish`, `PUT /{id}/answers` (`crm/customers.go`). A person's side is `ccSide` on their staff
+row; empty = by team. Complaints and thanks: `/admin/v1/crm/feedback` (`crm/feedback.go`). Dates a team shares:
+`/admin/v1/calendar/team-dates` (`calendar/teamdates.go`).
+
+**Downloads.** Only managers and admins, and accountants for finance reports. A screen that makes a file or copies rows
+uses `useExport()` (`web/exports.ts`): it asks `POST /admin/v1/crm/exports` first, which refuses or records. A file the
+server makes calls `crm.LogExport`.
+
+**Office hours** come from `backend/internal/platform/workhours`: `IsWorkingTime(ctx, db, office, t)` and
+`AddWorkingDays(ctx, db, office, t, n)`.
+
 ## Дүрэм, Зөвшөөрөл (settings and approvals)
 
 What the company decides itself is a setting, not a constant. The package that uses it declares it once with

@@ -3,6 +3,7 @@
 // compact shows a few columns. The consultant teams also get tabs under the table (shared/sheetTabs.ts), like the pages of
 // the spreadsheet they came from; the first one is what the screen opens with, and the list of views starts folded.
 // Cells are edited in place; ticked rows get bulk actions; lists download as Excel.
+import { useExport } from '../exports';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -444,8 +445,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     if (active.kind === 'view' && active.id === String(v.id)) setState(initial());
   };
   const ownView = active.kind === 'view' && views.data?.find((v) => String(v.id) === active.id)?.canEdit;
-  // Bitrix24 gives the Export permission to supervisors and administrators, not to consultant roles
-  const canExport = isManager(me.persona) || team.kind === 'queue';
+  // Managers and admins only; the server checks it again and writes it down
+  const file = useExport();
+  const canExport = file.allowed;
   const [exporting, setExporting] = useState(false);
   const [tool, setTool] = useState<'prices' | 'compare' | null>(null);
   const [filterFor, setFilterFor] = useState<Col | null>(null);
@@ -551,14 +553,17 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         {selected.size > 0 && (
           <BulkBar rows={selectedRows} cols={cols} ctx={ctx} writer={writer} canExport={canExport} onClear={() => setSelected(new Set())}
             onExport={() => setExporting(true)}
-            onCopy={async () => { try { await navigator.clipboard.writeText(copyRows(selectedRows, cols, ctx, t.cols.NAME)); toast(t.rowsCopied(selectedRows.length)); } catch { toast(t.copyFailed, 'error'); } }} />
+            onCopy={() => void file.run(viewName || 'Eduline', 'copy', selectedRows.length, async () => {
+              try { await navigator.clipboard.writeText(copyRows(selectedRows, cols, ctx, t.cols.NAME)); } catch { throw new Error(t.copyFailed); }
+              toast(t.rowsCopied(selectedRows.length));
+            })} />
         )}
         <ListNote lists={[data.data]} />
         {data.isLoading || (uniOn && !uniReady) ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (
           <SheetGrid rows={rows} cols={gridCols} bandOf={bandOf} onBand={toggleBand} strike={tab ? tab.strike || [] : undefined} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
-            showNext={(!dataset.readOnly || editsAll(me.persona)) && !tab} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
+            showNext={(!dataset.readOnly || editsAll(me.persona)) && !tab} et={et} full={full} writer={writer} canCopy={canExport} name={viewName} selected={selected} setSelected={setSelected}
             onFilter={setFilterFor} filterOf={filterOf} picksFor={picksFor} onPick={setHead} closed={closedGroups} setClosed={setClosedGroups} onClear={() => (tab ? onTab(tab) : clearAll(true))} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => {
               // Past the next column on screen; folded ones in between don't count

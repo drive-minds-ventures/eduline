@@ -22,6 +22,7 @@ const me = {
   actual: { email: 'a@b.mn', name: 'Бат', role: 'staff', appRole: 'consultant', isOwner: false, lang: 'mn' },
   bitrix: { connected: true, userId: 10, oauthReady: true },
   teams: [{ id: 'd2mn', name: { mn: 'D2', en: 'D2', ko: 'D2' }, kind: 'consultant' }],
+  customerSides: [],
   config: { portalUrl: '', writeMode: 'on', demo: true, access: true },
 } as unknown as Me;
 
@@ -40,7 +41,7 @@ describe('the two phase pages', () => {
     vi.stubGlobal('document', { getElementById: () => ({}), querySelectorAll: () => [], documentElement: {} });
     App = (await import('../web/main')).App as typeof App;
   });
-  const title = (path: string) => /<h1[^>]*>(.*?)<\/h1>/.exec(page(path, h(App, { me })))?.[1];
+  const title = (path: string) => /<h1[^>]*>(.*?)<\/h1>/.exec(page(path, h(App, { me }), [[['org-settings'], { groups: [], items: [] }]]))?.[1];
 
   it('never shows one phase under the other: before the contract and after it are different pages', () => {
     const deal = title('/flow/deal'), spa = title('/flow/spa');

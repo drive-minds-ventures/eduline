@@ -1,5 +1,6 @@
 // Tools around the spreadsheet: the bar that appears when rows are ticked (fill a field for all of them, move them
 // to a stage, copy, download), and the download dialog (Excel, CSV, or copy to paste into Google Sheets).
+import { useExport } from '../exports';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { X, PenLine, ArrowRight, Copy, FileSpreadsheet, Download, Check } from 'lucide-react';
@@ -164,6 +165,7 @@ export function ExportDialog({ title, rows, selected, cols, ctx, groupCol, onClo
 }) {
   const { t } = useT();
   const toast = useToast();
+  const out = useExport();
   const [name, setName] = useState(title);
   const [scope, setScope] = useState<'all' | 'selected'>(selected.length ? 'selected' : 'all');
   const [numbered, setNumbered] = useState(true);
@@ -172,10 +174,12 @@ export function ExportDialog({ title, rows, selected, cols, ctx, groupCol, onClo
   const file = `${name.replace(/[^\p{L}\d]+/gu, '-').replace(/^-|-$/g, '') || 'eduline'}-${date}`;
   const run = async (format: 'xlsx' | 'csv' | 'copy') => {
     const { table, tones, numeric } = prepare(list, cols, ctx, groupCol, t.cols.NAME, numbered);
-    if (format === 'xlsx') download(`${file}.xlsx`, buildXlsx({ title: name, table, tones, numeric, freezeCols: numbered ? 2 : 1 }, `${date} · ${t.rows(list.length)} · Eduline Team`), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    else if (format === 'csv') download(`${file}.csv`, toCsv(table), 'text/csv;charset=utf-8');
-    else { try { await navigator.clipboard.writeText(toTsv(table)); toast(t.rowsCopied(list.length)); } catch { toast(t.copyFailed, 'error'); return; } }
-    onClose();
+    const ok = await out.run(name || title, format, list.length, async () => {
+      if (format === 'xlsx') download(`${file}.xlsx`, buildXlsx({ title: name, table, tones, numeric, freezeCols: numbered ? 2 : 1 }, `${date} · ${t.rows(list.length)} · Eduline Team`), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      else if (format === 'csv') download(`${file}.csv`, toCsv(table), 'text/csv;charset=utf-8');
+      else { try { await navigator.clipboard.writeText(toTsv(table)); } catch { throw new Error(t.copyFailed); } toast(t.rowsCopied(list.length)); }
+    });
+    if (ok) onClose();
   };
   return (
     <Modal title={t.download} onClose={onClose} size="md">

@@ -48,6 +48,7 @@ import { useSchoolInfoT } from '../schoolInfoText';
 import { seesArrivals, seesPapers } from '../journey';
 import { useJT } from '../journeyText';
 import { seesUni } from '../uni';
+import { useCustomersText } from '../customersText';
 import { TourHost, tourCtx } from './Tour';
 
 const HOME_NAV = {
@@ -94,6 +95,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const jt = useJT();
   const uni = useUni();
   const schoolInfo = useSchoolInfoT();
+  const cc = useCustomersText();
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
@@ -219,7 +221,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     </NavLink>
                   </>
                 )}
-                {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
+                {(isAdmin || me.persona.overview) && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
                 {advanced && isTrainingManager && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             ) : (
@@ -233,7 +235,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
                 {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
                 {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav} data-tour="calendar"><CalendarClock size={18} />{cal.nav}</NavLink>}
-                {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
+                {(isAdmin || me.persona.overview) && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
                 {hasJourney(team) && (
                   <>
                     <div className="nav-group" data-tour="journey">
@@ -252,6 +254,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
+            {!!me.customerSides.length && home !== 'intake' && <NavLink to="/customers" title={cc.title}><Inbox size={18} />{cc.nav}</NavLink>}
             <NavLink to="/tasks" title={tt.nav} data-tour="tasks"><ListChecks size={18} />{tt.nav}{taskNews > 0 && <span className="nav-count" aria-label={`${tt.unread}: ${taskNews}`}>{taskNews}</span>}</NavLink>
             {ownView && <NavLink to="/team-chat" title={tc.navHint} data-tour="teamchat"><MessagesSquare size={18} />{tc.nav}{teamChatUnread > 0 && <span className="nav-count" aria-label={tc.unreadChats(teamChatUnread)}>{countLabel(teamChatUnread)}</span>}</NavLink>}
             <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>

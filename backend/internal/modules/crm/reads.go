@@ -81,15 +81,26 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 	}
 	teams := []teamOut{}
 	for _, t := range Teams() {
-		if (p.Role == RoleAdmin && len(p.Teams) == 0) || slices.Contains(p.Teams, t.ID) {
+		if (p.Role == RoleAdmin && len(p.Teams) == 0) || p.Overview || slices.Contains(p.Teams, t.ID) {
 			teams = append(teams, teamOut{ID: t.ID, Name: t.Name, Kind: t.Kind, Note: t.Note})
 		}
 	}
+	// A director with the overview starts on their own approvals; the other teams come after.
+	slices.SortStableFunc(teams, func(a, b teamOut) int {
+		if !p.Overview || (a.ID == "mgmt") == (b.ID == "mgmt") {
+			return 0
+		}
+		if a.ID == "mgmt" {
+			return -1
+		}
+		return 1
+	})
 	return httpx.OK(w, map[string]any{
-		"persona": p,
-		"actual":  map[string]any{"email": a.Email, "name": a.Name, "role": a.Role, "appRole": a.AppRole, "isOwner": false, "lang": a.Lang},
-		"bitrix":  map[string]any{"connected": connected, "userId": a.BitrixUserID, "oauthReady": m.d.BitrixOAuth != nil},
-		"teams":   teams,
+		"customerSides": CustomerSides(p),
+		"persona":       p,
+		"actual":        map[string]any{"email": a.Email, "name": a.Name, "role": a.Role, "appRole": a.AppRole, "isOwner": false, "lang": a.Lang},
+		"bitrix":        map[string]any{"connected": connected, "userId": a.BitrixUserID, "oauthReady": m.d.BitrixOAuth != nil},
+		"teams":         teams,
 		"config": map[string]any{
 			"portalUrl": m.d.Config.BitrixPortalURL,
 			"writeMode": "user-preferred",
