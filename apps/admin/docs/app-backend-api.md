@@ -367,6 +367,20 @@ any typed message or attachment in the composer.
 
 Санхүү → Нэхэмжлэх reads GET `/admin/v1/finance/qpay`. Mock journey invoices originate on the linked CRM card. Branch accounting reconciles bank transfers through POST `/admin/v1/finance/qpay/{id}/bank`. The student reads `/v1/payments`. See [mock payments](../../../docs/QPAY.md) for QR checkout, external receipts and cash reporting.
 
+## Харилцагч (customer centre, `/customers`)
+
+`/admin/v1/crm/customers`: `GET ?side=mn|kr`, `GET /old`, `/options`, `/lookup`, `POST` (a caller or walk-in),
+`POST /{id}/take|release|side|finish`, `PUT /{id}/answers` (`crm/customers.go`). A person's side is `ccSide` on their staff
+row; empty = by team. Complaints and thanks: `/admin/v1/crm/feedback` (`crm/feedback.go`). Dates a team shares:
+`/admin/v1/calendar/team-dates` (`calendar/teamdates.go`).
+
+**Downloads.** Only managers and admins, and accountants for finance reports. A screen that makes a file or copies rows
+uses `useExport()` (`web/exports.ts`): it asks `POST /admin/v1/crm/exports` first, which refuses or records. A file the
+server makes calls `crm.LogExport`.
+
+**Office hours** come from `backend/internal/platform/workhours`: `IsWorkingTime(ctx, db, office, t)` and
+`AddWorkingDays(ctx, db, office, t, n)`.
+
 ## Дүрэм, Зөвшөөрөл (settings and approvals)
 
 What the company decides itself is a setting, not a constant. The package that uses it declares it once with

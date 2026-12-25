@@ -123,6 +123,10 @@ func TestUniListsFromBitrix(t *testing.T) {
 		t.Fatalf("D4 missing: %v", m)
 	}
 	decode[map[string]any](t, e.do(t, "GET", uniBase+"/missing", staff, nil), 200)
+	// A consultant works on the list but doesn't take it out as a file.
+	if rec := e.do(t, "POST", uniBase+"/sheet", staff, map[string]any{"intake": "2027-spring", "school": "Inha"}); rec.Code != 403 || !strings.Contains(rec.Body.String(), "export_forbidden") {
+		t.Fatalf("consultant's sheet: %d %s", rec.Code, rec.Body)
+	}
 	// Accounting reads everyone's, changes nothing and can't open passport numbers.
 	_, _, acc := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
 	al := decode[uniOut](t, e.do(t, "GET", uniBase, acc, nil), 200)

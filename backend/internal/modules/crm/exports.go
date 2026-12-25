@@ -57,6 +57,9 @@ func (m *Module) recordExport(w http.ResponseWriter, r *http.Request) error {
 		Rows    int    `json:"rows"`
 		Finance bool   `json:"finance"`
 	}
+	if !CanExport(personaFrom(r.Context()), true) {
+		return ErrExport
+	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}

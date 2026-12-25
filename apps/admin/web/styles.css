@@ -3202,3 +3202,8 @@ label.tc-person:hover { background: var(--hover); }
 .td-list li { display: flex; align-items: center; gap: 10px; }
 .td-list b { white-space: nowrap; }
 .td-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rule-line input[type='date'] { width: 160px; flex: none; }
+.rule-line input.grow { flex: 1 1 0; width: auto; }
+.cal-actions { display: flex; align-items: center; gap: 10px; }
+.cal-actions > * { flex: none; }
+@media (max-width: 640px) { .cal-actions { flex-wrap: wrap; } }

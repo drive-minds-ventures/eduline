@@ -4,7 +4,7 @@ import { canExport, type Persona } from '../shared/perms';
 import portal from '../shared/portal.generated.json';
 import type { Pipeline } from '../shared/portal';
 import { TEAMS } from '../shared/teams';
-import { NO_ENDING, endingGap, split, teamFor } from '../web/customers';
+import { NO_ENDING, endingGap, samePhone, split, teamFor } from '../web/customers';
 import { daysFor, isLate, isVeryLate, lateClass, ownStages, setStageDays, stageGroups } from '../web/stageDays';
 import { dateStart, dateTitle, toMinutes, toTime } from '../web/teamDates';
 
@@ -23,6 +23,12 @@ describe('the customer centre', () => {
     expect(endingGap({ ...NO_ENDING, outcome: 'consult', team: 'd2mn' })).toBe('needConsultant');
     expect(endingGap({ ...NO_ENDING, outcome: 'question' })).toBe('needReason');
     expect(endingGap({ ...NO_ENDING, outcome: 'question', reason: 'x' })).toBeNull();
+  });
+  it('finds a caller who is already in the list, however the number is written', () => {
+    const list = [{ id: 1, phone: '+976 99100000' }, { id: 2, phone: '' }] as unknown as Customer[];
+    expect(samePhone(list, '9910-0000')?.id).toBe(1);
+    expect(samePhone(list, '97699100000')?.id).toBe(1);
+    expect(samePhone(list, '100000')).toBeUndefined();
   });
   it('keeps everyone in exactly one list', () => {
     const list = [{ id: 1 }, { id: 2, takenAt: 'x', mine: true }, { id: 3, takenAt: 'x', mine: false }] as unknown as Customer[];

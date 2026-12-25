@@ -759,7 +759,7 @@ type customerEnd struct {
 
 // check answers the reason's row for a question.
 func (m *Module) checkEnd(ctx context.Context, side string, in *customerEnd) (ccReason, error) {
-	if err := in.customerAnswers.check(side); err != nil {
+	if err := in.check(side); err != nil {
 		return ccReason{}, err
 	}
 	switch in.Outcome {

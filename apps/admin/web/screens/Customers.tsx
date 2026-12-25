@@ -10,7 +10,7 @@ import { useT } from '../i18n';
 import { shortDate, stageInfo, useLocalState, usePortal, type Me } from '../lib';
 import { useCustomersText } from '../customersText';
 import { useNewStudentText } from '../newStudentText';
-import { EMPTY, endingGap, GOALS, NO_ENDING, PARKED, SERVICES, split, teamFor, useCustomerOptions, useCustomers, useOldCustomers, waitText, type Ending, type Side } from '../customers';
+import { EMPTY, endingGap, GOALS, NO_ENDING, PARKED, SERVICES, samePhone, split, teamFor, useCustomerOptions, useCustomers, useOldCustomers, waitText, type Ending, type Side } from '../customers';
 import { editsAll } from '../../shared/perms';
 import type { Team } from '../../shared/teams';
 import { Avatar, Badge, Callout, Card, ErrorBox, Modal, PageHeader, Popover, Segmented, Skeleton, plainStage, useToast } from '../components/ui';
@@ -79,7 +79,7 @@ export function CustomersScreen({ me }: { me: Me; team?: Team }) {
       <MyTasks />
       {editsAll(me.persona) && <div className="row-actions"><Link className="btn btn-ghost" to="/settings/rules?group=customers"><Settings size={16} aria-hidden /> {x.settings}</Link></div>}
       {open && <CustomerPanel key={open.id} c={open} side={side} sides={sides} portalUrl={me.config.portalUrl} onClose={() => { setOpen(null); refresh(); }} />}
-      {calling && <CallDialog side={side} onClose={() => { setCalling(false); refresh(); }} />}
+      {calling && <CallDialog side={side} listed={q.data?.items || []} onTake={(c) => { setCalling(false); if (c.mine) setOpen(c); else take.mutate({ c, force: true }); }} onClose={() => { setCalling(false); refresh(); }} />}
     </div>
   );
 }
@@ -102,7 +102,7 @@ function CustomerRow({ c, action, when }: { c: Customer; action: ReactNode; when
           </span>
         )}
       </div>
-      <span className={`cc-wait ${c.late ? 'today-late' : ''}`}>{when ?? (c.takenAt ? (c.mine ? '' : x.takenBy(c.takenBy)) : x.waited(waitText(c.waitedMinutes, x)))}</span>
+      <span className={`cc-wait ${c.late ? 'today-late' : ''}`}>{when ?? (c.takenAt ? (c.mine ? '' : x.takenBy(c.takenBy)) : (c.waitedMinutes < 1 ? x.now : x.waited(waitText(c.waitedMinutes, x))))}</span>
       {action}
     </li>
   );
@@ -236,7 +236,7 @@ function CustomerPanel({ c, side, sides, portalUrl, onClose }: { c: Customer; si
 type Country = CustomerRegister['phoneCountry'];
 
 /** The phone first (who is it, who has them), then the same talk as a chat; saved when it is over. */
-function CallDialog({ side, onClose }: { side: Side; onClose: () => void }) {
+function CallDialog({ side, listed, onTake, onClose }: { side: Side; listed: Customer[]; onTake: (c: Customer) => void; onClose: () => void }) {
   const x = useCustomersText();
   const s = useNewStudentText();
   const toast = useToast();
@@ -252,9 +252,15 @@ function CallDialog({ side, onClose }: { side: Side; onClose: () => void }) {
   const [a, setA] = useState<CustomerAnswers>(EMPTY);
   const [end, setEnd] = useState<Ending>(NO_ENDING);
   const [problem, setProblem] = useState('');
+  // Bitrix24 makes a deal for a phone call by itself, so the caller is often in the list already
+  const [waiting, setWaiting] = useState<Customer | null>(null);
   const look = useMutation({
-    mutationFn: () => api.get<{ matches: NewStudentMatch[]; complete: boolean }>(`/api/customers/lookup?${qs({ phoneCountry, phone })}`),
-    onSuccess: (r) => { setFound(r); setWho(r.matches.length ? null : {}); },
+    mutationFn: async () => {
+      const here = samePhone(listed, phone) || samePhone((await api.get<{ items: Customer[] }>(`/api/customers/old?${qs({ side, q: phone.replace(/\D/g, '') })}`)).items, phone);
+      const r = await api.get<{ matches: NewStudentMatch[]; complete: boolean }>(`/api/customers/lookup?${qs({ phoneCountry, phone })}`);
+      return { ...r, here: here || null };
+    },
+    onSuccess: (r) => { setWaiting(r.here); setFound(r); setWho(r.matches.length || r.here ? null : {}); },
     onError: (e) => setProblem(e instanceof ApiError && e.code === 'bad_phone' ? x.needPhone : e.message),
   });
   const save = useMutation({
@@ -298,8 +304,14 @@ function CallDialog({ side, onClose }: { side: Side; onClose: () => void }) {
       )}>
         {found ? (
           <div className="stack">
-            <p><b>{x.known}</b></p>
-            {found.matches.map((m) => {
+            {waiting && (
+              <div className="ns-match">
+                <b>{waiting.name || x.unnamed}</b><p>{waiting.takenAt && !waiting.mine ? x.takenBy(waiting.takenBy) : x.inList}</p>
+                <div className="row-actions"><button className="btn btn-primary btn-sm" onClick={() => onTake(waiting)}>{waiting.mine ? x.go : waiting.takenAt ? x.takeOver : x.take}</button></div>
+              </div>
+            )}
+            {(!waiting || found.matches.some((m) => m.programmes.length)) && <p><b>{x.known}</b></p>}
+            {(waiting ? found.matches.filter((m) => m.programmes.length) : found.matches).map((m) => {
               const active = m.programmes.find((p) => p.open);
               const card = m.programmes.find((p) => p.dealId)?.dealId;
               return (
@@ -311,7 +323,7 @@ function CallDialog({ side, onClose }: { side: Side; onClose: () => void }) {
                     {!m.programmes.length && <li>{s.noProgramme}</li>}
                   </ul>
                   <div className="row-actions">
-                    <button className="btn btn-primary btn-sm" onClick={() => pick(m)}>{x.isThem}</button>
+                    <button className={`btn btn-sm ${waiting ? '' : 'btn-primary'}`} onClick={() => pick(m)}>{x.isThem}</button>
                     {card && <button className="btn btn-sm" onClick={() => { onClose(); openRecord({ entityTypeId: 2, id: card }); }}>{x.open}</button>}
                   </div>
                 </div>

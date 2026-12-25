@@ -30,6 +30,12 @@ export function waitText(minutes: number, x: CustomersText): string {
   return minutes < 60 ? x.min(minutes) : x.hour(Math.floor(minutes / 60));
 }
 
+/** The person in a list whose number ends the same way (8 digits: the country code may be written or not). */
+export function samePhone(list: Customer[], phone: string): Customer | undefined {
+  const end = phone.replace(/\D/g, '').slice(-8);
+  return end.length < 8 ? undefined : list.find((c) => c.phone.replace(/\D/g, '').endsWith(end));
+}
+
 export function split(list: Customer[]) {
   return { waiting: list.filter((c) => !c.takenAt), mine: list.filter((c) => c.mine), others: list.filter((c) => c.takenAt && !c.mine) };
 }

@@ -223,10 +223,10 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
   return (
     <div className="page home-focus">
       <PageHeader title={tr.ws.calTitle} subtitle={tr.ws.calSub}
-        actions={<>
+        actions={<div className="cal-actions">
           {shared.button}
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
-        </>} />
+        </div>} />
       {shared.dialog}
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={tr.ws.calTitle}>
@@ -322,10 +322,10 @@ function CrmCalendarScreen({ me, team }: { me: Me; team?: Team }) {
   return (
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
-        actions={<>
+        actions={<div className="cal-actions">
           {shared.button}
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
-        </>} />
+        </div>} />
       {shared.dialog}
       {shared.error && <ErrorBox error={shared.error} onRetry={() => shared.refetch()} />}
       <div className="students-tools">
