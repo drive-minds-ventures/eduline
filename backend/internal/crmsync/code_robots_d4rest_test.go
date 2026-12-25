@@ -145,7 +145,7 @@ func TestCodePipelineD4Going(t *testing.T) {
 }
 
 // 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД (crm/robots_d4_in_korea.go): 1-р улирал marks the deposit held (a property contract)
-// and the student active; 2-р улирал makes the degree deal in ҮНДСЭН АНГИ (kr).
+// and the student active; 2-р улирал makes nothing: the degree deal in ҮНДСЭН АНГИ (kr) is made when staff say so.
 func TestCodePipelineD4InKorea(t *testing.T) {
 	d := openD4(t, "1042-43", 43, "DT1042_43:FAIL", map[string]any{"UF_CRM_9_1788077676": "1733"})
 	d.update(t, map[string]any{"stageId": "DT1042_43:NEW"})
@@ -154,20 +154,35 @@ func TestCodePipelineD4InKorea(t *testing.T) {
 	}
 	d.update(t, map[string]any{"stageId": "DT1042_43:UC_B2PLD6"})
 	d.s.work(t)
-	var list struct {
-		Items []map[string]any `json:"items"`
+	degree := func() map[string]any {
+		var list struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := d.s.Deps.Bitrix.Call(context.Background(), "crm.item.list", map[string]any{"entityTypeId": 2,
+			"filter": map[string]any{"categoryId": 9, "stageId": "C9:UC_GUHVWY", "assignedById": 47}, "order": map[string]any{"id": "desc"}}, &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range list.Items {
+			if strings.HasSuffix(fmt.Sprint(it["title"]), "- Эдүлайн оюутан") {
+				return it
+			}
+		}
+		return nil
 	}
-	if err := d.s.Deps.Bitrix.Call(context.Background(), "crm.item.list", map[string]any{"entityTypeId": 2,
-		"filter": map[string]any{"categoryId": 9, "stageId": "C9:UC_GUHVWY", "assignedById": 47}, "order": map[string]any{"id": "desc"}}, &list); err != nil {
+	if made := degree(); made != nil {
+		t.Errorf("term 2 made a degree deal by itself: %v", made)
+	}
+	var contact struct {
+		Item struct {
+			ID int64 `json:"id"`
+		} `json:"item"`
+	}
+	if err := d.s.Deps.Bitrix.Call(t.Context(), "crm.item.add", map[string]any{"entityTypeId": 3, "fields": map[string]any{"name": "Улирал", "lastName": "Test"}}, &contact); err != nil {
 		t.Fatal(err)
 	}
-	var made map[string]any
-	for _, it := range list.Items {
-		if strings.HasSuffix(fmt.Sprint(it["title"]), "- Эдүлайн оюутан") {
-			made = it
-			break
-		}
-	}
+	d.update(t, map[string]any{"contactId": contact.Item.ID})
+	d.s.json(t, "POST", fmt.Sprintf("/admin/v1/crm/flow/d4/%d/to-d2", d.id), nil, nil)
+	made := degree()
 	if made == nil || fmt.Sprint(made["UF_CRM_1779951164"]) != "1833" {
 		t.Errorf("degree deal: %v", made)
 	}
