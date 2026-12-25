@@ -40,7 +40,7 @@ export function DocumentsHome({ me, team }: { me: Me; team: Team }) {
       <MyTasks />
       <RobotTodos me={me} />
       <Card flush>
-        <div className="jtabs" role="tablist" aria-label={j.trTitle}>
+        <div className="jstatus" role="tablist" aria-label={j.trTitle}>
           {TR_STATUSES.map((s) => (
             <button key={s.id} type="button" role="tab" aria-selected={at === s.id} className={at === s.id ? 'on' : ''} onClick={() => setPicked(s.id)}>
               <b className="tnum">{q.data ? count(s.id) : '…'}</b><span>{s.name[lang]}</span>

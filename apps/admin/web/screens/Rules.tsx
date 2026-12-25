@@ -41,31 +41,36 @@ export function RulesScreen() {
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const groups = q.data!.groups.map((g) => ({ ...g, items: q.data!.items.filter((s) => s.group === g.id) })).filter((g) => g.items.length);
   const current = open ?? groups[0]?.id;
+  const row = (s: OrgSetting) => (
+    <li key={s.key} className={RULE_EDITORS[s.kind]?.wide ? 'rule-row rule-wide' : 'rule-row'}>
+      <div className="rule-text">
+        <b>{inLang(s.label, lang)}</b>
+        {inLang(s.hint, lang) && <span className="muted small">{inLang(s.hint, lang)}</span>}
+        {s.updatedBy && s.updatedAt && <span className="muted small">{w.changedBy(s.updatedBy, shortDate(s.updatedAt, lang))}</span>}
+      </div>
+      <div className="rule-value">{show(s, s.value)}</div>
+      {s.canEdit && <button className="btn btn-sm" onClick={() => setEditing(s)} aria-label={`${w.edit}: ${inLang(s.label, lang)}`}><Pencil size={14} /> {w.edit}</button>}
+    </li>
+  );
   return (
     <div className="stack">
       <p className="page-sub">{w.intro}</p>
       {groups.map((g) => {
         const isOpen = current === g.id;
+        // What this person can change comes first; the rest only informs
+        const mine = g.items.filter((s) => s.canEdit), others = g.items.filter((s) => !s.canEdit);
         return (
           <section key={g.id} className="rule-group">
             <button className="rule-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : g.id)}>
               <ChevronRight size={16} className="rule-chev" /><h2>{inLang(g.label, lang)}</h2><span className="muted small">{g.items.length}</span>
             </button>
             {isOpen && (
-              <ul className="rule-list">
-                {g.items.map((s) => (
-                  <li key={s.key} className={RULE_EDITORS[s.kind]?.wide ? 'rule-row rule-wide' : 'rule-row'}>
-                    <div className="rule-text">
-                      <b>{inLang(s.label, lang)}</b>
-                      {inLang(s.hint, lang) && <span className="muted small">{inLang(s.hint, lang)}</span>}
-                      {s.updatedBy && s.updatedAt && <span className="muted small">{w.changedBy(s.updatedBy, shortDate(s.updatedAt, lang))}</span>}
-                    </div>
-                    <div className="rule-value">{show(s, s.value)}</div>
-                    {s.canEdit ? <button className="btn btn-sm" onClick={() => setEditing(s)} aria-label={`${w.edit}: ${inLang(s.label, lang)}`}><Pencil size={14} /> {w.edit}</button>
-                      : <span className="muted small">{w.readOnly}</span>}
-                  </li>
-                ))}
-              </ul>
+              <div className="rule-body">
+                {mine.length > 0 && <ul className="rule-list">{mine.map(row)}</ul>}
+                {others.length > 0 && (mine.length ? (
+                  <details className="rule-others"><summary>{w.others(others.length)}</summary><ul className="rule-list">{others.map(row)}</ul></details>
+                ) : <ul className="rule-list">{others.map(row)}</ul>)}
+              </div>
             )}
           </section>
         );

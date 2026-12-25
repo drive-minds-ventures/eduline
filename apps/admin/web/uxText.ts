@@ -96,6 +96,7 @@ const mn = {
   overviewSub: 'Баг бүрийн гол тоо. Мөр дээр дарж тухайн багийг нээнэ.',
   colTeam: 'Баг', colActive: 'Идэвхтэй сурагч', colContracts: 'Энэ 7 хоногт гэрээ', colFees: 'Төлбөр баталгаажсан', colLate: 'Хоцорсон',
   feesHint: 'Энэ 7 хоногт баталгаажсан, дүнтэй гэрээний нийлбэр',
+  morePages: 'Бусад',
   lateHint: 'Гэрээ хүртэлх шатандаа удсан',
 };
 
@@ -186,11 +187,13 @@ const en: UX = {
   overviewSub: "Each team's key numbers. Click a row to open that team.",
   colTeam: 'Team', colActive: 'Active students', colContracts: 'Contracts this week', colFees: 'Fees confirmed', colLate: 'Late',
   feesHint: 'Sum of contracts with an amount confirmed in the last 7 days',
+  morePages: 'More',
   lateHint: 'Too long in one stage before the contract',
 };
 
 const ko: UX = {
   ...en,
+  morePages: '더 보기',
   students: '학생', help: '도움말', overviewAll: '전체 현황', modeLabel: '보기',
   todayTitle: (n) => (n ? `오늘 할 일 ${n}개` : '오늘 할 일이 없어요'),
   todaySub: '가장 급한 일이 위에 있어요. 학생을 누르면 열립니다.',

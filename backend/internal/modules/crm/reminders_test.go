@@ -12,6 +12,11 @@ import (
 // date staff moved is told again.
 func TestDateReminders(t *testing.T) {
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
+	// A reminder moves to the working day before a day off: here every day is one, so the test doesn't hang on the date.
+	week := `{"days":[1,2,3,4,5,6,7],"open":"09:00","close":"18:00","lunchFrom":"","lunchTo":"","meetingMinutes":30,"holidays":[]}`
+	e.Exec(t, `insert into app.org_settings (key, value) values ('office.hours', $1::jsonb) on conflict (key) do update set value = excluded.value`,
+		`{"mn":`+week+`,"kr":`+week+`}`)
+	t.Cleanup(func() { e.Exec(t, `delete from app.org_settings where key = 'office.hours'`) })
 	mn := time.FixedZone("ULAT", 8*3600)
 	const deadline = "UF_CRM_9_1789396642927"
 	empty := map[string]any{}

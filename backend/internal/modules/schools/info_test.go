@@ -220,6 +220,10 @@ func TestSchoolInfoPageRounds(t *testing.T) {
 // The export goes back in without a change; a changed part is listed, with who edited it here, and saved when picked.
 func TestImportSchools(t *testing.T) {
 	e := newEditor(t)
+	// Downloading is for managers and admins; an editor who manages a team does the whole round.
+	boss, _ := e.env.SeedStaff(t, auth.RoleEditor)
+	e.env.SetDashboard(t, boss, "manager", "d2kr")
+	e.tok = e.env.Token(t, boss)
 	export := func() obj { return e.do("GET", "/admin/v1/schools/export", nil, 200) }
 	all := export()
 	got := e.do("POST", "/admin/v1/schools/import/preview", all, 200)

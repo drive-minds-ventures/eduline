@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
+  Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronDown, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
   BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, MessagesSquare, Building2, Package, PlaneLanding,
 } from 'lucide-react';
@@ -145,6 +145,20 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
 
   const stopViewAs = async () => { await api.del('/api/admin/view-as'); qc.invalidateQueries(); nav('/'); };
 
+  // The pages a consultant opens now and then. In the simple view they are folded under one line, so the menu stays short.
+  const extraPages = (
+    <>
+      {team && ['docs', 'd2mn', 'd2kr'].includes(team.id) && seesPapers(me.persona) && <NavLink to="/shipping" title={jt.shipTitle}><Package size={18} />{jt.shipNav}</NavLink>}
+      {team && ['d2mn', 'd4mn', 'd2kr', 'fr', 'mgmt'].includes(team.id) && seesArrivals(me.persona) && <NavLink to="/arrivals" title={jt.arrTitle}><PlaneLanding size={18} />{jt.arrNav}</NavLink>}
+      {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
+      {!seesUni(me) && me.persona.teams.includes('d4mn') && <NavLink to="/schools" title={schoolInfo.nav}><School size={18} />{schoolInfo.navShort}</NavLink>}
+      <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
+      {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
+    </>
+  );
+  const foldExtras = !advanced && team?.workspace === 'consultant' && !isTrainingWs;
+  const onExtra = ['/shipping', '/arrivals', '/universities', '/schools', '/files', '/kt'].some((x) => loc.pathname === x || loc.pathname.startsWith(`${x}/`));
+
   return (
     <TrainingFocusProvider>
     <div className="app">
@@ -247,21 +261,22 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                   </>
                 )}
                 {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
-                {team && ['docs', 'd2mn', 'd2kr'].includes(team.id) && seesPapers(me.persona) && <NavLink to="/shipping" title={jt.shipTitle}><Package size={18} />{jt.shipNav}</NavLink>}
-                {team && ['d2mn', 'd4mn', 'd2kr', 'fr', 'mgmt'].includes(team.id) && seesArrivals(me.persona) && <NavLink to="/arrivals" title={jt.arrTitle}><PlaneLanding size={18} />{jt.arrNav}</NavLink>}
-                {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
-                {!seesUni(me) && me.persona.teams.includes('d4mn') && <NavLink to="/schools" title={schoolInfo.nav}><School size={18} />{schoolInfo.navShort}</NavLink>}
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
+            {!foldExtras && extraPages}
             {!!me.customerSides.length && home !== 'intake' && <NavLink to="/customers" title={cc.title}><Inbox size={18} />{cc.nav}</NavLink>}
             <NavLink to="/tasks" title={tt.nav} data-tour="tasks"><ListChecks size={18} />{tt.nav}{taskNews > 0 && <span className="nav-count" aria-label={`${tt.unread}: ${taskNews}`}>{taskNews}</span>}</NavLink>
             {ownView && <NavLink to="/team-chat" title={tc.navHint} data-tour="teamchat"><MessagesSquare size={18} />{tc.nav}{teamChatUnread > 0 && <span className="nav-count" aria-label={tc.unreadChats(teamChatUnread)}>{countLabel(teamChatUnread)}</span>}</NavLink>}
-            <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
-            {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
             {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint} data-tour="training"><GraduationCap size={18} />{tr.nav}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint} data-tour="app"><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
+            {foldExtras && (
+              <details key={String(onExtra)} className="nav-more" open={onExtra}>
+                <summary data-tour="files" title={ux.morePages}><ChevronDown size={18} />{ux.morePages}{ktMenu && ktNew > 0 && <span className="nav-count">{ktNew}</span>}</summary>
+                {extraPages}
+              </details>
+            )}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             {!isAdmin && editsAll(me.persona) && <NavLink to="/settings" title={t.settings}><Settings size={18} />{t.settings}{toDecide > 0 && <span className="nav-count">{toDecide}</span>}</NavLink>}
             <div className="nav-sep" />

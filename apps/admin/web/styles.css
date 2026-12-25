@@ -3240,12 +3240,12 @@ button.swap-row { cursor: pointer; }
 .jdegree svg { vertical-align: -3px; }
 .jset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; }
 .jset .link-btn { font-weight: 500; }
-.jtabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-.jtabs button { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 14px 8px 12px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: 13px; line-height: 1.3; color: var(--text-2); text-align: center; cursor: pointer; }
-.jtabs button b { font-size: 20px; color: var(--text); }
-.jtabs button:hover { background: var(--hover); }
-.jtabs button.on { border-bottom-color: var(--brand); color: var(--brand); font-weight: 600; }
-.jtabs button.on b { color: var(--brand); }
+.jstatus { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+.jstatus button { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 14px 8px 12px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: 13px; line-height: 1.3; color: var(--text-2); text-align: center; cursor: pointer; }
+.jstatus button b { font-size: 20px; color: var(--text); }
+.jstatus button:hover { background: var(--hover); }
+.jstatus button.on { border-bottom-color: var(--brand); color: var(--brand); font-weight: 600; }
+.jstatus button.on b { color: var(--brand); }
 .jlist { list-style: none; margin: 0; padding: 0; }
 .jrow { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 20px; border-bottom: 1px solid var(--border); }
 .jlist > li:last-child, .jlist > li:last-child > .jrow { border-bottom: 0; }
@@ -3263,8 +3263,8 @@ button.swap-row { cursor: pointer; }
 .jschools .jrow-main { flex: 1 1 260px; }
 @media (max-width: 640px) {
   .jline { grid-template-columns: 1fr; padding: 10px 0; }
-  .jtabs { display: flex; overflow-x: auto; }
-  .jtabs button { flex: 0 0 104px; }
+  .jstatus { display: flex; overflow-x: auto; }
+  .jstatus button { flex: 0 0 104px; }
   .jrow { flex-wrap: wrap; padding: 10px 14px; }
 }
 /* Customer centre, complaints and thanks (screens/Customers.tsx, components/Feedback.tsx) */
@@ -3352,3 +3352,17 @@ button.swap-row { cursor: pointer; }
 .msg-consent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
 .msg-wait { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 14px; }
 .msg-pad { padding: 14px 16px; margin: 0; }
+/* The simple view's folded pages in the menu (Layout.tsx) */
+.nav-more { display: grid; gap: 2px; }
+.nav-more > summary { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 8px; color: var(--text-2); font-weight: 560; cursor: pointer; list-style: none; }
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary:hover { background: var(--hover); }
+.nav-more[open] > summary > svg { transform: rotate(180deg); }
+.nav-more > a { margin-left: 12px; }
+@media (min-width: 641px) and (max-width: 980px) {
+  .nav-more > summary { justify-content: center; width: 44px; padding: 0; font-size: 0; }
+  .nav-more > a { margin-left: 0; }
+}
+/* Settings has more sections than fit on a line: they go on to a second one instead of out of sight */
+@media (min-width: 981px) { .tabs.tabs-nav { flex-wrap: wrap; overflow: visible; } }
+.rule-others > summary { padding: 10px 16px; color: var(--text-2); font-size: 13.5px; cursor: pointer; }
