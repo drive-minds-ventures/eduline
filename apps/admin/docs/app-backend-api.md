@@ -367,6 +367,13 @@ any typed message or attachment in the composer.
 
 Санхүү → Нэхэмжлэх reads GET `/admin/v1/finance/qpay`. Mock journey invoices originate on the linked CRM card. Branch accounting reconciles bank transfers through POST `/admin/v1/finance/qpay/{id}/bank`. The student reads `/v1/payments`. See [mock payments](../../../docs/QPAY.md) for QR checkout, external receipts and cash reporting.
 
+### Fees, discounts and changing a school
+
+Routes are in `openapi.yaml` under `/admin/v1/crm/flow/deal/{id}/…`: `fee-said`, `fee-paid`, `defer-fee`, `swap` (GET the
+form, POST with `preview` for the money only) and `new-contract` (replaces `reapply`); `/admin/v1/crm/flow/unpaid` lists who went
+on unpaid and `/admin/v1/crm/agency-prices` the agency packages. Refusals: `discount_closed`, `discount_late`, `never_register`
+(nobody goes past it), `schools_locked`, `deal_locked`, `too_many_schools`.
+
 ## Дүрэм, Зөвшөөрөл (settings and approvals)
 
 What the company decides itself is a setting, not a constant. The package that uses it declares it once with

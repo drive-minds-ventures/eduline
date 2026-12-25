@@ -15,7 +15,9 @@ In local mock mode the admin stage submission issues the invoice immediately for
 | Хэлний бэлтгэл | Visa 2.3 DT1042_21:PREPARATION | 1991 standard = ₮1,650,000, 1711 four months = ₮1,237,500, 1705 GPA = ₮1,150,000, 1707 family = ₮850,000, 1713 six months or 1717 promotion = ₮825,000, 1709 relatives = ₮500,000, 1703 or 1715 waived = ₮0 | Mark paid (2147), then 2.4 visa application |
 | Сургалт | Phone step 4, C3:UC_OQQN2T with one signed, pending, unpaid enrollment | Use the finalized CRM MNT total. Demo assumes the generated-invoice marker Y or the current stage code and uses opportunity. The exported rules do not establish a universal class price. | Record paid_at, check eligibility and activate the class, then C3:WON |
 
-Pricing sources include migrations 00042 and 00046, crm/contract_fee.go and docs/bitrix-architecture/enum-options.csv. Admin quickFields.ts tracks the two agency fees. Triggers 133 and 57 define the transitions. The D2 Mongolia contract email deal-349-0 mentions three business days from acceptance. Follow the admin visa stage for the demo and reconcile that email before rollout.
+The office changes prices itself in the dashboard's Үнэ: the D2 Солонгос fee steps, the agency fee's packages and the contract price list. The amounts in this table are what they start from. A contract keeps the price it was signed at.
+
+Pricing sources include migrations 00042, 00046 and 00107, crm/contract_fee.go and docs/bitrix-architecture/enum-options.csv. Admin quickFields.ts tracks the two agency fees. Triggers 133 and 57 define the transitions. The agency fee is due three working days after acceptance (D2 Mongolia) or after the visa code or invitation (D4).
 
 ## Separate payments and other journeys
 

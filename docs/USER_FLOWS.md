@@ -18,7 +18,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
 | 5 Гэрээ | Reads and signs; under 18, a parent signs too | Move to **4.1**: this opens the contract in the app | 4.1 |
-| After | Transfers the fee to the company account the app shows, with their e-mail as the description (D2 Солонгос: the KRW account), then presses «Төлбөр төлсөн»: the consultant gets a chat message, no stage moves | 4.2 fee: accounting or a manager (never for their own student) checks the transfer, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
+| After | Transfers the fee to the company account the app shows, with the contract number and name as the description (D2 Солонгос: the KRW account), then presses «Төлбөр төлсөн»: the fee shows as «Төлсөн гэсэн» to accounting, no stage moves | 4.2 fee: accounting or a manager (never for their own student) checks the transfer, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
 
 Сургалт differs: placement test → class → contract and payment → lessons, run in the dashboard's `Сургалт` section.
 
@@ -83,7 +83,8 @@ payment or approved payroll.
   | The student's school choices aren't answered yet | Consultant, on the same card |
   | The student's contract form isn't checked, or was sent back and hasn't returned | Consultant, or the student |
   | The contract form and the admission form have different register or passport numbers | Consultant |
-  | A visa answer is a risk: a refused visa, or illegal stay or a G1 request in the family (D2 Mongolia, D4) | A manager, with a written reason (kept in the change log) |
+  | A parent stays illegally in Korea now, or asked for G-1 (D2 Mongolia, D4) | Nobody: such a student is never registered. A wrong answer can be corrected |
+  | Another visa answer is a risk: a refused visa, or an illegal stay that has ended (D2 Mongolia, D4) | A manager, with a written reason (kept in the change log) |
 
 - The lists: `backend/internal/modules/crm/contract_stops.go` (what stops it), `contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
   `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
@@ -103,14 +104,15 @@ payment or approved payroll.
   `Гэрээ баталгаажсан эсэх` = Тийм and its time, and trigger 149 moves the deal to 4.2. The link in the e-mail stays for
   students who don't use the app; either one is enough. For a contract signed in the app before this rule, staff press
   `Баталгаажсан гэж тэмдэглэх` on the card. Code: `backend/internal/modules/crm/confirm_signed.go`.
-- **Signed isn't in force.** By its own clauses a contract takes effect when Eduline confirms the payment, so the app says
-  `Гарын үсэг зурсан` until then and `Баталгаажсан` after. Under 18, D2 Монгол and D4 contracts want the payment from the
+- **Signed is valid** (Cyberio, 25 Dec 2026): once everyone has signed, the app says `Баталгаажсан`, paid or not. Under 18, D2 Монгол and D4 contracts want the payment from the
   parent's account, and the app says so.
 - **A class contract (Сургалт)** is made by the app from the class, not from a deal: the company's own text (template 63)
-  with the class's monthly fee, and "-" where we know nothing (the school year). Before signing, the app asks for the
+  word for word, with the class's monthly fee (or the student's own training deal's price) less the deal's discount, and
+  "-" where we know nothing (the school year). Before signing, the app asks for the
   register number and a parent's phone unless the student, staff, the admission form or a parent's invitation already
-  gave them; what the student types also reaches the consultant as `Гэрээний мэдээлэл`. A class with no monthly fee, and
-  an app that can't ask (1.4 and older) when a detail is missing, still give the older draft text. Its number is
+  gave them; what the student types also reaches the consultant as `Гэрээний мэдээлэл`. An
+  app that can't ask (1.4 and older) shows the same text with a dotted line where a detail is missing. A class with no price
+  has nothing to sign yet: enter its monthly fee. Its number is
   `СТ-` and the place in class. Code: `backend/internal/modules/contracts/training.go`, `crm/training_details.go`.
 - Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
 
@@ -282,9 +284,32 @@ all match. A wrong term means no dates.
 - **The receipt** is a line of the document box, so builds before the pay card take it too. When staff accept the file
   it goes into the record's own receipt field, and Bitrix24's trigger moves the student on. D2 Солонгос 3.1 and the
   agency fees have no such field: staff move those themselves.
-- **What to write in the transfer**, here and for the contract's fee, is the student's e-mail, which accounting matches
-  by, then the contract's number and the student's name, as the contract asks ("bat@example.com 2026/12345 Бат Болд").
-  A training class's contract has its own number ("2026/СТ-12"). Builds up to 1.4 tell the student to write only the e-mail.
+- **What to write in the transfer**, here and for the contract's fee, is the contract's number and the student's name, as
+  the contract asks ("2026/12345 Бат Болд"). Accounting finds the transfer by them.
+  A training class's contract has its own number ("2026/СТ-12"). Builds up to 1.4 have "write your e-mail" in their own text above the note, which can't change without a release.
+
+### The contract's money
+
+- **Two states of a fee.** «Төлсөн гэсэн» (the student pressed it in the app, or the consultant did it for them) and
+  confirmed by accounting. Accounting can answer «Дансанд алга»: the consultant hears of it and the student can press again.
+- **Going on unpaid** (D2 Солонгос, D2 Монгол, D4) is every consultant's to decide. The card keeps «Хураамж төлөгдөөгүй»,
+  and the team's managers and that side's accountants get a to-do and a list on their home page.
+- **The agency fee** is due three working days after a school accepts (D2 Монгол) or the visa code or invitation arrives
+  (D4). Its packages and prices are in Үнэ; a new price counts for contracts signed after it.
+- **Discount.** Consultants may type one only while their team's managers have it open (off by default, with an optional last
+  day). Managers may at any time; after the contract, with a reason.
+- **Number of schools.** Three from Mongolia, five in Korea. A manager may add one more with a reason.
+
+### Changing a school (D2 Солонгос)
+
+- **Before any online application is submitted:** `Сургууль солих` on the card. It shows the new fee, what is paid and the
+  difference the student pays or gets back. The old contract is void, the deal goes back to 3 and the student signs a new one.
+  Accounting confirms only the difference; money given back goes into Санхүү as a refund.
+- **From the first submitted application the deal is locked:** no change of schools and no refund. A manager can correct a school
+  typed wrong, with a reason.
+- **When every school says no**, `Өөр сургуульд шинэ гэрээ` opens a separate deal at 3 with its own contract and fee. The first deal
+  stays as it is, and the student's app follows the new one.
+- Code: `backend/internal/modules/crm/school_change.go`.
 
 ## 4. Gaps, most serious first
 
