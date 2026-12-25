@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -77,7 +78,7 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant))
-		r.Get("/students/{id}/guardians", httpx.H(m.studentGuardians))
+		r.With(crm.EdulineOnly(m.d.DB)).Get("/students/{id}/guardians", httpx.H(m.studentGuardians))
 		r.Patch("/guardians/{id}", httpx.H(m.adminPatchGuardian)) // consultant edits → Bitrix company (admin.go)
 	})
 }

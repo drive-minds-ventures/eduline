@@ -156,11 +156,15 @@ export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' 
  * their own students by the Bitrix24 rules above.
  */
 export function appAccess(p: Persona): import('./appapi').AppAccess {
-  const mgr = isManager(p);
+  const mgr = isManager(p) && !ktOutsider(p);
   const adm = isAdmin(p);
   const training = adm || p.teams.includes('surgalt');
   return { menu: mgr, users: mgr, posts: mgr, announce: mgr, chatInbox: mgr, schools: adm, groups: adm, training };
 }
+
+/** KT's own person (team KT and no other, not an admin): not Eduline's staff, so none of the app's users but those who
+ *  asked for KT. */
+export const ktOutsider = (p: Persona) => p.role !== 'admin' && p.teams.length > 0 && p.teams.every((t) => t === 'kt');
 
 /** What a person may see and do in the KT section (the KT workspace and the app's KT data). */
 export interface KtAccess {

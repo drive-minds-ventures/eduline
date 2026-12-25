@@ -28,6 +28,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/calendar"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/consent"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
@@ -83,7 +84,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif, mirror)
-	docs := documents.New(d, mirror, activity)
+	parents := consent.NewGate(d, notif, activity)
+	docs := documents.New(d, mirror, activity, parents)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard, activity, notif)
@@ -109,6 +111,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
 		staff.New(d, crmMod),
+		consent.New(parents, crmMod), // who under 18 waits for a parent, under /admin/v1/parent-consents
 		calendar.New(d, notif, activity),
 		crmMod,               // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,                  // the staff dashboard's accounting, under /admin/v1/finance

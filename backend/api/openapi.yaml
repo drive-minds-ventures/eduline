@@ -3942,10 +3942,26 @@ components:
         number: { type: string }
         fromOn: { type: [string, 'null'], format: date }
         toOn: { type: [string, 'null'], format: date }
+    ParentConsent:
+      type: object
+      description: A parent's agreement to a student under 18 sending a passport or another identity document.
+      required: [needed, given, by, earlier, invited, parentName, relation, how, note, at, askedAt]
+      properties:
+        needed: { type: boolean, description: The student is under 18 (a student with no birth date isn't known to be) }
+        given: { type: boolean }
+        by: { type: string, enum: ['', app, staff], description: 'app: a parent is linked in the app. staff: written down by staff' }
+        earlier: { type: boolean, description: They had sent an identity document before the rule and may go on }
+        invited: { type: boolean, description: A parent was invited in the app and hasn't joined yet }
+        parentName: { type: string }
+        relation: { type: string }
+        how: { type: string, enum: ['', paper, office, phone] }
+        note: { type: string }
+        at: { type: [string, 'null'], format: date-time }
+        askedAt: { type: [string, 'null'], format: date-time, description: When the app last held an identity document back }
     KtDeal:
       type: object
       description: 'A student''s KT number (one open at a time). commissionAmount and commissionCurrency are sent to admins only.'
-      required: [id, studentId, studentName, status, planId, planSnapshot, simType, visitAt, visitPlace, koreanNumber, connectionFee, connectionFeeCurrency, feeWaived, signedOn, simHandedOn, esimSentOn, contractMonths, contractEndsOn, hasCommission, bitrixEntityType, bitrixItemId, source, note, requestNote, consentAt, cancelReason, cancelledBy, flightAt, bitrixSync, bitrixError, version, createdAt, updatedAt]
+      required: [id, studentId, studentName, status, planId, planSnapshot, simType, visitAt, visitPlace, koreanNumber, connectionFee, connectionFeeCurrency, feeWaived, signedOn, simHandedOn, esimSentOn, contractMonths, contractEndsOn, hasCommission, bitrixEntityType, bitrixItemId, source, note, requestNote, consentAt, cancelReason, cancelledBy, flightAt, bitrixSync, bitrixError, version, process, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -3980,6 +3996,7 @@ components:
         bitrixSync: { type: string, enum: [none, pending, done, failed], description: Writing the request or number to Bitrix24 }
         bitrixError: { type: string }
         version: { type: integer, description: Send it back with PATCH and the queue steps }
+        process: { type: string, enum: [arrival, resident], description: 'arrival: gets the number before flying to Korea. resident: already lives in Korea (over 6 months) and takes an ordinary contract number' }
         pastNumbers: { type: array, items: { $ref: '#/components/schemas/KtPastNumber' } }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -6424,7 +6441,7 @@ paths:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
-        '200': { description: The record, as GET answers, content: { application/json: { schema: { type: object } } } }
+        '200': { description: 'The record, as GET answers', content: { application/json: { schema: { type: object } } } }
         '403': { description: forbidden }
         '404': { description: not_found }
   /admin/v1/crm/student-steps:
@@ -7388,6 +7405,65 @@ paths:
                 required: [checks]
                 properties:
                   checks: { type: array, items: { type: object, required: [id, ok, detail], properties: { id: { type: string }, ok: { type: [boolean, 'null'] }, detail: { type: string } } } }
+  /admin/v1/parent-consents:
+    get:
+      tags: [admin]
+      summary: Students under 18 whose identity documents wait for a parent's agreement
+      description: Only the students the caller may open. A student is listed when the app refused an identity document from them, or when they had sent one before the rule and no parent has agreed yet (earlier).
+      responses:
+        '200':
+          description: Waiting students
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/ParentConsent' }
+                        - type: object
+                          required: [studentId, name, phone, birthDate, dealId]
+                          properties:
+                            studentId: { type: string, format: uuid }
+                            name: { type: string }
+                            phone: { type: [string, 'null'] }
+                            birthDate: { type: string, format: date }
+                            dealId: { type: [integer, 'null'], format: int64 }
+  /admin/v1/parent-consents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: The student }
+    get:
+      tags: [admin]
+      summary: Has a parent agreed to this student sending identity documents?
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
+    put:
+      tags: [admin]
+      summary: Write down that a parent agreed (on paper, at the office, by phone)
+      description: Consultants and admins, for a student they may open. The student is told they can send the documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parentName, relation, how]
+              properties:
+                parentName: { type: string, maxLength: 200 }
+                relation: { type: string, enum: [mother, father, other] }
+                how: { type: string, enum: [paper, office, phone] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
+    delete:
+      tags: [admin]
+      summary: Take back an agreement staff wrote down
+      description: Files already sent stay; new identity documents wait again. An agreement given in the app is taken back by removing the parent's link.
+      responses:
+        '200': { description: The agreement now, content: { application/json: { schema: { $ref: '#/components/schemas/ParentConsent' } } } }
   /admin/v1/students/{id}/guardians:
     get:
       summary: Every guardian link of a student, removed ones too (consultant)

@@ -488,3 +488,15 @@ func (m *Module) contactActivity(ctx context.Context, contact int64) ([]activity
 	}
 	return pgx.CollectRows(rows, scanActivity)
 }
+
+// ParentTodo: the student's consultant is asked to reach a parent (modules/consent); source is ticked off once one has
+// agreed. A student with no deal has nobody to ask: the dashboard's list of those who wait still shows them.
+func (a *Activity) ParentTodo(ctx context.Context, student, text, source string) func(pgx.Tx) error {
+	deal := a.m.dealOf(ctx, student, 0)
+	return func(tx pgx.Tx) error {
+		if deal.id == 0 || len(deal.who) == 0 {
+			return nil
+		}
+		return putTodo(ctx, tx, deal, text, source)
+	}
+}

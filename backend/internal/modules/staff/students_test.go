@@ -158,7 +158,7 @@ func TestStaffOpenOnlyTheirStudents(t *testing.T) {
 	for _, c := range []struct {
 		name, role, team string
 		want             int
-	}{{"no team", "staff", "", 403}, {"another team", "staff", "d2mn", 403}, {"the academy", "staff", "surgalt", 200}, {"KT agent", "staff", "kt", 200}, {"a manager", "manager", "d2mn", 200}} {
+	}{{"no team", "staff", "", 403}, {"another team", "staff", "d2mn", 403}, {"the academy", "staff", "surgalt", 200}, {"KT agent", "staff", "kt", 403}, {"KT manager", "manager", "kt", 403}, {"a manager", "manager", "d2mn", 200}} {
 		if got := get(c.role, c.team); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
@@ -210,5 +210,79 @@ func TestCorrectBirthDate(t *testing.T) {
 	var logged int
 	if err := env.Pool.QueryRow(t.Context(), `select count(*) from app.audit_log where action = 'student.birth_date' and target = 'student:' || $1::text`, id).Scan(&logged); err != nil || logged != 1 {
 		t.Fatalf("%d audit rows, %v", logged, err)
+	}
+}
+
+// KT's own people are outsiders: they find only the students who asked for a KT number or agreed to one, and see how to
+// reach them, nothing else.
+func TestKTFindsOnlyWhoAsked(t *testing.T) {
+	env := testutil.Open(t, testutil.WithBitrixDemo())
+	mark := "Kt" + uuid.NewString()[:8]
+	contact := 600_000_000 + int64(uuid.New().ID()%90_000_000)
+	student := func(first string, n int64) string {
+		id, _ := env.SeedStudent(t, first, mark)
+		env.Exec(t, `update app.students set bitrix_contact_id = $2, birth_date = '2005-05-05' where account_id = $1`, id, contact+n)
+		return id
+	}
+	record := func(et int, n int64, fields string) {
+		env.Exec(t, `insert into app.crm_records (entity_type_id, id, fields, updated_at)
+			values ($1, $2, jsonb_build_object('contactId', $2::bigint) || $3::jsonb, now())`, et, contact+n, fields)
+	}
+	never, asked, wants, piped, wrote, opened := student("Never", 1), student("Asked", 2), student("Wants", 3), student("Piped", 4), student("Wrote", 5), student("Opened", 6)
+	env.Exec(t, `insert into app.kt_deals (student_id, status, source) values ($1, 'cancelled', 'app')`, asked)
+	record(1046, 3, `{"categoryId": 25, "UF_CRM_11_KR_NUM_WANT": "Y"}`)
+	record(1046, 1, `{"categoryId": 25, "UF_CRM_11_KR_NUM_WANT": "N"}`)
+	record(1042, 4, `{"categoryId": 47}`)
+	for _, id := range []string{wrote, opened} {
+		env.Exec(t, `insert into app.conversations (student_id, program) values ($1, 'kt')`, id)
+	}
+	env.Exec(t, `insert into app.messages (conversation_id, sender_id, body) select id, $1, 'Сайн уу' from app.conversations where student_id = $1`, wrote)
+	for _, role := range []string{"staff", "manager"} {
+		staff, _ := env.SeedStaff(t, auth.RoleConsultant)
+		env.SetDashboard(t, staff, role, "kt")
+		tok := env.Token(t, staff)
+		rec := env.Do(t, "GET", "/admin/v1/students?q="+mark, tok, nil)
+		var list struct {
+			Items []struct {
+				ID, FirstName   string
+				BirthDate       *string
+				BitrixContactID *int64
+			}
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &list)
+		found := map[string]bool{}
+		for _, s := range list.Items {
+			found[s.ID] = true
+			if s.BirthDate != nil || s.BitrixContactID != nil {
+				t.Errorf("%s: KT sees %s's birth date or card", role, s.FirstName)
+			}
+		}
+		if len(found) != 4 || !found[asked] || !found[wants] || !found[piped] || !found[wrote] {
+			t.Errorf("%s finds %v (%d %s)", role, found, rec.Code, rec.Body)
+		}
+		for id, want := range map[string]int{never: 403, opened: 403, asked: 200, wants: 200} {
+			if got := env.Do(t, "GET", "/admin/v1/students/"+id, tok, nil).Code; got != want {
+				t.Errorf("%s opens %s: %d, want %d", role, id, got, want)
+			}
+		}
+		if got := env.Do(t, "PATCH", "/admin/v1/students/"+asked, tok, map[string]string{"birthDate": "2000-01-01"}).Code; got != 403 {
+			t.Errorf("%s corrects a birth date: %d", role, got)
+		}
+		for _, path := range []string{"/admin/v1/students/" + asked + "/guardians", "/admin/v1/crm/log"} {
+			if got := env.Do(t, "GET", path, tok, nil).Code; got != 403 {
+				t.Errorf("%s reads %s: %d", role, path, got)
+			}
+		}
+		if got := env.Do(t, "POST", "/admin/v1/kt/chats", tok, map[string]string{"studentId": never}).Code; got != 403 {
+			t.Errorf("%s writes to a student who never asked: %d", role, got)
+		}
+		if got := env.Do(t, "POST", "/admin/v1/kt/chats", tok, map[string]string{"studentId": wants}).Code; got != 200 {
+			t.Errorf("%s writes to a student who agreed: %d", role, got)
+		}
+	}
+	manager, _ := env.SeedStaff(t, auth.RoleConsultant)
+	env.SetDashboard(t, manager, "manager", "d2mn", "kt")
+	if got := env.Do(t, "GET", "/admin/v1/students/"+never, env.Token(t, manager), nil).Code; got != 200 {
+		t.Errorf("Eduline's manager who also does KT: %d", got)
 	}
 }

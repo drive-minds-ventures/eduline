@@ -43,10 +43,10 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/me", httpx.H(m.me))
 	r.With(crm.AppUsersOnly(m.d.DB)).Get("/students", httpx.H(m.listStudents)) // app accounts: search, group, Bitrix24 link status
-	one := crm.GuardStudent(m.access.ReadsAppStudent)
-	r.With(auth.RequireStaff(auth.RoleConsultant), one).Patch("/students/{id}", httpx.H(m.setBirthDate))
-	r.With(one).Get("/students/{id}", httpx.H(m.getStudent))                                               // one app account (student information itself is in Bitrix24)
-	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/relink", httpx.H(m.relinkStudent)) // match to Bitrix24 again
+	one, eduline := crm.GuardStudent(m.access.ReadsAppStudent), crm.EdulineOnly(m.d.DB)
+	r.With(auth.RequireStaff(auth.RoleConsultant), eduline, one).Patch("/students/{id}", httpx.H(m.setBirthDate))
+	r.With(one).Get("/students/{id}", httpx.H(m.getStudent))                                                        // one app account (student information itself is in Bitrix24)
+	r.With(auth.RequireStaff(auth.RoleConsultant), eduline).Post("/students/{id}/relink", httpx.H(m.relinkStudent)) // match to Bitrix24 again
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/programs", httpx.H(m.addStudentProgram))
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Delete("/students/{id}/programs/{group}", httpx.H(m.removeStudentProgram))
 	r.Group(func(r chi.Router) {

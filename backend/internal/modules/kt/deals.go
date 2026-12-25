@@ -60,6 +60,7 @@ type deal struct {
 	BitrixSync         string       `json:"bitrixSync"`
 	BitrixError        string       `json:"bitrixError"`
 	Version            int          `json:"version"`
+	Process            string       `json:"process"`
 	PastNumbers        []pastNumber `json:"pastNumbers,omitempty"`
 	CreatedAt          time.Time    `json:"createdAt"`
 	UpdatedAt          time.Time    `json:"updatedAt"`
@@ -77,7 +78,7 @@ const dealSelect = `
 	       d.connection_fee_currency, d.fee_waived, d.signed_on, d.sim_handed_on, d.esim_sent_on, d.contract_months,
 	       d.contract_ends_on, d.commission_amount::float8, d.commission_currency, d.bitrix_entity_type, d.bitrix_item_id,
 	       d.source, d.note, d.request_note, d.consent_at, d.cancel_reason, d.cancelled_by, d.flight_at, d.bitrix_sync,
-	       d.bitrix_error, d.version, d.created_at, d.updated_at
+	       d.bitrix_error, d.version, d.process, d.created_at, d.updated_at
 	from app.kt_deals d join app.students s on s.account_id = d.student_id`
 
 func scanDeal(row pgx.Row, a access) (deal, error) {
@@ -87,7 +88,7 @@ func scanDeal(row pgx.Row, a access) (deal, error) {
 		&d.VisitPlace, &d.KoreanNumber, &d.ConnectionFee, &d.ConnectionFeeCurrency, &d.FeeWaived, &signed, &handed, &esim,
 		&d.ContractMonths, &ends, &d.CommissionAmount, &d.CommissionCurrency, &d.BitrixEntityType, &d.BitrixItemID,
 		&d.Source, &d.Note, &d.RequestNote, &d.ConsentAt, &d.CancelReason, &d.CancelledBy, &d.FlightAt, &d.BitrixSync,
-		&d.BitrixError, &d.Version, &d.CreatedAt, &d.UpdatedAt)
+		&d.BitrixError, &d.Version, &d.Process, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return d, err
 	}
@@ -272,6 +273,9 @@ func (m *Module) createDeal(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("note must have at most 1000 characters")
 	}
 	ctx := r.Context()
+	if err := m.mayReach(ctx, a, in.StudentID); err != nil {
+		return err
+	}
 	var id string
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		var ok bool
@@ -282,8 +286,8 @@ func (m *Module) createDeal(w http.ResponseWriter, r *http.Request) error {
 			return httpx.BadRequest("no such student")
 		}
 		if err := tx.QueryRow(ctx, `
-			insert into app.kt_deals (student_id, status, korean_number, sim_type, signed_on, sim_handed_on, note, source, created_by)
-			values ($1, $2, $3, $4, $5, $6, $7, 'consultant', $8) returning id::text`,
+			insert into app.kt_deals (student_id, status, korean_number, sim_type, signed_on, sim_handed_on, note, source, created_by, process)
+			values ($1, $2, $3, $4, $5, $6, $7, 'consultant', $8, (select `+processOf+` from app.students s where s.account_id = $1)) returning id::text`,
 			in.StudentID, in.Status, number, in.SimType, signed, handed, strings.TrimSpace(in.Note), a.AccountID).Scan(&id); err != nil {
 			return uniqueError(err)
 		}
@@ -666,8 +670,8 @@ func (m *Module) backfillItem(ctx context.Context, it Item, a access, res *backf
 			return nil
 		}
 		if _, err := tx.Exec(ctx, `
-			insert into app.kt_deals (student_id, status, korean_number, sim_handed_on, bitrix_entity_type, bitrix_item_id, source, created_by)
-			values ($1, $2, $3, $4, $5, $6, 'backfill', $7)`, student, status, number, handed, it.EntityType, it.ID, a.AccountID); err != nil {
+			insert into app.kt_deals (student_id, status, korean_number, sim_handed_on, bitrix_entity_type, bitrix_item_id, source, created_by, process)
+			values ($1, $2, $3, $4, $5, $6, 'backfill', $7, (select `+processOf+` from app.students s where s.account_id = $1))`, student, status, number, handed, it.EntityType, it.ID, a.AccountID); err != nil {
 			return uniqueError(err)
 		}
 		res.Created++

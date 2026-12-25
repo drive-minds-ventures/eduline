@@ -2,10 +2,12 @@ package crm
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -40,15 +42,46 @@ func (m *Module) ReadsStudent(r *http.Request, studentID string) (bool, error) {
 	return m.opensContact(ctx, p, contact)
 }
 
-// ReadsAppStudent: ReadsStudent, and those who work from the list of app users: managers (appAccessFor) and KT agents, and the
-// accountants for a student with a KT number.
+// KTOutsider: KT's own person (team KT and no other, not an admin). They are not Eduline's staff: of the app's students
+// they find only those who asked for a KT number or agreed to one (KTStudents), whatever their role in the team.
+func KTOutsider(p Persona) bool {
+	return p.Role != RoleAdmin && len(p.Teams) > 0 && !slices.ContainsFunc(p.Teams, func(t string) bool { return t != "kt" })
+}
+
+// KTStudents is an SQL condition on app.students s: the student asked for a KT number in the app or has one, wrote to
+// the KT agent, or has "wants a Korean number" on their record or an item in Bitrix24's Korean number pipelines.
+var KTStudents = fmt.Sprintf(`(exists (select 1 from app.kt_deals k where k.student_id = s.account_id)
+	or exists (select 1 from app.conversations c join app.messages x on x.conversation_id = c.id and x.sender_id = s.account_id
+		where c.student_id = s.account_id and c.program = 'kt')
+	or (s.bitrix_contact_id is not null and exists (select 1 from app.crm_records r
+		where r.entity_type_id in (%d, %d) and r.deleted_at is null and r.fields->>'contactId' = s.bitrix_contact_id::text
+			and ((r.entity_type_id = %[1]d and (r.fields->>'categoryId' = '47' or r.fields->>'%[3]s' = '%[4]d'))
+				or (r.entity_type_id = %[2]d and (r.fields->>'categoryId' = '%[5]d' or r.fields->>'%[6]s' in ('Y', '1', 'true')))))))`,
+	spD4, spD2MN, ktSimField, ktSimYes, ktD2KTCategory, ktWantField)
+
+// AskedForKT: KTStudents, for one student.
+func AskedForKT(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, studentID string) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `select exists (select 1 from app.students s where s.account_id::text = $1 and `+KTStudents+`)`, studentID).Scan(&ok)
+	return ok, err
+}
+
+// ReadsAppStudent: ReadsStudent, and those who work from the list of app users: managers (appAccessFor), KT agents for
+// a student who asked for KT, and the accountants for a student with a KT number.
 func (m *Module) ReadsAppStudent(r *http.Request, studentID string) (bool, error) {
-	if ok, err := ReadsAppUsers(r, m.d.DB); ok || err != nil {
-		return ok, err
-	}
 	_, p, err := LoadPersona(r.Context(), m.d.DB, r)
 	if err != nil {
 		return false, err
+	}
+	if appAccessFor(p).Users {
+		return true, nil
+	}
+	if slices.Contains(p.Teams, "kt") {
+		if ok, err := AskedForKT(r.Context(), m.d.DB, studentID); ok || err != nil {
+			return ok, err
+		}
 	}
 	if p.Role == RoleAccountant || slices.Contains(p.Teams, "acc_mn") || slices.Contains(p.Teams, "acc_kr") {
 		var kt bool
@@ -63,7 +96,7 @@ func (m *Module) ReadsAppStudent(r *http.Request, studentID string) (bool, error
 // ReadsContact: may this person open the card of the CRM contact (or are they a manager, who sees every app user)?
 func (m *Module) ReadsContact(r *http.Request, contactID int64) (bool, error) {
 	_, p, err := LoadPersona(r.Context(), m.d.DB, r)
-	if err != nil || IsManager(p) {
+	if err != nil || (IsManager(p) && !KTOutsider(p)) {
 		return err == nil, err
 	}
 	return m.opensContact(r.Context(), p, contactID)
@@ -81,16 +114,25 @@ func (m *Module) opensContact(ctx context.Context, p Persona, contactID int64) (
 	return slices.ContainsFunc(deals, func(d item) bool { return CanRead(p, refOf(2, d)) }), nil
 }
 
-// ReadsAppUsers: may this person look through every app user? Managers (appAccessFor) and KT agents, who pick students
-// for a KT number.
-func ReadsAppUsers(r *http.Request, pool *pgxpool.Pool) (bool, error) {
-	_, p, err := LoadPersona(r.Context(), pool, r)
-	return err == nil && (appAccessFor(p).Users || slices.Contains(p.Teams, "kt")), err
+// AppUsersOnly guards the list of app users: managers (appAccessFor), and KT agents, who see KTStudents only
+// (OnlyKTStudents).
+func AppUsersOnly(pool *pgxpool.Pool) func(http.Handler) http.Handler {
+	return guard(func(r *http.Request) (bool, error) {
+		_, p, err := LoadPersona(r.Context(), pool, r)
+		return err == nil && (appAccessFor(p).Users || slices.Contains(p.Teams, "kt")), err
+	})
 }
 
-// AppUsersOnly guards the list of app users.
-func AppUsersOnly(pool *pgxpool.Pool) func(http.Handler) http.Handler {
-	return guard(func(r *http.Request) (bool, error) { return ReadsAppUsers(r, pool) })
+// OnlyKTStudents: this person's list of app users is limited to KTStudents.
+func OnlyKTStudents(r *http.Request, pool *pgxpool.Pool) (bool, error) {
+	_, p, err := LoadPersona(r.Context(), pool, r)
+	return err == nil && !appAccessFor(p).Users, err
+}
+
+// OnlyKTPerson: KT's own person is asking (KTOutsider).
+func OnlyKTPerson(r *http.Request, pool *pgxpool.Pool) (bool, error) {
+	_, p, err := LoadPersona(r.Context(), pool, r)
+	return err == nil && KTOutsider(p), err
 }
 
 // AnnouncersOnly guards sending a push to students: managers, as the dashboard shows it.
@@ -113,6 +155,15 @@ func PostsAccess(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 			return true, nil
 		}
 		return appAccessFor(p).Posts && (auth.SafeMethod(r.Method) || canWriteApp(a)), nil
+	})
+}
+
+// EdulineOnly refuses KT's own people (KTOutsider): correcting a student's account and reading their parents is
+// Eduline's work.
+func EdulineOnly(pool *pgxpool.Pool) func(http.Handler) http.Handler {
+	return guard(func(r *http.Request) (bool, error) {
+		kt, err := OnlyKTPerson(r, pool)
+		return err == nil && !kt, err
 	})
 }
 

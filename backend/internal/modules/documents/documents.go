@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/consent"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -39,10 +40,11 @@ type Module struct {
 	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
 	items func(ctx context.Context, contactID int64) ([]bxItem, error)
 	tell  *crm.Activity // tells the consultant what the student sent
+	gate  *consent.Gate // identity documents of someone under 18 wait for a parent
 }
 
-func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity) *Module {
-	m := &Module{d: d, crm: bx, tell: tell}
+func New(d *deps.Deps, bx bitrix.Reader, tell *crm.Activity, gate *consent.Gate) *Module {
+	m := &Module{d: d, crm: bx, tell: tell, gate: gate}
 	m.items = m.bitrixItems
 	return m
 }
@@ -154,6 +156,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative, sta
 		return Box{}, err
 	}
 	groups = joinTwins(groups, files, requested, papers)
+	agreed, err := consent.Of(ctx, m.d.DB, studentID)
+	if err != nil {
+		return Box{}, err
+	}
 	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
 		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Past: g.Past, Items: []BoxLine{}}
@@ -165,6 +171,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative, sta
 			}
 			if ol.NeededFor == nil {
 				ol.NeededFor = []string{}
+			}
+			if agreed.Blocks() && !ol.Received && len(ol.Files) == 0 && consent.Identity(l.Label) {
+				// The installed app shows an upload's refusal as "check your internet", so the line itself says why.
+				ol.Detail = strings.TrimSpace(consent.LineNote + "\n" + ol.Detail)
 			}
 			if !ol.Received && len(ol.Files) > 0 {
 				ol.Received = true
@@ -406,6 +416,11 @@ func (m *Module) startUpload(w http.ResponseWriter, r *http.Request) error {
 	}
 	if label == "" {
 		return httpx.NewError(http.StatusUnprocessableEntity, "unknown_requirement", "This document isn't on your list.")
+	}
+	if consent.Identity(label) {
+		if err := m.gate.Check(r.Context(), p.AccountID, label); err != nil {
+			return err
+		}
 	}
 
 	key := storage.Key("students", p.AccountID, in.Filename)

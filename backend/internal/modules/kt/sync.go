@@ -233,7 +233,7 @@ func (m *Module) linkOpen(ctx context.Context) error {
 func (m *Module) readFlights(ctx context.Context) error {
 	rows, err := m.d.DB.Query(ctx, `
 		select d.id::text, s.bitrix_contact_id from app.kt_deals d join app.students s on s.account_id = d.student_id
-		where d.status in ('requested', 'visit_booked', 'signed') and s.bitrix_contact_id is not null
+		where d.status in ('requested', 'visit_booked', 'signed') and d.process = 'arrival' and s.bitrix_contact_id is not null
 		  and (d.flight_checked_at is null or d.flight_checked_at < $1)
 		order by d.flight_checked_at nulls first limit $2`, m.now().Add(-flightEvery), perHour)
 	if err != nil {
@@ -305,7 +305,7 @@ func (m *Module) flightWarnings(ctx context.Context, s Settings) error {
 	now := m.now()
 	rows, err := m.d.DB.Query(ctx, `
 		select id::text, student_id::text from app.kt_deals
-		where status = 'requested' and flight_at > $1 and flight_at <= $2`,
+		where status = 'requested' and process = 'arrival' and flight_at > $1 and flight_at <= $2`,
 		now, now.Add(time.Duration(s.Requests.FlightWarnDays)*24*time.Hour))
 	if err != nil {
 		return err

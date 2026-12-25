@@ -50,6 +50,8 @@ type Feed interface {
 	KTItems(ctx context.Context) ([]Item, error)
 	// KTItemsOf: one contact's items in those pipelines.
 	KTItemsOf(ctx context.Context, contactID int64) ([]Item, error)
+	// KTAsked: has the student asked for a KT number, or agreed to one (crm.KTStudents)?
+	KTAsked(ctx context.Context, studentID string) (bool, error)
 	// KTFlight: the flight date on the student's D4 travel item, nil when there is none.
 	KTFlight(ctx context.Context, contactID int64) (*time.Time, error)
 	// KTRequest sets "wants a Korean number" on the student's item, which starts the KT item through
@@ -200,6 +202,8 @@ type access struct {
 	Agent      bool   `json:"agent"`      // the KT agent: team kt, dashboard role staff or manager
 	Accounting bool   `json:"accounting"` // reads bills
 	ReadOnly   bool   `json:"readOnly"`   // app role viewer
+	// Outsider: KT's own person, on no other team and no admin. They reach only students who asked for KT (mayReach).
+	Outsider bool `json:"-"`
 }
 
 // canSee: the KT workspace at all.
@@ -227,6 +231,26 @@ type Rules struct {
 	CommissionEnter bool `json:"commissionEnter"` // enter commission on a deal
 	Settings        bool `json:"settings"`        // change the KT settings
 	PayToChange     bool `json:"payToChange"`     // ask for (and approve) a change of the pay-to account
+}
+
+// mayReach: may this person start something with the student (a chat, a number added by hand)? KT's own people may only
+// with those who asked for KT or agreed to it: a consultant records an agreement by phone with "wants a Korean number"
+// on the student's record.
+func (m *Module) mayReach(ctx context.Context, a access, studentID string) error {
+	if !a.Outsider {
+		return nil
+	}
+	ok := false
+	if m.feed != nil {
+		var err error
+		if ok, err = m.feed.KTAsked(ctx, studentID); err != nil {
+			return err
+		}
+	}
+	if !ok {
+		return httpx.NewError(http.StatusForbidden, "not_kt_student", "this student hasn't asked for a KT number")
+	}
+	return nil
 }
 
 func (a access) rules() Rules {
@@ -278,6 +302,7 @@ func accessOf(a access, dashboardRole string, teams []string) access {
 		a.Admin = true
 	}
 	a.Agent = slices.Contains(teams, "kt") && (dashboardRole == "staff" || dashboardRole == "manager")
+	a.Outsider = !a.Admin && len(teams) > 0 && !slices.ContainsFunc(teams, func(t string) bool { return t != "kt" })
 	a.Accounting = dashboardRole == "accountant" || slices.Contains(teams, "acc_mn") || slices.Contains(teams, "acc_kr")
 	return a
 }
@@ -358,7 +383,7 @@ type Requests struct {
 	// StageIDs: when not empty, only students whose Bitrix24 deal is at one of these stages (e.g. the visa
 	// stages); empty = the contract is enough.
 	StageIDs []string `json:"stageIds"`
-	// FromKorea: students applying from Korea (D2 Seoul) can ask too.
+	// FromKorea: students applying from Korea (D2 Seoul) can ask too. Their requests go the other way (processResident).
 	FromKorea bool `json:"fromKorea"`
 	// ConsentText: what the student agrees to before their details go to KT. Saved with each request.
 	ConsentText string `json:"consentText"`
@@ -401,7 +426,7 @@ func defaultSettings() Settings {
 	return Settings{
 		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9, OverdueDays: 3, RenewalDays: 30},
 		Bills:     BillRules{EarlierUnpaid: "show"},
-		Requests: Requests{Open: true, RequireContract: true, StageIDs: []string{}, ConsentText: defaultConsent,
+		Requests: Requests{Open: true, RequireContract: true, StageIDs: []string{}, FromKorea: true, ConsentText: defaultConsent,
 			CancelReasons: defaultCancelReasons, FlightWarnDays: 7},
 		Sheet: ColumnMap{HeaderRow: 1, Phone: -1, Amount: -1, DueDate: -1, Name: -1},
 	}

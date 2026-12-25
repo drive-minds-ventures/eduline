@@ -169,7 +169,7 @@ func (m *Module) log(w http.ResponseWriter, r *http.Request) error {
 		}
 		return httpx.OK(w, rows)
 	}
-	if !IsManager(p) {
+	if !IsManager(p) || KTOutsider(p) {
 		return httpx.ErrForbidden
 	}
 	f := audit.Filter{Limit: 300}
