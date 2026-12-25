@@ -291,7 +291,13 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		}
 	}
 	if rec.CanEdit {
-		rec.HiddenMissing = hiddenGaps(portal, et, it, hidden)
+		contract := ""
+		if et == 2 {
+			if contract, err = m.contractStageOf(ctx, portal, ref.CategoryID); err != nil {
+				return nil, err
+			}
+		}
+		rec.HiddenMissing = hiddenGaps(portal, et, it, contract, hidden)
 	}
 	for code := range portal.Fields[strconv.Itoa(et)] {
 		if !hidden[code] {

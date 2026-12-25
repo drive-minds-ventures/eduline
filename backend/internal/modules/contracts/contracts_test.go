@@ -32,22 +32,20 @@ type state struct {
 			Paragraphs []string `json:"paragraphs"`
 		} `json:"sections"`
 		DocumentURL string `json:"documentUrl"`
+		PartyName   string `json:"partyName"`
 	} `json:"contract"`
+	Confirmed bool `json:"confirmed"`
 	Signature *struct {
 		SignerName string `json:"signerName"`
 	} `json:"signature"`
 	Payment *struct {
 		AccountNumber string  `json:"accountNumber"`
 		Reference     string  `json:"reference"`
+		Note          string  `json:"note"`
 		Currency      string  `json:"currency"`
 		Amount        float64 `json:"amount"`
 		ReportedAt    *string `json:"reportedAt"`
 	} `json:"payment"`
-}
-
-func withAccount(c *config.Config) {
-	c.PaymentMNT = config.BankAccount{Bank: "Хаан банк", Number: "5000000000", Holder: "Эдүлайн ХХК"}
-	c.PaymentKRW = config.BankAccount{Bank: "Test Bank", Number: "110-000-000000", Holder: "Eduline"}
 }
 
 func decode(t *testing.T, res *httptest.ResponseRecorder) state {
@@ -93,6 +91,10 @@ func TestSignContract(t *testing.T) {
 	}
 	if parties := strings.Join(got.Contract.Sections[0].Paragraphs, "\n"); got.Contract.Draft || !strings.Contains(parties, "Овог: Бат") || !strings.Contains(parties, "Нэр: Болд") {
 		t.Fatalf("want the company's contract with the student's name in the parties section, draft %v: %q", got.Contract.Draft, parties)
+	}
+
+	if got.Contract.PartyName != "Бат Болд" {
+		t.Fatalf("the name on the contract: %q", got.Contract.PartyName)
 	}
 
 	// The under-18 rule (MU-1): without a birth date, then under 18 with nobody invited, the contract says what is
@@ -206,7 +208,7 @@ func TestContractFollowsDealStage(t *testing.T) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9, "currencyId": currency, "opportunity": amount}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9, "currencyId": currency, "opportunity": amount, "createdTime": "2026-11-05T10:00:00+03:00"}}})
 		case strings.HasSuffix(r.URL.Path, "/crm.status.list.json"):
 			c9Stages(w)
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
@@ -230,7 +232,6 @@ func TestContractFollowsDealStage(t *testing.T) {
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
 		c.BitrixCacheTTL = 0
-		withAccount(c)
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
@@ -360,9 +361,18 @@ func TestContractFollowsDealStage(t *testing.T) {
 		t.Fatalf("after signing: want the signed Bitrix24 copy, got %+v", s)
 	}
 
-	// The fee to transfer shows until staff confirm the deal, to the account in the deal's currency, and only when something is owed.
-	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.AccountNumber != "5000000000" || !strings.Contains(s.Payment.Reference, "@") {
+	// The fee to transfer shows until staff confirm the deal, to the account of the deal's programme, and only when something is owed.
+	currency = "KRW"
+	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if s.Confirmed {
+		t.Fatal("signed, unpaid: not in force yet")
+	}
+	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" || !strings.Contains(s.Payment.Reference, "@") {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
+	}
+	// The e-mail accounting matches by, then the contract's number and the student's name, last name first.
+	if s.Payment.Note != s.Payment.Reference+" 2026/530 contract test" {
+		t.Fatalf("want the contract's number and the student's name, got %q", s.Payment.Note)
 	}
 	// "I've paid" tells the consultant once, in the student's chat, and leaves the payment open for staff to confirm.
 	for range 2 {
@@ -371,20 +381,17 @@ func TestContractFollowsDealStage(t *testing.T) {
 		}
 	}
 	var messages int
-	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 MNT%'`, student).Scan(&messages); err != nil || messages != 1 {
+	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 KRW%'`, student).Scan(&messages); err != nil || messages != 1 {
 		t.Fatalf("want one chat message about the payment, got %d (%v)", messages, err)
 	}
-	stage, currency = "C9:PREPAYMENT_INVOICE", "KRW"
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Payment == nil || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "110-000-000000" {
-		t.Fatalf("a KRW fee: want the Korean account, got %+v", s.Payment)
-	}
+	// A fee in another currency than the programme's account is not shown an account it can't be sent to.
 	for _, c := range []struct {
 		stage, currency string
 		amount          int
-	}{{"C9:PREPAYMENT_INVOICE", "USD", 385000}, {"C9:PREPAYMENT_INVOICE", "MNT", 0}, {"C9:WON", "MNT", 385000}, {"C9:LOSE", "MNT", 385000}} {
+	}{{"C9:PREPAYMENT_INVOICE", "MNT", 385000}, {"C9:PREPAYMENT_INVOICE", "KRW", 0}, {"C9:WON", "KRW", 385000}, {"C9:LOSE", "KRW", 385000}} {
 		stage, currency, amount = c.stage, c.currency, c.amount
-		if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Payment != nil {
-			t.Fatalf("%+v: want no payment, got %s %+v", c, s.Status, s.Payment)
+		if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Payment != nil || s.Confirmed != (stage == "C9:WON") {
+			t.Fatalf("%+v: want no payment, in force only when won, got %s %+v %v", c, s.Status, s.Payment, s.Confirmed)
 		}
 		if res := e.Do(t, "POST", "/v1/contract/payment-reported", tok, nil); res.Code != http.StatusConflict {
 			t.Fatalf("%+v: report with nothing due: want 409, got %d", c, res.Code)

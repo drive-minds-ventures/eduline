@@ -1913,7 +1913,7 @@ export interface paths {
         };
         /**
          * The student's journey after the contract (smart-process items on their contact)
-         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
+         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
          */
         get: {
             parameters: {
@@ -1933,6 +1933,8 @@ export interface paths {
                         "application/json": {
                             linked: boolean;
                             tracks: components["schemas"]["ApplicationTrack"][];
+                            /** @description What else the student should know: a fee that is not a step of a track */
+                            notices?: components["schemas"]["StudentNotice"][];
                         };
                     };
                 };
@@ -2665,7 +2667,7 @@ export interface paths {
             };
         };
         /**
-         * Replace the student's list (at most 5, in order of preference)
+         * Replace the student's list (in order of preference; the app stops at max, the route takes up to 5)
          * @description Each entry is a choice already in the list ({id}, which keeps its status) or a university page with an optional programme ({pageId, programIndex}), which waits for the consultant. Choices left out are removed, except approved ones: they are on the deal in Bitrix24, and only the consultant changes them (409 approved_kept). Nothing here is written to Bitrix24.
          */
         put: {
@@ -2747,7 +2749,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Published posts the caller may see, newest first */
+                /** @description Published posts the caller may see, newest first; without news published before the caller registered */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3155,6 +3157,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/key-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's interviews, deadlines and flight, as the child sees them on /v1/key-dates (guardian, read-only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dates, soonest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dates: components["schemas"]["KeyDate"][];
+                        };
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/guardian/children/{studentID}/contract": {
         parameters: {
             query?: never;
@@ -3416,6 +3479,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             meetings: components["schemas"]["Meeting"][];
+                            /** @description There is a consultant with a calendar here to book. false before one is assigned, or when theirs is not in the dashboard */
+                            canBook: boolean;
                         };
                     };
                 };
@@ -4833,6 +4898,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description The app can ask for the class contract's missing details (needs: training_details). Without it a student with missing details gets the draft text */
+                    details?: "1";
                     classId?: string;
                     scope?: "training" | "deal";
                 };
@@ -4861,6 +4928,60 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract/training-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give the register number and a parent's phone the class contract prints, before signing it */
+        put: {
+            parameters: {
+                query?: {
+                    classId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TrainingContractDetails"];
+                };
+            };
+            responses: {
+                /** @description Saved. Read the contract again */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_signed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_ready (no class) or invalid_answer (the message is the wrong field's label) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -4910,7 +5031,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited) */
+                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) guardian_required (under 18 and no parent or guardian invited) or training_details_required (the class contract needs the register number and a parent's phone) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7755,7 +7876,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a student's choice and write it into the deal's school slots
-         * @description Into the slot that already holds the university (with no other programme), else the first free one (slot 2's "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in the slot's name field; the programme goes into the slot's major when that is empty. Logged, noted on the deal's timeline, and the student is told.
+         * @description Into the slot that already holds the university (with no other programme), else the first free one (slot 2's "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in the slot's name field; the programme goes into the slot's major when that is empty. 409 slots_full once the deal has as many universities as its contract allows (3 from Mongolia, 5 from Korea). Logged, noted on the deal's timeline, and the student is told.
          */
         post: {
             parameters: {
@@ -10340,7 +10461,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at, studentId, signerName, contractName}: its contract signed in the app (contractName only when the student typed another name than the contract prints). Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -10389,7 +10510,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Keep a value beside a record (exam, materials, admissions, later…); null removes it. Admissions values copy into the deal's Bitrix24 fields where they have one */
+        /** Keep a value beside a record (exam, materials, admissions, later…); null removes it. On a D2 Mongolia application only the school registration (number, sent, exam and result dates) is kept. Admissions values copy into the deal's Bitrix24 fields where they have one */
         put: {
             parameters: {
                 query?: never;
@@ -12777,6 +12898,100 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/crm/stage-maps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which Bitrix24 stage means what in the app, for each deal pipeline (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One map per pipeline */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StageMap"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/stage-maps/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: 5 | 7 | 9;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a pipeline's stage map; every student of the pipeline sees it on their next look (dashboard admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: 5 | 7 | 9;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StageMapInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StageMap"];
+                    };
+                };
+                /** @description bad_stage: not an open stage of the pipeline, or a contract stage before the consultation one */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/crm/views": {
@@ -18235,6 +18450,8 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         seats?: number;
+                        /** @description The monthly fee in tögrög */
+                        monthlyFee?: number;
                         /** @enum {string} */
                         status?: "open" | "full" | "in_progress" | "completed" | "cancelled";
                     };
@@ -18335,6 +18552,8 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         seats?: number;
+                        /** @description The monthly fee in tögrög */
+                        monthlyFee?: number;
                         /** @enum {string} */
                         status?: "open" | "full" | "in_progress" | "completed" | "cancelled";
                     };
@@ -19658,7 +19877,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Not built yet: the 5 steps of the student's group and the current one, from stage_maps */
+        /** Not built yet: the 5 steps of the student's group and the current one */
         get: {
             parameters: {
                 query?: never;
@@ -19763,68 +19982,6 @@ export interface paths {
         };
         trace?: never;
     };
-    "/admin/v1/groups/{groupID}/stage-map": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupID: string;
-            };
-            cookie?: never;
-        };
-        /** Not built yet: the group's Bitrix24 stage → journey step map */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    groupID: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        /** Not built yet: save the group's stage map (editor) */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    groupID: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/packages": {
         parameters: {
             query?: never;
@@ -19910,7 +20067,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** The stages of one Bitrix24 deal pipeline (for the stage-map editor) */
+        /** The stages of one Bitrix24 deal pipeline */
         get: {
             parameters: {
                 query?: never;
@@ -24684,7 +24841,7 @@ export interface components {
             changed?: boolean;
         };
         ApplicationTrack: {
-            /** @description The smart process (1038, 1042, 1046, 1050) */
+            /** @description The smart process (1042, 1046, 1050) */
             process: number;
             /** @example Их сургууль */
             title: string;
@@ -24698,7 +24855,7 @@ export interface components {
             current: number;
             /** @description The last milestone is done */
             finished: boolean;
-            /** @description One per university (Сургалт: one); still on its way first */
+            /** @description One per university; still on its way first */
             applications: components["schemas"]["Application"][];
         };
         Application: {
@@ -24727,11 +24884,66 @@ export interface components {
             /** @description entityTypeId:id of every item of this university: the document box group ids */
             items: string[];
             movedAt: string | null;
+            payment?: components["schemas"]["StepPayment"];
+            /** @description What the student should know at this step, one line each (the interview date, the registration number) */
+            details?: {
+                /** @example Ярилцлага */
+                label: string;
+                /** @example 1-р сарын 15, 10:30 */
+                value: string;
+            }[];
+            /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
+            parts?: components["schemas"]["ApplicationPart"][];
+        };
+        /** @description How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app */
+        StepPayment: {
+            /**
+             * @description eduline = Eduline's own fee, with the amount and account; school = the school's fee, by the school's invoice
+             * @enum {string}
+             */
+            to: "eduline" | "school";
+            amount?: number;
+            /** @example MNT */
+            currency?: string;
+            bankName?: string;
+            accountNumber?: string;
+            accountName?: string;
+            /**
+             * @description What to write in the transfer description: the student's e-mail, the contract's number and the student's name
+             * @example bat@example.com 2026/12345 Бат Болд
+             */
+            note?: string;
+            /** Format: date */
+            deadline?: string;
+            /** @description The document box line that takes the receipt (POST /v1/documents/uploads requirement) */
+            receipt: string;
+        };
+        StudentNotice: {
+            /** @example kr_number_fee */
+            key: string;
+            title: string;
+            text: string;
+        };
+        ApplicationPart: {
+            /**
+             * @description entityTypeId:id, also the document box group
+             * @example 1050:123
+             */
+            key: string;
+            /** @example Монголоос ирэх бичиг баримт */
+            title: string;
+            step: string;
+            /** @enum {string|null} */
+            waitingOn: "you" | "us" | "them" | null;
+            /** @enum {string|null} */
+            action: "documents" | "pay" | null;
+            /** @enum {string|null} */
+            outcome: "accepted" | "chosen" | "done" | "not_chosen" | "rejected" | "stopped" | null;
         };
         KeyDate: {
             /** @enum {string} */
             kind: "interview" | "payment" | "documents" | "travel" | "class" | "expiry";
-            /** @description The Bitrix24 field name, in Mongolian */
+            /** @description What happens that day, in Mongolian (the Bitrix24 field name, or the school registration date staff filled in) */
             label: string;
             /**
              * Format: date
@@ -25082,6 +25294,8 @@ export interface components {
             title: string;
             /** @description Empty for a Bitrix24 contract */
             sections: components["schemas"]["ContractSection"][];
+            /** @description The student's name as the contract prints it, to warn when they type another one; only on a contract to sign, and left out when it is not known */
+            partyName?: string;
             /** @description Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections */
             documentUrl?: string;
         };
@@ -25101,10 +25315,11 @@ export interface components {
             /** @description A guardian's co-signature on the signed copy */
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
             /**
-             * @description What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing
+             * @description What the student must do before they can sign. birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting · training_details: the class contract needs trainingDetails (PUT /v1/contract/training-details); sent only with ?details=1. Left out when nothing is missing
              * @enum {string}
              */
-            needs?: "birth_date" | "guardian";
+            needs?: "birth_date" | "guardian" | "training_details";
+            trainingDetails?: components["schemas"]["TrainingContractDetails"];
             /** @description The text to sign, or the signed snapshot */
             contract: components["schemas"]["Contract"] | null;
             signature: {
@@ -25116,15 +25331,29 @@ export interface components {
             signedDocumentUrl?: string;
             /** @description Linked mock checkout reference */
             invoiceRef?: string;
+            /** @description True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then */
+            confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
+        };
+        /** @description What a class contract prints that the student gives. In ContractState it is what we know so far (an empty string: not known), only while the contract can still be signed */
+        TrainingContractDetails: {
+            /** @description The register number: two Cyrillic letters and 8 digits */
+            registrationNo: string;
+            /** @description A parent's or guardian's phone, the contract's emergency contact */
+            parentPhone: string;
         };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
         ContractPayment: {
             bankName: string;
             accountNumber: string;
             accountName: string;
-            /** @description What the student writes in the transfer description: their account e-mail */
+            /** @description The student's account e-mail. App builds up to 1.4 tell the student to write it in the transfer description */
             reference: string;
+            /**
+             * @description What to write in the transfer description: the student's e-mail, which accounting matches by, then what the contract asks for, its number and the student's name. Left out when the number isn't known; then the reference is used
+             * @example bat@example.com 2026/12345 Бат Болд
+             */
+            note?: string;
             /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */
             currency: string;
             /**
@@ -25132,7 +25361,7 @@ export interface components {
              * @description The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet
              */
             reportedAt?: string;
-            /** @description Left out when the server does not know it (a training class) */
+            /** @description Left out when the server does not know it (a training class without a monthly fee, and no fee on the student's deal). For a class: the first month, as the signed contract names it */
             amount?: number;
         };
         GuardianSignature: {
@@ -25442,6 +25671,8 @@ export interface components {
         ApplicationStatus: {
             /** @constant */
             linked: false;
+            /** @description The phone number is on another card: staff check first whether it is the same person, so there is no consultant yet */
+            checkingDetails?: boolean;
         } | {
             /** @constant */
             linked: true;
@@ -25835,7 +26066,7 @@ export interface components {
             choice: components["schemas"]["LanguageSchoolChoice"] | null;
         };
         SchoolChoices: {
-            /** @description how many the student may choose (5) */
+            /** @description how many the student may choose: 3 applying from Mongolia, 5 from Korea */
             max: number;
             choices: components["schemas"]["SchoolChoice"][];
         };
@@ -25924,6 +26155,35 @@ export interface components {
             updatedBy: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description Which stage of a deal pipeline means what in the app. ...InUse is the stage the app goes by: the default one when the chosen one is gone from Bitrix24, empty when that is gone too. */
+        StageMap: {
+            /** @enum {integer} */
+            categoryId: 5 | 7 | 9;
+            name: string;
+            stages: {
+                /** @example C7:PREPARATION */
+                id: string;
+                name: string;
+                /** @enum {string} */
+                semantics: "process" | "success" | "failure";
+                /** @description App students whose deal is there now; null when our copy of the CRM is off */
+                students: number | null;
+            }[];
+            /** @description Reaching it tells the student a consultant took them on; waitingForConsultant is true before it */
+            consultStage: string;
+            consultInUse: string;
+            /** @description From here on the contract opens in the app */
+            contractStage: string;
+            contractInUse: string;
+            /** @description null: never changed, the defaults apply */
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        StageMapInput: {
+            consultStage: string;
+            contractStage: string;
         };
         Automation: {
             /** @description CRM_RULES: empty (the engine is off), test or all */
@@ -26698,6 +26958,8 @@ export interface components {
             hasDorm: boolean;
             /** @description shown in the app */
             published: boolean;
+            /** @description what staff haven't filled in for a language centre (openTerm, registration, tuition, hasDorm, dormFee, paymentNote); empty for other schools */
+            missing: string[];
         };
         /** @description A post as staff see it in the editor (every status). */
         AdminPost: {
@@ -26848,6 +27110,8 @@ export interface components {
         AdminTrainingClass: components["schemas"]["TrainingClass"] & {
             courseTitle: string;
             levelCode: string | null;
+            /** @description The monthly fee in tögrög, printed on the training contract. null: not set yet, so the students of this class sign the draft text */
+            monthlyFee: number | null;
             sessionCount: number;
             upcomingSessionCount: number;
             pendingCount: number;

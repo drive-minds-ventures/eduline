@@ -206,11 +206,16 @@ func fieldValue(it item, code string) any {
 }
 
 // stageGaps: the required fields still empty for moving the item to stageID: its own, and the contract stage's when the
-// move passes it (contract_info.go). after is the item with what goes along with the move.
-func stageGaps(p *Portal, et int, it, after item, stageID string) []string {
+// move passes it (contract_info.go; contract is the pipeline's contract stage, contractStageOf). after is the item with what goes along with the move.
+func stageGaps(p *Portal, et int, it, after item, contract, stageID string) []string {
 	out := missingFor(p, et, after, stageID)
-	if entersContract(p, et, it, stageID) {
-		for _, code := range missingFor(p, et, after, contractStages[int(num(it["categoryId"]))]) {
+	if entersContract(p, et, it, contract, stageID) {
+		needs := missingFor(p, et, after, contract)
+		if def := contractStages[int(num(it["categoryId"]))]; contract != def {
+			// A stage picked in Settings → Stages needs what the contract always needs (rules.ContractFields is by stage).
+			needs = append(needs, missingOf(p, et, after, rules.ContractFields[def])...)
+		}
+		for _, code := range needs {
 			if !slices.Contains(out, code) {
 				out = append(out, code)
 			}
@@ -221,14 +226,14 @@ func stageGaps(p *Portal, et int, it, after item, stageID string) []string {
 
 // hiddenGaps: by stage, the names of the empty required fields this person may not see. They can't fill them in, so the
 // move sheet says who must before the move is tried. Names only: never a value, and never a field that is filled in.
-func hiddenGaps(p *Portal, et int, it item, hidden map[string]bool) map[string][]string {
+func hiddenGaps(p *Portal, et int, it item, contract string, hidden map[string]bool) map[string][]string {
 	out := map[string][]string{}
 	pipe := p.PipelineOf(et, int(num(it["categoryId"])))
 	if pipe == nil {
 		return out
 	}
 	for _, s := range pipe.Stages {
-		for _, code := range stageGaps(p, et, it, it, s.ID) {
+		for _, code := range stageGaps(p, et, it, it, contract, s.ID) {
 			if !hidden[code] {
 				continue
 			}
@@ -245,9 +250,14 @@ func hiddenGaps(p *Portal, et int, it item, hidden map[string]bool) map[string][
 
 // missingFor: empty fields that must be filled before moving the item to stageID.
 func missingFor(p *Portal, et int, it item, stageID string) []string {
+	return missingOf(p, et, it, p.RequiredAt(et, int(num(it["categoryId"])), stageID))
+}
+
+// missingOf: the fields among codes that are still empty.
+func missingOf(p *Portal, et int, it item, codes []string) []string {
 	defs := p.Fields[strconv.Itoa(et)]
 	var out []string
-	for _, code := range p.RequiredAt(et, int(num(it["categoryId"])), stageID) {
+	for _, code := range codes {
 		typ := systemTypes[code]
 		if d := defs[code]; d != nil {
 			typ = d.Type

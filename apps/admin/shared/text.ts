@@ -1,7 +1,8 @@
 // Bitrix24 stage and section names are often typed in capitals ("4.1. ГЭРЭЭ БАЙГУУЛАХ ШАТ").
 // Capitals are hard to read in lists, so we show them in sentence case, keeping short codes (D2, KR, KT) as they are.
-export function nice(s: string | null | undefined): string {
-  if (!s) return '';
+export function nice(name: string | null | undefined): string {
+  if (!name) return '';
+  const s = inMongolian(name);
   // Each part in brackets is judged on its own: "Үндсэн анги (kr) (1. МОНГОЛ)" → "Үндсэн анги (kr) (1. Монгол)"
   const out = s.split(/(\([^)]*\))/).map((part) => {
     const inner = part.startsWith('(') ? part.slice(1, -1) : part;
@@ -9,6 +10,12 @@ export function nice(s: string | null | undefined): string {
     return part.startsWith('(') ? `(${fixed})` : fixed;
   }).join('');
   return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+/** English words inside Bitrix24's Mongolian names: "1.2. СУРГУУЛИЙН ОNLINE БҮРТГЭЛ" (its first letter is Cyrillic),
+ *  "2. VISA". */
+function inMongolian(s: string): string {
+  return s.replace(/[oо]nline/giu, (w) => (w.endsWith('E') ? 'ОНЛАЙН' : 'онлайн')).replace(/\bvisa\b(?!-)/gi, (w) => (w === 'visa' ? 'виз' : 'Виз'));
 }
 
 function sentence(s: string, capFirst: boolean): string {

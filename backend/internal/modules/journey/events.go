@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,25 +15,35 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 /* ───────────── Bitrix events → cache + notifications ───────────── */
 
-// StageChangedTitle is the push an app student gets when their deal moves to another stage.
-const StageChangedTitle = "Таны өргөдлийн явц шинэчлэгдлээ"
+// dealPush is what a student is told when their deal reaches a stage, and the screen it opens (a screen every
+// supported app build knows).
+type dealPush struct{ title, body, route string }
+
+var (
+	pushAdvice = dealPush{"Зөвлөгөө эхэллээ", "Зөвлөх тань тантай ажиллаж эхэллээ. Асуух зүйлээ чатаар бичээрэй.", "/chat"}
+	pushSign   = dealPush{"Гэрээ бэлэн боллоо", "Гэрээгээ аппаас уншиж, гарын үсгээ зурна уу.", "/contract"}
+	pushFee    = dealPush{"Гэрээний төлбөр төлөх", "Дүн, дансаа аппаас хараад төлбөрөө төлнө үү.", "/contract"}
+	pushWon    = dealPush{SPAGoodNewsTitle, "Гэрээ тань баталгаажлаа. Дараагийн алхмаа Үйл явцаас хараарай.", "/journey"}
+	pushClass  = dealPush{SPAGoodNewsTitle, "Сургалтын гэрээ тань баталгаажлаа. Хичээлийн хуваариа аппаас хараарай.", "/journey"}
+)
 
 // dealPushes: the deal stages a student hears about. Every other deal stage is staff's own sorting (new, "can be
 // registered", call back later, moved to another programme, lost): the stage is saved, but nothing is sent. A stage
-// added in Bitrix24 is silent until it is listed here.
-var dealPushes = map[string]bool{
+// added in Bitrix24 is silent until it is listed here, or picked as a consultation or contract stage in the dashboard.
+var dealPushes = map[string]dealPush{
 	// A consultant took the student on: the app now shows their name.
-	"C5:UC_8O3XVR": true, "C7:PREPARATION": true, "C9:PREPARATION": true,
+	"C5:UC_8O3XVR": pushAdvice, "C7:PREPARATION": pushAdvice, "C9:PREPARATION": pushAdvice,
 	// The contract is open in the app.
-	"C5:PREPARATION": true, "C7:PREPAYMENT_INVOICE": true, "C9:EXECUTING": true,
+	"C5:PREPARATION": pushSign, "C7:PREPAYMENT_INVOICE": pushSign, "C9:EXECUTING": pushSign,
 	// The fee is due.
-	"C3:UC_OQQN2T": true, "C5:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C9:PREPAYMENT_INVOICE": true,
+	"C3:UC_OQQN2T": pushFee, "C5:PREPAYMENT_INVOICE": pushFee, "C7:EXECUTING": pushFee, "C9:PREPAYMENT_INVOICE": pushFee,
 	// Confirmed.
-	"C3:WON": true, "C5:WON": true, "C7:WON": true, "C9:WON": true,
+	"C3:WON": pushClass, "C5:WON": pushWon, "C7:WON": pushWon, "C9:WON": pushWon,
 }
 
 // After the contract, a move of one of the student's smart-process items says what happened (crm/spa_steps.go).
@@ -42,7 +51,6 @@ const (
 	SPAGoodNewsTitle = "Баяр хүргэе! 🎉"
 	SPAYourTurnTitle = "Танаас хүлээгдэж буй алхам"
 	SPAMovedTitle    = "Элсэлтийн явц шинэчлэгдлээ"
-	TrainingTitle    = "Сургалтын явц шинэчлэгдлээ"
 )
 
 // spaPush: the push for a smart-process stage. shown=false for stages the student doesn't see; quiet=true for the
@@ -53,17 +61,28 @@ func spaPush(stageID string) (title, body string, quiet, shown bool) {
 		return "", "", false, false
 	}
 	switch {
-	case place.Outcome == crm.OutcomeAccepted || place.Outcome == crm.OutcomeChosen || place.Outcome == crm.OutcomeDone:
+	case place.News || place.Outcome == crm.OutcomeAccepted || place.Outcome == crm.OutcomeChosen || place.Outcome == crm.OutcomeDone:
 		title = SPAGoodNewsTitle
 	case place.WaitingOn == crm.WaitYou:
 		title = SPAYourTurnTitle
-	case strings.HasPrefix(stageID, fmt.Sprintf("DT%d_", bitrix.SPACourse)):
-		title = TrainingTitle
 	default:
 		title = SPAMovedTitle
 	}
 	// shortcut: the push doesn't name the school (this module can't read school lists); add it if students ask.
 	return title, place.Label, place.Quiet, true
+}
+
+// opensPhase: a record at this stage starts a later phase (visa, payment) with something for the student to do. A
+// robot makes such a record when the phase before it ends, so being made is the news: there is no move to tell of.
+func opensPhase(stageID string) bool {
+	place, ok := crm.SPAStepOf(stageID)
+	return ok && place.Milestone > 0 && place.Index == 0 && place.WaitingOn == crm.WaitYou
+}
+
+// saidAlready: the student heard this news at the stage before. Language students learn of the visa at 2.5 (the
+// ticket), so ВИЗ ГАРСАН after it says nothing new.
+func saidAlready(from, to string) bool {
+	return from == "DT1042_21:UC_PPYECO" && to == "DT1042_21:SUCCESS"
 }
 
 // A deal with no saved stage yet (the first event after this shipped, or after the student linked) can't be
@@ -113,8 +132,6 @@ type linkedStudent struct {
 // spaGroupOf maps a Bitrix smart-process entityTypeId to its Eduline program group.
 func spaGroupOf(et int) string {
 	switch et {
-	case bitrix.SPACourse:
-		return "academy"
 	case bitrix.SPALanguage:
 		return "language"
 	case bitrix.SPADegreeMN, bitrix.SPADegreeKR:
@@ -159,8 +176,18 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		slog.WarnContext(ctx, "journey: item has no stage", "entityTypeId", et, "id", ev.ID)
 		return nil
 	}
-	title, body, quiet := StageChangedTitle, "", !dealPushes[stage]
+	deal, told := dealPushes[stage]
+	if et == 2 && !told {
+		// A stage that took the place of the consultation or contract one tells the student the same.
+		as, err := stagemap.StandsFor(ctx, m.d.DB, stage)
+		if err != nil {
+			return err
+		}
+		deal, told = dealPushes[as]
+	}
+	title, body, route, quiet := deal.title, deal.body, deal.route, !told
 	if et != 2 {
+		route = "/journey"
 		var shown bool
 		if title, body, quiet, shown = spaPush(stage); !shown {
 			return nil
@@ -203,13 +230,16 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 	case first:
 		notify = ev.Event != "ONCRMDEALADD" && moved != nil && created != nil &&
 			moved.Sub(*created) > createdGrace && evAt.Sub(*moved) <= freshMove
+		if et != 2 && opensPhase(stage) && created != nil && evAt.Sub(*created) <= freshMove {
+			notify = true // whichever of its first events comes first
+		}
 	case savedStage == stage:
 		// Another field changed, or the same event came again. Keep the newer movedTime (it may have left and
 		// come back between two reads: the student's stage is still the one they were told).
 	case savedMoved != nil && moved != nil && moved.Before(*savedMoved):
 		return nil // a read older than the saved one: keep the saved stage, say nothing
 	default:
-		notify = true
+		notify = !saidAlready(savedStage, stage)
 	}
 	if _, err := tx.Exec(ctx, `
 		insert into app.bitrix_stages (entity_type_id, item_id, stage_id, moved_at) values ($1, $2, $3, $4)
@@ -250,7 +280,7 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 			}
 			// In the same transaction as the saved stage: both happen, or neither and the retried job sends it.
 			// (It also keeps this to one connection while the item's lock is held.)
-			data := map[string]any{"route": "/journey"}
+			data := map[string]any{"route": route}
 			if s.groupID != "" {
 				data["group"] = s.groupID
 			}

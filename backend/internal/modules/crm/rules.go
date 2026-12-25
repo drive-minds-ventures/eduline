@@ -120,6 +120,11 @@ var rules struct {
 	Admissions     []admissionsField   `json:"admissions"`
 	Dates          []dateField         `json:"dates"`
 	OwnFields      []ownField          `json:"ownFields"`
+	// Turns: the stages where the dashboard says the student, or the school or embassy, moves next (shared/turns.ts).
+	Turns struct {
+		Student []string `json:"student"`
+		Answer  []string `json:"answer"`
+	} `json:"turns"`
 }
 
 // dateField is a Bitrix24 date in a student's journey (apps/admin/shared/dates.ts DATE_FIELDS).

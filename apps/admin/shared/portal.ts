@@ -72,6 +72,12 @@ export const CONTRACT_FIELDS: Record<string, string[]> = {
   'C9:EXECUTING': ['UF_CRM_1790518341559'],
 };
 
+/** Bitrix24 asks for these on the way into the stage, but they only come during it: the dormitory's invoice and receipt
+ *  at 1.9 (its trigger waits for the newer receipt field). The same rule is askedTooEarly in crm/portal.go. */
+const ASKED_TOO_EARLY: Record<string, string[]> = {
+  'DT1042_19:UC_C8L9ZE': ['UF_CRM_9_1787827791660', 'UF_CRM_9_1787827811776'],
+};
+
 /** Codes required while an item sits in stageId (Bitrix24 "required from stage X to Y"), plus always-required fields. */
 export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, stageId: string): string[] {
   const pipe = pipelineOf(p, entityTypeId, categoryId);
@@ -90,7 +96,7 @@ export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, 
           // A failure stage is only covered by ranges that name failure stages; the progress range covers process + success.
           const rangeIsFailure = semOf(from) === 'failure';
           if ((hereSem === 'failure') !== rangeIsFailure) continue;
-          if (here >= Math.min(a, b) && here <= Math.max(a, b)) out.add(code);
+          if (here >= Math.min(a, b) && here <= Math.max(a, b) && !ASKED_TOO_EARLY[stageId]?.includes(code)) out.add(code);
         }
       }
     }
@@ -111,8 +117,9 @@ export function missingFor(p: Portal, entityTypeId: number, item: Record<string,
 }
 
 /** Side entrances, not a step after the stage before them: "1.2 Эдүлайн сурагч" is where students already in
- *  Eduline classes start. Next-step guidance skips them. */
-export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY']);
+ *  Eduline classes start; "Анхаарах шаардлагатай" is for a D4 student in Korea with a problem, not what follows the 8th
+ *  term. Next-step guidance skips them. */
+export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY', 'DT1042_43:UC_95DQXS']);
 
 /** 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД (D4): "Анхаарах шаардлагатай", a student someone has to contact. */
 export const NEEDS_ATTENTION = 'DT1042_43:UC_95DQXS';

@@ -10,7 +10,7 @@ import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { shortDate, toLocalInput } from '../lib';
+import { shortDate, shortDateTime, shortDay, toLocalInput } from '../lib';
 import { Avatar, Badge, Callout, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
@@ -21,7 +21,7 @@ import { TrainingContractModal } from './TrainingContractModal';
 import { QuickEnrollModal } from './TrainingDeals';
 import { levelColor } from './trainingColors';
 import {
-  enrollmentActions, isBlockedPendingActivation, isClassAttendanceOpen, isClassReadyForGrading, localeFor, trainingStudentFlowSteps,
+  enrollmentActions, isBlockedPendingActivation, isClassAttendanceOpen, isClassReadyForGrading, trainingStudentFlowSteps,
   type EnrollmentActionId, type TrainingFlowStepKey, type TrainingFlowStepState,
 } from './trainingHelpers';
 import type {
@@ -344,7 +344,6 @@ export function TrainingStudentDrawer({
     : null;
   const attItems = [...(attQ.data?.items || []), ...extraAtt.items];
   const nextAttCursor = extraAtt.nextCursor !== null ? extraAtt.nextCursor : (attQ.data?.nextCursor || '');
-  const loc = localeFor(lang);
   const backLabel = focused?.className || tr.tabs.classes;
 
   const renderAttendanceBlock = () => {
@@ -394,7 +393,7 @@ export function TrainingStudentDrawer({
                   <b>{rec.sessionTitle}</b>
                   <small className="muted">
                     {[
-                      new Date(rec.startsAt).toLocaleDateString(loc, { month: 'short', day: 'numeric', weekday: 'short' }),
+                      shortDay(rec.startsAt, lang),
                       !focused ? rec.className : '',
                       rec.note,
                     ].filter(Boolean).join(' · ')}
@@ -612,7 +611,7 @@ export function TrainingStudentDrawer({
             )}
             <small className="muted">
               {[
-                latestAssess.scheduledAt ? new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
+                latestAssess.scheduledAt ? shortDateTime(latestAssess.scheduledAt, lang) : shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
                 latestAssess.testUrl,
                 latestAssess.note,
               ].filter(Boolean).join(' · ')}
@@ -720,7 +719,7 @@ export function TrainingStudentDrawer({
                 )}
                 {focused.paymentReportedAt && !focused.paidAt && (
                   <Callout tone="warning">
-                    {d.reportedBanner} ({new Date(focused.paymentReportedAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })})
+                    {d.reportedBanner} ({shortDateTime(focused.paymentReportedAt, lang)})
                   </Callout>
                 )}
                 {!focused.paidAt && !isBlocked && !focused.paymentReportedAt && (

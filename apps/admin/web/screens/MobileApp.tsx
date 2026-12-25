@@ -18,7 +18,7 @@ import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { BirthDateEdit } from '../components/BirthDateEdit';
 import { MatchQuestion } from '../components/MatchQuestion';
-import { shortDate, type Me } from '../lib';
+import { shortDate, shortDateTime, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { blanksIn } from './postTemplates';
@@ -578,7 +578,7 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   // Links for the images and PDFs in the body: those the post came with, plus the ones uploaded now.
   const [files, setFiles] = useState<Record<string, string>>(post?.files ?? {});
   const { lang } = useT();
-  const fmt = (iso: string) => new Date(iso).toLocaleString(lang === 'mn' ? 'mn-MN' : lang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fmt = (iso: string) => shortDateTime(iso, lang);
   // Push when it goes live (off until someone ticks it), and now or at a set time (a scheduled post keeps its time).
   const [choice, setChoice] = useState<PublishChoice>(() => startChoice(post));
   const [asking, setAsking] = useState(false);
@@ -696,7 +696,7 @@ function Posts() {
   });
   const all = list.data?.items || [];
   const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allGroups);
-  const when = (iso: string) => new Date(iso).toLocaleString(lang === 'mn' ? 'mn-MN' : lang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const when = (iso: string) => shortDateTime(iso, lang);
   const row = (p: AppPost) => (
     <li key={p.id} className="xpost">
       <button type="button" className="xpost-main" onClick={() => setEditing(p)}>
@@ -1000,6 +1000,7 @@ function Schools() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
+  const [kind, setKind] = useState<'' | 'degree' | 'language'>('');
   const [adding, setAdding] = useState(false);
   const nav = useNavigate();
   const st = useSchoolT();
@@ -1010,7 +1011,11 @@ function Schools() {
     onSuccess: (s) => { toast(s.published === false ? a.hidden : a.visible); qc.invalidateQueries({ queryKey: ['app', 'schools'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const all = list.data?.items || [];
+  // Language centres are another list in the app: counted apart, "shown" is the number a student sees
+  const isLang = (s: AppSchool) => s.kind === 'language_school';
+  const every = list.data?.items || [];
+  const langN = every.filter(isLang).length;
+  const all = every.filter((s) => !kind || (kind === 'language') === isLang(s));
   const shownN = all.filter((s) => s.published !== false).length;
   const items = all.filter((s) => !show || (show === 'shown') === (s.published !== false));
   return (
@@ -1021,6 +1026,10 @@ function Schools() {
         {list.data?.full && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
       </div>
       {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => nav(`/app/schools/${id}`)} />}
+      {list.data && <Chips value={kind} onChange={setKind} options={[
+        { value: '', label: a.x.all, count: every.length }, { value: 'degree', label: a.x.degreeSchools, count: every.length - langN },
+        { value: 'language', label: a.x.languageSchools, count: langN },
+      ]} />}
       {list.data && <Chips value={show} onChange={setShow} options={[
         { value: '', label: a.x.all, count: all.length }, { value: 'shown', label: a.x.shownN(shownN).replace(/\s*\d+$/, ''), count: shownN },
         { value: 'hidden', label: a.x.hiddenN(all.length - shownN).replace(/\s*\d+$/, ''), count: all.length - shownN },
@@ -1044,6 +1053,7 @@ function Schools() {
                         {s.degrees.length > 0 && <span className="xtag">{s.degrees.join(', ').toUpperCase()}</span>}
                         {s.hasScholarship && <span className="xtag xtag-ok">{a.scholarship}</span>}
                         {s.hasDorm && <span className="xtag">{a.dorm}</span>}
+                        {!!s.missing?.length && <span className="xrow-missing">{a.x.missing(s.missing.map((k) => a.schoolEdit.details[k] || k).join(', '))}</span>}
                       </span>
                     </span>
                   </span>

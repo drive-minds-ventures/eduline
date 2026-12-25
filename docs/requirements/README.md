@@ -58,7 +58,7 @@ each format's pattern for the forms to use.
   (or `name=&degree=`).
 - Staff: `/admin/v1/crm/requirements…` and a Seoul university item's list and progress at
   `/admin/v1/crm/flow/requirements/1050/{id}`.
-- Students' university choices (up to five, in order of preference): `GET/PUT /v1/school-choices`, kept in
+- Students' university choices (up to three applying from Mongolia, five from Korea, in order of preference): `GET/PUT /v1/school-choices`, kept in
   `app.student_school_choices`. Staff approve or decline each on the student's card
   (`/admin/v1/crm/record/{et}/{id}/school-choices…`); approving writes it into a free school slot of the C7/C9 deal,
   only before 4.1 Гэрээ байгуулах.

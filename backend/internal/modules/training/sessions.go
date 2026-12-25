@@ -802,7 +802,7 @@ func (m *Module) querySessionAttendance(ctx context.Context, sessionID string) (
 			group by ar.student_id
 		)
 		select s.account_id,
-		       trim(s.first_name || ' ' || s.last_name) as full_name,
+		       trim(s.last_name || ' ' || s.first_name) as full_name,
 		       ar.status,
 		       nullif(ar.note, ''),
 		       r.rate
@@ -950,7 +950,7 @@ func (m *Module) adminGetClassAttendanceMatrix(w http.ResponseWriter, r *http.Re
 
 	stuRows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id,
-		       trim(s.first_name || ' ' || s.last_name) as full_name,
+		       trim(s.last_name || ' ' || s.first_name) as full_name,
 		       e.status,
 		       `+enrollmentAttendanceRateSQL+` as rate
 		from app.enrollments e

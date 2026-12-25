@@ -31,6 +31,7 @@ import (
 // the move, and sends 727's e-mails itself (data/emails deal-727-0/1). The page below takes the answer: kept here
 // first, then sent to Bitrix24 through app.crm_unsent like any change. Robot 413's webhook step must skip such a deal
 // ("UF_CRM_EMAIL_BY_APP is not C9:EXECUTING"), which Cyberio adds (handoff in project files, bitrix-sync).
+// A signature in the app counts as the same answer (confirm_signed.go).
 // The pages and their texts are eduline-forms' own (src/contract.js, 6 Dec).
 
 const (

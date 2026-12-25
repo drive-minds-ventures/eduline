@@ -34,6 +34,22 @@ type application struct {
 	Outcome   *string  `json:"outcome"`
 	Items     []string `json:"items"` // "et:id" of every item of this school: the document box's groups
 	MovedAt   *string  `json:"movedAt"`
+	// Payment: what a "pay" step is for and where the money goes (step_payment.go).
+	Payment *stepPayment `json:"payment,omitempty"`
+	// Details: what the student should know at this step (registration.go).
+	Details []appDetail `json:"details"`
+	// Parts: D2 Солонгос only, while the school is applied to: its two records side by side, Mongolia's papers and the
+	// application. The fields above stay the one record older app builds show.
+	Parts []applicationPart `json:"parts,omitempty"`
+}
+
+type applicationPart struct {
+	Key       string  `json:"key"` // "et:id", also its group in the document box
+	Title     string  `json:"title"`
+	Step      string  `json:"step"`
+	WaitingOn *string `json:"waitingOn"`
+	Action    *string `json:"action"`
+	Outcome   *string `json:"outcome"`
 }
 
 type appTrack struct {
@@ -53,11 +69,14 @@ type spaItem struct {
 	movedAt string
 	school  *string
 	place   SPAPlace
+	payment *stepPayment
+	// interviewAt: Bitrix24's own interview date (D2 Mongolia).
+	interviewAt string
 }
 
 // GET /v1/applications → {linked, tracks}
 func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) error {
-	res, err := m.Applications(r.Context(), auth.MustFrom(r.Context()).AccountID)
+	res, err := m.applications(r.Context(), auth.MustFrom(r.Context()).AccountID, true)
 	if err != nil {
 		return err
 	}
@@ -66,6 +85,11 @@ func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) err
 
 // Applications is what GET /v1/applications answers for the student. Guardians read their child's (modules/guardians).
 func (m *Module) Applications(ctx context.Context, studentID string) (map[string]any, error) {
+	return m.applications(ctx, studentID, false)
+}
+
+// applications: payments adds how to pay each "pay" step, for the student only.
+func (m *Module) applications(ctx context.Context, studentID string, payments bool) (map[string]any, error) {
 	var contactID, dealID *int64
 	var demo bool
 	var group, applyFrom *string
@@ -80,26 +104,44 @@ func (m *Module) Applications(ctx context.Context, studentID string) (map[string
 	if err != nil {
 		return nil, err
 	}
-	items, err := m.spaItems(ctx, *contactID, dealID)
+	found, err := m.spaItems(ctx, *contactID, dealID)
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
-	return map[string]any{"linked": true, "tracks": buildTracks(items)}, nil
+	if !payments {
+		for i := range found.items {
+			found.items[i].payment = nil
+		}
+	} else if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
+		return nil, err
+	}
+	tracks := buildTracks(found.items)
+	if err := m.addDetails(ctx, tracks, found.items); err != nil {
+		return nil, err
+	}
+	res := map[string]any{"linked": true, "tracks": tracks}
+	if payments && len(found.notices) > 0 {
+		res["notices"] = found.notices
+	}
+	return res, nil
+}
+
+// spaFound is what a student's smart-process items say.
+type spaFound struct {
+	items    []spaItem
+	notices  []appNotice
+	dealMade string // the deal's createdTime, "" when it wasn't read
 }
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.
-func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) ([]spaItem, error) {
-	journeyBilling := (m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank")
+func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (spaFound, error) {
+	var out spaFound
 	cmds := map[string]bitrix.Cmd{}
 	for _, p := range SPAProcesses {
 		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
-		if journeyBilling {
-			switch p.EntityTypeID {
-			case 1046:
-				sel = append(sel, "UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588")
-			case 1042:
-				sel = append(sel, "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068")
-			}
+		sel = append(sel, payFields(p.EntityTypeID)...)
+		if p.EntityTypeID == spD2MN {
+			sel = append(sel, f1046InterviewAt)
 		}
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {
 			sel = append(sel, code, other)
@@ -108,7 +150,7 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			"filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
 	if dealID != nil {
-		sel := []string{"id", "contactId"}
+		sel := []string{"id", "contactId", "createdTime"}
 		for code, other := range rules.Schools.OtherName["2"] {
 			sel = append(sel, code, other)
 		}
@@ -118,15 +160,15 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 	}
 	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	p := m.portalNow(ctx, false).Portal
 	// D4's first pipeline has no school field: the school is the deal's.
 	var dealSchool *string
 	if deals := decodeItems(res.Results["deal"], "items"); len(deals) > 0 {
 		dealSchool = m.itemSchoolName(ctx, p, 2, deals[0])
+		out.dealMade = str(deals[0]["createdTime"])
 	}
-	var out []spaItem
 	for _, proc := range SPAProcesses {
 		key := strconv.Itoa(proc.EntityTypeID)
 		if msg := res.Errors[key]; msg != "" {
@@ -137,21 +179,26 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			if num(it["contactId"]) != contactID { // the filter should have done it; another student's items never go out
 				continue
 			}
-			place, ok := SPAStepOf(str(it["stageId"]))
+			stage := str(it["stageId"])
+			if numberFeeStages[stage] && len(out.notices) == 0 {
+				out.notices = append(out.notices, numberFeeNotice)
+			}
+			place, ok := SPAStepOf(stage)
 			if !ok {
 				continue
 			}
-			if stage := str(it["stageId"]); journeyBilling && (stage == "DT1046_31:PREPARATION" || stage == "DT1042_21:PREPARATION") {
-				if _, amount := bitrix.AgencyDue(stage, it); amount == 0 {
-					place.SPAStep = us("Зуучлалын төлбөрийн төлөв шалгаж байна")
-				}
+			payment := stepPaymentOf(stage, num(it["id"]), it)
+			if payment != nil && payment.To == payEduline && payment.Amount == 0 {
+				// Nothing to pay (free, or paid already), or staff haven't said which fee it is.
+				place.SPAStep, payment = us("Зуучлалын төлбөрийн төлөв шалгаж байна"), nil
 			}
 			school := m.itemSchoolName(ctx, p, proc.EntityTypeID, it)
 			if school == nil && proc.EntityTypeID == 1042 {
 				school = dealSchool
 			}
-			out = append(out, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: str(it["stageId"]),
-				movedAt: str(it["movedTime"]), school: school, place: place})
+			out.items = append(out.items, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
+				movedAt: str(it["movedTime"]), school: school, place: place, payment: payment,
+				interviewAt: str(first(it[f1046InterviewAt]))})
 		}
 	}
 	return out, nil
@@ -199,12 +246,12 @@ func buildTracks(items []spaItem) []appTrack {
 		for _, ms := range proc.Milestones {
 			t.Milestones = append(t.Milestones, appMilestone{Key: ms.Key, Title: ms.Title})
 		}
-		// One application per school (Сургалт: one for all its items).
+		// One application per school.
 		var order []string
 		bySchool := map[string][]spaItem{}
 		for _, it := range mine {
 			k := ""
-			if proc.PerSchool && it.school != nil {
+			if it.school != nil {
 				k = strings.ToLower(*it.school)
 			}
 			if bySchool[k] == nil {
@@ -252,6 +299,7 @@ func toApplication(items []spaItem) application {
 	for _, it := range items {
 		keys = append(keys, strconv.Itoa(it.et)+":"+strconv.FormatInt(it.id, 10))
 	}
+	every := items
 	// 1050: once the school said no, papers still open in Mongolia are no longer the student's to collect.
 	var main []spaItem
 	for _, it := range items {
@@ -261,6 +309,16 @@ func toApplication(items []spaItem) application {
 	}
 	if len(main) > 0 && !slices.ContainsFunc(main, func(it spaItem) bool { return !failedOutcome(it.place.Outcome) }) {
 		items = main
+	}
+	// … and once it said yes, that is the news, whatever is still open in Mongolia (a part below keeps it in sight).
+	var yes []spaItem
+	for _, it := range main {
+		if it.place.Milestone > 0 || it.place.Outcome == OutcomeAccepted || it.place.Outcome == OutcomeChosen {
+			yes = append(yes, it)
+		}
+	}
+	if len(yes) > 0 {
+		items = yes
 	}
 	better := func(a, b spaItem) bool {
 		if a.place.Milestone != b.place.Milestone {
@@ -287,12 +345,44 @@ func toApplication(items []spaItem) application {
 		}
 	}
 	a := application{Key: strconv.Itoa(lead.et) + ":" + strconv.FormatInt(lead.id, 10), School: lead.school,
-		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys}
+		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys, Payment: lead.payment, Details: []appDetail{}}
 	a.WaitingOn = nilIfBlank(lead.place.WaitingOn)
 	a.Action = nilIfBlank(lead.place.Action)
 	a.Outcome = nilIfBlank(lead.place.Outcome)
 	a.MovedAt = nilIfBlank(lead.movedAt)
+	if a.Milestone == 0 && !failed(a) {
+		a.Parts = sideBySide(every, lead, better)
+	}
 	return a
+}
+
+// sideBySide: a school's Mongolia papers and its application (the one leading the row, if it does), when it has both.
+func sideBySide(items []spaItem, lead spaItem, better func(a, b spaItem) bool) []applicationPart {
+	var papers, main *spaItem
+	for i := range items {
+		it := &items[i]
+		if it.place.Milestone != 0 {
+			continue
+		}
+		slot := &papers
+		if it.place.Main {
+			slot = &main
+		}
+		if *slot == nil || better(*it, **slot) {
+			*slot = it
+		}
+	}
+	if papers == nil || main == nil {
+		return nil
+	}
+	if lead.place.Main {
+		main = &lead
+	}
+	part := func(title string, it *spaItem) applicationPart {
+		return applicationPart{Key: strconv.Itoa(it.et) + ":" + strconv.FormatInt(it.id, 10), Title: title, Step: it.place.Label,
+			WaitingOn: nilIfBlank(it.place.WaitingOn), Action: nilIfBlank(it.place.Action), Outcome: nilIfBlank(it.place.Outcome)}
+	}
+	return []applicationPart{part("Монголоос ирэх бичиг баримт", papers), part("Сургуулийн өргөдөл", main)}
 }
 
 func nilIfBlank(s string) *string {

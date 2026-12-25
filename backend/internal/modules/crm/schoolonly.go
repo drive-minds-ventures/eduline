@@ -122,7 +122,7 @@ func (m *Module) schoolNames(ctx context.Context, p *Portal, et int, values map[
 // Pure and zero Bitrix24 calls; covers all 6 deal school slots as well as SPAs 1042, 1046, and 1050.
 func ResolveSchoolsFromFields(et int, fields map[string]any, fieldItems map[string]map[string]string, listOpts map[int]map[string]string) []string {
 	key := jsString(et)
-	snapFields := Snapshot().Fields[key]
+	snapFields := sharedSnapshot().Fields[key]
 	seen := map[string]bool{}
 	var out []string
 	add := func(raw string) {

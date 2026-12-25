@@ -1,6 +1,7 @@
 // Package content — Module 6: blog/news/KT feed with visibility rules, admin editor. Owner: Murun.
 // Visibility: posts.group_ids (empty = all groups); posts.requires_contract (KT) only for students with
-// students.contract_signed_at set; posts.show_to: students, guardians or both.
+// students.contract_signed_at set; posts.show_to: students, guardians or both. News from before the reader registered
+// isn't listed (sinceJoined).
 package content
 
 import (
@@ -57,6 +58,13 @@ const visible = `
 	              where sp.student_id = s.account_id and sp.status = 'active' and sp.group_id = any(p.group_ids)))
 	        and (not p.requires_contract or s.contract_signed_at is not null)))`
 
+// sinceJoined keeps old news out of a new account's feed: an announcement from before the reader registered was never
+// meant for them. Blog and KT posts are guides, useful to a new reader whatever their date, so they always show. News
+// the reader opened anyway (from a link) stays. It refers to the post as p and the reader's account as a. It is about
+// the list only: GET /v1/posts/{id} still opens an older post, so links to it work.
+const sinceJoined = `(p.kind <> 'news' or p.published_at is null or p.published_at >= a.created_at
+	or exists (select 1 from app.post_reads pr where pr.post_id = p.id and pr.account_id = a.id))`
+
 func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	kind := r.URL.Query().Get("kind")
@@ -64,6 +72,7 @@ func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 	rows, err := m.d.DB.Query(r.Context(), `
 		select p.id, p.kind, p.title, p.summary, p.cover_key, p.published_at from app.posts p
 		where `+visible+` and ($2 = '' or p.kind = $2)
+		  and exists (select 1 from app.accounts a where a.id = $1 and `+sinceJoined+`)
 		order by p.published_at desc limit $3`, p.AccountID, kind, page.Limit)
 	if err != nil {
 		return err

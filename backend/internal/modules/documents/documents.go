@@ -104,6 +104,22 @@ type Box struct {
 	Outstanding int `json:"outstanding"`
 }
 
+// PapersMissing is Outstanding without the payment receipts: sending the forms doesn't wait for a payment.
+func (b Box) PapersMissing() int {
+	n := b.Outstanding
+	for _, g := range b.Groups {
+		if !strings.HasSuffix(g.ID, receiptSuffix) || g.Past {
+			continue
+		}
+		for _, l := range g.Items {
+			if !l.Optional && !l.Received && len(l.Files) == 0 {
+				n--
+			}
+		}
+	}
+	return n
+}
+
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	out, err := m.Box(r.Context(), auth.MustFrom(r.Context()).AccountID)
 	if err != nil {
@@ -202,7 +218,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
-	var groups []Group
+	var groups, receipts []Group
 	var at phase
 	linked := dealID != nil && m.d.Bitrix.Configured()
 	if linked && contactID != nil {
@@ -212,6 +228,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
 		groups = loadIndex().checklist(items, cumulative)
+		receipts = receiptGroups(m.d.Config, items, files)
 		at = loadIndex().phaseOf(items, *dealID, deref(group), deref(applyFrom))
 	}
 	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
@@ -240,6 +257,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	if cumulative {
 		return append(append(early, schools...), groups...), linked, nil
 	}
+	// Payment receipts come first, and don't count as Bitrix24's checklist having taken over.
 	if !onStep3 || len(groups) > 0 || at.early() == duePast {
 		// Chosen schools keep their own upload lines as the CRM workflow advances.
 		// Only the generic early checklist moves into upload history.
@@ -253,9 +271,9 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			}
 			groups = append(groups, Group{ID: appGroupID, Title: title, Lines: sent})
 		}
-		return groups, linked, nil
+		return append(receipts, groups...), linked, nil
 	}
-	return append(early, schools...), linked, nil
+	return append(receipts, append(early, schools...)...), linked, nil
 }
 
 // sentLines: the lines of gs the student already sent files for.
@@ -290,6 +308,7 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 	cmds := map[string]bitrix.Cmd{}
 	for _, et := range checklistTypes {
 		sel := append([]string{"id", "title", "stageId", "categoryId", "parentId2"}, ix.codesByET[et]...)
+		sel = append(sel, crm.AgencyFields(et)...)
 		cmds[fmt.Sprint(et)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
 			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}

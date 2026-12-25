@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -109,6 +110,8 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 		allowed = itemKeys
 	} else if et == 2 {
 		allowed = dealKeys
+	} else if et == spD2MN {
+		allowed = []string{"admissions"} // the school's registration only (registration.go)
 	}
 	if !slices.Contains(allowed, key) {
 		return httpx.NewError(http.StatusBadRequest, "bad_key", "This can’t be saved here.")
@@ -134,6 +137,9 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 	}
 	var value any
 	obj, _ := in.Value.(map[string]any)
+	if et == spD2MN {
+		maps.DeleteFunc(obj, func(k string, _ any) bool { return !slices.Contains(registrationKeys, k) })
+	}
 	if in.Value != nil {
 		switch key {
 		case "admissions":
@@ -143,6 +149,11 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 				merged[k] = v
 			}
 			for k, v := range cleanAdmissions(obj, SensitiveGroupsFor(persona)) {
+				if d := admissionsDef(k); d.PerItem && (d.Type == "date" || d.Type == "datetime") && v != "" {
+					if _, _, ok := readDate(v); !ok { // the student reads it
+						return httpx.NewError(http.StatusBadRequest, "bad_value", d.Label+": check the date.")
+					}
+				}
 				merged[k] = v
 			}
 			value = merged

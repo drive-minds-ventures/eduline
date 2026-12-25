@@ -114,6 +114,19 @@ func (m *Module) importContractNumbers(ctx context.Context) (int, error) {
 	}
 }
 
+// contractCodesSQL: the newest contract of each deal, ours and Bitrix24's. A deal our app made has its own number here;
+// Bitrix24 printed the one it gave the deal.
+const contractCodesSQL = `select d.id, coalesce(a.code, ''), coalesce(a.made_at, '-infinity') >= coalesce(b.made_at, '-infinity'),
+			coalesce(b.deal_id, 0), coalesce(b.number, ''), coalesce(to_char(b.made_at at time zone 'Asia/Ulaanbaatar', 'YYYY'), ''),
+			coalesce(to_char(a.made_at at time zone 'Asia/Ulaanbaatar', 'YYYY'), '')
+		from unnest($1::bigint[]) d(id)
+		left join app.crm_ids i on i.entity_type_id = 2 and i.own_id = d.id
+		left join lateral (select code, made_at from app.contract_app_documents
+			where deal_id = d.id and code is not null order by id desc limit 1) a on true
+		left join lateral (select deal_id, number, made_at from app.contract_bitrix_numbers
+			where deal_id = coalesce(i.bitrix_id, d.id) order by id desc limit 1) b on true
+		where a.code is not null or b.deal_id is not null`
+
 // attachContractCodes brings each deal's contract number from our database: the newest contract's, whether our app
 // made it (contract_doc.go) or Bitrix24 did.
 func (m *Module) attachContractCodes(ctx context.Context, rows []*Row) error {
@@ -128,25 +141,16 @@ func (m *Module) attachContractCodes(ctx context.Context, rows []*Row) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	// A deal our app made has its own number here; Bitrix24 printed the one it gave the deal.
-	found, err := m.d.DB.Query(ctx, `select d.id, coalesce(a.code, ''), coalesce(a.made_at, '-infinity') >= coalesce(b.made_at, '-infinity'),
-			coalesce(b.deal_id, 0), coalesce(b.number, ''), coalesce(to_char(b.made_at at time zone 'Asia/Ulaanbaatar', 'YYYY'), '')
-		from unnest($1::bigint[]) d(id)
-		left join app.crm_ids i on i.entity_type_id = 2 and i.own_id = d.id
-		left join lateral (select code, made_at from app.contract_app_documents
-			where deal_id = d.id and code is not null order by id desc limit 1) a on true
-		left join lateral (select deal_id, number, made_at from app.contract_bitrix_numbers
-			where deal_id = coalesce(i.bitrix_id, d.id) order by id desc limit 1) b on true
-		where a.code is not null or b.deal_id is not null`, ids)
+	found, err := m.d.DB.Query(ctx, contractCodesSQL, ids)
 	if err != nil {
 		return err
 	}
 	defer found.Close()
 	for found.Next() {
 		var id, bitrixDeal int64
-		var code, number, year string
+		var code, number, year, ourYear string
 		var oursNewer bool
-		if err := found.Scan(&id, &code, &oursNewer, &bitrixDeal, &number, &year); err != nil {
+		if err := found.Scan(&id, &code, &oursNewer, &bitrixDeal, &number, &year, &ourYear); err != nil {
 			return err
 		}
 		r := deals[id]

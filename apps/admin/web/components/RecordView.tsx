@@ -26,6 +26,7 @@ import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
+import { RegistrationInfo } from './RegistrationInfo';
 import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -39,6 +40,7 @@ import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { SignedInApp } from './SignedInApp';
 import { useTask, isWaitStage } from '../taskText';
+import { turnOf } from '../../shared/turns';
 import { useQuestion } from '../questionText';
 
 export interface Rec {
@@ -193,6 +195,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
+      <SignedInApp r={r} />
       {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
@@ -201,6 +204,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <>
       <section className="actzone" data-tour="nextstep">
         <ZoneHead requirements={requirements} />
+        <SignedInApp r={r} />
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
@@ -508,6 +512,8 @@ function useWaiting() {
 }
 
 // ---------------- next step
+const PROPERTY_STAGE = 'DT1046_25:UC_BKCXGD', PROPERTY_SCAN = 'UF_CRM_11_1792220333406';
+
 function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boolean }) {
   const { t } = useT();
   const ux = useUX();
@@ -540,14 +546,35 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const filledNow = req.filter((c) => !isEmpty(r.values[c], typeOf(c)));
   const stillMissing = req.filter((c) => isEmpty(valueOf(c), typeOf(c)));
   const canFill = (c: string) => editable(fieldDef(portal, r.entityTypeId, c));
+  // A file is added on the spot (FileField) and saved at once, so it is never part of the draft
+  const isFile = (c: string) => typeOf(c) === 'file';
   // What Bitrix24's trigger waits for before it moves the student on by itself (from the configuration export).
   // Shown as a hint, never required: some students take another path (a school without an interview).
   // When a stage that doesn't apply was passed over, Bitrix24 still walks the student through it (a robot moves them
   // straight on), so the hint is what moves them into that stage, not the other university's question.
   const through = pipe && next ? nextStage(pipe, r.stageId) : undefined;
   const rule = next ? entryRule(portal, r.entityTypeId, through?.id ?? next.id, r.stageId) : null;
-  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && (canFill(n.code) || isFile(n.code)) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  // Soongsil's signed property contract: Bitrix24 waits only for the answer that it was made, so its scan is asked here
+  const scan = r.stageId === PROPERTY_STAGE && PROPERTY_SCAN in r.values && !skips.fields.has(PROPERTY_SCAN) && !req.includes(PROPERTY_SCAN) ? PROPERTY_SCAN : undefined;
   const broken = guardsBroken(rule, { ...r.values, ...draft });
+
+  // The guided form's last page: files this step can take, none of them required
+  const files = [...autoNeeds.map((n) => n.code).filter(isFile), ...(scan ? [scan] : [])];
+  const fileRows = (codes: string[]) => (
+    <div className="req-list">
+      {codes.map((code) => {
+        const ok = !isEmpty(r.values[code], 'file');
+        return (
+          <div key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
+            <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+            <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} /></span>
+            <span className="req-input"><FileField r={r} code={code} /></span>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   // A visa risk the server found in answers not saved yet; the saved ones come with the contract's details
   const [risk, setRisk] = useState<string[]>();
@@ -584,25 +611,25 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const decide = NO_NEXT_STAGES.has(r.stageId);
   if (guided && !decide) {
     // One question at a time, like a paper form: choices go on by themselves, typed answers with "Next"
-    const questions = next ? [...missingNow.filter(canFill), ...autoNeeds.map((n) => n.code)] : [];
+    const questions = next ? [...missingNow.filter((c) => canFill(c) || isFile(c)), ...autoNeeds.filter((n) => !isFile(n.code)).map((n) => n.code)] : [];
     const qi = Math.min(step, questions.length);
     const code = questions[qi];
     const def = code ? fieldDef(portal, r.entityTypeId, code) : undefined;
     const picks = def?.type === 'boolean' || def?.type === 'enumeration';
     const answered = !!code && !isEmpty(valueOf(code), def?.type);
-    const onlyRobot = req.length === 0 && autoNeeds.length > 0;
+    const onlyRobot = req.length === 0 && autoNeeds.some((n) => !isFile(n.code));
     if (waiting) return <div className="guided"><p className="guided-wait"><Clock size={18} /> {waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</p></div>;
     if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
     return (
       <section className="guided">
-        <SignedInApp r={r} />
+        <RegistrationInfo r={r} />
         <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
         {code && def ? (
           <div className="guided-q" key={code}>
             {questions.length > 1 && <div className="guided-count">{t.questionOf(qi + 1, questions.length)}</div>}
             <label className="guided-label" htmlFor={`gq-${code}`} title={nice(def.label)}>{question(r.entityTypeId, code, def.label)}</label>
             <div className="guided-input">
-              {canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`gq-${code}`} def={def} value={valueOf(code)} autoFocus
+              {def.type === 'file' ? <FileField r={r} code={code} /> : canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`gq-${code}`} def={def} value={valueOf(code)} autoFocus
                 onChange={(v) => { setDraft({ ...draft, [code]: v }); if (picks && !isEmpty(v, def.type)) setStep(qi + 1); }} />
                 : <span className="muted">{t.fillInBitrix}</span>}
             </div>
@@ -614,6 +641,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
         ) : (
           <div className="guided-q">
             <ContractInfo id={r.id} state={contract} />
+            {files.length > 0 && fileRows(files)}
             {questions.length > 0 && <p className="guided-done"><CircleCheck size={18} /> {t.allAnswered}</p>}
             <div className="guided-nav">
               {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
@@ -636,7 +664,6 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   return (
     <section className="nextstep" data-tour="nextstep">
       {waitingCallout}
-      <SignedInApp r={r} />
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
@@ -666,7 +693,8 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
                     <span className="req-icon req-num">{ok ? <Check size={14} /> : i + 1}</span>
                     <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{code in suggestions && draft[code] === suggestions[code] && <span className="suggest-tag">{t.suggested}</span>}</span>
                     <span className="req-input">
-                      {def && canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                      {def?.type === 'file' ? <FileField r={r} code={code} />
+                        : def && canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
                         : <span className="muted small">{t.fillInBitrix}</span>}
                     </span>
                   </label>
@@ -686,14 +714,16 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
                     <label key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
                       <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
                       <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{want && <span className="suggest-tag">{nice(want)}</span>}</span>
-                      <span className="req-input">{def && <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />}</span>
+                      <span className="req-input">{def?.type === 'file' ? <FileField r={r} code={code} /> : def && <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />}</span>
                     </label>
                   );
                 })}
               </div>
             </div>
           )}
+          {scan && fileRows([scan])}
           <ContractInfo id={r.id} state={contract} />
+          <RegistrationInfo r={r} />
           {rule?.byForms && rule.need.length === 0 && <p className="muted small">{t.movesByForms}</p>}
           {broken.length > 0 && (
             <Callout tone="warning">{t.guardBroken(broken.map((g) => {
@@ -777,7 +807,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
                 <label key={code} className={`req-row ${!isEmpty(v, def?.type) ? 'req-ok' : ''}`}>
                   <span className="req-icon">{!isEmpty(v, def?.type) ? <Check size={14} /> : <CircleDashed size={14} />}</span>
                   <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
-                  <span className="req-input">{def && editable(def) ? <FieldInput at={fieldAt(r, code)} def={def} value={v} onChange={(x) => setDraft({ ...draft, [code]: x })} /> : <span className="muted small">{t.fillInBitrix}</span>}</span>
+                  <span className="req-input">{def?.type === 'file' ? <FileField r={r} code={code} /> : def && editable(def) ? <FieldInput at={fieldAt(r, code)} def={def} value={v} onChange={(x) => setDraft({ ...draft, [code]: x })} /> : <span className="muted small">{t.fillInBitrix}</span>}</span>
                 </label>
               );
             })}
@@ -1192,9 +1222,11 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
   const canOpen = !!rec;
   // Whose move it is: the consultant's, someone else's (the school, the accountant), or it has sat too long
   const waitFor = useWaiting();
-  const waits = !!rec && live && (isWaitStage(info.stage?.name || '') || !!waitFor(rec));
+  const turn = turnOf(info.stage?.id);
+  const waits = !!rec && live && (turn !== null || isWaitStage(info.stage?.name || '') || !!waitFor(rec));
   const late = d !== null && d >= 7;
   const mood = !live ? (info.stage?.semantics === 'success' ? 'done' : 'failed') : late ? 'late' : waits ? 'wait' : rec?.canEdit ? 'turn' : 'wait';
+  const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
   const steps = pipe ? pipe.stages.filter((x) => x.semantics === 'process') : [];
   const at = steps.findIndex((x) => x.id === info.stage?.id);
   return (
@@ -1206,10 +1238,10 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
           {!simple && <span className="muted small">{[manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId), at >= 0 && t.stepXofY(at + 1, steps.length), isSelf && t.thisRecord].filter(Boolean).join(' · ')}</span>}
           {simple && manySteps && <span className="muted small">{pipelineShort(portal, item.entityTypeId, item.categoryId)}</span>}
         </span>
-        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>)
+        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={moodTag}>{moodTag}</span>)
           : <>{at >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((at + 1) / steps.length) * 100)}%` }} /></span>}
         <StageBadge info={info} />
-        {live && rec && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+        {live && rec && <span className={`unistack-tag tag-${mood}`}>{moodTag}</span>}
         {d !== null && <span className={`small unistack-days ${late ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}</>}
       </button>
       {open && rec && (

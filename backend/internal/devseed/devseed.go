@@ -95,7 +95,14 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 	if err := seedContent(ctx, d, string(hash)); err != nil {
 		return err
 	}
-	return seedDocuments(ctx, d, string(hash))
+	if err := seedDocuments(ctx, d, string(hash)); err != nil {
+		return err
+	}
+	// They joined a month ago: a new account isn't shown news from before it (content.sinceJoined), and the sample
+	// posts are a few days old.
+	_, err = d.DB.Exec(ctx, `update app.accounts set created_at = now() - interval '30 days'
+		where email like 'test.%@example.com' and created_at > now() - interval '30 days'`)
+	return err
 }
 
 // linkDemoStudents: on the made-up demo portal (BITRIX_DEMO=1), ties each demo app student to an open deal
@@ -658,26 +665,27 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 
 	classes := []struct {
 		id, courseID, schedTypeID, name, status, schedule string
-		seats, startOffsetDays                            int
+		seats, startOffsetDays, fee                       int
 	}{
-		{class1A3Day, course1A, sched3Day, "1A · 3 өдрийн анги (Да, Лх, Ба 10:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"10:00–12:00","location":"Улаанбаатар · 204 тоот"}`, 14, 7},
-		{class1A5Day, course1A, sched5Day, "1A · 5 өдрийн эрчимжүүлсэн анги (09:00)", "open", `{"days":"Даваа – Баасан","time":"09:00–11:00","location":"Улаанбаатар · 201 тоот"}`, 12, 10},
-		{class1APast, course1A, schedEvening, "1A · Оройн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -60},
-		{class1BEve, course1B, schedEvening, "1B · Оройн анги (Да–Пү 18:30)", "in_progress", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -14},
-		{class1B5Day, course1B, sched5Day, "1B · 5 өдрийн анги (14:00)", "open", `{"days":"Даваа – Баасан","time":"14:00–16:00","location":"Улаанбаатар · 205 тоот"}`, 12, 7},
-		{class2APast, course2A, sched3Day, "2A · 3 өдрийн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа, Лхагва, Баасан","time":"14:00–16:00","location":"Улаанбаатар · 305 тоот"}`, 14, -50},
-		{class2A3Day, course2A, sched3Day, "2A · 3 өдрийн анги (Да, Лх, Ба 15:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"15:00–17:00","location":"Улаанбаатар · 305 тоот"}`, 14, 5},
-		{class2AEve, course2A, schedEvening, "2A · Оройн анги (Да–Пү 19:00)", "open", `{"days":"Даваа – Пүрэв","time":"19:00–21:00","location":"Улаанбаатар · 304 тоот"}`, 15, 12},
-		{class2B5Day, course2B, sched5Day, "2B · 5 өдрийн анги (10:00)", "open", `{"days":"Даваа – Баасан","time":"10:00–12:00","location":"Улаанбаатар · 301 тоот"}`, 12, 9},
-		{class3A3Day, course3A, sched3Day, "3A · 3 өдрийн анги (Мя, Пү, Бя 11:00)", "open", `{"days":"Мягмар, Пүрэв, Бямба","time":"11:00–13:00","location":"Улаанбаатар · 401 тоот"}`, 12, 14},
+		{class1A3Day, course1A, sched3Day, "1A · 3 өдрийн анги (Да, Лх, Ба 10:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"10:00–12:00","location":"Улаанбаатар · 204 тоот"}`, 14, 7, 330_000},
+		{class1A5Day, course1A, sched5Day, "1A · 5 өдрийн эрчимжүүлсэн анги (09:00)", "open", `{"days":"Даваа – Баасан","time":"09:00–11:00","location":"Улаанбаатар · 201 тоот"}`, 12, 10, 450_000},
+		{class1APast, course1A, schedEvening, "1A · Оройн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -60, 330_000},
+		{class1BEve, course1B, schedEvening, "1B · Оройн анги (Да–Пү 18:30)", "in_progress", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -14, 330_000},
+		{class1B5Day, course1B, sched5Day, "1B · 5 өдрийн анги (14:00)", "open", `{"days":"Даваа – Баасан","time":"14:00–16:00","location":"Улаанбаатар · 205 тоот"}`, 12, 7, 450_000},
+		{class2APast, course2A, sched3Day, "2A · 3 өдрийн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа, Лхагва, Баасан","time":"14:00–16:00","location":"Улаанбаатар · 305 тоот"}`, 14, -50, 330_000},
+		{class2A3Day, course2A, sched3Day, "2A · 3 өдрийн анги (Да, Лх, Ба 15:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"15:00–17:00","location":"Улаанбаатар · 305 тоот"}`, 14, 5, 330_000},
+		{class2AEve, course2A, schedEvening, "2A · Оройн анги (Да–Пү 19:00)", "open", `{"days":"Даваа – Пүрэв","time":"19:00–21:00","location":"Улаанбаатар · 304 тоот"}`, 15, 12, 330_000},
+		{class2B5Day, course2B, sched5Day, "2B · 5 өдрийн анги (10:00)", "open", `{"days":"Даваа – Баасан","time":"10:00–12:00","location":"Улаанбаатар · 301 тоот"}`, 12, 9, 450_000},
+		{class3A3Day, course3A, sched3Day, "3A · 3 өдрийн анги (Мя, Пү, Бя 11:00)", "open", `{"days":"Мягмар, Пүрэв, Бямба","time":"11:00–13:00","location":"Улаанбаатар · 401 тоот"}`, 12, 14, 330_000},
 	}
 	for _, cl := range classes {
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.course_classes (id, course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status)
-			values ($1, $2, $3, $4, $5, current_date + $6::int, $7::jsonb, $8, $9)
+			insert into app.course_classes (id, course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status, monthly_fee)
+			values ($1, $2, $3, $4, $5, current_date + $6::int, $7::jsonb, $8, $9, $10)
 			on conflict (id) do update
-			  set schedule_type_id = coalesce(app.course_classes.schedule_type_id, excluded.schedule_type_id)`,
-			cl.id, cl.courseID, cl.schedTypeID, teacherID, cl.name, cl.startOffsetDays, cl.schedule, cl.seats, cl.status); err != nil {
+			  set schedule_type_id = coalesce(app.course_classes.schedule_type_id, excluded.schedule_type_id),
+			      monthly_fee = coalesce(app.course_classes.monthly_fee, excluded.monthly_fee)`,
+			cl.id, cl.courseID, cl.schedTypeID, teacherID, cl.name, cl.startOffsetDays, cl.schedule, cl.seats, cl.status, cl.fee); err != nil {
 			return err
 		}
 	}

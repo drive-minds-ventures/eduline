@@ -6,7 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
@@ -42,7 +41,7 @@ func TestSignUpLinkReadsTheCopy(t *testing.T) {
 	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMMirror, c.BitrixAppToken = true, "app-token" })
 	e.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs, app.crm_ids`)
 	bx := &asked{portal: demo.New()}
-	e.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
+	e.Deps.Bitrix = newPortal(bx)
 	x := env{e, crmsync.New(e.Deps)}
 	x.run(t)
 	m := accounts.New(e.Deps, x.sync, nil)

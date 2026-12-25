@@ -63,6 +63,8 @@ type Client struct {
 	limiter      *rate.Limiter
 	cacheTTL     time.Duration
 	writeEnabled bool
+	retryWait    time.Duration
+	briefWait    time.Duration
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
@@ -80,11 +82,26 @@ type Options struct {
 	WriteEnabled bool
 	// Transport replaces the network, e.g. with the demo portal (internal/bitrix/demo). nil = the real one.
 	Transport http.RoundTripper
+	// RetryWait is the wait before the second try, doubled for each try after it; BriefWait is how long a Briefly
+	// request takes at most. 0 = defaultRetryWait and defaultBriefWait: only tests, whose Bitrix24 is made up, set them.
+	RetryWait time.Duration
+	BriefWait time.Duration
 }
+
+const (
+	defaultRetryWait = 500 * time.Millisecond
+	defaultBriefWait = 4 * time.Second
+)
 
 func New(o Options) *Client {
 	if o.RatePerSec <= 0 {
 		o.RatePerSec = 2
+	}
+	if o.RetryWait <= 0 {
+		o.RetryWait = defaultRetryWait
+	}
+	if o.BriefWait <= 0 {
+		o.BriefWait = defaultBriefWait
 	}
 	return &Client{
 		base:         strings.TrimRight(o.WebhookURL, "/") + "/",
@@ -92,6 +109,8 @@ func New(o Options) *Client {
 		limiter:      rate.NewLimiter(rate.Limit(o.RatePerSec), 2),
 		cacheTTL:     o.CacheTTL,
 		writeEnabled: o.WriteEnabled,
+		retryWait:    o.RetryWait,
+		briefWait:    o.BriefWait,
 		cache:        map[string]cacheEntry{},
 	}
 }
@@ -264,10 +283,7 @@ func Once(ctx context.Context) context.Context { return context.WithValue(ctx, o
 
 type brieflyKey struct{}
 
-// briefWait: how long a Briefly request waits for Bitrix24, tries and rate limit included.
-const briefWait = 4 * time.Second
-
-// Briefly makes each request with this context give up after briefWait instead of four tries of 20 seconds. For a page
+// Briefly makes each request with this context give up after BriefWait, tries and rate limit included, instead of four tries of 20 seconds. For a page
 // that can be shown without Bitrix24's answer. Only the request is cut short, not the caller's own database reads.
 func Briefly(ctx context.Context) context.Context { return context.WithValue(ctx, brieflyKey{}, true) }
 
@@ -275,7 +291,7 @@ func Briefly(ctx context.Context) context.Context { return context.WithValue(ctx
 func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ Response, err error) {
 	if ctx.Value(brieflyKey{}) != nil {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, briefWait)
+		ctx, cancel = context.WithTimeout(ctx, c.briefWait)
 		defer cancel()
 	}
 	ctx, span := telemetry.StartDependency(ctx, "Bitrix24 REST")
@@ -286,7 +302,7 @@ func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ R
 			select {
 			case <-ctx.Done():
 				return Response{}, ctx.Err()
-			case <-time.After(time.Duration(1<<attempt) * 250 * time.Millisecond):
+			case <-time.After(c.retryWait << (attempt - 1)):
 			}
 		}
 		if err := c.limiter.Wait(ctx); err != nil {

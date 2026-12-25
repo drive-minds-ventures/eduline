@@ -6,13 +6,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useUniversities, useUniversitiesUpdated } from '@/data/hooks';
 import type { User } from '@/data/types';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
-import { MAX_CHOICES, useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
+import { useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
 import { useUniversityUi } from '@/state/universities';
 import { palette, radius, screen } from '@/theme';
 import { Button, Chip, Icon, IconTile, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 import { UniversityCard } from './components';
-import { activeFilterCount, filterUniversities, fmtDate, levelForDegree, levelOptions, sortOptions, sortUniversities, userTopikLevel } from './logic';
+import { activeFilterCount, filterUniversities, fmtDate, levelForDegree, levelLabel, levelOptions, schoolCount, sortOptions, sortUniversities, userTopikLevel } from './logic';
 
 const PAGE = 15;
 
@@ -54,7 +54,7 @@ export function UniversitiesScreen({ user }: { user: User }) {
         <View style={{ flex: 1 }}>
           <Text variant="h1">Сургуулиуд</Text>
           <Text variant="captionStrong" color="success">
-            {all.length} сургууль · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
+            {schoolCount(all)} сургууль · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
           </Text>
         </View>
         <SavedHeaderButton kinds={['university', 'program']} />
@@ -148,7 +148,7 @@ export function UniversitiesScreen({ user }: { user: User }) {
       </ScrollView>
 
       <Text variant="caption" color="textMuted">
-        {isLoading && all.length === 0 ? 'Ачаалж байна…' : `${results.length} сургууль · Эрэмбэ: ${sortLabel}`}
+        {isLoading && all.length === 0 ? 'Ачаалж байна…' : `${levelLabel[level]} · ${results.length} сургууль · Эрэмбэ: ${sortLabel}`}
       </Text>
 
       {results.slice(0, limit).map((u) => (
@@ -249,6 +249,7 @@ const styles = StyleSheet.create({
 function MySchoolsLink({ user }: { user: User }) {
   useSchoolChoicesOnFocus(user);
   const choices = useSchoolChoices((s) => s.choices);
+  const max = useSchoolChoices((s) => s.max);
   const approved = choices.filter((c) => c.status === 'approved').length;
   return (
     <Pressable
@@ -258,11 +259,11 @@ function MySchoolsLink({ user }: { user: User }) {
       <Icon icon={ListChecks} size={20} color="primary" />
       <View style={{ flex: 1 }}>
         <Text variant="bodyBold">
-          Миний сургуулиуд · {choices.length}/{MAX_CHOICES}
+          Миний сургуулиуд · {choices.length}/{max}
         </Text>
         <Text variant="caption" color="textMuted">
           {choices.length === 0
-            ? `${MAX_CHOICES} хүртэл сургууль сонгоно`
+            ? `${max} хүртэл сургууль сонгоно`
             : approved > 0
               ? `${approved} нь зөвлөхөөр зөвшөөрөгдсөн`
               : 'Зөвлөх тань шалгаж байна'}

@@ -710,7 +710,8 @@
   "sideStages": [
     "C5:UC_QRD8L1",
     "C7:UC_CRYD6T",
-    "C9:UC_GUHVWY"
+    "C9:UC_GUHVWY",
+    "DT1042_43:UC_95DQXS"
   ],
   "noNextStages": [
     "DT1042_43:UC_ZRMNIE",
@@ -1194,6 +1195,46 @@
       "kind": "class"
     }
   ],
+  "turns": {
+    "student": [
+      "DT1042_19:UC_RSS1BZ",
+      "DT1042_19:CLIENT",
+      "DT1042_19:UC_SA20MK",
+      "DT1042_19:UC_0NQF10",
+      "DT1042_19:UC_C8L9ZE",
+      "DT1042_21:NEW",
+      "DT1042_21:PREPARATION",
+      "DT1042_41:UC_605N4R",
+      "DT1046_25:UC_DGBEVJ",
+      "DT1046_25:PREPARATION",
+      "DT1046_25:CLIENT",
+      "DT1046_25:UC_N5RWDO",
+      "DT1046_31:NEW",
+      "DT1046_31:PREPARATION",
+      "DT1050_33:NEW",
+      "DT1050_33:UC_0E6F5U",
+      "DT1050_27:NEW",
+      "DT1050_27:UC_LCDFHV",
+      "DT1050_27:CLIENT",
+      "DT1050_27:UC_O5ALGL",
+      "DT1050_35:NEW",
+      "DT1038_15:UC_4N0719",
+      "DT1038_29:UC_M3UG4Z",
+      "DT1038_49:UC_16O5PO",
+      "DT1038_51:UC_RPMVKQ",
+      "DT1038_53:UC_Q9ILE8",
+      "DT1038_55:UC_EMTMM4"
+    ],
+    "answer": [
+      "DT1042_19:UC_T9JOE9",
+      "DT1042_21:UC_DKSYXZ",
+      "DT1046_25:UC_D3WEKG",
+      "DT1046_25:UC_EP0QW9",
+      "DT1046_31:UC_N7DNTQ",
+      "DT1050_27:UC_658QFR",
+      "DT1050_35:CLIENT"
+    ]
+  },
   "ownFields": [
     {
       "code": "OWN_ENTRY",
@@ -1210,7 +1251,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_PARENT_PHONE",
@@ -1218,7 +1260,8 @@
       "label": "Эцэг эхийн утас",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CODE",
@@ -1226,7 +1269,8 @@
       "label": "Код",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_SIGNED",
@@ -1234,7 +1278,8 @@
       "label": "Гэрээний огноо",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CONTRACT_NO",
@@ -1242,7 +1287,8 @@
       "label": "Гэрээний №",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_HOW",
@@ -1263,7 +1309,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_LANG",
@@ -1348,7 +1395,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_AGENCY",
@@ -1356,7 +1404,8 @@
       "label": "Анх зуучилсан",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_TRANSLATE",
@@ -1364,7 +1413,8 @@
       "label": "Орчуулга",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_TR_STATUS",
@@ -1393,7 +1443,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_TR_NOTE",
@@ -1401,7 +1452,8 @@
       "label": "Орчуулгын тэмдэглэл",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL",
@@ -1434,7 +1486,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL_DATE",
@@ -1442,7 +1495,8 @@
       "label": "Цуцалсан огноо",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL_WHY",
@@ -1450,7 +1504,8 @@
       "label": "Цуцалсан шалтгаан",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ACCOUNT",
@@ -1458,7 +1513,8 @@
       "label": "Аккаунт",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_LINK",
@@ -1466,7 +1522,8 @@
       "label": "Линк",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_HIDE",
@@ -1474,7 +1531,8 @@
       "label": "Хүснэгтээс нуух",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ROUND_1",
@@ -1503,7 +1561,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ROUND_2",
@@ -1532,7 +1591,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ROUND_3",
@@ -1561,7 +1621,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ROUND_4",
@@ -1590,7 +1651,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_ROUND_5",
@@ -1619,7 +1681,8 @@
         }
       ],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_SERVICE",
@@ -1627,7 +1690,8 @@
       "label": "Манай хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_1",
@@ -1635,7 +1699,8 @@
       "label": "1-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL_FEE",
@@ -1643,7 +1708,8 @@
       "label": "Цуцлалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_1_DATE",
@@ -1651,7 +1717,8 @@
       "label": "1-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_1_SUM",
@@ -1659,7 +1726,8 @@
       "label": "1-р төлбөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_1_HOW",
@@ -1696,7 +1764,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_2_DATE",
@@ -1704,7 +1773,8 @@
       "label": "2-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_2_SUM",
@@ -1712,7 +1782,8 @@
       "label": "2-р төлбөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_2_HOW",
@@ -1749,7 +1820,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_3_DATE",
@@ -1757,7 +1829,8 @@
       "label": "3-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_3_SUM",
@@ -1765,7 +1838,8 @@
       "label": "3-р төлбөр",
       "options": [],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_3_HOW",
@@ -1802,7 +1876,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_PAY_OK"
+      "check": "OWN_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_PAY_OK",
@@ -1810,7 +1885,8 @@
       "label": "Ахлах шалгасан",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_MEMO",
@@ -1818,7 +1894,8 @@
       "label": "Тэмдэглэл",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_OUT_DATE",
@@ -1826,7 +1903,8 @@
       "label": "Сургуульд төлсөн өдөр",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_OUT_HOW",
@@ -1834,7 +1912,8 @@
       "label": "Сургуульд төлсөн хэлбэр",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL_OUT_DATE",
@@ -1842,7 +1921,8 @@
       "label": "Буцаалт хийсэн өдөр",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_CANCEL_OUT_HOW",
@@ -1850,7 +1930,8 @@
       "label": "Буцаалтын хэлбэр",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_SERVICE",
@@ -1858,7 +1939,8 @@
       "label": "Манай хураамж (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_2",
@@ -1866,7 +1948,8 @@
       "label": "2-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_CANCEL_FEE",
@@ -1874,7 +1957,8 @@
       "label": "Цуцлалтын хураамж (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_1_DATE",
@@ -1882,7 +1966,8 @@
       "label": "1-р төлбөрийн өдөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_1_SUM",
@@ -1890,7 +1975,8 @@
       "label": "1-р төлбөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_1_HOW",
@@ -1927,7 +2013,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_2_DATE",
@@ -1935,7 +2022,8 @@
       "label": "2-р төлбөрийн өдөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_2_SUM",
@@ -1943,7 +2031,8 @@
       "label": "2-р төлбөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_2_HOW",
@@ -1980,7 +2069,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_3_DATE",
@@ -1988,7 +2078,8 @@
       "label": "3-р төлбөрийн өдөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_3_SUM",
@@ -1996,7 +2087,8 @@
       "label": "3-р төлбөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_3_HOW",
@@ -2033,7 +2125,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S2_PAY_OK"
+      "check": "OWN_S2_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S2_PAY_OK",
@@ -2041,7 +2134,8 @@
       "label": "Ахлах шалгасан (2-р сургууль)",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_MEMO",
@@ -2049,7 +2143,8 @@
       "label": "Тэмдэглэл (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_OUT_DATE",
@@ -2057,7 +2152,8 @@
       "label": "Сургуульд төлсөн өдөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_OUT_HOW",
@@ -2065,7 +2161,8 @@
       "label": "Сургуульд төлсөн хэлбэр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_CANCEL_OUT_DATE",
@@ -2073,7 +2170,8 @@
       "label": "Буцаалт хийсэн өдөр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S2_CANCEL_OUT_HOW",
@@ -2081,7 +2179,8 @@
       "label": "Буцаалтын хэлбэр (2-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_SERVICE",
@@ -2089,7 +2188,8 @@
       "label": "Манай хураамж (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_3",
@@ -2097,7 +2197,8 @@
       "label": "3-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_CANCEL_FEE",
@@ -2105,7 +2206,8 @@
       "label": "Цуцлалтын хураамж (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_1_DATE",
@@ -2113,7 +2215,8 @@
       "label": "1-р төлбөрийн өдөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_1_SUM",
@@ -2121,7 +2224,8 @@
       "label": "1-р төлбөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_1_HOW",
@@ -2158,7 +2262,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_2_DATE",
@@ -2166,7 +2271,8 @@
       "label": "2-р төлбөрийн өдөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_2_SUM",
@@ -2174,7 +2280,8 @@
       "label": "2-р төлбөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_2_HOW",
@@ -2211,7 +2318,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_3_DATE",
@@ -2219,7 +2327,8 @@
       "label": "3-р төлбөрийн өдөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_3_SUM",
@@ -2227,7 +2336,8 @@
       "label": "3-р төлбөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_3_HOW",
@@ -2264,7 +2374,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S3_PAY_OK"
+      "check": "OWN_S3_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S3_PAY_OK",
@@ -2272,7 +2383,8 @@
       "label": "Ахлах шалгасан (3-р сургууль)",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_MEMO",
@@ -2280,7 +2392,8 @@
       "label": "Тэмдэглэл (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_OUT_DATE",
@@ -2288,7 +2401,8 @@
       "label": "Сургуульд төлсөн өдөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_OUT_HOW",
@@ -2296,7 +2410,8 @@
       "label": "Сургуульд төлсөн хэлбэр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_CANCEL_OUT_DATE",
@@ -2304,7 +2419,8 @@
       "label": "Буцаалт хийсэн өдөр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S3_CANCEL_OUT_HOW",
@@ -2312,7 +2428,8 @@
       "label": "Буцаалтын хэлбэр (3-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_SERVICE",
@@ -2320,7 +2437,8 @@
       "label": "Манай хураамж (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_4",
@@ -2328,7 +2446,8 @@
       "label": "4-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_CANCEL_FEE",
@@ -2336,7 +2455,8 @@
       "label": "Цуцлалтын хураамж (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_1_DATE",
@@ -2344,7 +2464,8 @@
       "label": "1-р төлбөрийн өдөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_1_SUM",
@@ -2352,7 +2473,8 @@
       "label": "1-р төлбөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_1_HOW",
@@ -2389,7 +2511,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_2_DATE",
@@ -2397,7 +2520,8 @@
       "label": "2-р төлбөрийн өдөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_2_SUM",
@@ -2405,7 +2529,8 @@
       "label": "2-р төлбөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_2_HOW",
@@ -2442,7 +2567,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_3_DATE",
@@ -2450,7 +2576,8 @@
       "label": "3-р төлбөрийн өдөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_3_SUM",
@@ -2458,7 +2585,8 @@
       "label": "3-р төлбөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_3_HOW",
@@ -2495,7 +2623,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S4_PAY_OK"
+      "check": "OWN_S4_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S4_PAY_OK",
@@ -2503,7 +2632,8 @@
       "label": "Ахлах шалгасан (4-р сургууль)",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_MEMO",
@@ -2511,7 +2641,8 @@
       "label": "Тэмдэглэл (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_OUT_DATE",
@@ -2519,7 +2650,8 @@
       "label": "Сургуульд төлсөн өдөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_OUT_HOW",
@@ -2527,7 +2659,8 @@
       "label": "Сургуульд төлсөн хэлбэр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_CANCEL_OUT_DATE",
@@ -2535,7 +2668,8 @@
       "label": "Буцаалт хийсэн өдөр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S4_CANCEL_OUT_HOW",
@@ -2543,7 +2677,8 @@
       "label": "Буцаалтын хэлбэр (4-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_SERVICE",
@@ -2551,7 +2686,8 @@
       "label": "Манай хураамж (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_5",
@@ -2559,7 +2695,8 @@
       "label": "5-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_CANCEL_FEE",
@@ -2567,7 +2704,8 @@
       "label": "Цуцлалтын хураамж (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_1_DATE",
@@ -2575,7 +2713,8 @@
       "label": "1-р төлбөрийн өдөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_1_SUM",
@@ -2583,7 +2722,8 @@
       "label": "1-р төлбөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_1_HOW",
@@ -2620,7 +2760,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_2_DATE",
@@ -2628,7 +2769,8 @@
       "label": "2-р төлбөрийн өдөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_2_SUM",
@@ -2636,7 +2778,8 @@
       "label": "2-р төлбөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_2_HOW",
@@ -2673,7 +2816,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_3_DATE",
@@ -2681,7 +2825,8 @@
       "label": "3-р төлбөрийн өдөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_3_SUM",
@@ -2689,7 +2834,8 @@
       "label": "3-р төлбөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_3_HOW",
@@ -2726,7 +2872,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S5_PAY_OK"
+      "check": "OWN_S5_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S5_PAY_OK",
@@ -2734,7 +2881,8 @@
       "label": "Ахлах шалгасан (5-р сургууль)",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_MEMO",
@@ -2742,7 +2890,8 @@
       "label": "Тэмдэглэл (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_OUT_DATE",
@@ -2750,7 +2899,8 @@
       "label": "Сургуульд төлсөн өдөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_OUT_HOW",
@@ -2758,7 +2908,8 @@
       "label": "Сургуульд төлсөн хэлбэр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_CANCEL_OUT_DATE",
@@ -2766,7 +2917,8 @@
       "label": "Буцаалт хийсэн өдөр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S5_CANCEL_OUT_HOW",
@@ -2774,7 +2926,8 @@
       "label": "Буцаалтын хэлбэр (5-р сургууль)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_SERVICE",
@@ -2782,7 +2935,8 @@
       "label": "Манай хураамж (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_EXAM_FEE_6",
@@ -2790,7 +2944,8 @@
       "label": "6-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_CANCEL_FEE",
@@ -2798,7 +2953,8 @@
       "label": "Цуцлалтын хураамж (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_1_DATE",
@@ -2806,7 +2962,8 @@
       "label": "1-р төлбөрийн өдөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_1_SUM",
@@ -2814,7 +2971,8 @@
       "label": "1-р төлбөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_1_HOW",
@@ -2851,7 +3009,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_2_DATE",
@@ -2859,7 +3018,8 @@
       "label": "2-р төлбөрийн өдөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_2_SUM",
@@ -2867,7 +3027,8 @@
       "label": "2-р төлбөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_2_HOW",
@@ -2904,7 +3065,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_3_DATE",
@@ -2912,7 +3074,8 @@
       "label": "3-р төлбөрийн өдөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_3_SUM",
@@ -2920,7 +3083,8 @@
       "label": "3-р төлбөр (бусад)",
       "options": [],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_3_HOW",
@@ -2957,7 +3121,8 @@
         }
       ],
       "manager": false,
-      "check": "OWN_S6_PAY_OK"
+      "check": "OWN_S6_PAY_OK",
+      "pay": false
     },
     {
       "code": "OWN_S6_PAY_OK",
@@ -2965,7 +3130,8 @@
       "label": "Ахлах шалгасан (бусад)",
       "options": [],
       "manager": true,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_MEMO",
@@ -2973,7 +3139,8 @@
       "label": "Тэмдэглэл (бусад)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_OUT_DATE",
@@ -2981,7 +3148,8 @@
       "label": "Сургуульд төлсөн өдөр (бусад)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_OUT_HOW",
@@ -2989,7 +3157,8 @@
       "label": "Сургуульд төлсөн хэлбэр (бусад)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_CANCEL_OUT_DATE",
@@ -2997,7 +3166,8 @@
       "label": "Буцаалт хийсэн өдөр (бусад)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     },
     {
       "code": "OWN_S6_CANCEL_OUT_HOW",
@@ -3005,7 +3175,8 @@
       "label": "Буцаалтын хэлбэр (бусад)",
       "options": [],
       "manager": false,
-      "check": ""
+      "check": "",
+      "pay": false
     }
   ],
   "admissions": [
@@ -3480,7 +3651,7 @@
       "title": "Энэ сургуулийн онлайн бүртгэл",
       "options": [],
       "key": "interviewAt",
-      "type": "date",
+      "type": "datetime",
       "label": "Ярилцлагын огноо",
       "perItem": true
     },
@@ -3489,7 +3660,7 @@
       "title": "Энэ сургуулийн онлайн бүртгэл",
       "options": [],
       "key": "examAt",
-      "type": "date",
+      "type": "datetime",
       "label": "Шалгалтын огноо",
       "perItem": true
     },

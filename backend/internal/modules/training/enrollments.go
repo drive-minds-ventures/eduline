@@ -56,7 +56,7 @@ func queryEnrollmentItem(ctx context.Context, q interface {
 }, classID, studentID string) (TrainingEnrollmentItem, error) {
 	var out TrainingEnrollmentItem
 	err := q.QueryRow(ctx, `
-		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
+		select s.account_id, trim(s.last_name || ' ' || s.first_name), s.bitrix_contact_id,
 		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, `+enrollmentAttendanceRateSQL+`, e.created_at
 		from app.enrollments e
 		join app.students s on s.account_id = e.student_id
@@ -99,7 +99,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 	}
 
 	rows, err := m.d.DB.Query(r.Context(), `
-		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
+		select s.account_id, trim(s.last_name || ' ' || s.first_name), s.bitrix_contact_id,
 		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, `+enrollmentAttendanceRateSQL+`, e.created_at
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
@@ -249,11 +249,12 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		noteArg = &clipped
 	}
 
+	// skipEligibilityUpdate: a grade corrected after the student moved on to another class leaves their level alone.
+	skipEligibilityUpdate := false
 	if in.ExamResult != nil {
 		if curStatus != "active" && curStatus != "completed" && curStatus != "failed" {
 			return httpx.NewError(http.StatusConflict, "enrollment_not_active", "only active enrollments can be graded")
 		}
-		skipEligibilityUpdate := false
 		if curStatus != "active" {
 			if err := tx.QueryRow(r.Context(), `
 				select exists (
@@ -429,6 +430,11 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		}); err != nil {
 			return err
 		}
+		if out.Status != curStatus { // the same grade sent again is not news
+			if err := m.notifyGraded(r.Context(), tx, studentID, courseID, *in.ExamResult == "passed", !skipEligibilityUpdate, nextCourseID); err != nil {
+				return err
+			}
+		}
 	} else {
 		if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.update", auditTarget, map[string]any{
 			"classId":      classID,
@@ -548,6 +554,11 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 	}); err != nil {
 		return err
 	}
+	if enrollStat == "active" {
+		if err := m.notifyExamNext(r.Context(), tx, classID, courseID, curriculumVersion, stepID, []string{studentID}); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
@@ -618,7 +629,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	rows, err := m.d.DB.Query(r.Context(), `
 		with matched as (
 			select s.account_id,
-			       trim(s.first_name || ' ' || s.last_name) as full_name,
+			       trim(s.last_name || ' ' || s.first_name) as full_name,
 			       a.phone,
 			       a.created_at as account_created_at,
 			       (select sp.enrolled_at from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' limit 1) as academy_enrolled_at,
@@ -665,7 +676,8 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
 			    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
 			  )
-			  and ($1 = '' or lower(trim(s.first_name || ' ' || s.last_name)) like $1 escape '\'
+			  and ($1 = '' or lower(trim(s.last_name || ' ' || s.first_name)) like $1 escape '\'
+			               or lower(trim(s.first_name || ' ' || s.last_name)) like $1 escape '\'
 			               or lower(coalesce(a.phone, '')) like $1 escape '\')
 			  and (not $4 or ec.id is null or `+isMyStudentExpr+`)
 		),
@@ -1308,6 +1320,9 @@ func (m *Module) adminBulkPatchClassProgress(w http.ResponseWriter, r *http.Requ
 		"lastCompletedStepId": stepID,
 		"updatedCount":        len(studentIDs),
 	}); err != nil {
+		return err
+	}
+	if err := m.notifyExamNext(r.Context(), tx, classID, courseID, curriculumVersion, stepID, studentIDs); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {

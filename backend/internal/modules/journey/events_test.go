@@ -136,8 +136,8 @@ func (e stageEnv) student(t *testing.T, deal, contact int64) string {
 
 func (e stageEnv) pushes(t *testing.T, account string) int {
 	var n int
-	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and source = 'bitrix' and title = $2`,
-		account, journey.StageChangedTitle).Scan(&n); err != nil {
+	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and source = 'bitrix'`,
+		account).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -377,6 +377,21 @@ func TestStatusRemembersTheStageShown(t *testing.T) {
 
 // The stage saved when a student opens the app carries the deal's movedTime, so a read taken just before a move
 // but handled after the student opened the app is still seen as older: no push, and the newer stage stays.
+// The phone is on another card: until staff say whether it is the same person, the app can tell the student so.
+func TestStatusSaysDetailsAreChecked(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	e.Exec(t, `update app.students set bitrix_deal_id = null, bitrix_contact_id = null, match_contact_id = $2 where account_id = $1`, stu, contact)
+	if res, err := e.j.Status(context.Background(), stu); err != nil || res["linked"] != false || res["checkingDetails"] != true {
+		t.Fatalf("waiting for staff: %v, %v", res, err)
+	}
+	e.Exec(t, `update app.students set match_contact_id = null where account_id = $1`, stu)
+	if res, err := e.j.Status(context.Background(), stu); err != nil || res["checkingDetails"] != nil {
+		t.Fatalf("nothing to check: %v, %v", res, err)
+	}
+}
+
 func TestStatusSeedKeepsMovedTime(t *testing.T) {
 	e := openStages(t)
 	deal, contact := freshIDs()
@@ -463,6 +478,30 @@ func TestSPAStageChangePushes(t *testing.T) {
 		}
 	}
 
+	// A new school record says nothing. The visa record a robot makes asks for papers, so it is told, once.
+	appeared := func(item int64, stage string, at time.Time) {
+		t.Helper()
+		e.f.set(item, contact, stage, at, at)
+		for range 2 { // Bitrix24 may send an event twice
+			ev := bitrix.Event{Event: "ONCRMDYNAMICITEMADD", ID: item, EntityTypeID: 1046, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+			if err := e.j.OnBitrixEvent(context.Background(), ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	school, _ := freshIDs()
+	visa, _ := freshIDs()
+	old, _ := freshIDs()
+	appeared(school, "DT1046_25:UC_DGBEVJ", time.Now())
+	appeared(old, "DT1046_31:NEW", time.Now().Add(-time.Hour))
+	if n := e.pushes(t, stu); n != len(want) {
+		t.Fatalf("%d pushes after a new school record and an old visa record, want %d", n, len(want))
+	}
+	appeared(visa, "DT1046_31:NEW", time.Now())
+	if n := e.pushes(t, stu); n != len(want)+1 || pushes()["Визийн бичиг баримт бүрдүүлэх"] != journey.SPAYourTurnTitle {
+		t.Fatalf("%d pushes after the visa record was made: %v", n, pushes())
+	}
+
 	// Another contact's student hears nothing.
 	other, otherContact := freshIDs()
 	stranger := e.student(t, other, otherContact)
@@ -494,6 +533,25 @@ func TestInternalDealStageIsSilent(t *testing.T) {
 	}
 }
 
+// A stage picked in Settings → Stages as the contract one tells the student, like the stage it replaced.
+func TestPickedContractStagePushes(t *testing.T) {
+	e := openStages(t)
+	clean := func() { e.Exec(t, `delete from app.stage_maps`) }
+	clean()
+	t.Cleanup(clean)
+	e.Exec(t, `insert into app.stage_maps (category_id, consult_stage, contract_stage, updated_by) values (5, 'C5:UC_8O3XVR', 'C5:UC_NEW_CONTRACT', 'x@example.com')`)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.f.set(deal, contact, "C5:UC_NEW_CONTRACT", created, time.Now())
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("%d pushes, want 1", n)
+	}
+}
+
 func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	e := openStages(t)
 	ctx := context.Background()
@@ -520,23 +578,23 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 		return g
 	}
 
-	// 1. Academy SPA 1038 move reaches the student (as on an academy-only account), tagged academy so the app switches view.
+	// 1. A Сургалт (1038) move sends nothing: the student's level is their class in the dashboard.
 	spa1038, _ := freshIDs()
-	e.f.set(spa1038, contact, "DT1038_15:UC_4N0719", created, time.Now())
+	e.f.set(spa1038, contact, "DT1038_15:SUCCESS", created, time.Now())
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1038, EntityTypeID: 1038, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 1 || lastGroup() != "academy" {
-		t.Fatalf("SPA 1038: pushes=%d group=%q, want 1 academy", n, lastGroup())
+	if n := allBitrixPushes(); n != 0 {
+		t.Fatalf("SPA 1038: pushes=%d, want 0", n)
 	}
 
-	// 2. Academy (C3) deal move reaches the student too, tagged academy.
+	// 2. Academy (C3) deal move reaches the student, tagged academy so the app switches view.
 	e.f.set(acDeal, contact, "C3:NEW", created, created)
 	e.event(t, "ONCRMDEALADD", acDeal)
 	e.f.set(acDeal, contact, "C3:UC_OQQN2T", created, time.Now())
 	e.event(t, "ONCRMDEALUPDATE", acDeal)
-	if n := allBitrixPushes(); n != 2 || lastGroup() != "academy" {
-		t.Fatalf("academy deal: pushes=%d group=%q, want 2 academy", n, lastGroup())
+	if n := allBitrixPushes(); n != 1 || lastGroup() != "academy" {
+		t.Fatalf("academy deal: pushes=%d group=%q, want 1 academy", n, lastGroup())
 	}
 
 	// 3. Language deal move pushes with data.group='language'.
@@ -558,8 +616,8 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1042, EntityTypeID: 1042, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 4 {
-		t.Fatalf("after active SPA 1042 move: pushes=%d, want 4", n)
+	if n := allBitrixPushes(); n != 3 {
+		t.Fatalf("after active SPA 1042 move: pushes=%d, want 3", n)
 	}
 	e.Exec(t, `update app.student_programs set status = 'withdrawn' where student_id = $1 and group_id = 'language'`, stu)
 	e.AddStudentProgram(t, stu, "higher")
@@ -569,8 +627,8 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1042Old, EntityTypeID: 1042, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 4 {
-		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 4", n)
+	if n := allBitrixPushes(); n != 3 {
+		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 3", n)
 	}
 }
 

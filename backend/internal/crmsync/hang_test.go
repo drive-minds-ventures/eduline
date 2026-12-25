@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 )
 
@@ -18,10 +19,10 @@ func (hangs) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 
-// A hanging Bitrix24 holds the student's card and a consultant's chat list for a few seconds, not for four tries of 20
+// A hanging Bitrix24 holds the student's card and a consultant's chat list for BriefWait (4 seconds, half a one here), not for four tries of 20
 // seconds each, and both still show what our copy has.
 func TestStaffPagesDoNotWaitForAHangingBitrix(t *testing.T) {
-	p := openPair(t)
+	p := openPair(t, func(o *bitrix.Options) { o.BriefWait = 500 * time.Millisecond })
 	deal := get[int64](t, p.env, `select min(id) from app.crm_records where entity_type_id = 2 and deleted_at is null
 		and fields->>'categoryId' in ('3', '5', '7', '9') and coalesce(fields->>'contactId', '0') <> '0'
 		and coalesce(fields->>'assignedById', '0') <> '0'`)

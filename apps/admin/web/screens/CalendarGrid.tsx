@@ -19,6 +19,7 @@ import { usePortal, type Row } from '../lib';
 import { Callout, ErrorBox, Modal, Segmented, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { fieldLabel, type CalItem } from './Calendar';
+import { mnMonth, mnTitle } from './calendarTitle';
 import { computeCalendarSlotMaxTime } from './trainingHelpers';
 
 const EV = '/admin/v1/calendar/events';
@@ -34,17 +35,6 @@ const MN_DAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
 const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
 type Ymd = { year: number; month: number; day: number };
-/** The grid's title in Mongolian: «2026 оны 12-р сар» for a month, «2026 оны 12-р сарын 21–27» for days (the last one
- *  included). Months count from 0, as FullCalendar gives them. */
-export function mnTitle(from: Ymd, to: Ymd, wholeMonth: boolean): string {
-  const month = (d: Ymd) => `${d.month + 1}-р сар`;
-  if (wholeMonth) return `${from.year} оны ${month(from)}`;
-  const start = `${from.year} оны ${month(from)}ын ${from.day}`;
-  if (from.year !== to.year) return `${start} – ${to.year} оны ${month(to)}ын ${to.day}`;
-  if (from.month !== to.month) return `${start} – ${month(to)}ын ${to.day}`;
-  return from.day === to.day ? start : `${start}–${to.day}`;
-}
-
 /** The list starts today, two weeks at a time; ‹ shows the two weeks before (overdue deadlines). Without dateIncrement
  *  the arrows step by dateAlignment, one day. */
 export const VIEWS = {
@@ -150,12 +140,12 @@ export default function CalendarGrid({
         timeZone={timeZone}
         locale={lang === 'ko' ? 'ko' : 'en-gb'}
         // FullCalendar has no Mongolian locale (a bare one crashes it): write the title and the weekdays ourselves
-        titleFormat={lang === 'mn' ? (x: { start: Ymd; end?: Ymd | null }) => mnTitle(x.start, x.end || x.start, view === 'month') : undefined}
         dayHeaderContent={lang === 'mn' ? (a: DayHeaderInfo) => {
           const i = EN_DAYS.indexOf(a.weekdayText.slice(0, 3));
           const wd = a.view.type === 'dayGridMonth' ? c.weekdays[i] : MN_DAYS[i];
           return <span className="cal-dh">{wd ?? a.weekdayText}{a.view.type !== 'dayGridMonth' && <b>{a.dayNumberText}</b>}</span>;
         } : undefined}
+        titleFormat={lang !== 'mn' ? undefined : view === 'month' ? mnMonth : mnTitle}
         firstDay={1}
         headerToolbar={{ start: 'title', end: readOnly ? 'today prev,next' : 'hours today prev,next' }}
         buttons={{ today: { text: c.todayBtn }, hours: { text: week ? `${c.hours} · ${weekLabel(week)}` : c.hours, click: () => setHoursOpen(true) } }}

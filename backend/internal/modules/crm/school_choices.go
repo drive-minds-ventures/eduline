@@ -1,6 +1,7 @@
 package crm
 
-// The universities a student picks in the app, up to five in their order of preference (app.student_school_choices).
+// The universities a student picks in the app, in their order of preference (app.student_school_choices): up to
+// three from Mongolia, five from Korea (schoolLimit).
 // The student's list lives only in our database. Their consultant sees it on the student's card and approves or
 // declines each choice; approving writes the university (and the programme, as the major) into a free school slot
 // of the student's degree deal (C7 from Mongolia, C9 from Korea), declining keeps it here with the reason.
@@ -29,7 +30,30 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
+// maxSchoolChoices is the deal's school slots, and the longest list the route takes.
 const maxSchoolChoices = 5
+
+// schoolLimit is how many universities a student of the pipeline may apply to. The Mongolia (C7) contract says three
+// (clause 2.1, template 61). The app stops at it and an approval past it is refused. The student's own list isn't: app
+// builds up to 1.4 know only five, and a fourth choice they send just waits, never approved.
+func schoolLimit(category int) int {
+	if category == bitrix.PipelineDegreeMN {
+		return 3
+	}
+	return maxSchoolChoices
+}
+
+// studentSchoolLimit: the limit of the programme the student is on in the app.
+func studentSchoolLimit(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, studentID string) (int, error) {
+	var group, from string
+	err := q.QueryRow(ctx, `select coalesce(group_id, ''), coalesce(apply_from, '') from app.students where account_id = $1`, studentID).Scan(&group, &from)
+	if db.IsNoRows(err) {
+		return maxSchoolChoices, nil
+	}
+	return schoolLimit(bitrix.DealPipeline(group, from)), err
+}
 
 // Notifier sends the student an alert (notifications.Module.Notify).
 type Notifier interface {
@@ -87,7 +111,11 @@ func (m *Module) studentSchoolChoices(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"max": maxSchoolChoices, "choices": list})
+	limit, err := studentSchoolLimit(r.Context(), m.d.DB, auth.MustFrom(r.Context()).AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"max": limit, "choices": list})
 }
 
 type choiceIn struct {
@@ -266,10 +294,14 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 	if err := choicesChanged(ctx, tx, studentID, deal, current, list); err != nil {
 		return err
 	}
+	limit, err := studentSchoolLimit(ctx, tx, studentID)
+	if err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"max": maxSchoolChoices, "choices": list})
+	return httpx.OK(w, map[string]any{"max": limit, "choices": list})
 }
 
 func sameIndex(a, b *int) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
@@ -295,6 +327,8 @@ type choicesCard struct {
 	student *appStudent
 	deal    item // nil when the record has no degree deal
 	dealRef RecordRef
+	// beforeContract: the deal is open and before its contract stage.
+	beforeContract bool
 }
 
 func (m *Module) choicesCard(ctx context.Context, r *http.Request) (*choicesCard, error) {
@@ -314,6 +348,12 @@ func (m *Module) choicesCard(ctx context.Context, r *http.Request) (*choicesCard
 		deal, ref, err := m.pageItem(ctx, 2, info.dealID)
 		if err == nil && (ref.CategoryID == bitrix.PipelineDegreeMN || ref.CategoryID == bitrix.PipelineDegreeKR) {
 			c.deal, c.dealRef = deal, ref
+			p := m.portalNow(ctx, false).Portal
+			contract, err := m.contractStageOf(ctx, p, ref.CategoryID)
+			if err != nil {
+				return nil, err
+			}
+			c.beforeContract = beforeContract(p, ref.CategoryID, contract, str(deal["stageId"]))
 		}
 	}
 	return c, nil
@@ -326,7 +366,7 @@ func (m *Module) choicesBlocked(ctx context.Context, c *choicesCard) string {
 		return choicesNoDeal
 	case !c.info.canEdit || !CanEdit(personaFrom(ctx), c.dealRef):
 		return choicesReadOnly
-	case !beforeContract(m.portalNow(ctx, false).Portal, c.dealRef.CategoryID, str(c.deal["stageId"])):
+	case !c.beforeContract:
 		return choicesContractStage
 	case !m.d.Bitrix.WriteEnabled():
 		return choicesWritesOff
@@ -335,8 +375,7 @@ func (m *Module) choicesBlocked(ctx context.Context, c *choicesCard) string {
 }
 
 // beforeContract: the deal's stage comes before 4.1 Гэрээ байгуулах and is still open.
-func beforeContract(p *Portal, category int, stageID string) bool {
-	contract := bitrix.ContractStage[category]
+func beforeContract(p *Portal, category int, contract, stageID string) bool {
 	pipe := p.PipelineOf(2, category)
 	if pipe == nil || contract == "" {
 		return false
@@ -388,7 +427,13 @@ func (m *Module) recordSchoolChoices(w http.ResponseWriter, r *http.Request) err
 	}
 	out := map[string]any{"inApp": c.student != nil, "max": maxSchoolChoices, "choices": []schoolChoice{}, "slots": []choiceSlot{},
 		"blocked": m.choicesBlocked(ctx, c)}
+	if c.student != nil {
+		if out["max"], err = studentSchoolLimit(ctx, m.d.DB, c.student.ID); err != nil {
+			return err
+		}
+	}
 	if c.deal != nil {
+		out["max"] = schoolLimit(c.dealRef.CategoryID)
 		out["slots"] = m.dealSlots(ctx, m.portalNow(ctx, false).Portal, c.deal)
 	}
 	if c.student != nil {
@@ -473,6 +518,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 
 	// The slot that already holds this university (and no other programme), else the first free one.
 	var slot *dealSlot
+	taken, limit := 0, schoolLimit(c.dealRef.CategoryID)
 	for i, s := range rules.KR.Slots {
 		name := m.slotValue(ctx, portal, deal, s)
 		major := strings.TrimSpace(jsString(deal[s.Major]))
@@ -480,8 +526,11 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 			slot = &rules.KR.Slots[i]
 			break
 		}
+		if name != "" {
+			taken++
+		}
 	}
-	if slot == nil {
+	if slot == nil && taken < limit {
 		for i, s := range rules.KR.Slots {
 			if m.slotValue(ctx, portal, deal, s) == "" {
 				slot = &rules.KR.Slots[i]
@@ -490,7 +539,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		}
 	}
 	if slot == nil {
-		return httpx.NewError(http.StatusConflict, "slots_full", "All five school slots on the deal are taken. Free one on the deal first.")
+		return httpx.NewError(http.StatusConflict, "slots_full", fmt.Sprintf("The deal already has %d universities, the most its contract allows. Free a school slot on the deal first.", taken))
 	}
 
 	input := map[string]any{}

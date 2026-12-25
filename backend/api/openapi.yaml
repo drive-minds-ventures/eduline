@@ -123,14 +123,14 @@ components:
       type: object
       required: [process, title, milestones, current, finished, applications]
       properties:
-        process: { type: integer, description: 'The smart process (1038, 1042, 1046, 1050)' }
+        process: { type: integer, description: 'The smart process (1042, 1046, 1050)' }
         title: { type: string, example: Их сургууль }
         milestones:
           type: array
           items: { type: object, required: [key, title], properties: { key: { type: string, example: visa }, title: { type: string, example: Виз } } }
         current: { type: integer, description: The furthest milestone an application still on its way has reached (index into milestones) }
         finished: { type: boolean, description: The last milestone is done }
-        applications: { type: array, items: { $ref: '#/components/schemas/Application' }, description: 'One per university (Сургалт: one); still on its way first' }
+        applications: { type: array, items: { $ref: '#/components/schemas/Application' }, description: One per university; still on its way first }
     Application:
       type: object
       required: [key, school, milestone, step, stepIndex, stepTotal, waitingOn, action, outcome, items, movedAt]
@@ -146,12 +146,52 @@ components:
         outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
         items: { type: array, items: { type: string }, description: 'entityTypeId:id of every item of this university: the document box group ids' }
         movedAt: { type: [string, 'null'] }
+        payment: { $ref: '#/components/schemas/StepPayment' }
+        details:
+          type: array
+          description: What the student should know at this step, one line each (the interview date, the registration number)
+          items: { type: object, required: [label, value], properties: { label: { type: string, example: Ярилцлага }, value: { type: string, example: '1-р сарын 15, 10:30' } } }
+        parts:
+          type: array
+          description: 'University from Korea, while applying: the school''s two records side by side, the papers from Mongolia and the application. Left out when there is only one'
+          items: { $ref: '#/components/schemas/ApplicationPart' }
+    StepPayment:
+      type: object
+      description: 'How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app'
+      required: [to, receipt]
+      properties:
+        to: { type: string, enum: [eduline, school], description: 'eduline = Eduline''s own fee, with the amount and account; school = the school''s fee, by the school''s invoice' }
+        amount: { type: integer }
+        currency: { type: string, example: MNT }
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, the contract''s number and the student''s name' }
+        deadline: { type: string, format: date }
+        receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
+    StudentNotice:
+      type: object
+      required: [key, title, text]
+      properties:
+        key: { type: string, example: kr_number_fee }
+        title: { type: string }
+        text: { type: string }
+    ApplicationPart:
+      type: object
+      required: [key, title, step, waitingOn, action, outcome]
+      properties:
+        key: { type: string, example: '1050:123', description: 'entityTypeId:id, also the document box group' }
+        title: { type: string, example: Монголоос ирэх бичиг баримт }
+        step: { type: string }
+        waitingOn: { type: [string, 'null'], enum: [you, us, them, null] }
+        action: { type: [string, 'null'], enum: [documents, pay, null] }
+        outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
     KeyDate:
       type: object
       required: [kind, label, date, time, days, deadline, school]
       properties:
         kind: { type: string, enum: [interview, payment, documents, travel, class, expiry] }
-        label: { type: string, description: 'The Bitrix24 field name, in Mongolian' }
+        label: { type: string, description: 'What happens that day, in Mongolian (the Bitrix24 field name, or the school registration date staff filled in)' }
         date: { type: string, format: date, description: As written in Bitrix24 (Mongolian time) }
         time: { type: [string, 'null'], example: '10:30', description: HH:MM when the field has a time of day }
         days: { type: integer, description: 'Days from today in Mongolia; negative = late' }
@@ -467,6 +507,7 @@ components:
         hash: { type: string, description: 'SHA-256 of the text, or of the PDF for a Bitrix24 contract; send it back when signing' }
         title: { type: string }
         sections: { type: array, items: { $ref: '#/components/schemas/ContractSection' }, description: 'Empty for a Bitrix24 contract' }
+        partyName: { type: string, description: 'The student''s name as the contract prints it, to warn when they type another one; only on a contract to sign, and left out when it is not known' }
         documentUrl: { type: string, description: 'Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections' }
     ContractState:
       type: object
@@ -476,7 +517,8 @@ components:
         classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: 'Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student' }
         guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
-        needs: { type: string, enum: [birth_date, guardian], description: 'What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing' }
+        needs: { type: string, enum: [birth_date, guardian, training_details], description: 'What the student must do before they can sign. birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting · training_details: the class contract needs trainingDetails (PUT /v1/contract/training-details); sent only with ?details=1. Left out when nothing is missing' }
+        trainingDetails: { $ref: '#/components/schemas/TrainingContractDetails' }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
         signature:
           type: [object, 'null']
@@ -486,7 +528,15 @@ components:
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
         invoiceRef: { type: string, description: Linked mock checkout reference }
+        confirmed: { type: boolean, description: 'True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then' }
         payment: { $ref: '#/components/schemas/ContractPayment' }
+    TrainingContractDetails:
+      type: object
+      description: 'What a class contract prints that the student gives. In ContractState it is what we know so far (an empty string: not known), only while the contract can still be signed'
+      required: [registrationNo, parentPhone]
+      properties:
+        registrationNo: { type: string, description: 'The register number: two Cyrillic letters and 8 digits' }
+        parentPhone: { type: string, description: "A parent's or guardian's phone, the contract's emergency contact" }
     ContractPayment:
       type: object
       description: 'Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee''s currency'
@@ -495,10 +545,11 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        reference: { type: string, description: 'What the student writes in the transfer description: their account e-mail' }
+        reference: { type: string, description: 'The student''s account e-mail. App builds up to 1.4 tell the student to write it in the transfer description' }
+        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, which accounting matches by, then what the contract asks for, its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
         currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
         reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
-        amount: { type: number, description: 'Left out when the server does not know it (a training class)' }
+        amount: { type: number, description: 'Left out when the server does not know it (a training class without a monthly fee, and no fee on the student''s deal). For a class: the first month, as the signed contract names it' }
     GuardianSignature:
       type: object
       required: [signerName, relation, signedAt]
@@ -747,7 +798,9 @@ components:
       oneOf:
         - type: object
           required: [linked]
-          properties: { linked: { type: boolean, const: false } }
+          properties:
+            linked: { type: boolean, const: false }
+            checkingDetails: { type: boolean, description: 'The phone number is on another card: staff check first whether it is the same person, so there is no consultant yet' }
         - type: object
           required: [linked, deal]
           properties:
@@ -1111,7 +1164,7 @@ components:
       type: object
       required: [max, choices]
       properties:
-        max: { type: integer, description: how many the student may choose (5) }
+        max: { type: integer, description: 'how many the student may choose: 3 applying from Mongolia, 5 from Korea' }
         choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
     CrmOption:
       type: object
@@ -1184,6 +1237,35 @@ components:
         discount: { type: number, description: "% off" }
         updatedBy: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
+    StageMap:
+      type: object
+      description: "Which stage of a deal pipeline means what in the app. ...InUse is the stage the app goes by: the default one when the chosen one is gone from Bitrix24, empty when that is gone too."
+      required: [categoryId, name, stages, consultStage, consultInUse, contractStage, contractInUse, updatedBy, updatedAt]
+      properties:
+        categoryId: { type: integer, enum: [5, 7, 9] }
+        name: { type: string }
+        stages:
+          type: array
+          items:
+            type: object
+            required: [id, name, semantics, students]
+            properties:
+              id: { type: string, example: 'C7:PREPARATION' }
+              name: { type: string }
+              semantics: { type: string, enum: [process, success, failure] }
+              students: { type: [integer, 'null'], description: "App students whose deal is there now; null when our copy of the CRM is off" }
+        consultStage: { type: string, description: "Reaching it tells the student a consultant took them on; waitingForConsultant is true before it" }
+        consultInUse: { type: string }
+        contractStage: { type: string, description: "From here on the contract opens in the app" }
+        contractInUse: { type: string }
+        updatedBy: { type: [string, 'null'], description: "null: never changed, the defaults apply" }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    StageMapInput:
+      type: object
+      required: [consultStage, contractStage]
+      properties:
+        consultStage: { type: string }
+        contractStage: { type: string }
     Automation:
       type: object
       required: [engine, pipelines]
@@ -1837,7 +1919,7 @@ components:
     AdminSchool:
       type: object
       description: A school as the dashboard's school list shows it, hidden ones too.
-      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published]
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published, missing]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
@@ -1849,6 +1931,7 @@ components:
         hasScholarship: { type: boolean }
         hasDorm: { type: boolean }
         published: { type: boolean, description: shown in the app }
+        missing: { type: array, items: { type: string }, description: "what staff haven't filled in for a language centre (openTerm, registration, tuition, hasDorm, dormFee, paymentNote); empty for other schools" }
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).
@@ -1957,10 +2040,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/TrainingClass'
         - type: object
-          required: [courseTitle, levelCode, sessionCount, upcomingSessionCount, pendingCount, unmarkedSessionCount, isMine, canOperate]
+          required: [courseTitle, levelCode, monthlyFee, sessionCount, upcomingSessionCount, pendingCount, unmarkedSessionCount, isMine, canOperate]
           properties:
             courseTitle: { type: string }
             levelCode: { type: [string, 'null'] }
+            monthlyFee: { type: [integer, 'null'], description: 'The monthly fee in tögrög, printed on the training contract. null: not set yet, so the students of this class sign the draft text' }
             sessionCount: { type: integer }
             upcomingSessionCount: { type: integer }
             pendingCount: { type: integer }
@@ -4388,14 +4472,14 @@ paths:
     get:
       summary: The student's journey after the contract (smart-process items on their contact)
       description: >-
-        One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per
+        One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль): its milestones (one per
         pipeline) and, per university, where the application stands in plain words. Staff stage names never come
         out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
       tags: [journey]
       responses:
         '200':
           description: Tracks
-          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
+          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } }, notices: { type: array, items: { $ref: '#/components/schemas/StudentNotice' }, description: 'What else the student should know: a fee that is not a step of a track' } } } } }
         '403': { description: not a student }
         '502': { description: Bitrix24 unavailable }
 
@@ -4568,7 +4652,7 @@ paths:
         '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolChoices' } } } }
         '403': { description: not a student }
     put:
-      summary: Replace the student's list (at most 5, in order of preference)
+      summary: Replace the student's list (in order of preference; the app stops at max, the route takes up to 5)
       description: >-
         Each entry is a choice already in the list ({id}, which keeps its status) or a university page with an optional
         programme ({pageId, programIndex}), which waits for the consultant. Choices left out are removed, except
@@ -4606,7 +4690,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         '200':
-          description: Published posts the caller may see, newest first
+          description: Published posts the caller may see, newest first; without news published before the caller registered
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/FeedItem' } } } } } }
   /v1/posts/{id}:
     get:
@@ -4684,6 +4768,19 @@ paths:
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
         '502': { description: Bitrix24 unavailable }
+  /v1/guardian/children/{studentID}/key-dates:
+    get:
+      summary: A child's interviews, deadlines and flight, as the child sees them on /v1/key-dates (guardian, read-only)
+      tags: [guardians]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Dates, soonest first
+          content: { application/json: { schema: { type: object, required: [dates], properties: { dates: { type: array, items: { $ref: '#/components/schemas/KeyDate' } } } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
+        '502': { description: Bitrix24 unavailable }
   /v1/guardian/children/{studentID}/contract:
     get:
       summary: "A child's contract and both signatures (guardian, read-only)"
@@ -4741,7 +4838,14 @@ paths:
       responses:
         '200':
           description: Meetings, soonest first
-          content: { application/json: { schema: { type: object, required: [meetings], properties: { meetings: { type: array, items: { $ref: '#/components/schemas/Meeting' } } } } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [meetings, canBook]
+                properties:
+                  meetings: { type: array, items: { $ref: '#/components/schemas/Meeting' } }
+                  canBook: { type: boolean, description: 'There is a consultant with a calendar here to book. false before one is assigned, or when theirs is not in the dashboard' }
     post:
       summary: Book a meeting with my consultant at one of the free slots (student). One upcoming meeting at a time.
       tags: [calendar]
@@ -5150,11 +5254,23 @@ paths:
       summary: The student's contract (journey step 5) and whether it is signed
       tags: [contracts]
       parameters:
+        - { name: details, in: query, required: false, schema: { type: string, enum: ['1'] }, description: 'The app can ask for the class contract''s missing details (needs: training_details). Without it a student with missing details gets the draft text' }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '502': { description: Bitrix24 unavailable }
+  /v1/contract/training-details:
+    put:
+      summary: Give the register number and a parent's phone the class contract prints, before signing it
+      tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingContractDetails' } } } }
+      responses:
+        '204': { description: Saved. Read the contract again }
+        '409': { description: already_signed }
+        '422': { description: 'not_ready (no class) or invalid_answer (the message is the wrong field''s label)' }
   /v1/contract/sign:
     post:
       summary: Sign the contract with a typed full name and a drawn signature
@@ -5166,7 +5282,7 @@ paths:
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '400': { description: "Missing name, agreement or signature" }
-        '409': { description: 'already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited)' }
+        '409': { description: 'already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) guardian_required (under 18 and no parent or guardian invited) or training_details_required (the class contract needs the register number and a parent''s phone)' }
         '422': { description: 'not_ready: the deal is not at the contract stage' }
   /v1/contract/payment-reported:
     post:
@@ -5896,7 +6012,8 @@ paths:
       description: >-
         Into the slot that already holds the university (with no other programme), else the first free one (slot 2's
         "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in
-        the slot's name field; the programme goes into the slot's major when that is empty. Logged, noted on the deal's
+        the slot's name field; the programme goes into the slot's major when that is empty. 409 slots_full once the deal
+        has as many universities as its contract allows (3 from Mongolia, 5 from Korea). Logged, noted on the deal's
         timeline, and the student is told.
       tags: [admin, crm]
       parameters:
@@ -6502,7 +6619,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
-      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out"
+      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at, studentId, signerName, contractName}: its contract signed in the app (contractName only when the student typed another name than the contract prints). Admissions fields the persona may not see are left out"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -6512,7 +6629,7 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}/{key}:
     put:
-      summary: "Keep a value beside a record (exam, materials, admissions, later…); null removes it. Admissions values copy into the deal's Bitrix24 fields where they have one"
+      summary: "Keep a value beside a record (exam, materials, admissions, later…); null removes it. On a D2 Mongolia application only the school registration (number, sent, exam and result dates) is kept. Admissions values copy into the deal's Bitrix24 fields where they have one"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -7002,6 +7119,22 @@ paths:
       responses:
         '200': { description: Removed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '400': { description: "Mongolia's rows can't be removed" }
+        '404': { description: not_found }
+  /admin/v1/crm/stage-maps:
+    get:
+      summary: "Which Bitrix24 stage means what in the app, for each deal pipeline (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: One map per pipeline, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StageMap' } } } } }
+  /admin/v1/crm/stage-maps/{categoryId}:
+    parameters: [{ name: categoryId, in: path, required: true, schema: { type: integer, enum: [5, 7, 9] } }]
+    put:
+      summary: "Change a pipeline's stage map; every student of the pipeline sees it on their next look (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StageMapInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StageMap' } } } }
+        '400': { description: "bad_stage: not an open stage of the pipeline, or a contract stage before the consultation one" }
         '404': { description: not_found }
   /admin/v1/crm/views:
     get:
@@ -8307,6 +8440,7 @@ paths:
                 startsOn: { type: string, format: date }
                 schedule: { type: object, additionalProperties: true }
                 seats: { type: integer, minimum: 1 }
+                monthlyFee: { type: integer, minimum: 1000, maximum: 100000000, description: 'The monthly fee in tögrög' }
                 status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingClass' } } } }
@@ -8337,6 +8471,7 @@ paths:
                 startsOn: { type: string }
                 schedule: { type: object, additionalProperties: true }
                 seats: { type: integer, minimum: 1 }
+                monthlyFee: { type: integer, minimum: 1000, maximum: 100000000, description: 'The monthly fee in tögrög' }
                 status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingClass' } } } }
@@ -8754,7 +8889,7 @@ paths:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
   /v1/journey:
     get:
-      summary: "Not built yet: the 5 steps of the student's group and the current one, from stage_maps"
+      summary: "Not built yet: the 5 steps of the student's group and the current one"
       tags: [journey]
       x-owner: Bel
       responses:
@@ -8769,20 +8904,6 @@ paths:
     parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
     patch:
       summary: "Not built yet: edit a group (editor)"
-      tags: [admin]
-      x-owner: Bel
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-  /admin/v1/groups/{groupID}/stage-map:
-    parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
-    get:
-      summary: "Not built yet: the group's Bitrix24 stage → journey step map"
-      tags: [admin]
-      x-owner: Bel
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-    put:
-      summary: "Not built yet: save the group's stage map (editor)"
       tags: [admin]
       x-owner: Bel
       responses:
@@ -8805,7 +8926,7 @@ paths:
   /admin/v1/bitrix/pipelines/{categoryID}/stages:
     parameters: [{ name: categoryID, in: path, required: true, schema: { type: integer } }]
     get:
-      summary: The stages of one Bitrix24 deal pipeline (for the stage-map editor)
+      summary: The stages of one Bitrix24 deal pipeline
       tags: [admin]
       responses:
         '200': { description: Stages in order, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BitrixStage' } } } } }

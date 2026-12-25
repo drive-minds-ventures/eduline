@@ -199,6 +199,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
 
+		// Settings → Stages: which Bitrix24 stage means what in the app (stage_maps.go), dashboard admins only.
+		r.With(requireActualAdmin).Get("/stage-maps", httpx.H(m.stageMaps))
+		r.With(requireActualAdmin, write).Put("/stage-maps/{categoryId}", httpx.H(m.putStageMap))
+
 		// Settings → Form links: consultants' own registration-form links (forms_consultants.go), dashboard admins only.
 		r.With(requireActualAdmin).Get("/form-links", httpx.H(m.formLinks))
 		r.With(requireActualAdmin, write).Post("/form-links", httpx.H(m.addFormConsultant))

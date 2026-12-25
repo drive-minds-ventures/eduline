@@ -14,6 +14,7 @@ describe('goPath', () => {
     ['/api/admin/staff/6b0f9f0e-1d2c-4b8e-9a51-1c2d3e4f5a6b', '/admin/v1/staff/6b0f9f0e-1d2c-4b8e-9a51-1c2d3e4f5a6b'],
     ['/api/finance/payroll/kr/2026-11/calculate', '/admin/v1/finance/payroll/kr/2026-11/calculate'],
     ['/api/finance/budget?mine=1', '/admin/v1/finance/budget?mine=1'],
+    ['/api/stage-maps/7', '/admin/v1/crm/stage-maps/7'],
     ['/api/files', '/admin/v1/files'],
     ['/api/files?scope=mine', '/admin/v1/files?scope=mine'],
     ['/api/files/folders', '/admin/v1/files/folders'],

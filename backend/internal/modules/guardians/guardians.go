@@ -26,6 +26,8 @@ type StatusReader interface {
 // ApplicationsReader is crm.Module.Applications: the child's school applications after the contract.
 type ApplicationsReader interface {
 	Applications(ctx context.Context, studentID string) (map[string]any, error)
+	// KeyDates: the child's interviews, payment deadlines and flight.
+	KeyDates(ctx context.Context, studentID string) (map[string]any, error)
 	// ReadsAppStudent: may this person on staff open the student (crm/student_access.go)?
 	ReadsAppStudent(r *http.Request, studentID string) (bool, error)
 }
@@ -66,6 +68,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/guardian/children", httpx.H(m.myChildren))
 		r.Get("/guardian/children/{studentID}/status", httpx.H(m.childRead(m.status.Status)))
 		r.Get("/guardian/children/{studentID}/applications", httpx.H(m.childRead(m.apps.Applications)))
+		r.Get("/guardian/children/{studentID}/key-dates", httpx.H(m.childRead(m.apps.KeyDates)))
 	})
 }
 

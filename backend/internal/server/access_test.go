@@ -401,6 +401,7 @@ func TestStudentsCannotReachEachOther(t *testing.T) {
 		for _, path := range []string{
 			"/v1/guardian/children/" + alice + "/status",
 			"/v1/guardian/children/" + alice + "/applications",
+			"/v1/guardian/children/" + alice + "/key-dates",
 			"/v1/guardian/children/" + alice + "/training",
 			"/v1/guardian/children/" + alice + "/training/attendance",
 		} {

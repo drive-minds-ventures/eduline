@@ -15,7 +15,7 @@ type Transfer struct {
 }
 
 type QPay struct {
-	Transfer, KRWTransfer                        *Transfer
+	Transfer                                     *Transfer // mock and live; bank mode reads app.payment_accounts
 	Mode, ClientID, Secret, Code, CallbackOrigin string
 	MockAddr, MockListen                         string
 }
@@ -41,13 +41,6 @@ func readQPay(env string) (QPay, error) {
 	case "bank":
 		if os.Getenv("BITRIX_WRITE_ENABLED") != "true" || (env == "prod" && os.Getenv("BITRIX_DEMO") == "1") {
 			return q, fmt.Errorf("bank invoices require writable CRM")
-		}
-		for prefix, dst := range map[string]**Transfer{"PAYMENT_": &q.Transfer, "PAYMENT_KRW_": &q.KRWTransfer} {
-			t := Transfer{strings.TrimSpace(os.Getenv(prefix + "BANK_NAME")), strings.TrimSpace(os.Getenv(prefix + "ACCOUNT_NAME")), strings.TrimSpace(os.Getenv(prefix + "ACCOUNT_NUMBER"))}
-			if t.Bank == "" || t.Beneficiary == "" || t.Account == "" || t.Beneficiary == "PLACEHOLDER" {
-				return q, fmt.Errorf("complete %s bank details required", prefix)
-			}
-			*dst = &t
 		}
 	case "off":
 		return q, nil

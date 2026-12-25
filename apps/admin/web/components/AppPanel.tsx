@@ -549,7 +549,7 @@ interface CardChoices {
 
 const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'danger'> = { pending: 'warning', approved: 'success', declined: 'danger' };
 
-/** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
+/** The universities the student chose in the app. Approving writes one into a free school slot of the
  *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
 export function StudentSchoolChoices({ et, id, hideEmpty }: { et: number; id: number; hideEmpty?: boolean }) {
   const a = useAppT().choices;

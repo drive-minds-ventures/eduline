@@ -83,7 +83,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	docs := documents.New(d, mirror, activity)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
-	trainingMod := training.New(d, guard, activity)
+	trainingMod := training.New(d, guard, activity, notif)
 	fin := finance.New(d, crmMod, trainingMod)
 	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod, crmMod)
 	contentMod := content.New(d, notif)
@@ -302,5 +302,5 @@ func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement stri
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.
 func (b documentBoxes) Outstanding(ctx context.Context, studentID string) (int, error) {
 	box, err := b.m.Box(ctx, studentID)
-	return box.Outstanding, err
+	return box.PapersMissing(), err
 }

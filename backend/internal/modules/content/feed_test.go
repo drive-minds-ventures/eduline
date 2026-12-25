@@ -1,6 +1,7 @@
 package content_test
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -77,4 +78,65 @@ func TestGuardianSeesWhatTheirChildSees(t *testing.T) {
 	env.Exec(t, `update app.guardian_links set status = 'revoked' where guardian_id = $1`, guardianID)
 	check("revoked guardian", guardian, academy, false)
 	check("revoked guardian", guardian, everyone, true)
+}
+
+// Someone who registers today isn't shown the announcements sent before that; guides (blog, KT) show whatever their
+// date, and so does everything published after they joined. A parent's own registration counts, not their child's.
+func TestNewReaderSeesNoOldNews(t *testing.T) {
+	env := testutil.Open(t)
+	editorID, _ := env.SeedStaff(t, auth.RoleEditor)
+	editor := env.Token(t, editorID)
+
+	oldID, _ := env.SeedStudent(t, "Bat", "Early")
+	env.Exec(t, `update app.accounts set created_at = now() - interval '30 days' where id = $1`, oldID)
+	newID, _ := env.SeedStudent(t, "Bat", "Today")
+	parentID, _ := env.SeedGuardian(t) // joined today, of a child who joined long ago
+	env.LinkGuardian(t, parentID, oldID)
+	early, today, parent := env.Token(t, oldID), env.Token(t, newID), env.Token(t, parentID)
+
+	old := map[string]string{}
+	for _, kind := range []string{"news", "blog", "kt"} {
+		id := publish(t, env, editor, map[string]any{"kind": kind, "title": "old " + kind})
+		t.Cleanup(func() { env.Exec(t, `delete from app.posts where id = $1`, id) })
+		env.Exec(t, `update app.posts set published_at = now() - interval '7 days' where id = $1`, id)
+		old[kind] = id
+	}
+	fresh := publish(t, env, editor, map[string]any{"kind": "news", "title": "fresh news"})
+	t.Cleanup(func() { env.Exec(t, `delete from app.posts where id = $1`, fresh) })
+
+	for _, c := range []struct {
+		who, tok string
+		oldNews  bool
+	}{{"early student", early, true}, {"new student", today, false}, {"new parent", parent, false}} {
+		if got := feedHas(t, env, c.tok, old["news"]); got != c.oldNews {
+			t.Errorf("%s: old news in the feed = %v, want %v", c.who, got, c.oldNews)
+		}
+		for _, id := range []string{old["blog"], old["kt"], fresh} {
+			if !feedHas(t, env, c.tok, id) {
+				t.Errorf("%s doesn't see %s", c.who, id)
+			}
+		}
+	}
+
+	// The dashboard's "N of M opened" counts the same readers.
+	inAudience := func(accountID string) bool {
+		t.Helper()
+		var in bool
+		if err := env.Pool.QueryRow(context.Background(), `select $2::uuid in (select x.account_id from app.posts p,
+			lateral (`+content.AudienceOf+`) x(account_id) where p.id::text = $1)`, old["news"], accountID).Scan(&in); err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	if !inAudience(oldID) || inAudience(newID) || inAudience(parentID) {
+		t.Errorf("audience of old news: early %v, new %v, parent %v; want only the early one", inAudience(oldID), inAudience(newID), inAudience(parentID))
+	}
+
+	// A link to an older announcement still opens, and what the reader opened stays in their list.
+	if code := env.Do(t, "GET", "/v1/posts/"+old["news"], today, nil).Code; code != http.StatusOK {
+		t.Fatalf("open old news from a link: %d", code)
+	}
+	if !feedHas(t, env, today, old["news"]) || !inAudience(newID) {
+		t.Error("news the reader opened should stay in their feed and count")
+	}
 }

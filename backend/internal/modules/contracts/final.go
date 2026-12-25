@@ -23,7 +23,7 @@ import (
 
 type finalizeJob struct {
 	ContractID string `json:"contractId"`
-	// Fill: a contract the app set itself (only a demo or test student's, ownContract), to make its Word file into a PDF.
+	// Fill: a contract the app set itself (a class's, or a demo or test student's), to make its Word file into a PDF.
 	Fill *wordFill `json:"fill,omitempty"`
 }
 
@@ -103,7 +103,7 @@ func (m *Module) finalize(ctx context.Context, contractID string, fill *wordFill
 		if original, err = m.originalPDF(ctx, studentID, contractID, f.Hash, pdfKey); err != nil {
 			return err
 		}
-	} else if original, err = m.ownPDF(ctx, studentID, contractID, f.Title, pdfKey, fill); err != nil {
+	} else if original, err = m.ownPDF(ctx, studentID, contractID, f.Title, pdfKey, fill.signed(body)); err != nil {
 		return err
 	}
 	out, err := BuildSignedPDF(ctx, f, original)

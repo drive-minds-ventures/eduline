@@ -26,6 +26,13 @@ To confirm a contract the dashboard asks staff for: D4 term, year, consultant, f
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
 
+**When a stage is replaced in Bitrix24.** The app goes by stage IDs, so a new stage in place of "2. Зөвлөгөө" or "4.1" is
+unknown to it. An admin picks the new one in the dashboard, Тохиргоо → Шат: from then on it sends
+the same push, opens the contract there and asks staff for the contract's details. Until then the app goes by the usual stage if it
+still exists. If the contract one doesn't, nobody can sign, and Тохиргоо → Шат shows a warning. A
+renamed stage needs nothing. Making the contract file, its e-mails, the invoice and the fee step still go by the stage IDs
+in the code: replacing 4.1 or 4.2 needs a developer too.
+
 ### Who the app links to a card
 
 - A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such
@@ -33,7 +40,7 @@ programme, first school's major and language, fee type, past visa, parents' stay
 - A card that only has the same **phone** (or an e-mail from an old app build, which asks for no code) isn't linked:
   anyone can type a number. The deal's consultant gets a to-do, and the card's App section and Апп → Хэрэглэгчид ask
   «Энэ нэг хүн мөн үү?». "Мөн" links it, "Өөр хүн" makes a new card. Until then the student uses the app as someone
-  without a card.
+  without a card, and Home says their details are being checked.
 - **Birth date:** a student can correct theirs, except from under 18 to 18 or older. Staff do that in Апп → Хэрэглэгчид.
 
 ### What the contract stage needs
@@ -49,7 +56,8 @@ payment or approved payroll.
 | | D2 Seoul (C9) | D2 Mongolia (C7) | D4 (C5) | Academy (C3) |
 |---|---|---|---|---|
 | Surname, first name, phone | ✓ | ✓ | ✓ | ✓ |
-| E-mail, Facebook | ✓ | ✓ | ✓ | |
+| E-mail | ✓ | ✓ | ✓ | |
+| Facebook | asked, may be left empty | ✓ | ✓ | |
 | Register number | | ✓ | ✓ | ✓ |
 | Passport number | ✓ | | | |
 | Address | | ✓ | ✓ | |
@@ -60,7 +68,8 @@ payment or approved payroll.
 | Class type and class, level, schedule, branch, teacher, start date (staff) | | | | ✓ |
 
 - **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
-  their next stage. Nothing reaches the contract until a consultant approves it.
+  their next stage. Nothing reaches the contract until a consultant approves it. A form the student never sent goes away
+  once the contract is made (Сургалт: signed); one they sent stays readable.
   What they already wrote in another form (register number, parents' phones, address, passport number) is filled in for
   them, in both directions. The consultant gets a to-do when a form arrives.
 - **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there. The card shows each value as the
@@ -87,8 +96,22 @@ payment or approved payroll.
   it; without any, the admins. One of them doing it is enough. A student's form tells staff the same way.
 - **When:** as the student signs. Under 18, once the parent has signed too; until then the card says it waits for them.
 - **Until:** the deal leaves the contract stage, someone ticks it off, or the signature is voided.
-- The deal's card shows that it was signed, when, and what comes next. In D2 Seoul (C9) that is still the student's
-  confirmation with the link in the e-mail: the app's signature doesn't set `Гэрээ баталгаажсан эсэх`.
+- The deal's card shows that it was signed, when, and what comes next. `Гэрээ нээх` opens the signed PDF there, at this
+  stage and every later one. A line warns staff when the name the student typed isn't the one on the contract (the app
+  warns the student before they sign, and lets them).
+- **D2 Seoul (C9):** the signature is the confirmation. Once everyone has signed, the app sets
+  `Гэрээ баталгаажсан эсэх` = Тийм and its time, and trigger 149 moves the deal to 4.2. The link in the e-mail stays for
+  students who don't use the app; either one is enough. For a contract signed in the app before this rule, staff press
+  `Баталгаажсан гэж тэмдэглэх` on the card. Code: `backend/internal/modules/crm/confirm_signed.go`.
+- **Signed isn't in force.** By its own clauses a contract takes effect when Eduline confirms the payment, so the app says
+  `Гарын үсэг зурсан` until then and `Баталгаажсан` after. Under 18, D2 Монгол and D4 contracts want the payment from the
+  parent's account, and the app says so.
+- **A class contract (Сургалт)** is made by the app from the class, not from a deal: the company's own text (template 63)
+  with the class's monthly fee, and "-" where we know nothing (the school year). Before signing, the app asks for the
+  register number and a parent's phone unless the student, staff, the admission form or a parent's invitation already
+  gave them; what the student types also reaches the consultant as `Гэрээний мэдээлэл`. A class with no monthly fee, and
+  an app that can't ask (1.4 and older) when a detail is missing, still give the older draft text. Its number is
+  `СТ-` and the place in class. Code: `backend/internal/modules/contracts/training.go`, `crm/training_details.go`.
 - Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
 
 ### What staff hear of a student's actions in the app
@@ -129,20 +152,19 @@ have a date field the student sees.
 | 1.3 Ярилцлага | Ярилцлагад орох | Student | 📅 |
 | 1.4 Хариу | Сургуулийн хариу хүлээж байна | School | |
 | 1.4.1 Тэнцсэн | Сургуульд тэнцлээ 🎉 | Eduline | |
-| 1.5 Сургалтын төлбөр | Сургалтын төлбөр төлөх | Student | 📅 gap 1 |
-| 1.6.1 Үл хөдлөх | Үл хөдлөх хөрөнгийн бичиг баримт | Student | no 📄, gap 2 |
-| 1.6.2 → 1.7 | Баталгаажуулж байна → Дотуур байранд бүртгүүлж байна | Eduline | |
+| 1.5 Сургалтын төлбөр | Сургалтын төлбөр төлөх | Student | 📅 📄 receipt |
+| 1.6.1 → 1.6.2 → 1.7 | Дотуур байрны бүртгэлд бэлдэж байна → Дотуур байранд бүртгүүлж байна | Eduline | property, on paper |
 | 1.8 Түвшин | Түвшин тогтоох шалгалт өгөх | Student | 📅 |
-| 1.9 Байрны төлбөр | Дотуур байрны төлбөр төлөх | Student | 📅 gap 1 |
-| Амжилттай → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10, gap 4 |
-| 2.2 → 2.2.1 | Үл хөдлөх хөрөнгийн гэрээ → шалгаж байна | Student → Eduline | 📄 |
-| 2.3 Зуучлалын хөлс | Зуучлалын хөлс төлөх | Student | gap 1 |
+| 1.9 Байрны төлбөр | Дотуур байрны төлбөр төлөх | Student | 📅 📄 receipt |
+| Амжилттай → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10 |
+| 2.2 → 2.2.1 | Визийн материал бэлтгэж байна | Eduline | property, on paper |
+| 2.3 Зуучлалын хөлс | Зуучлалын хөлс төлөх (while the fee type is empty, or it is free or paid: Зуучлалын төлбөрийн төлөв шалгаж байна, Eduline) | Student | 📄 receipt |
 | 2.4 Виз мэдүүлэх | Виз мэдүүлсэн, хариу хүлээж байна | Embassy | |
-| 2.5 Тийз | Онгоцны тийз захиалж байна | Eduline | |
+| 2.5 Тийз (the visa is granted by then) | Виз гарлаа, онгоцны тийз захиалж байна | Eduline | |
 | Виз гарсан → **3.1** (robot) | Нислэгийн өдөр товлогдлоо | Eduline | 📅 |
 | 3.2.1 → 3.2.2 → 3.3 | Хилээр гарах зөвлөгөө → сим карт → тосох | Student → Eduline | 📅 |
 | Солонгос явсан → **4** (robot) | 1-р … 8-р улирал | Eduline | |
-| 5 Солонгос дугаар | nothing (a phone bill; KT has its own section) | | |
+| 5 Солонгос дугаар | a card on Нүүр while the number's fee is not paid, without an amount: the fee is known only once it is paid | | |
 
 ### Үндсэн анги · Монголоос (1046)
 
@@ -153,31 +175,39 @@ have a date field the student sees.
 | 1.3 Шуудан | Материал шуудангаар илгээсэн | School | 📅 |
 | 1.4 Ярилцлага | Ярилцлагад орох | Student | 📅 |
 | 1.5 → 1.5.1 | Хариу хүлээж байна → Сургуульд тэнцлээ 🎉 | School → Eduline | |
-| 1.6 Төлбөр | Сургалтын төлбөр төлөх | Student | gap 1 |
-| 1.6.1 Soongsil үл хөдлөх | Үл хөдлөх хөрөнгийн бичиг баримт | Student | no 📄, gap 2 |
+| 1.6 Төлбөр | Сургалтын төлбөр төлөх | Student | 📄 receipt |
+| 1.6.1 Soongsil үл хөдлөх | Дотуур байрны бүртгэлд бэлдэж байна | Eduline | property, on paper |
 | 1.7 Байр | Дотуур байранд бүртгүүлж байна | Eduline | |
-| Сонгосон сургууль → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10, gap 4 |
+| Сонгосон сургууль → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10 |
 | 2.2 | Виз мэдүүлсэн, хариу хүлээж байна | Embassy | |
-| 2.3 | Виз гарлаа: зуучлалын төлбөр төлөх | Student | gap 1, 6 |
+| 2.3 | Виз гарлаа: зуучлалын төлбөр төлөх (the same rule as D4 2.3) | Student | 📄 receipt |
 | 2.4 → Виз гарсан | Онгоцны тийз, зөвлөгөө → Виз гарлаа 🎉 | Eduline | journey ends, gap 7 |
 
 ### Үндсэн анги · Солонгосоос (1050)
 
 Two records per school run side by side: "1. МОНГОЛ" (papers from Mongolia, 📄 1) and "2. СОЛОНГОС" (the application,
-📄 12). The card shows the one the student must act on, else the application. A rejection always wins.
+📄 12). The card shows both, each with its own step and turn. Builds up to 1.4 show one: the one the student must act
+on, else the application. The school's answer, yes or no, always wins.
 
 | Staff stage | Student sees | Whose turn | |
 |---|---|---|---|
 | 2.1 → 2.2.1 → 2.2.2 | Бичиг баримт → онлайн бүртгэлийн мэдээлэл → бүртгүүлж байна | Student → Eduline | 📄 |
-| 2.3.1 / 2.3.2 | Ярилцлагад орох / Шалгалт өгөх | Student | no 📅, gap 5 |
+| 2.3.1 / 2.3.2 | Ярилцлагад орох / Шалгалт өгөх | Student | 📅 |
 | 2.4 → 2.4.1 | Хариу хүлээж байна → Сургуульд тэнцлээ 🎉 | School → Eduline | |
-| Сонгосон сургууль → **3.1** (robot) | Сургалтын төлбөр төлөх | Student | gap 1, 4 |
+| Сонгосон сургууль → **3.1** (robot) | Сургалтын төлбөр төлөх | Student | 📄 receipt |
 | 3.2 → Амжилттай | Визийн ангилал өөрчилж байна → Элсэлт баталгаажлаа 🎉 | Immigration | |
 
 ### Сургалт (1038)
 
-Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the exam and finished-level pushes but **not
-the levels on screen** (gap 3).
+Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. **None of it reaches the student.** The
+dashboard's classes own a training student's level (Bel, 25 Dec 2026): the app and the parent's view show the class, and the
+pushes come from what staff do on the class page (`backend/internal/modules/training/notify.go`):
+
+| Staff, on the class page | The student is told |
+|---|---|
+| Mark the last chapter before the "… шалгалт" step done | Only the level exam is left (once per class) |
+| Mark the exam passed | Level finished, and which level's class to choose next |
+| Mark the exam failed | The result, and to choose a class to repeat the level |
 
 ### Which papers are asked for, and when
 
@@ -187,8 +217,16 @@ the levels on screen** (gap 3).
 - The same paper in several lists (passport, ARC, photo, language score, study plan, portfolio, birth record, the bank
   guarantee for after admission) is asked for once, and one upload counts everywhere (`documents/twins.go`). Parents' papers are
   separate.
-- At "Онлайн бүртгэлийн мэдээлэл өгөх" (D2, 1.2.1 and 2.2.1) the personal, education, family, language and school registration
-  forms are due, and the step opens that page.
+- At "Онлайн бүртгэлийн мэдээлэл өгөх" (D2, 1.2.1 and 2.2.1) the personal, education, family and language forms are
+  due, and the step opens that page.
+- **Property** (D4 1.6.1, 1.6.2, 2.2, 2.2.1, Soongsil 1.6.1, and its release at the end) is a paper process at the office: the
+  app asks for nothing, sends no push and doesn't mention it. Consultants tell the student.
+- **The school's registration** (its number, when it was sent, the interview, exam and result dates) is staff's to fill in, on
+  the application's card in the dashboard, under "Сургуулийн бүртгэл". The student sees it on the application's card and
+  isn't asked for it (`crm/registration.go`). At an interview or exam step without a date, the card says the consultant will add it.
+- **Visa refused or stayed illegally** is asked once: in the contract form (D4, D2 Монгол), or in "Виз, өмнөх түүх" for
+  D2 Солонгос, whose contract form doesn't ask.
+- **Сургалт students** get the contract form only, not the forms for schools and visas.
 
 ### Which moves send a push
 
@@ -197,25 +235,35 @@ move only changes what the app shows. `TestWhichStagesPush` lists all the silent
 
 | | Pushed | Silent |
 |---|---|---|
-| Before the contract | "2. Зөвлөгөө" (a consultant took them on), contract, fee, БАТАЛГААЖСАН | New, Eduline's own student, "Бүртгэх боломжтой", call back later, moved to another programme, can't register, lost |
-| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, real estate check, papers ready to send, another school chosen, gave up, contract cancelled |
-| Visa, travel | Student's turn, visa filed, granted or refused, D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, D4 ticket booking, SIM card, gave up, contract cancelled |
-| In Korea | Real estate released | Terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
-| Сургалт | Exam, level finished | A and B waiting or active, left |
+| Before the contract, each in its own words | "2. Зөвлөгөө" (a consultant took them on), contract, fee, БАТАЛГААЖСАН | New, Eduline's own student, "Бүртгэх боломжтой", call back later, moved to another programme, can't register, lost |
+| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, property steps, papers ready to send, another school chosen, gave up, contract cancelled |
+| Visa, travel | Student's turn, visa filed, granted or refused, D4 2.5 (visa granted, ticket; "ВИЗ ГАРСАН" after it then says nothing new), D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, SIM card, gave up, contract cancelled |
+| In Korea | | Property released, terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
+| Сургалт (1038) | Nothing: the dashboard's classes send the exam and level news | Every stage |
+
+A record a robot makes sends nothing, except when it opens a new phase with something for the student to do: the visa
+papers (D4, D2 Монгол 2.1) and the tuition (D2 Солонгос 3.1).
 
 The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
-stage in Bitrix24 is silent until it is added.
+stage in Bitrix24 is silent until it is added, or picked as the consultation or contract stage in Тохиргоо → Шат.
+
+### Whose turn, on the staff's side
+
+The dashboard's tags follow the same table: "Сурагчаас хүлээж байна" where the app says "Таны ээлж", "Хүлээж буй" where the
+school or the embassy has to answer, "Таны ээлж" where it is Eduline's work (`apps/admin/shared/turns.ts`, checked against
+`crm/spa_steps.go` by `TestTurnsMatchTheApp`). After 7 days in a stage the tag is "Удааширсан" whoever it waits for.
 
 ## 3. Key dates (Чухал огноо)
 
-Home shows the five soonest dates; a passed deadline stays 14 days as late. When a date is missing, one of these is
+Home shows the five soonest dates, and a linked parent sees the same under Явц; a passed deadline stays 14 days as late. When a date is missing, one of these is
 why:
 
 1. **Nobody filled the field.** The card is hidden when there are no dates at all.
 2. **The stage passed.** A date shows only while its record is at the stages it belongs to
    (`apps/admin/shared/dates.ts`): an interview date goes once the interview stage is over.
-3. **Bitrix24 has no such field.** D2 Солонгос records have none. D2 Монгол has two (post arrival, interview): no
-   payment, visa or flight date. D4 has fourteen.
+3. **Bitrix24 has no such field.** D2 Солонгос records have none, so staff keep the interview, exam and result dates in
+   the dashboard ("Сургуулийн бүртгэл"); the staff calendar (Хуваарь) doesn't show those yet. D2 Монгол has two (post
+   arrival, interview), plus the exam and result dates kept the same way: no payment, visa or flight date. D4 has fourteen.
 4. **It went in the wrong field.** Confirming a Сургалт contract requires "Хичээл эхлэх **хугацаа**"
    (`UF_CRM_1783302755`), but robot 255 gives the student's record "Хичээл эхлэх **өдөр**" (`UF_CRM_1791265298`) for
    levels 1A–4A. Staff fill in the one they are asked for and the student sees no date.
@@ -223,30 +271,45 @@ why:
 The school's own dates (record type 1056) are copied to D4 students by robots 593 and 643 when school, term and shift
 all match. A wrong term means no dates.
 
+### Paying after the contract
+
+Төлбөр opens from each "pay" step (`crm/step_payment.go`):
+
+- **Eduline's agency fee** (D4 2.3, D2 Монгол 2.3): the amount of the fee type staff chose, the programme's account,
+  and what to write in the transfer.
+- **The school's tuition and dormitory** (D4 1.5 and 1.9, D2 Монгол 1.6, D2 Солонгос 3.1): the deadline when Bitrix24
+  has one. The amount and account are on the school's invoice.
+- **The receipt** is a line of the document box, so builds before the pay card take it too. When staff accept the file
+  it goes into the record's own receipt field, and Bitrix24's trigger moves the student on. D2 Солонгос 3.1 and the
+  agency fees have no such field: staff move those themselves.
+- **What to write in the transfer**, here and for the contract's fee, is the student's e-mail, which accounting matches
+  by, then the contract's number and the student's name, as the contract asks ("bat@example.com 2026/12345 Бат Болд").
+  A training class's contract has its own number ("2026/СТ-12"). Builds up to 1.4 tell the student to write only the e-mail.
+
 ## 4. Gaps, most serious first
 
-**Fixed in this change:** a school that rejected the student kept saying "Таны ээлж" while papers were open in
+**Fixed 2026-12-25** (numbers 4, 9, 10 and 12 are gone from the table): a new phase pushes · every deal push says what
+happened · Home hides the schools after the contract · parents see the dates · Нүүр, Үйл явц and the parent's screens count
+the same step · Сургалт's level comes only from the dashboard's classes (what is left of gap 3 is staff's) · a refused visa reads "Виз татгалзсан", not "Тэнцээгүй".
+
+**Fixed 2026-12-21:** a school that rejected the student kept saying "Таны ээлж" while papers were open in
 Mongolia · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц" · when every application was turned down or
 stopped, Нүүр and Үйл явц still said "Одоо хийж байна" and hid the answer in a closed list (now "Өргөдлийн хариу", with a
 button to the consultant) · a finished journey still said "Одоо сургууль, виз…".
 
 | # | Gap | What happens | Suggested fix | Decide |
 |---|---|---|---|---|
-| 1 | **"Pay" steps after the contract say nothing else** (the contract's own fee shows the account) | "Сургалтын төлбөр төлөх" has no amount, account, deadline or place to send the receipt, and tapping does nothing. Staff need that receipt (1.6.2 requires it) | Show amount, account and deadline; let the student upload the receipt | Finance: which accounts and amounts may the app show? |
-| 2 | **"Collect papers" with no list** | D4 1.1 and 1.6.1, D2 Монгол 1.1 and 1.6.1 say it is the student's turn, but Bitrix24 has no list there. The card has no link; D2 sees a general list in the document box, D4 only its own papers | Link the step to the document box; staff give the D4 school list | D4 team |
-| 3 | **Сургалт has two truths** | The app's five steps come from the dashboard's classes; levels also move in Bitrix24 1038. They don't meet: a student with a confirmed contract who had passed all six levels in Bitrix24 still saw "2/5 Түвшин тогтоох шалгалт", while the pushes told them about levels 2–6. A passed level's 🎉 is never sent: the robot has already moved the record on | Pick one owner for the level, and drop the other's pushes | Training team |
-| 4 | **A new phase starts silently** | School done → a robot makes the visa record. The student gets "Баяр хүргэе!" and no push that visa papers are now theirs (new records never push, on purpose) | Push the first step when it is the student's turn | Product |
-| 5 | **D2 Солонгос has no dates** | "Ярилцлагад орох" and "Шалгалт өгөх" without when | Add interview, exam and payment date fields to 1050, then list them in `dates.ts` and `fields.go` | Bitrix24 admin |
-| 6 | **News is worded as routine** | A visa in D2 Монгол arrives as "Танаас хүлээгдэж буй алхам". A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | Titles for a visa and for a rejection, with what happens next | Product |
-| 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decide if Eduline follows these students further | Management |
+| 1 | **The school's fee has no amount in the app** | The "pay" steps show how to pay and take the receipt (see below). For tuition and dormitory the app only says to follow the school's invoice, and D2 Монгол and Солонгос have no deadline | A field for the invoice's amount and deadline, then show them | Bitrix24 admin |
+| 2 | **"Collect papers" with no list** | D4 1.1 and D2 Монгол 1.1 say it is the student's turn, but Bitrix24 has no list there. The card has no link; D2 sees a general list in the document box, D4 only its own papers | Link the step to the document box; staff give the D4 school list | D4 team |
+| 3 | **Training levels are kept twice by staff** | The student now sees and hears only the dashboard's class. A level moved in Bitrix24 1038 alone tells the student nothing, and the dashboard doesn't move 1038 | Stop using the 1038 levels, or move them from the dashboard | Training team |
+| 5 | **D2 Солонгос has no payment dates** | The interview, exam and result days are in the app once staff fill them in; when to pay the tuition is not | A payment date beside the others | Finance |
+| 6 | **News is worded as routine** | A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | A title for a rejection, with what happens next | Product |
+| 7 | **D2 Монгол ends at the visa** | No flight, arrival or in-Korea steps, unlike D4 | Decided 2026-12-25: Eduline does look after them. Make flight and in-Korea pipelines in 1046 like D4's 41 and 43, then add them to `crm/spa_steps.go` | Bitrix24 admin |
 | 8 | **Pushes don't name the school** | With five schools, "Ярилцлагад орох" doesn't say which | Put the school first in the text | Product |
-| 9 | **Contract confirmed: an empty push** | "Таны өргөдлийн явц шинэчлэгдлээ" with no text, at the biggest moment. The same for every deal stage that pushes | Say what happened, as after the contract | Product |
-| 10 | **Home still sells schools** | After the contract Home still lists schools to pick (the hero no longer says "их сургуулиа … сонгоорой") | Hide the lists after the contract | Product |
 | 11 | **Dates can pile up** | Several schools' dates share one list of five | A full list on Үйл явц, or each date on its school's card | Product |
-| 12 | **Parents get no dates** | They see the stages, not the interview or payment day | Same route for the parent | Product |
 
 **Obvious to a new student?** Mostly: one step at a time, whose turn it is, and what comes next. It breaks down where
-the app says "your turn" and gives no way to act. Gaps 1 and 2 cover 10 of the stages above and should come first.
+the app says "your turn" and gives no way to act. Gap 2 covers two of the stages above and should come first.
 
 **Obvious to staff?** The work is: a record shows every phase, the next step and what to fill in first. The effect on
 the student is not. The record page doesn't say that a move sends a push, that a date is shown to the student, or what

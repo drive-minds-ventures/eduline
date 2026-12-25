@@ -37,13 +37,14 @@ type ActivityTeller interface {
 }
 
 type Module struct {
-	d     *deps.Deps
-	guard GuardianChecker
-	tell  ActivityTeller
+	d      *deps.Deps
+	guard  GuardianChecker
+	tell   ActivityTeller
+	notify Notifier
 }
 
-func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller) *Module {
-	return &Module{d: d, guard: guard, tell: tell}
+func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller, notify Notifier) *Module {
+	return &Module{d: d, guard: guard, tell: tell, notify: notify}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -200,13 +201,15 @@ type TrainingClass struct {
 
 type AdminTrainingClass struct {
 	TrainingClass
-	CourseTitle          string  `json:"courseTitle"`
-	LevelCode            *string `json:"levelCode"`
-	SessionCount         int     `json:"sessionCount"`
-	UpcomingSessionCount int     `json:"upcomingSessionCount"`
-	PendingCount         int     `json:"pendingCount"`
-	UnmarkedSessionCount int     `json:"unmarkedSessionCount"`
-	IsMine               bool    `json:"isMine"`
+	CourseTitle string  `json:"courseTitle"`
+	LevelCode   *string `json:"levelCode"`
+	// MonthlyFee: tögrög, printed on the training contract; nil until staff set it.
+	MonthlyFee           *int `json:"monthlyFee"`
+	SessionCount         int  `json:"sessionCount"`
+	UpcomingSessionCount int  `json:"upcomingSessionCount"`
+	PendingCount         int  `json:"pendingCount"`
+	UnmarkedSessionCount int  `json:"unmarkedSessionCount"`
+	IsMine               bool `json:"isMine"`
 	// CanOperate says whether the caller may change this class's roster, progress, sessions and attendance:
 	// admins, surgalt managers, and the class's own teacher (any surgalt operator when it has no teacher).
 	CanOperate bool `json:"canOperate"`

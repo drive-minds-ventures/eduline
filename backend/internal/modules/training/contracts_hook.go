@@ -121,7 +121,7 @@ func (m *Module) TrainingOffer(ctx context.Context, studentID, classID string) (
 		startsOn *time.Time
 	)
 	err := m.d.DB.QueryRow(ctx, `
-		select c.title, c.level_code, cc.name, cc.schedule, st.label, t.full_name, cc.starts_on
+		select c.title, c.level_code, cc.name, cc.schedule, st.label, t.full_name, cc.starts_on, coalesce(cc.monthly_fee, 0), e.contract_no
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.courses c on c.id = cc.course_id and c.deleted_at is null and c.active = true
@@ -129,7 +129,7 @@ func (m *Module) TrainingOffer(ctx context.Context, studentID, classID string) (
 		left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null
 		where e.student_id = $1 and e.class_id = $2 and e.status in ('pending', 'active') and e.contract_signed_at is null`,
 		studentID, classID).
-		Scan(&terms.CourseTitle, &level, &terms.ClassName, &sched, &stLabel, &teacher, &startsOn)
+		Scan(&terms.CourseTitle, &level, &terms.ClassName, &sched, &stLabel, &teacher, &startsOn, &terms.MonthlyFee, &terms.Number)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}

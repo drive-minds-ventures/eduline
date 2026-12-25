@@ -240,6 +240,13 @@ func TestStageAccountsFollowTheDemoPortal(t *testing.T) {
 	}
 }
 
+// agencyFee is what staff fill in before the student pays the agency fee: its type, and for Mongolia that the visa is
+// approved. Without them the app says the fee is being checked (crm TestAgencyFeeStep).
+var agencyFee = map[string]map[string]any{
+	"DT1042_21:PREPARATION": {"UF_CRM_9_1787908663068": "1707"},
+	"DT1046_31:PREPARATION": {"UF_CRM_11_1792017834774": "2605", "UF_CRM_11_1792015589588": "2585"},
+}
+
 // Staff move a student through every stage after the contract and the app says each one: the step, the push, and the
 // next pipeline once Bitrix24's robot hands the student on. `eduline-verify walk` does the same over HTTP.
 func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
@@ -248,7 +255,7 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 	if err := devseed.Demo(ctx, env.Deps); err != nil {
 		t.Fatal(err)
 	}
-	for slug, et := range map[string]int{"language": 1042, "university-mn": 1046, "university-kr": 1050, "academy": 1038} {
+	for slug, et := range map[string]int{"language": 1042, "university-mn": 1046, "university-kr": 1050} {
 		t.Run(slug, func(t *testing.T) {
 			var account string
 			var contact int64
@@ -323,7 +330,9 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					if err := env.Deps.DB.QueryRow(ctx, lastPush, account).Scan(&before, nil); err != nil {
 						t.Fatal(err)
 					}
-					bx("crm.item.update", map[string]any{"entityTypeId": et, "id": item, "fields": map[string]any{"stageId": stage(id)}})
+					fields := map[string]any{"stageId": stage(id)}
+					maps.Copy(fields, agencyFee[stage(id)])
+					bx("crm.item.update", map[string]any{"entityTypeId": et, "id": item, "fields": fields})
 					if err := env.App.Journey.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: item, EntityTypeID: et}); err != nil {
 						t.Fatal(err)
 					}

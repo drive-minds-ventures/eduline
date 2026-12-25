@@ -191,7 +191,7 @@ team's they are. Other queue teams' managers edit every stage of their own pipel
 Its tabs follow the team's Google Sheet (`shared/sheetTabs.ts`). Columns Bitrix24 doesn't have are in
 `app.crm_own_values` (`shared/ownFields.ts`); the payments tab has a line per university (`OWN_S2_…`, line 6 for a payment
 tied to none). Fees are worked out from the price list (`shared/sheetMoney.ts`, `GET/PUT /admin/v1/crm/sheet-prices`,
-migration 00092) and a typed amount wins. They are the team's notes: contracts and Санхүү don't read them. The compare
+migration 00099) and a typed amount wins. They are the team's notes: contracts and Санхүү don't read them. The compare
 window (`web/sheetCompare.ts`) reads the sheet's .xlsx in the browser; the file is not uploaded.
 
 ## Их сургуулийн жагсаалт (University lists, `/universities`)
@@ -213,7 +213,7 @@ builds the rows from the D2 teams' university applications in Bitrix24, one per 
 - University commissions are left out on purpose (Cyberio, 24 Dec 2026).
 ### Цаг бүртгэл (clock in and out)
 
-`/admin/v1/timeclock/…` (`backend/internal/modules/finance/clock.go`, migration `00096`, tag `timeclock`).
+`/admin/v1/timeclock/…` (`backend/internal/modules/finance/clock.go`, migration `00103`, tag `timeclock`).
 
 - Admins set the places (name, coordinates, allowed distance). With none set, clocking in is off and only admins see
   the button.
@@ -232,7 +232,7 @@ builds the rows from the D2 teams' university applications in Bitrix24, one per 
 ## Сурагч шилжүүлэх, хүсэх (student handovers)
 
 A consultant offers their student to a colleague, or requests one a colleague has. The other person answers; no manager
-step. `backend/internal/modules/crm/handovers.go`, table `app.student_handovers` (migration 00093).
+step. `backend/internal/modules/crm/handovers.go`, table `app.student_handovers` (migration 00100).
 
 - **Same programme only**: both people are in the team of the deal's pipeline. The team's managers may answer for
   others, and change the consultant at once (`kind: direct`, no question asked). They see their team's history.

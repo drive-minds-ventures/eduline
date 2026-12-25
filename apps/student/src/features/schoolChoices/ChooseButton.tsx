@@ -7,10 +7,10 @@ import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Text } from '@/ui';
 
-import { addChoice, MAX_CHOICES, useChoiceFor, useSchoolChoices, useSchoolChoicesOnFocus, type ChoicePick } from './store';
+import { addChoice, useChoiceFor, useSchoolChoices, useSchoolChoicesOnFocus, type ChoicePick } from './store';
 
 /**
- * "Сонгох" on a university or programme page: adds it to the student's universities (up to five, one entry per
+ * "Сонгох" on a university or programme page: adds it to the student's universities (one entry per
  * university), which their consultant then approves. A programme of a university already in the list becomes that
  * entry's programme. Once chosen it shows the entry's place in the list and opens the list.
  */
@@ -23,6 +23,7 @@ export function ChooseButton({ pick, label, size, flex }: { pick: ChoicePick; la
   // university's entry, in its place).
   const chosen = choice && (pick.programIndex == null || choice.programIndex === pick.programIndex);
   const count = useSchoolChoices((s) => s.choices.length);
+  const max = useSchoolChoices((s) => s.max);
   const loaded = useSchoolChoices((s) => s.loaded);
   const saving = useSchoolChoices((s) => s.saving);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +40,8 @@ export function ChooseButton({ pick, label, size, flex }: { pick: ChoicePick; la
       />
     );
   }
-  if (!choice && count >= MAX_CHOICES) {
-    return <Button label={`${MAX_CHOICES} сургууль сонгосон`} variant="outline" size={size} flex={flex} onPress={() => router.navigate('/my-schools')} />;
+  if (!choice && count >= max) {
+    return <Button label={`${max} сургууль сонгосон`} variant="outline" size={size} flex={flex} onPress={() => router.navigate('/my-schools')} />;
   }
   const add = async () => {
     setError(null);

@@ -399,6 +399,7 @@ export function TrainingClassDrawer({
                       <dt>{tr.scheduleLocation}</dt><dd>{schedLoc || '—'}</dd>
                       <dt>{tr.startsOn}</dt><dd>{detail.startsOn ? shortDate(detail.startsOn, lang) : '—'}</dd>
                       <dt>{tr.seats}</dt><dd>{a.seatsOf(detail.seatsTaken, detail.seats)}</dd>
+                      <dt>{tr.monthlyFee}</dt><dd>{detail.monthlyFee != null ? `${detail.monthlyFee.toLocaleString('en-US')}₮` : tr.monthlyFeeMissing}</dd>
                       <dt>{tr.teacher}</dt><dd>{detail.teacherName || tr.teacherNone}</dd>
                     </dl>
                     {detail.seats ? <Progress value={detail.seatsTaken} total={detail.seats} tone={detail.seatsTaken >= detail.seats ? 'warning' : 'brand'} /> : null}

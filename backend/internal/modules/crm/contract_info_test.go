@@ -144,7 +144,7 @@ func TestContractDetailsByPipeline(t *testing.T) {
 	}{
 		{3, "C3:UC_OQQN2T", []string{"registrationNo", "phone2", "parentPhone", "UF_CRM_1791775656", "UF_CRM_1782108767", "UF_CRM_1782108610"}, []string{"facebook", "passportNo", "parentPhone2"}},
 		{7, "C7:PREPAYMENT_INVOICE", []string{"registrationNo", "facebook", "parentFacebook", "UF_CRM_1785654583", "UF_CRM_1779950008", "UF_CRM_1790518341559"}, []string{"passportNo"}},
-		{9, "C9:EXECUTING", []string{"passportNo", "facebook", "UF_CRM_1785654583", "UF_CRM_1790518341559"}, []string{"registrationNo", "address", "parentPhone"}},
+		{9, "C9:EXECUTING", []string{"passportNo", "UF_CRM_1785654583", "UF_CRM_1790518341559"}, []string{"facebook", "registrationNo", "address", "parentPhone"}},
 	} {
 		made := decode[struct{ ID int64 }](t, e.do(t, "POST", "/admin/v1/crm/test/records", admin,
 			map[string]any{"categoryId": tc.cat, "email": "info@example.com", "phone": "99112233"}), 200)

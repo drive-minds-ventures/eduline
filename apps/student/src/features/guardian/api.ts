@@ -4,6 +4,7 @@ import type {
   GuardianInvite,
   GuardianLink,
   GuardianLinkInput,
+  KeyDate,
   TrainingMe,
 } from '@eduline/api';
 
@@ -31,6 +32,12 @@ export function useChildApplications(child: GuardianChild) {
   const path = `/v1/guardian/children/${encodeURIComponent(child.studentId)}/applications`;
   const { data, reload } = useGet<Applications>(child.group === 'academy' ? null : path);
   return { tracks: data?.tracks ?? [], reload };
+}
+
+/** A linked child's interviews, payment deadlines and flight, as on the child's own Home (read-only). */
+export function useChildKeyDates(child: GuardianChild) {
+  const { data, reload } = useGet<{ dates: KeyDate[] }>(`/v1/guardian/children/${encodeURIComponent(child.studentId)}/key-dates`);
+  return { dates: data?.dates ?? [], reload };
 }
 
 /**

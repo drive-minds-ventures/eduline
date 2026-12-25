@@ -356,7 +356,13 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			return nil, httpx.NewError(http.StatusBadRequest, "bad_stage", "That stage is not in this pipeline.")
 		}
 		after := merged(it, fields)
-		missing := stageGaps(portal, et, it, after, stageID)
+		contract := ""
+		if et == 2 {
+			if contract, err = m.contractStageOf(ctx, portal, ref.CategoryID); err != nil {
+				return nil, err
+			}
+		}
+		missing := stageGaps(portal, et, it, after, contract, stageID)
 		isOther := m.otherChecker(ctx, portal, []int{et})
 		for _, code := range otherNamesMissing(et, after, isOther) {
 			if defs[code] != nil && !slices.Contains(missing, code) {
@@ -364,7 +370,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 		}
 		// The contract's details, also when a move skips past the contract stage (contract_info.go).
-		if entersContract(portal, et, it, stageID) {
+		if entersContract(portal, et, it, contract, stageID) {
 			details, err := m.contractMissing(ctx, portal, after)
 			if err != nil {
 				return nil, err
@@ -389,7 +395,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 			passed = append(passed, "Дутуу: "+strings.Join(names, ", "))
 		}
-		if entersContract(portal, et, it, stageID) {
+		if entersContract(portal, et, it, contract, stageID) {
 			var over []string
 			if riskReason, over, err = m.checkContractStops(ctx, portal, after, persona, o); err != nil {
 				return nil, err

@@ -2,16 +2,11 @@
 // pasted hours.
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import FullCalendar from '@fullcalendar/react';
-import breezyTheme from '@fullcalendar/react/themes/breezy';
-import dayGrid from '@fullcalendar/react/daygrid';
-import timeGrid from '@fullcalendar/react/timegrid';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../web/api';
 import { ErrorBox, errorKind, ListNote, type ListState } from '../web/components/ui';
 import { pastedNumber } from '../web/finance';
 import { I18nProvider } from '../web/i18n';
-import { mnTitle } from '../web/screens/CalendarGrid';
 import { blanksIn, postBlocks, postTemplates } from '../web/screens/postTemplates';
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(h(I18nProvider, null, el));
@@ -35,19 +30,6 @@ describe('errors', () => {
     expect(html(h(ErrorBox, { error: bitrix }))).toContain('Bitrix24');
     expect(html(h(ErrorBox, { error: ours }))).toContain('Алдаа гарлаа');
     expect(html(h(ErrorBox, { error: ours }))).not.toContain('Bitrix24');
-  });
-});
-
-describe('the calendar title in Mongolian', () => {
-  const title = (initialView: string, initialDate: string) => renderToStaticMarkup(h(FullCalendar, {
-    plugins: [breezyTheme, dayGrid, timeGrid], initialView, initialDate, firstDay: 1, timeZone: 'Asia/Ulaanbaatar', locale: 'en-gb', headerToolbar: { start: 'title' },
-    titleFormat: (x: any) => mnTitle(x.start, x.end || x.start, initialView === 'dayGridMonth'),
-  }));
-  it('names the month, or the days with the last one included', () => {
-    expect(title('dayGridMonth', '2026-12-24')).toContain('2026 оны 12-р сар<');
-    expect(title('timeGridWeek', '2026-12-24')).toContain('2026 оны 12-р сарын 21–27<');
-    expect(title('timeGridWeek', '2026-12-01')).toContain('2026 оны 11-р сарын 30 – 12-р сарын 6<');
-    expect(title('timeGridWeek', '2027-01-01')).toContain('2026 оны 12-р сарын 28 – 2027 оны 1-р сарын 3<');
   });
 });
 

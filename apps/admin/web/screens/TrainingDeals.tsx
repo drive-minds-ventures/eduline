@@ -11,7 +11,7 @@ import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { daysSince, shortDate, usePortal, type Me, type Row } from '../lib';
+import { daysSince, shortDate, shortDateTime, usePortal, type Me, type Row } from '../lib';
 import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, ListNote, Segmented, Skeleton, useToast, type ListState } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { NewStudentButton } from '../components/NewStudent';
@@ -34,7 +34,6 @@ import {
   isBlockedPendingActivation,
   isReturningTrainingStudent,
   isStudyingTrainingStudent,
-  localeFor,
   sortTrainingDealStudents,
   TRAINING_DEAL_STAGES,
   trainingDealStage,
@@ -276,7 +275,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
 
   const loading = studentsQ.isLoading || classesQ.isLoading || coursesQ.isLoading;
   const err = studentsQ.error || classesQ.error || coursesQ.error;
-  const loc = localeFor(lang);
 
   const openLegacy = () => {
     setParams(new URLSearchParams(), { replace: true });
@@ -510,7 +508,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
                         {isReported && (
                           <Badge tone="warning">
                             ● {d.reportedChip}
-                            {s.paymentReportedAt ? ` · ${new Date(s.paymentReportedAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                            {s.paymentReportedAt ? ` · ${shortDateTime(s.paymentReportedAt, lang)}` : ''}
                           </Badge>
                         )}
                       </span>

@@ -11,7 +11,7 @@ in `apps/student/src/features/step3/definitions.ts`:
 
 `Зөвлөхөд илгээх` at the bottom sends the step (`PUT /v1/me/form` with `submit: info` or `visa`) and opens
 `/step3/submitted`. It stays disabled while something is under `Одоо хэрэгтэй`, except for test accounts
-(`@example.com`). Academy students have the forms but no such button.
+(`@example.com`). Academy students have only the contract form, and no such button.
 
 ## Driving it with eduline-verify and Chrome
 

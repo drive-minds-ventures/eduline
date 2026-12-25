@@ -91,7 +91,7 @@ func (m *Module) recordProgram(ctx context.Context, studentID string, rc recordI
 // conversationOf: the student's conversation for program ("" = main) as `reader` sees it (unread = student
 // messages after their last read), or nil when nobody has written yet. It never creates one.
 func (m *Module) conversationOf(ctx context.Context, s *appStudent, program, reader string) (*appConversation, error) {
-	c := appConversation{StudentID: s.ID, StudentName: strings.TrimSpace(s.FirstName + " " + s.LastName), BitrixContactID: s.BitrixContactID}
+	c := appConversation{StudentID: s.ID, StudentName: strings.TrimSpace(s.LastName + " " + s.FirstName), BitrixContactID: s.BitrixContactID}
 	err := m.d.DB.QueryRow(ctx, `
 		select c.id::text, c.consultant_id::text, c.last_message_at,
 		       (select body from app.messages where conversation_id = c.id order by id desc limit 1),

@@ -12,55 +12,131 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
-	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // paymentOut: where to transfer the fee while there is no online payment (QPay). Staff match the transfer by its
 // reference and confirm it: "paid" on the class roster, or the deal's move to БАТАЛГААЖСАН.
 type paymentOut struct {
-	BankName      string  `json:"bankName"`
-	AccountNumber string  `json:"accountNumber"`
-	AccountName   string  `json:"accountName"`
-	Reference     string  `json:"reference"`        // the student's e-mail, for the transfer's description
-	Currency      string  `json:"currency"`         // MNT | KRW, the account's
-	Amount        float64 `json:"amount,omitempty"` // left out when we don't know it (training)
+	BankName      string `json:"bankName"`
+	AccountNumber string `json:"accountNumber"`
+	AccountName   string `json:"accountName"`
+	Reference     string `json:"reference"` // the student's e-mail, for the transfer's description
+	// Note is the e-mail, which accounting matches by, with what the contract asks for: its number and the student's
+	// name. Reference stays for the app builds that show only that (1.4 and older).
+	Note     string  `json:"note,omitempty"`
+	Currency string  `json:"currency"`         // MNT | KRW, the account's
+	Amount   float64 `json:"amount,omitempty"` // left out when we don't know it (a class without a fee)
 	// ReportedAt: the student said they transferred it. It changes nothing by itself: staff look for the transfer.
 	ReportedAt *time.Time `json:"reportedAt,omitempty"`
 }
 
-// payment: the transfer a fully signed contract still waits for, nil when nothing is owed or no account is set.
-func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (*paymentOut, error) {
-	out := &paymentOut{Currency: "MNT"}
+// payment: the transfer a fully signed contract still waits for, nil when nothing is owed or the programme has no account
+// (app.payment_accounts). confirmed: staff have confirmed the payment, or the deal is at БАТАЛГААЖСАН. Until then the contract is
+// signed but not in force (its own clauses: 7.4 of the Seoul one, 7.5 of the Mongolia one, 14.5 of the language one).
+func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (pay *paymentOut, confirmed bool, err error) {
+	out := &paymentOut{}
+	dealID, made := s.dealID, ""
+	category := bitrix.DealPipeline(s.party.Group, s.party.ApplyFrom)
 	if classID != nil {
+		category = bitrix.DealPipeline("academy", "")
 		due, err := m.training.PaymentDue(ctx, s.id, *classID)
 		if err != nil || !due {
-			return nil, err
+			return nil, err == nil, err
+		}
+		if dealID, made, err = m.trainingFee(ctx, s, category, out); err != nil {
+			return nil, false, err
 		}
 	} else if m.d.Bitrix.Configured() && !s.demoDraft() {
-		deal, _, err := m.contractDeal(ctx, s)
+		deal, pipeline, err := m.contractDeal(ctx, s)
 		if err != nil {
 			// The signed copy is ours: it still opens while Bitrix24 is down.
 			slog.ErrorContext(ctx, "contract: payment", "deal", s.dealID, "err", err)
-			return nil, nil
+			return nil, false, nil
 		}
 		amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64)
-		if deal == nil || strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON") || amount <= 0 {
-			return nil, nil
+		won := deal != nil && strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON")
+		if deal == nil || won || amount <= 0 {
+			return nil, won, nil
 		}
-		out.Amount, out.Currency = amount, fmt.Sprint(deal["currencyId"])
+		out.Amount, out.Currency, category = amount, currencyOf(deal), pipeline
+		made, _ = deal["createdTime"].(string)
 	}
-	acc := map[string]config.BankAccount{"MNT": m.d.Config.PaymentMNT, "KRW": m.d.Config.PaymentKRW}[out.Currency]
-	if acc.Number == "" {
-		return nil, nil
+	acc, err := payaccount.For(ctx, m.d.DB, category)
+	if err == nil && acc != nil && classID != nil && out.Currency != "" && out.Currency != acc.Currency {
+		out.Amount, out.Currency = 0, "" // the training centre's account shows without the amount
 	}
-	out.BankName, out.AccountNumber, out.AccountName = acc.Bank, acc.Number, acc.Holder
-	err := m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
-		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt)
-	return out, err
+	// A fee in another currency than the programme's account can't be sent to it: the student asks their consultant.
+	if err != nil || acc == nil || (out.Currency != "" && out.Currency != acc.Currency) {
+		return nil, false, err
+	}
+	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
+	var fee *int // the first month's, as the class contract they signed names it
+	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at, c.fee_amount
+		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt, &fee)
+	if fee != nil {
+		out.Amount = float64(*fee)
+	}
+	if err != nil {
+		return out, false, err
+	}
+	if classID != nil && fee != nil { // the company's class contract has a number of its own (training.go), not the deal's
+		var number string
+		if err := m.d.DB.QueryRow(ctx, `select to_char(c.signed_at at time zone 'Asia/Ulaanbaatar', 'YYYY') || '/СТ-' || e.contract_no
+			from app.student_contracts c join app.enrollments e on e.student_id = c.student_id and e.class_id = c.training_class_id
+			where c.id = $1`, contractID).Scan(&number); err != nil {
+			return nil, false, err
+		}
+		out.Note, err = crm.NoteWith(ctx, m.d.DB, s.id, number)
+		return out, false, err
+	}
+	if dealID == nil || made == "" {
+		return out, false, nil
+	}
+	out.Note, err = crm.PaymentNote(ctx, m.d.DB, s.id, *dealID, made)
+	return out, false, err
+}
+
+// currencyOf is a deal's currency, "" when it has none: its amount is then in the programme's own.
+func currencyOf(deal map[string]any) string {
+	c, _ := deal["currencyId"].(string)
+	return c
+}
+
+// trainingFee fills in what the student's training centre deal says they owe: its amount, else the price of its class
+// type. It returns the deal and when it was made, for the contract's number; nil when there is none to read, and the
+// amount is then left out.
+func (m *Module) trainingFee(ctx context.Context, s student, category int, out *paymentOut) (*int64, string, error) {
+	if !m.d.Bitrix.Configured() || s.contactID == nil {
+		return nil, "", nil
+	}
+	var id *int64
+	if err := m.d.DB.QueryRow(ctx, `select coalesce(
+		(select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active' limit 1),
+		(select bitrix_deal_id from app.students where account_id = $1 and group_id = 'academy'))`, s.id).Scan(&id); err != nil || id == nil {
+		return nil, "", err
+	}
+	deal, err := bitrix.ReadDeal(ctx, m.crm, *id)
+	if err != nil {
+		slog.ErrorContext(ctx, "contract: training payment", "deal", *id, "err", err)
+		return nil, "", nil
+	}
+	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) || fmt.Sprint(deal["categoryId"]) != strconv.Itoa(category) {
+		return nil, "", nil
+	}
+	if amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64); amount > 0 {
+		out.Amount, out.Currency = amount, currencyOf(deal)
+	} else if out.Amount, out.Currency, err = crm.DealFee(ctx, m.d.DB, category, deal); err != nil {
+		return nil, "", err
+	}
+	made, _ := deal["createdTime"].(string)
+	return id, made, nil
 }
 
 // POST /v1/contract/payment-reported?classId=&scope=: the student says they made the transfer. The consultant hears
@@ -86,7 +162,11 @@ func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
 	if out.Payment.Amount > 0 {
 		body += fmt.Sprintf(": %.0f %s", out.Payment.Amount, out.Payment.Currency)
 	}
-	body += ". Гүйлгээний утга: " + out.Payment.Reference + ". Шалгаж баталгаажуулна уу."
+	note := out.Payment.Reference
+	if out.Payment.Note != "" {
+		note = out.Payment.Note
+	}
+	body += ". Гүйлгээний утга: " + note + ". Шалгаж баталгаажуулна уу."
 	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice.
 	if _, err := m.chat.Send(ctx, conv, p.AccountID, body, "payment-"+contractID); err != nil {
 		return err
@@ -136,7 +216,11 @@ func (m *Module) contractDeal(ctx context.Context, s student) (map[string]any, i
 	if err != nil {
 		return nil, 0, err
 	}
-	if !bitrix.ContractOpen(category, stages, fmt.Sprint(deal["stageId"])) {
+	at, err := stagemap.For(ctx, m.d.DB, category, stagemap.In(stages))
+	if err != nil {
+		return nil, 0, err
+	}
+	if !bitrix.ContractOpen(at.Contract, stages, fmt.Sprint(deal["stageId"])) {
 		return nil, 0, nil
 	}
 	return deal, category, nil

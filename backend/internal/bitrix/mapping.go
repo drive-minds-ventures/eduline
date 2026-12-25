@@ -2,8 +2,8 @@ package bitrix
 
 // Portal constants. Source of truth: docs/bitrix-architecture/ (stages.csv, portal-schema.json);
 // the app-facing view is docs/BITRIX24_FIELDS.md. Anything staff may want to change without a
-// deploy (stage → journey step, group → pipeline) lives in the database (app.stage_maps, app.groups);
-// these are the fixed facts of the portal.
+// deploy (which stage starts the consultation or opens the contract, group → pipeline) lives in the database
+// (app.stage_maps, app.groups); these are the fixed facts of the portal and the stage defaults.
 
 // Deal pipelines (CATEGORY_ID).
 const (
@@ -61,21 +61,23 @@ var SideStages = map[string]bool{
 	"C5:UC_QRD8L1": true, // 1.2. ЭДҮЛАЙН СУРГАЛТЫН СУРАГЧ
 }
 
-// ConsultStage is the stage where a consultant starts working with the student ("2. Зөвлөгөө"). Before it
+// DefaultConsultStage and DefaultContractStage hold until an admin picks another stage in the dashboard (Settings →
+// Stages). Don't read them directly: platform/stagemap gives the stage in use.
+
+// DefaultConsultStage is the stage where a consultant starts working with the student ("2. Зөвлөгөө"). Before it
 // the deal is a new registration nobody has picked up yet, so the app shows "contact a consultant" instead
 // of the stage card. Academy (C3) has no consultation stage: its card starts at the invoice.
-// TODO(Bel): move into app.stage_maps (Module 5) so staff can change it without a deploy.
-var ConsultStage = map[int]string{
+var DefaultConsultStage = map[int]string{
 	PipelineCourse:   "C3:UC_OQQN2T", // ТӨЛБӨР НЭХЭМЖЛЭХ
 	PipelineLanguage: "C5:UC_8O3XVR", // 2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ АВАХ
 	PipelineDegreeMN: "C7:PREPARATION",
 	PipelineDegreeKR: "C9:PREPARATION",
 }
 
-// ContractStage is each pipeline's "4.1 Гэрээ" stage, where the contract is generated. In the degree pipelines
+// DefaultContractStage is each pipeline's "4.1 Гэрээ" stage, where the contract is generated. In the degree pipelines
 // robots 349 (C7) and 413 (C9) price the contract and write it from the deal's five school slots there, so the
 // app's school choices are written to the slots only before it (crm/school_choices.go). Academy (C3) has none.
-var ContractStage = map[int]string{
+var DefaultContractStage = map[int]string{
 	PipelineLanguage: "C5:PREPARATION", // 4.1. ГЭРЭЭНИЙ ШАТ
 	PipelineDegreeMN: "C7:PREPAYMENT_INVOICE",
 	PipelineDegreeKR: "C9:EXECUTING",
