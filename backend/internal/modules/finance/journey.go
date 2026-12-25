@@ -21,6 +21,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
 )
 
 type bankCRM interface {
@@ -230,6 +231,15 @@ func (m *Module) registerFeeSync() {
 	}
 }
 
+// bankTransfer is a deal pipeline's account (app.payment_accounts), nil when it has none in that currency.
+func bankTransfer(ctx context.Context, tx pgx.Tx, category int, currency string) (*config.Transfer, error) {
+	acc, err := payaccount.For(ctx, tx, category)
+	if err != nil || acc == nil || acc.Currency != currency {
+		return nil, err
+	}
+	return &config.Transfer{Bank: acc.Bank, Beneficiary: acc.Holder, Account: acc.Number}, nil
+}
+
 func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitrix.Fee, q config.QPay) error {
 	issuer := actor
 	if issuer == "" {
@@ -245,9 +255,9 @@ func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitr
 		transfer = &config.Transfer{Bank: "Туршилтын банк", Beneficiary: "Eduline DEMO", Account: "DEMO-KRW-ONLY"}
 	}
 	if q.Mode == "bank" {
-		transfer = q.Transfer
-		if f.Category == 9 {
-			transfer = q.KRWTransfer
+		var err error
+		if transfer, err = bankTransfer(ctx, tx, f.Category, currency); err != nil {
+			return err
 		}
 		if transfer == nil {
 			return errors.New("missing bank destination")

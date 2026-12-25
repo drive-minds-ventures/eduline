@@ -12,11 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
-	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
 )
 
 // paymentOut: where to transfer the fee while there is no online payment (QPay). Staff match the transfer by its
@@ -32,16 +32,19 @@ type paymentOut struct {
 	ReportedAt *time.Time `json:"reportedAt,omitempty"`
 }
 
-// payment: the transfer a fully signed contract still waits for, nil when nothing is owed or no account is set.
+// payment: the transfer a fully signed contract still waits for, nil when nothing is owed or the programme has no account
+// (app.payment_accounts).
 func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (*paymentOut, error) {
-	out := &paymentOut{Currency: "MNT"}
+	out := &paymentOut{}
+	category := bitrix.DealPipeline(s.party.Group, s.party.ApplyFrom)
 	if classID != nil {
+		category = bitrix.DealPipeline("academy", "")
 		due, err := m.training.PaymentDue(ctx, s.id, *classID)
 		if err != nil || !due {
 			return nil, err
 		}
 	} else if m.d.Bitrix.Configured() && !s.demoDraft() {
-		deal, _, err := m.contractDeal(ctx, s)
+		deal, pipeline, err := m.contractDeal(ctx, s)
 		if err != nil {
 			// The signed copy is ours: it still opens while Bitrix24 is down.
 			slog.ErrorContext(ctx, "contract: payment", "deal", s.dealID, "err", err)
@@ -51,14 +54,15 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 		if deal == nil || strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON") || amount <= 0 {
 			return nil, nil
 		}
-		out.Amount, out.Currency = amount, fmt.Sprint(deal["currencyId"])
+		out.Amount, out.Currency, category = amount, fmt.Sprint(deal["currencyId"]), pipeline
 	}
-	acc := map[string]config.BankAccount{"MNT": m.d.Config.PaymentMNT, "KRW": m.d.Config.PaymentKRW}[out.Currency]
-	if acc.Number == "" {
-		return nil, nil
+	acc, err := payaccount.For(ctx, m.d.DB, category)
+	// A fee in another currency than the programme's account can't be sent to it: the student asks their consultant.
+	if err != nil || acc == nil || (out.Currency != "" && out.Currency != acc.Currency) {
+		return nil, err
 	}
-	out.BankName, out.AccountNumber, out.AccountName = acc.Bank, acc.Number, acc.Holder
-	err := m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
+	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
+	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
 		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt)
 	return out, err
 }

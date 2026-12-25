@@ -45,11 +45,6 @@ type state struct {
 	} `json:"payment"`
 }
 
-func withAccount(c *config.Config) {
-	c.PaymentMNT = config.BankAccount{Bank: "Хаан банк", Number: "5000000000", Holder: "Эдүлайн ХХК"}
-	c.PaymentKRW = config.BankAccount{Bank: "Test Bank", Number: "110-000-000000", Holder: "Eduline"}
-}
-
 func decode(t *testing.T, res *httptest.ResponseRecorder) state {
 	t.Helper()
 	var s state
@@ -230,7 +225,6 @@ func TestContractFollowsDealStage(t *testing.T) {
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
 		c.BitrixCacheTTL = 0
-		withAccount(c)
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
@@ -360,8 +354,10 @@ func TestContractFollowsDealStage(t *testing.T) {
 		t.Fatalf("after signing: want the signed Bitrix24 copy, got %+v", s)
 	}
 
-	// The fee to transfer shows until staff confirm the deal, to the account in the deal's currency, and only when something is owed.
-	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.AccountNumber != "5000000000" || !strings.Contains(s.Payment.Reference, "@") {
+	// The fee to transfer shows until staff confirm the deal, to the account of the deal's programme, and only when something is owed.
+	currency = "KRW"
+	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" || !strings.Contains(s.Payment.Reference, "@") {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
 	}
 	// "I've paid" tells the consultant once, in the student's chat, and leaves the payment open for staff to confirm.
@@ -371,17 +367,14 @@ func TestContractFollowsDealStage(t *testing.T) {
 		}
 	}
 	var messages int
-	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 MNT%'`, student).Scan(&messages); err != nil || messages != 1 {
+	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 KRW%'`, student).Scan(&messages); err != nil || messages != 1 {
 		t.Fatalf("want one chat message about the payment, got %d (%v)", messages, err)
 	}
-	stage, currency = "C9:PREPAYMENT_INVOICE", "KRW"
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Payment == nil || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "110-000-000000" {
-		t.Fatalf("a KRW fee: want the Korean account, got %+v", s.Payment)
-	}
+	// A fee in another currency than the programme's account is not shown an account it can't be sent to.
 	for _, c := range []struct {
 		stage, currency string
 		amount          int
-	}{{"C9:PREPAYMENT_INVOICE", "USD", 385000}, {"C9:PREPAYMENT_INVOICE", "MNT", 0}, {"C9:WON", "MNT", 385000}, {"C9:LOSE", "MNT", 385000}} {
+	}{{"C9:PREPAYMENT_INVOICE", "MNT", 385000}, {"C9:PREPAYMENT_INVOICE", "KRW", 0}, {"C9:WON", "KRW", 385000}, {"C9:LOSE", "KRW", 385000}} {
 		stage, currency, amount = c.stage, c.currency, c.amount
 		if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Payment != nil {
 			t.Fatalf("%+v: want no payment, got %s %+v", c, s.Status, s.Payment)
