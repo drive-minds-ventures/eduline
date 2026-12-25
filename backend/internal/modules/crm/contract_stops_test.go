@@ -252,6 +252,7 @@ func TestAskedOnce(t *testing.T) {
 func TestAnketChecked(t *testing.T) {
 	e := openDemo(t)
 	sid, _ := e.SeedStudent(t, "Strict", "Test")
+	e.SetStudentGroup(t, sid, "language")
 	tok := e.Token(t, sid)
 	const path = "/v1/advisor-forms/admission_family"
 	send := func(strict, submit bool, revision int, answers map[string][]string) (int, string) {

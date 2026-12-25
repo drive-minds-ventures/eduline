@@ -36,6 +36,8 @@ type application struct {
 	MovedAt   *string  `json:"movedAt"`
 	// Payment: what a "pay" step is for and where the money goes (step_payment.go).
 	Payment *stepPayment `json:"payment,omitempty"`
+	// Details: what the student should know at this step (registration.go).
+	Details []appDetail `json:"details"`
 	// Parts: D2 Солонгос only, while the school is applied to: its two records side by side, Mongolia's papers and the
 	// application. The fields above stay the one record older app builds show.
 	Parts []applicationPart `json:"parts,omitempty"`
@@ -68,6 +70,8 @@ type spaItem struct {
 	school  *string
 	place   SPAPlace
 	payment *stepPayment
+	// interviewAt: Bitrix24's own interview date (D2 Mongolia).
+	interviewAt string
 }
 
 // GET /v1/applications → {linked, tracks}
@@ -108,13 +112,15 @@ func (m *Module) applications(ctx context.Context, studentID string, payments bo
 		for i := range found.items {
 			found.items[i].payment = nil
 		}
-		return map[string]any{"linked": true, "tracks": buildTracks(found.items)}, nil
-	}
-	if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
+	} else if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
 		return nil, err
 	}
-	res := map[string]any{"linked": true, "tracks": buildTracks(found.items)}
-	if len(found.notices) > 0 {
+	tracks := buildTracks(found.items)
+	if err := m.addDetails(ctx, tracks, found.items); err != nil {
+		return nil, err
+	}
+	res := map[string]any{"linked": true, "tracks": tracks}
+	if payments && len(found.notices) > 0 {
 		res["notices"] = found.notices
 	}
 	return res, nil
@@ -134,6 +140,9 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 	for _, p := range SPAProcesses {
 		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
 		sel = append(sel, payFields(p.EntityTypeID)...)
+		if p.EntityTypeID == spD2MN {
+			sel = append(sel, f1046InterviewAt)
+		}
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {
 			sel = append(sel, code, other)
 		}
@@ -188,7 +197,8 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 				school = dealSchool
 			}
 			out.items = append(out.items, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
-				movedAt: str(it["movedTime"]), school: school, place: place, payment: payment})
+				movedAt: str(it["movedTime"]), school: school, place: place, payment: payment,
+				interviewAt: str(first(it[f1046InterviewAt]))})
 		}
 	}
 	return out, nil
@@ -335,7 +345,7 @@ func toApplication(items []spaItem) application {
 		}
 	}
 	a := application{Key: strconv.Itoa(lead.et) + ":" + strconv.FormatInt(lead.id, 10), School: lead.school,
-		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys, Payment: lead.payment}
+		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys, Payment: lead.payment, Details: []appDetail{}}
 	a.WaitingOn = nilIfBlank(lead.place.WaitingOn)
 	a.Action = nilIfBlank(lead.place.Action)
 	a.Outcome = nilIfBlank(lead.place.Outcome)
