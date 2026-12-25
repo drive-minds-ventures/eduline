@@ -427,12 +427,7 @@ func TestDirectEnrollTransferAndBulkPacing(t *testing.T) {
 		t.Fatalf("expected updatedCount=1 (only active stu1), got %+v", bulkRes)
 	}
 
-	// 3. Transfer guards: teacher gets 403; cross-course blocked (400).
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokTeacher, map[string]any{
-		"targetClassId": cls2.ID,
-	}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher transfer: want 403, got %d", rec.Code)
-	}
+	// 3. Transfer guards: cross-course blocked (400).
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments/"+stu1ID+"/transfer", tokMgr, map[string]any{
 		"targetClassId": clsOther.ID,
 	}); rec.Code != http.StatusBadRequest {

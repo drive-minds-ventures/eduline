@@ -34,6 +34,8 @@ const advanceJob = "finance.demo.advance"
 
 type TrainingActivation interface {
 	OnContractCompleted(context.Context, pgx.Tx, string, string, time.Time, string) error
+	// OnClassInvoicePaid: an invoice was confirmed. It does nothing unless it was for a training class.
+	OnClassInvoicePaid(ctx context.Context, tx pgx.Tx, invoiceID string, at time.Time) error
 }
 
 func demoPortal(d *deps.Deps) *demo.Portal {

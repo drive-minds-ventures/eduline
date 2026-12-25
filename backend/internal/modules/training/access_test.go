@@ -213,11 +213,8 @@ func TestAdminTrainingRBACProgressAndCatalogEndpoints(t *testing.T) {
 	if rec := e.do(t, http.MethodPatch, progPath, tokTeacher, map[string]any{"lastCompletedStepId": detail.Steps[0].ID}); rec.Code != http.StatusConflict {
 		t.Fatalf("PATCH progress on pending enrollment: want 409, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher activate: want 403, got %d (%s)", rec.Code, rec.Body.String())
-	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
-		t.Fatalf("manager activate: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK { // their own class (process map CP-020)
+		t.Fatalf("teacher activate: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// Viewer and non-surgalt manager cannot update progress (403).
@@ -259,11 +256,8 @@ func TestAdminTrainingRBACProgressAndCatalogEndpoints(t *testing.T) {
 		t.Fatalf("expected roster lastCompletedStepId=%s, got %+v", lastStepID, roster.Items)
 	}
 
-	// Paused enrollment CAN still update progress (200), then reactivate (manager/admin only for status).
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher pause enrollment: want 403, got %d", rec.Code)
-	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
+	// Paused enrollment CAN still update progress (200), then reactivate (the class's teacher or a manager).
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause enrollment: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, progPath, tokTeacher, map[string]any{"lastCompletedStepId": detail.Steps[0].ID}); rec.Code != http.StatusOK {
@@ -831,7 +825,7 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 		t.Fatalf("default unplaced enroll: want 403 assessment_required, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 2. Teacher cannot enroll directly (403); manager override on unplaced student -> 201 and auto-completes assessment.
+	// 2. The class's teacher enrolls an unplaced student -> 201, and that completes the assessment.
 	unplacedTeacherID, _ := e.seedStudent(t, "Unplaced", "Teacher")
 	var openAssessID string
 	if err := e.pool.QueryRow(ctx, `
@@ -844,8 +838,8 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 		"status":              "active",
 		"overrideEligibility": true,
 	})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher enroll unplaced: want 403, got %d (%s)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("teacher enroll unplaced: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// 3. Teacher cannot enroll student placed at a DIFFERENT level (403).
@@ -1359,16 +1353,11 @@ func TestTrainingCrmStudentFieldsAndBillingRBAC(t *testing.T) {
 		t.Fatalf("enroll cls2 pending: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// Teacher cannot call markPaid or markContracted -> 403.
+	// The class's teacher marks the student paid (process map CP-021).
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls2ID+"/enrollments/"+retakeStu, tokTeacher, map[string]any{
 		"markPaid": true,
-	}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher markPaid: want 403, got %d (%s)", rec.Code, rec.Body.String())
-	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls2ID+"/enrollments/"+retakeStu, tokTeacher, map[string]any{
-		"markContracted": true,
-	}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher markContracted: want 403, got %d (%s)", rec.Code, rec.Body.String())
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("teacher markPaid: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// List students checks completedCycles=1 and paymentReportedAt=nil for pending retake cls2.

@@ -295,6 +295,9 @@ func (m *Module) settle(r *http.Request, key, owner string) error {
 			id, payment, at, ledger); err != nil {
 			return err
 		}
+		if err := m.training.OnClassInvoicePaid(ctx, tx, id, at); err != nil {
+			return err
+		}
 		if err := notifySettlement(r, tx, id); err != nil {
 			return err
 		}
@@ -398,6 +401,9 @@ func (m *Module) bankReceipt(w http.ResponseWriter, r *http.Request) error {
 			if errors.As(err, &pg) && pg.Code == "23505" {
 				return conflict
 			}
+			return err
+		}
+		if err := m.training.OnClassInvoicePaid(ctx, tx, id, at); err != nil {
 			return err
 		}
 		if err := notifySettlement(r, tx, id); err != nil {

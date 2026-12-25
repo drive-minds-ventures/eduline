@@ -157,9 +157,6 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	if in.Status == nil && in.ExamResult == nil && in.MarkPaid == nil && in.MarkContracted == nil && in.Note == nil {
 		return httpx.BadRequest("at least one field is required")
 	}
-	if (in.MarkPaid != nil || in.MarkContracted != nil || (in.Status != nil && in.ExamResult == nil)) && !staffAccessFrom(r.Context()).canManageCatalog() {
-		return httpx.ErrForbidden
-	}
 	if in.ExamResult != nil {
 		er := strings.TrimSpace(*in.ExamResult)
 		if er != "passed" && er != "failed" {
@@ -359,6 +356,16 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		}
 		if newStatus != curStatus && !validEnrollmentTransition(curStatus, newStatus) {
 			return httpx.NewError(http.StatusConflict, "invalid_transition", "enrollment cannot transition from "+curStatus+" to "+newStatus)
+		}
+		if newStatus == "active" && curStatus == "paused" {
+			// Stopped for a missing payment: that takes a decision with a reason (periods.go), not a plain resume.
+			var stopped bool
+			if err := tx.QueryRow(r.Context(), `select `+stoppedSQL+` from app.enrollments e where e.class_id = $1 and e.student_id = $2`, classID, studentID).Scan(&stopped); err != nil {
+				return err
+			}
+			if stopped {
+				return httpx.NewError(http.StatusConflict, "payment_decision_needed", "The student is stopped for a missing payment. Mark it paid, or decide with a reason.")
+			}
 		}
 		if newStatus == "active" && curStatus != "active" {
 			if studentTrainingStatus == "withdrawn" {
@@ -940,6 +947,9 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 	if err := ensureAcademyProgramTx(r.Context(), tx, studentID); err != nil {
 		return err
 	}
+	if err := m.carryPayment(r.Context(), tx, classID, studentID); err != nil {
+		return err
+	}
 
 	out, err := queryEnrollmentItem(r.Context(), tx, classID, studentID)
 	if err != nil {
@@ -1160,6 +1170,10 @@ func (m *Module) adminTransferEnrollment(w http.ResponseWriter, r *http.Request)
 		      created_at = now(), -- a re-enrollment is a new enrollment: grading compares created_at
 		      updated_at = now()`,
 		targetClassID, studentID, srcStatus, note, mappedStepID, srcPaidAt, srcSignedAt); err != nil {
+		return err
+	}
+
+	if err := movePayments(r.Context(), tx, sourceClassID, targetClassID, studentID); err != nil {
 		return err
 	}
 

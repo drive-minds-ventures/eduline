@@ -60,7 +60,7 @@ const adminClassSelect = `
 	select cc.id, cc.course_id, cc.name, to_char(cc.starts_on, 'YYYY-MM-DD'),
 	       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 	       (select count(*) from app.enrollments e
-	        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
+	        where e.class_id = cc.id and (e.status in ('pending', 'active') or ` + stoppedSQL + `)) as seats_taken,
 	       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name,
 	       c.title, c.level_code, cc.monthly_fee,
 	       (select count(*) from app.class_sessions cs
@@ -366,7 +366,7 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		}
 		var taken int
 		if err := tx.QueryRow(r.Context(), `
-			select count(*) from app.enrollments where class_id = $1 and status in ('pending', 'active')`, classID).Scan(&taken); err != nil {
+			select count(*) from app.enrollments e where class_id = $1 and (status in ('pending', 'active') or `+stoppedSQL+`)`, classID).Scan(&taken); err != nil {
 			return err
 		}
 		if *in.Seats < taken {
@@ -488,7 +488,7 @@ func (m *Module) queryClassByID(ctx context.Context, classID string) (TrainingCl
 		select cc.id, cc.course_id, cc.name, to_char(cc.starts_on, 'YYYY-MM-DD'),
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
-		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
+		        where e.class_id = cc.id and (e.status in ('pending', 'active') or `+stoppedSQL+`)) as seats_taken,
 		       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name
 		from app.course_classes cc
 		left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null

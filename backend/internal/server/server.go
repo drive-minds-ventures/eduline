@@ -66,9 +66,10 @@ type App struct {
 	Metrics  http.Handler
 	Chat     *chat.Module
 	TeamChat *teamchat.Module
-	Finance  *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
-	Journey  *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
-	KT       *kt.Module      // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
+	Finance  *finance.Module  // tests swap its Bitrix24 contract feed (SetFeed)
+	Journey  *journey.Module  // tests hand it Bitrix24 events directly (OnBitrixEvent)
+	Training *training.Module // tests run its payment sweep on a chosen day (SetClock, SweepPeriods)
+	KT       *kt.Module       // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -128,6 +129,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
 	contentMod.RegisterJobs(d.Jobs)
+	trainingMod.RegisterJobs(d.Jobs)
 	guard.RegisterJobs(d.Jobs)
 	mirror.RegisterJobs(d.Jobs)
 	ktMod.RegisterJobs(d.Jobs)
@@ -218,7 +220,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, TeamChat: teamChat}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, TeamChat: teamChat, Training: trainingMod}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).

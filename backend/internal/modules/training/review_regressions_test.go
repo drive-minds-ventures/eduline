@@ -106,9 +106,9 @@ func TestReviewRegressionsStateMachineValidationAndArchive(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsA.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll clsA: want 201, got %d", rec.Code)
 	}
-	// Pending -> paused must be rejected (409 for manager, 403 for teacher).
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("teacher pending -> paused: want 403, got %d", rec.Code)
+	// Pending -> paused must be rejected (409).
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusConflict {
+		t.Fatalf("teacher pending -> paused: want 409, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "paused"}); rec.Code != http.StatusConflict {
 		t.Fatalf("pending -> paused: want 409, got %d", rec.Code)
@@ -230,7 +230,7 @@ func TestReviewRegressionsRBACSessionAttendanceAndConcurrency(t *testing.T) {
 		}
 	}
 
-	// 2. Neither Teacher B nor Teacher A can enroll (manager/admin only); Manager succeeds.
+	// 2. Teacher A registers a student to their own class; Teacher B can't.
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokTeacherB, map[string]any{
 		"studentId": acadStuID,
 	}); rec.Code != http.StatusForbidden {
@@ -238,13 +238,8 @@ func TestReviewRegressionsRBACSessionAttendanceAndConcurrency(t *testing.T) {
 	}
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokTeacherA, map[string]any{
 		"studentId": acadStuID,
-	}); rec.Code != http.StatusForbidden {
-		t.Fatalf("Teacher A enroll on own class: want 403, got %d (%s)", rec.Code, rec.Body.String())
-	}
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokMgr, map[string]any{
-		"studentId": acadStuID,
 	}); rec.Code != http.StatusCreated {
-		t.Fatalf("Manager enroll on class: want 201, got %d (%s)", rec.Code, rec.Body.String())
+		t.Fatalf("Teacher A enroll on own class: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	now := time.Now().UTC().Truncate(time.Minute)
