@@ -2747,7 +2747,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Published posts the caller may see, newest first */
+                /** @description Published posts the caller may see, newest first; without news published before the caller registered */
                 200: {
                     headers: {
                         [name: string]: unknown;

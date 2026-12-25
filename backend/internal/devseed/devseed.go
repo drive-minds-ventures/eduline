@@ -95,7 +95,14 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 	if err := seedContent(ctx, d, string(hash)); err != nil {
 		return err
 	}
-	return seedDocuments(ctx, d, string(hash))
+	if err := seedDocuments(ctx, d, string(hash)); err != nil {
+		return err
+	}
+	// They joined a month ago: a new account isn't shown news from before it (content.sinceJoined), and the sample
+	// posts are a few days old.
+	_, err = d.DB.Exec(ctx, `update app.accounts set created_at = now() - interval '30 days'
+		where email like 'test.%@example.com' and created_at > now() - interval '30 days'`)
+	return err
 }
 
 // linkDemoStudents: on the made-up demo portal (BITRIX_DEMO=1), ties each demo app student to an open deal

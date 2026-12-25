@@ -113,6 +113,7 @@ func TestScheduledPost(t *testing.T) {
 	}
 
 	// The time comes (moved into the past here): it shows, and the booked job sends the push.
+	env.Exec(t, `update app.accounts set created_at = now() - interval '1 day' where id = $1`, studentID) // registered before it
 	env.Exec(t, `update app.posts set published_at = now() - interval '1 minute' where id = $1`, p.ID)
 	env.Exec(t, `update app.jobs set run_at = now() where kind = $1 and payload->>'postId' = $2`, content.KindNotify, p.ID)
 	runJobs(t, env)
@@ -237,6 +238,7 @@ func TestScheduledPostNotifyTurnedOnLater(t *testing.T) {
 	}
 
 	// Its time comes: the student gets it once.
+	env.Exec(t, `update app.accounts set created_at = now() - interval '1 day' where id = $1`, studentID) // registered before it
 	env.Exec(t, `update app.posts set published_at = now() - interval '1 minute' where id = $1`, p.ID)
 	env.Exec(t, `update app.jobs set run_at = now() where kind = $1 and payload->>'postId' = $2`, content.KindNotify, p.ID)
 	runJobs(t, env)
