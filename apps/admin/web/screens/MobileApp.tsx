@@ -17,6 +17,7 @@ import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmen
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { BirthDateEdit } from '../components/BirthDateEdit';
+import { ParentConsent } from '../components/ParentConsent';
 import { MatchQuestion } from '../components/MatchQuestion';
 import { shortDate, shortDateTime, type Me } from '../lib';
 import { useT } from '../i18n';
@@ -320,6 +321,7 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
               {s.appContract === 'pending_guardian' ? a.appContractPending : s.appContract === 'signed' ? a.appContractSigned : a.appContractNone}
             </dd>
           </dl>
+          <ParentConsent studentId={s.id} birthDate={s.birthDate} />
           <StudentGuardians studentId={s.id} />
         </div>
       )}

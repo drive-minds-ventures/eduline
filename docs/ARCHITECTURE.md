@@ -18,7 +18,7 @@
    ├─ /webhooks/bitrix  outbound events → job queue
    ├─ Postgres (schema app.*)  — source of truth for app data + job queue
    ├─ Bitrix24 REST   — CRM source of truth (contacts, deals, SPA); rate-limited, cached, allowlisted
-   ├─ S3 storage      — presigned URLs (production provider not chosen yet; local Docker runs SeaweedFS S3)
+   ├─ S3 storage      — presigned URLs (production provider not chosen yet; local Docker runs SeaweedFS S3); new student files sealed by us when FILE_ENCRYPTION_KEY is set
    └─ Expo Push       — APNs + FCM
 ```
 
@@ -256,6 +256,16 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   passport's expiry; the same answers in a student's forms) are kept sealed apart from the plain answers
   (`app.crm_extras_sealed`, `app.advisor_forms_sealed`; `crm/sealed_answers.go`) and read back for whoever saw them
   before. Values saved before are moved once at start (`crm.seal_backlog` job). Without `CRM_TOKEN_KEY` they stay plain.
+- Bank account numbers, passport numbers and logins never go to Bitrix24 (`crm/` write path, `rules.FilesToBitrix`): a
+  note that holds one is refused, and the four file fields that used to go stay here.
+- Files (`platform/storage/sealed.go`): with `FILE_ENCRYPTION_KEY` set, a student's file is encrypted (AES-256-GCM)
+  by a job right after it is uploaded and opened through `GET /v1/file/{token}`. Without the key, and for files uploaded before
+  it was set, they are stored as they came. Not covered: post pictures, the staff's shared folders, the company seal,
+  database backups. Details and how to turn it on: `deploy/prod/README.md`.
+- Old documents (`crm/doc_retention.go`, `crm.doc_retention` job): off until an admin turns on
+  `privacy.delete_documents`. Then a student's document files go `privacy.keep_years` years after their last record
+  reached an end stage, after a week on the list in Тохиргоо → Хуучин баримт. Each deletion is in
+  `app.documents_deleted`. Details, deals, contracts, receipts, chats and Bitrix24's own files stay.
 - Seoul contract confirmation (C9 4.1, in place of eduline-forms and workflow 727): where we make the C9 contract and
   its e-mails, the move issues our own link (`app.contract_confirmations`, `GET/POST /v1/contract/confirm/{token}`,
   14 days, only the newest link at 4.1 counts) in `UF_CRM_1795160647816`, and 727's paid or free e-mail

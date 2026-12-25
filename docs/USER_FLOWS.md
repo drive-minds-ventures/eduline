@@ -247,6 +247,30 @@ papers (D4, D2 Монгол 2.1) and the tuition (D2 Солонгос 3.1).
 The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
 stage in Bitrix24 is silent until it is added, or picked as the consultation or contract stage in Тохиргоо → Шат.
 
+**A refusal is told by a person** (`crm/result_talks.go`). When a record reaches a refused visa, a school's rejection or
+a similar "no", the push and the inbox only say that the consultant would like to talk with them. The app keeps showing the
+step before, the refusal's e-mail waits, and the consultant gets a to-do. After calling or writing they press
+**Ярилцсан** on the card: then the app shows the real status and the e-mail goes out. Records refused before this
+began show as they are. Bitrix24's own refusal e-mails still go if its robots run. The refused record's document lines
+and dates go away at once, as before.
+
+**When a push arrives** (`platform/alerts`). The inbox row is there at once. The phone's alert comes at once for the
+urgent kinds and in working hours for the rest, by the student's office (Ulaanbaatar or Seoul time). A waiting alert is
+dropped when its step has moved on. Both the hours and the urgent kinds are in Тохиргоо → Дүрэм → Сурагчид очих
+мэдэгдэл.
+
+**What a step says and whose turn it is** can be changed there too ("Сурагчид апп дээрээ юу уншдаг вэ"), stage by stage. The application
+fee, dormitory, flight and ticket steps, where the e-mails ask the student to act, are the student's turn by default. A
+step an admin makes the student's turn sends a push.
+
+### Under 18: a parent agrees first
+
+A student under 18 can't send an identity document (passport, ID or residence card, birth certificate) until a parent
+has joined them in the app, or staff wrote down the parent's agreement (`modules/consent`). The server refuses the
+upload; an installed app only shows "couldn't send", so the reason is on the document's line and in a message. Their
+consultant gets a to-do, and the home page lists who waits. Those who had sent such a document before the rule go on,
+and are listed. No birth date on file: not blocked. Files sent in the chat aren't checked.
+
 ### Whose turn, on the staff's side
 
 The dashboard's tags follow the same table: "Сурагчаас хүлээж байна" where the app says "Таны ээлж", "Хүлээж буй" where the
@@ -270,6 +294,13 @@ why:
 
 The school's own dates (record type 1056) are copied to D4 students by robots 593 and 643 when school, term and shift
 all match. A wrong term means no dates.
+
+**Reminders.** 3 days before a payment deadline or key date (Тохиргоо → Дүрэм; 0 = none) the student gets one alert, and so
+does a parent joined in the app. Nothing is sent for a step that is done or a deadline that moved. KT bills have their
+own reminders. Invoices have no due date in Bitrix24, so there is none for them (`crm.reminders` job).
+
+**Parents** see dates and payments, never chats. `GET /v1/guardian/children/{id}/payments` gives a linked parent the
+child's payments; builds up to 1.4 have no screen for it, so today a parent sees only the dates.
 
 ### Paying after the contract
 

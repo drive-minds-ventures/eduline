@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Link, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck, FileClock } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -20,6 +20,8 @@ import { FormLinksScreen } from './FormLinks';
 import { useFormLinksText } from '../formLinksText';
 import { RulesScreen } from './Rules';
 import { ApprovalsScreen } from './Approvals';
+import { OldDocumentsScreen } from './OldDocuments';
+import { useMessageText } from '../messageText';
 import { useChangeRequests } from '../rules';
 import { useRulesText } from '../rulesText';
 import { SetupTab } from './Training';
@@ -65,6 +67,7 @@ export function AdminScreen({ me }: { me: Me }) {
   const badStages = (useStageMaps().data || []).filter(stageMapProblem).length;
   const tr = useTrainingT();
   const rules = useRulesText();
+  const old = useMessageText().old;
   const toDecide = (useChangeRequests().data || []).filter((r) => r.canDecide).length;
   return (
     <div className="page">
@@ -80,6 +83,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/settings/stages"><Milestone size={15} /> {stages.nav}{badStages > 0 && <> <Badge tone="warning" title={stages.problems(badStages)}>{badStages}</Badge></>}</NavLink>
         <NavLink to="/settings/automation"><Bot size={15} /> {automation.nav}</NavLink>
         <NavLink to="/settings/form-links"><Link2 size={15} /> {formLinks.nav}</NavLink>
+        <NavLink to="/settings/old-documents"><FileClock size={15} /> {old.nav}</NavLink>
         <NavLink to="/settings/log"><History size={15} /> {t.log}</NavLink>
         <NavLink to="/settings/health"><Activity size={15} /> {t.health}</NavLink>
       </div>
@@ -95,6 +99,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="stages" element={<StageMapsScreen />} />
         <Route path="automation" element={<AutomationScreen />} />
         <Route path="form-links" element={<FormLinksScreen />} />
+        <Route path="old-documents" element={<OldDocumentsScreen />} />
         <Route path="log" element={<Log />} />
         <Route path="health" element={<Health />} />
       </Routes>

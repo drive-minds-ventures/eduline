@@ -277,3 +277,7 @@ export type SchoolPageProgram = Schemas['SchoolPageProgram'];
 export type SchoolRequirements = Schemas['SchoolRequirements'];
 export type SchoolRequirement = Schemas['SchoolRequirement'];
 export type SchoolChange = Schemas['SchoolChange'];
+
+export type ParentConsent = Schemas['ParentConsent'];
+export type StudentStepGroup = Schemas['StudentStepGroup'];
+export type DocumentRetention = Schemas['DocumentRetention'];

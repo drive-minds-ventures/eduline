@@ -40,7 +40,10 @@ import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { SignedInApp } from './SignedInApp';
 import { useTask, isWaitStage } from '../taskText';
-import { turnOf } from '../../shared/turns';
+import { turnOf, type StepWords } from '../../shared/turns';
+import { useOrgSetting } from '../rules';
+import { ResultTalk } from './ResultTalk';
+import { ParentConsentOnCard } from './ParentConsent';
 import { useQuestion } from '../questionText';
 
 export interface Rec {
@@ -60,6 +63,8 @@ export interface Rec {
   /** Bitrix24's number for the record (ours start at 90,000,000); null until Bitrix24 has made it. */
   bitrixId?: number | null;
   unsent?: UnsentChange[];
+  /** A refusal the student hasn't been told of in person yet (ResultTalk). */
+  resultWaits?: boolean;
   comments: { id: number; at: string; authorId: number | null; text: string }[];
   activity: StudentActivity[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
@@ -222,6 +227,8 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       </div>}
       <div className="record-content" hidden={open}>
       <UnsentNotice list={r.unsent} />
+      <ResultTalk r={r} />
+      {enabled && <ParentConsentOnCard et={r.entityTypeId} id={r.id} />}
       {showRequirements && !itemCards && !showsKrCard(r) && <WorkflowRequirements r={r} access={access} />}
       {variant === 'page' ? (
         <div className="record-grid">
@@ -1222,7 +1229,7 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
   const canOpen = !!rec;
   // Whose move it is: the consultant's, someone else's (the school, the accountant), or it has sat too long
   const waitFor = useWaiting();
-  const turn = turnOf(info.stage?.id);
+  const turn = turnOf(info.stage?.id, useOrgSetting<StepWords>('messages.steps', {}));
   const waits = !!rec && live && (turn !== null || isWaitStage(info.stage?.name || '') || !!waitFor(rec));
   const late = d !== null && d >= 7;
   const mood = !live ? (info.stage?.semantics === 'success' ? 'done' : 'failed') : late ? 'late' : waits ? 'wait' : rec?.canEdit ? 'turn' : 'wait';
@@ -1246,6 +1253,7 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
       </button>
       {open && rec && (
         <div className="unistack-body">
+          {!isSelf && <ResultTalk r={rec} />}
           {!simple && <StageTrack r={rec} pipe={pipe} />}
           {rec.canEdit ? <NextStep r={rec} pipe={pipe} guided={simple} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
           {!isSelf && !simple && <div><button className="btn btn-sm btn-ghost" onClick={onOpen}><ExternalLink size={14} />{t.openFull}</button></div>}
