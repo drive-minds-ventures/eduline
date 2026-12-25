@@ -190,7 +190,7 @@ const mn = {
     'page.curriculum.tabs': { title: 'Хэсгүүд', body: 'Түвшингээр нь сонгоно.' },
 
     'page.settings.head': { title: 'Тохиргоо', body: 'Зөвхөн админд: ажилтан, үнэ, автоматжуулалт.' },
-    'page.settings.tabs': { title: 'Хэсгүүд', body: 'Өөр хүнээр харах, туршилтын сурагч, ажилтан, үнэ, сургалт, автоматжуулалт, маягтын холбоос, түүх, төлөв.' },
+    'page.settings.tabs': { title: 'Хэсгүүд', body: 'Өөр хүнээр харах, туршилтын сурагч, ажилтан, үнэ, сургалт, шат, автоматжуулалт, маягтын холбоос, түүх, төлөв.' },
 
     'page.search.box': { title: 'Хайх', body: 'Нэр, утас, имэйлийн хэсгийг бичээд Enter дарна. Хаанаас ч Ctrl K (Mac: ⌘ K) дарж хайна.' },
 
@@ -373,7 +373,7 @@ const en: TourText = {
     'page.curriculum.tabs': { title: 'Sections', body: 'Pick a level.' },
 
     'page.settings.head': { title: 'Settings', body: 'Admins only: staff, prices, automation.' },
-    'page.settings.tabs': { title: 'Sections', body: 'View as, test students, staff, prices, training, automation, form links, log, status.' },
+    'page.settings.tabs': { title: 'Sections', body: 'View as, test students, staff, prices, training, stages, automation, form links, log, status.' },
 
     'page.search.box': { title: 'Search', body: 'Type part of a name, phone or e-mail and press Enter. From anywhere: Ctrl K (⌘ K on a Mac).' },
 

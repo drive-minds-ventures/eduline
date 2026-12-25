@@ -1153,6 +1153,35 @@ components:
         discount: { type: number, description: "% off" }
         updatedBy: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
+    StageMap:
+      type: object
+      description: "Which stage of a deal pipeline means what in the app. ...InUse is the stage the app goes by: the default one when the chosen one is gone from Bitrix24, empty when that is gone too."
+      required: [categoryId, name, stages, consultStage, consultInUse, contractStage, contractInUse, updatedBy, updatedAt]
+      properties:
+        categoryId: { type: integer, enum: [5, 7, 9] }
+        name: { type: string }
+        stages:
+          type: array
+          items:
+            type: object
+            required: [id, name, semantics, students]
+            properties:
+              id: { type: string, example: 'C7:PREPARATION' }
+              name: { type: string }
+              semantics: { type: string, enum: [process, success, failure] }
+              students: { type: [integer, 'null'], description: "App students whose deal is there now; null when our copy of the CRM is off" }
+        consultStage: { type: string, description: "Reaching it tells the student a consultant took them on; waitingForConsultant is true before it" }
+        consultInUse: { type: string }
+        contractStage: { type: string, description: "From here on the contract opens in the app" }
+        contractInUse: { type: string }
+        updatedBy: { type: [string, 'null'], description: "null: never changed, the defaults apply" }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    StageMapInput:
+      type: object
+      required: [consultStage, contractStage]
+      properties:
+        consultStage: { type: string }
+        contractStage: { type: string }
     Automation:
       type: object
       required: [engine, pipelines]
@@ -6305,6 +6334,22 @@ paths:
         '200': { description: Removed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '400': { description: "Mongolia's rows can't be removed" }
         '404': { description: not_found }
+  /admin/v1/crm/stage-maps:
+    get:
+      summary: "Which Bitrix24 stage means what in the app, for each deal pipeline (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: One map per pipeline, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StageMap' } } } } }
+  /admin/v1/crm/stage-maps/{categoryId}:
+    parameters: [{ name: categoryId, in: path, required: true, schema: { type: integer, enum: [5, 7, 9] } }]
+    put:
+      summary: "Change a pipeline's stage map; every student of the pipeline sees it on their next look (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StageMapInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StageMap' } } } }
+        '400': { description: "bad_stage: not an open stage of the pipeline, or a contract stage before the consultation one" }
+        '404': { description: not_found }
   /admin/v1/crm/views:
     get:
       summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it
@@ -7946,7 +7991,7 @@ paths:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
   /v1/journey:
     get:
-      summary: "Not built yet: the 5 steps of the student's group and the current one, from stage_maps"
+      summary: "Not built yet: the 5 steps of the student's group and the current one"
       tags: [journey]
       x-owner: Bel
       responses:
@@ -7961,20 +8006,6 @@ paths:
     parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
     patch:
       summary: "Not built yet: edit a group (editor)"
-      tags: [admin]
-      x-owner: Bel
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-  /admin/v1/groups/{groupID}/stage-map:
-    parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
-    get:
-      summary: "Not built yet: the group's Bitrix24 stage → journey step map"
-      tags: [admin]
-      x-owner: Bel
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-    put:
-      summary: "Not built yet: save the group's stage map (editor)"
       tags: [admin]
       x-owner: Bel
       responses:
@@ -7997,7 +8028,7 @@ paths:
   /admin/v1/bitrix/pipelines/{categoryID}/stages:
     parameters: [{ name: categoryID, in: path, required: true, schema: { type: integer } }]
     get:
-      summary: The stages of one Bitrix24 deal pipeline (for the stage-map editor)
+      summary: The stages of one Bitrix24 deal pipeline
       tags: [admin]
       responses:
         '200': { description: Stages in order, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BitrixStage' } } } } }

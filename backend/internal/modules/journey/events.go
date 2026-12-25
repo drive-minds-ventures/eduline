@@ -16,6 +16,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 /* ───────────── Bitrix events → cache + notifications ───────────── */
@@ -25,7 +26,7 @@ const StageChangedTitle = "Таны өргөдлийн явц шинэчлэгд
 
 // dealPushes: the deal stages a student hears about. Every other deal stage is staff's own sorting (new, "can be
 // registered", call back later, moved to another programme, lost): the stage is saved, but nothing is sent. A stage
-// added in Bitrix24 is silent until it is listed here.
+// added in Bitrix24 is silent until it is listed here, or picked as a consultation or contract stage in the dashboard.
 var dealPushes = map[string]bool{
 	// A consultant took the student on: the app now shows their name.
 	"C5:UC_8O3XVR": true, "C7:PREPARATION": true, "C9:PREPARATION": true,
@@ -159,7 +160,14 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		slog.WarnContext(ctx, "journey: item has no stage", "entityTypeId", et, "id", ev.ID)
 		return nil
 	}
-	title, body, quiet := StageChangedTitle, "", !dealPushes[stage]
+	pushAs := stage
+	if et == 2 && !dealPushes[stage] {
+		// A stage that took the place of the consultation or contract one tells the student the same.
+		if pushAs, err = stagemap.StandsFor(ctx, m.d.DB, stage); err != nil {
+			return err
+		}
+	}
+	title, body, quiet := StageChangedTitle, "", !dealPushes[pushAs]
 	if et != 2 {
 		var shown bool
 		if title, body, quiet, shown = spaPush(stage); !shown {

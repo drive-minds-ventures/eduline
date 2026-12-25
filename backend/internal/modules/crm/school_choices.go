@@ -295,6 +295,8 @@ type choicesCard struct {
 	student *appStudent
 	deal    item // nil when the record has no degree deal
 	dealRef RecordRef
+	// beforeContract: the deal is open and before its contract stage.
+	beforeContract bool
 }
 
 func (m *Module) choicesCard(ctx context.Context, r *http.Request) (*choicesCard, error) {
@@ -314,6 +316,12 @@ func (m *Module) choicesCard(ctx context.Context, r *http.Request) (*choicesCard
 		deal, ref, err := m.pageItem(ctx, 2, info.dealID)
 		if err == nil && (ref.CategoryID == bitrix.PipelineDegreeMN || ref.CategoryID == bitrix.PipelineDegreeKR) {
 			c.deal, c.dealRef = deal, ref
+			p := m.portalNow(ctx, false).Portal
+			contract, err := m.contractStageOf(ctx, p, ref.CategoryID)
+			if err != nil {
+				return nil, err
+			}
+			c.beforeContract = beforeContract(p, ref.CategoryID, contract, str(deal["stageId"]))
 		}
 	}
 	return c, nil
@@ -326,7 +334,7 @@ func (m *Module) choicesBlocked(ctx context.Context, c *choicesCard) string {
 		return choicesNoDeal
 	case !c.info.canEdit || !CanEdit(personaFrom(ctx), c.dealRef):
 		return choicesReadOnly
-	case !beforeContract(m.portalNow(ctx, false).Portal, c.dealRef.CategoryID, str(c.deal["stageId"])):
+	case !c.beforeContract:
 		return choicesContractStage
 	case !m.d.Bitrix.WriteEnabled():
 		return choicesWritesOff
@@ -335,8 +343,7 @@ func (m *Module) choicesBlocked(ctx context.Context, c *choicesCard) string {
 }
 
 // beforeContract: the deal's stage comes before 4.1 Гэрээ байгуулах and is still open.
-func beforeContract(p *Portal, category int, stageID string) bool {
-	contract := bitrix.ContractStage[category]
+func beforeContract(p *Portal, category int, contract, stageID string) bool {
 	pipe := p.PipelineOf(2, category)
 	if pipe == nil || contract == "" {
 		return false

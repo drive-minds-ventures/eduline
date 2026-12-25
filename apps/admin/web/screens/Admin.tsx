@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Link, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -14,6 +14,8 @@ import { PricesScreen } from './Prices';
 import { usePrices } from '../pricesText';
 import { AutomationScreen } from './Automation';
 import { useAutomationText } from '../automationText';
+import { StageMapsScreen, useStageMaps, stageMapProblem } from './StageMaps';
+import { useStageMapsText } from '../stageMapsText';
 import { FormLinksScreen } from './FormLinks';
 import { useFormLinksText } from '../formLinksText';
 import { SetupTab } from './Training';
@@ -31,6 +33,8 @@ export function AdminScreen({ me }: { me: Me }) {
   const prices = usePrices();
   const automation = useAutomationText();
   const formLinks = useFormLinksText();
+  const stages = useStageMapsText();
+  const badStages = (useStageMaps().data || []).filter(stageMapProblem).length;
   const tr = useTrainingT();
   return (
     <div className="page">
@@ -41,6 +45,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/settings/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
         <NavLink to="/settings/prices"><Tag size={15} /> {prices.nav}</NavLink>
         <NavLink to="/settings/training"><GraduationCap size={15} /> {tr.nav}</NavLink>
+        <NavLink to="/settings/stages"><Milestone size={15} /> {stages.nav}{badStages > 0 && <> <Badge tone="warning" title={stages.problems(badStages)}>{badStages}</Badge></>}</NavLink>
         <NavLink to="/settings/automation"><Bot size={15} /> {automation.nav}</NavLink>
         <NavLink to="/settings/form-links"><Link2 size={15} /> {formLinks.nav}</NavLink>
         <NavLink to="/settings/log"><History size={15} /> {t.log}</NavLink>
@@ -53,6 +58,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="staff" element={<Staff />} />
         <Route path="prices" element={<PricesScreen />} />
         <Route path="training" element={<AdminTrainingSettings me={me} />} />
+        <Route path="stages" element={<StageMapsScreen />} />
         <Route path="automation" element={<AutomationScreen />} />
         <Route path="form-links" element={<FormLinksScreen />} />
         <Route path="log" element={<Log />} />

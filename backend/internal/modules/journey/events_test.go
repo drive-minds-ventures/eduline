@@ -494,6 +494,25 @@ func TestInternalDealStageIsSilent(t *testing.T) {
 	}
 }
 
+// A stage picked in Settings → Stages as the contract one tells the student, like the stage it replaced.
+func TestPickedContractStagePushes(t *testing.T) {
+	e := openStages(t)
+	clean := func() { e.Exec(t, `delete from app.stage_maps`) }
+	clean()
+	t.Cleanup(clean)
+	e.Exec(t, `insert into app.stage_maps (category_id, consult_stage, contract_stage, updated_by) values (5, 'C5:UC_8O3XVR', 'C5:UC_NEW_CONTRACT', 'x@example.com')`)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "C5:UC_8O3XVR", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.f.set(deal, contact, "C5:UC_NEW_CONTRACT", created, time.Now())
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("%d pushes, want 1", n)
+	}
+}
+
 func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	e := openStages(t)
 	ctx := context.Background()

@@ -17,6 +17,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/payaccount"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // paymentOut: where to transfer the fee while there is no online payment (QPay). Staff match the transfer by its
@@ -140,7 +141,11 @@ func (m *Module) contractDeal(ctx context.Context, s student) (map[string]any, i
 	if err != nil {
 		return nil, 0, err
 	}
-	if !bitrix.ContractOpen(category, stages, fmt.Sprint(deal["stageId"])) {
+	at, err := stagemap.For(ctx, m.d.DB, category, stagemap.In(stages))
+	if err != nil {
+		return nil, 0, err
+	}
+	if !bitrix.ContractOpen(at.Contract, stages, fmt.Sprint(deal["stageId"])) {
 		return nil, 0, nil
 	}
 	return deal, category, nil

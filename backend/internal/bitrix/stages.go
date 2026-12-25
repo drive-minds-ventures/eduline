@@ -68,12 +68,11 @@ func DealStagesFrom(ctx context.Context, r Reader, category int) ([]Stage, error
 	return out, nil
 }
 
-// ContractOpen: the deal is at its pipeline's ContractStage or past it (in the pipeline's stage order, won
-// included), so the student's contract step is open. Staff sometimes move a deal past 4.1 without stopping there;
+// ContractOpen: the deal is at contract, its pipeline's contract stage (platform/stagemap; "" = it has none), or past it
+// (in the pipeline's stage order, won included), so the student's contract step is open. Staff sometimes move a deal past 4.1 without stopping there;
 // that counts too. A failure stage never does.
-func ContractOpen(category int, stages []Stage, stageID string) bool {
-	contract, ok := ContractStage[category]
-	if !ok {
+func ContractOpen(contract string, stages []Stage, stageID string) bool {
+	if contract == "" {
 		return false
 	}
 	at := -1
@@ -88,11 +87,10 @@ func ContractOpen(category int, stages []Stage, stageID string) bool {
 	return false
 }
 
-// BeforeConsultation: the deal is still on the road before its pipeline's ConsultStage (new registration,
-// no consultant working on it yet). Failure and success stages are never "before".
-func BeforeConsultation(category int, road []Stage, index int) bool {
-	consult, ok := ConsultStage[category]
-	if !ok || index < 0 {
+// BeforeConsultation: the deal is still on the road before consult, its pipeline's consultation stage
+// (platform/stagemap; "" = it has none): a new registration, no consultant working on it yet. Failure and success stages are never "before".
+func BeforeConsultation(consult string, road []Stage, index int) bool {
+	if consult == "" || index < 0 {
 		return false
 	}
 	for i, s := range road {

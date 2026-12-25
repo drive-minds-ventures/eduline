@@ -207,9 +207,14 @@ func fieldValue(it item, code string) any {
 
 // missingFor: empty fields that must be filled before moving the item to stageID.
 func missingFor(p *Portal, et int, it item, stageID string) []string {
+	return missingOf(p, et, it, p.RequiredAt(et, int(num(it["categoryId"])), stageID))
+}
+
+// missingOf: the fields among codes that are still empty.
+func missingOf(p *Portal, et int, it item, codes []string) []string {
 	defs := p.Fields[strconv.Itoa(et)]
 	var out []string
-	for _, code := range p.RequiredAt(et, int(num(it["categoryId"])), stageID) {
+	for _, code := range codes {
 		typ := systemTypes[code]
 		if d := defs[code]; d != nil {
 			typ = d.Type

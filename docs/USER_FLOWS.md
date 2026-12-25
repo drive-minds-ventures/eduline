@@ -26,6 +26,13 @@ To confirm a contract the dashboard asks staff for: D4 term, year, consultant, f
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
 
+**When a stage is replaced in Bitrix24.** The app goes by stage IDs, so a new stage in place of "2. Зөвлөгөө" or "4.1" is
+unknown to it. An admin picks the new one in the dashboard, Тохиргоо → Шат: from then on it sends
+the same push, opens the contract there and asks staff for the contract's details. Until then the app goes by the usual stage if it
+still exists. If the contract one doesn't, nobody can sign, and Тохиргоо → Шат shows a warning. A
+renamed stage needs nothing. Making the contract file, its e-mails, the invoice and the fee step still go by the stage IDs
+in the code: replacing 4.1 or 4.2 needs a developer too.
+
 ### Who the app links to a card
 
 - A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such
@@ -199,7 +206,7 @@ move only changes what the app shows. `TestWhichStagesPush` lists all the silent
 | Сургалт | Exam, level finished | A and B waiting or active, left |
 
 The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
-stage in Bitrix24 is silent until it is added.
+stage in Bitrix24 is silent until it is added, or picked as the consultation or contract stage in Тохиргоо → Шат.
 
 ## 3. Key dates (Чухал огноо)
 

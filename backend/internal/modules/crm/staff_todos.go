@@ -10,6 +10,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // To-dos the app itself gives staff (app.staff_todos, the list on the dashboard's home page, with a pop-up while it is
@@ -119,10 +120,8 @@ func todoDoneBySource(ctx context.Context, tx pgx.Tx, source, by string) error {
 // however it was moved: the dashboard (writes.go) and Bitrix24's events (journey/events.go) both call it. A signature
 // newer than the move stays: Bitrix24 may not know yet that the deal is at its contract stage.
 func CloseSignedTodos(ctx context.Context, tx pgx.Tx, deal int64, stageID string, moved time.Time, by string) error {
-	for _, stage := range bitrix.ContractStage {
-		if stage == stageID {
-			return nil
-		}
+	if at, err := stagemap.IsContract(ctx, tx, stageID); err != nil || at {
+		return err
 	}
 	_, err := tx.Exec(ctx, `update app.staff_todos set done_at = now(), done_by = $2
 		where entity_type_id = 2 and item_id = $1 and source like $3 and created_at <= $4 and done_at is null`, deal, by, signedTodo+"%", moved)

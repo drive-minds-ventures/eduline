@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // Step 5 of the sync plan, the contract: at stage 4.1 Bitrix24's robots 349 (C7) and 413 (C9) put the registration
@@ -18,8 +20,24 @@ import (
 // The academy (C3, СУРГАЛТ) is the same step at ТӨЛБӨР НЭХЭМЖЛЭХ: robot 555 puts the chosen class's monthly fee on
 // the deal, generates the contract (template 63) and e-mails it. Its smart invoice stays the robot's.
 
-// contractStages: the deal stage at which the contract is made (4.1 ГЭРЭЭ).
+// contractStages: the deal stage at which our app makes the contract in a robot's place (4.1 ГЭРЭЭ). The robot, the
+// e-mails and the confirmation link hang on these stages, so they don't follow Settings → Stages; where a contract opens
+// and what it needs first do (contractStageOf).
 var contractStages = map[int]string{3: "C3:UC_OQQN2T", 5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
+
+// contractStageOf: the pipeline's contract stage as the app goes by it (platform/stagemap), "" when it has none. The
+// academy's, where nothing opens in the app, is always its invoice stage.
+func (m *Module) contractStageOf(ctx context.Context, p *Portal, category int) (string, error) {
+	if category == bitrix.PipelineCourse {
+		return contractStages[category], nil
+	}
+	pipe := p.PipelineOf(2, category)
+	if pipe == nil {
+		return "", nil
+	}
+	at, err := stagemap.For(ctx, m.d.DB, category, func(id string) bool { return pipe.stage(id) != nil })
+	return at.Contract, err
+}
 
 // contractStageID: stageID is a deal pipeline's contract stage.
 func contractStageID(stageID string) bool {

@@ -72,24 +72,24 @@ func contractFieldsOf(cat int) []contractField {
 	return out
 }
 
-// contractAhead: a deal at stage from hasn't had its contract yet; a closed one that is reopened needs it again.
+// contractAhead: a deal at stage from hasn't had its contract yet (contract: the pipeline's contract stage, contractStageOf); a closed one that is reopened needs it again.
 // Not beforeContract (school_choices.go), which has no academy.
-func contractAhead(p *Portal, cat int, from string) bool {
+func contractAhead(p *Portal, cat int, contractID, from string) bool {
 	pipe := p.PipelineOf(2, cat)
 	if pipe == nil {
 		return false
 	}
-	at, contract := pipe.stage(from), pipe.stage(contractStages[cat])
+	at, contract := pipe.stage(from), pipe.stage(contractID)
 	return at != nil && contract != nil && (at.Semantics == "failure" || (at.Semantics == "process" && at.Sort < contract.Sort))
 }
 
 // entersContract: a move that brings a deal to its contract stage or past it. Deals already there aren't stopped.
-func entersContract(p *Portal, et int, it item, stageID string) bool {
+func entersContract(p *Portal, et int, it item, contractID, stageID string) bool {
 	cat := int(num(it["categoryId"]))
-	if et != 2 || contractStages[cat] == "" || !contractAhead(p, cat, str(it["stageId"])) {
+	if et != 2 || contractID == "" || !contractAhead(p, cat, contractID, str(it["stageId"])) {
 		return false
 	}
-	to, c := p.PipelineOf(2, cat).stage(stageID), p.PipelineOf(2, cat).stage(contractStages[cat])
+	to, c := p.PipelineOf(2, cat).stage(stageID), p.PipelineOf(2, cat).stage(contractID)
 	return to != nil && to.Semantics != "failure" && to.Sort >= c.Sort
 }
 
@@ -509,7 +509,11 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 		}
 		seen[cat] = true
 		stage := pipe.stage(str(deal["stageId"]))
-		open := stage != nil && stage.Semantics == "process" && contractAhead(p, cat, stage.ID)
+		contract, err := m.contractStageOf(ctx, p, cat)
+		if err != nil {
+			return nil, err
+		}
+		open := stage != nil && stage.Semantics == "process" && contractAhead(p, cat, contract, stage.ID)
 		if !open && !slices.Contains(kept, contractForms[cat]) {
 			continue
 		}
@@ -538,7 +542,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 			}
 			ask.form.Fields = append(ask.form.Fields, q)
 		}
-		if next := NextStage(pipe, str(deal["stageId"])); open && next != nil && next.ID == contractStages[cat] {
+		if next := NextStage(pipe, str(deal["stageId"])); open && next != nil && next.ID == contract {
 			ask.due = missing
 		}
 		out = append(out, ask)
@@ -624,13 +628,17 @@ func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	contract, err := m.contractStageOf(ctx, p, ref.CategoryID)
+	if err != nil {
+		return err
+	}
 	out := struct {
 		StageID     string              `json:"stageId"` // the pipeline's contract stage, "" when it has none
 		FormKey     string              `json:"formKey"`
 		Fields      []contractInfoField `json:"fields"`
 		Stops       []contractStop      `json:"stops"`
 		CanOverride bool                `json:"canOverride"`
-	}{contractStages[ref.CategoryID], contractForms[ref.CategoryID], []contractInfoField{}, stops, IsManager(personaFrom(ctx))}
+	}{contract, contractForms[ref.CategoryID], []contractInfoField{}, stops, IsManager(personaFrom(ctx))}
 	for _, f := range contractFieldsOf(ref.CategoryID) {
 		if f.Code == "" { // the deal's own fields are on the stage card already
 			x := contractInfoField{Key: f.Key, Label: f.Label, Options: []string{}, Filled: got[f.Key] != "", Locked: locked(f)}
