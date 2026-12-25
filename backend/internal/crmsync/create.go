@@ -47,7 +47,10 @@ func (s *Sync) Create(ctx context.Context, et int, fields, find map[string]any, 
 	if _, err := tx.Exec(ctx, `insert into app.crm_ids (own_id, entity_type_id) values ($1, $2)`, id, et); err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	// Bitrix returns updates to the second. A fractional local updated_at
+	// would reject the first webhook if the record changed in that same second.
+	created := time.Now().UTC().Truncate(time.Second)
+	now := created.Format(time.RFC3339)
 	rec := cloneMap(fields)
 	if upperFields(et) {
 		rec["ID"], rec["DATE_CREATE"], rec["DATE_MODIFY"] = strconv.FormatInt(id, 10), now, now
@@ -60,7 +63,7 @@ func (s *Sync) Create(ctx context.Context, et int, fields, find map[string]any, 
 		}
 	}
 	if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at, synced_at)
-		values ($1, $2, $3, '[]', now(), now())`, et, id, rec); err != nil {
+		values ($1, $2, $3, '[]', $4, now())`, et, id, rec, created); err != nil {
 		return 0, err
 	}
 	student := c.ContactID

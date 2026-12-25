@@ -195,6 +195,18 @@ func testJourneyBilling(t *testing.T, mode string) {
 					}
 				}
 				call(t, e, admin, "POST", "/qpay/"+id+"/bank", oldReceipt, 404)
+				// Retired notices are suppressed. Only the replacement gets a fresh week.
+				for _, invoice := range []string{id, list.Invoices[0].ID} {
+					e.Exec(t, `update app.qpay_invoices set created_at=now()-interval '169 hours' where id=$1`, invoice)
+					e.Exec(t, `update app.jobs set run_at='1998-01-01' where kind='finance.invoice.remind' and payload=to_jsonb($1::text)`, invoice)
+					if ok, err := e.Deps.Jobs.RunOnce(ctx); !ok || err != nil {
+						t.Fatal(ok, err)
+					}
+					var n int
+					if err := e.Pool.QueryRow(ctx, `select count(*) from app.notifications where data->>'invoiceId'=$1 and data->>'event'='invoice.week'`, invoice).Scan(&n); err != nil || (invoice == id && n != 0) || (invoice != id && n != 1) {
+						t.Fatal("reissue reminder", n, err)
+					}
+				}
 				id = list.Invoices[0].ID
 			}
 			if mode == "mock" && tc.cat == 7 && tc.stage == "C7:EXECUTING" {

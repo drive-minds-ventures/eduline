@@ -55,6 +55,7 @@ type DealSignal struct {
 }
 
 type Module struct {
+	notif    invoiceNotifier
 	training TrainingActivation
 	d        *deps.Deps
 	feed     ContractFeed
@@ -62,9 +63,10 @@ type Module struct {
 }
 
 // New builds the module; feed reads the contracts Bitrix24 shows as signed (bonuses are paid on them).
-func New(d *deps.Deps, feed ContractFeed, training TrainingActivation) *Module {
-	m := &Module{d: d, feed: feed, now: time.Now, training: training}
+func New(d *deps.Deps, feed ContractFeed, training TrainingActivation, notif invoiceNotifier) *Module {
+	m := &Module{notif: notif, d: d, feed: feed, now: time.Now, training: training}
 	d.Jobs.Handle(advanceJob, m.advance)
+	d.Jobs.Handle(reminderJob, m.remindInvoice)
 	m.registerFeeSync()
 	return m
 }
