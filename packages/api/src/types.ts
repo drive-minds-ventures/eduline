@@ -292,3 +292,14 @@ export type SchoolInfoRow = Schemas['SchoolInfoRow'];
 export type SchoolInfo = Schemas['SchoolInfo'];
 export type SchoolInfoSection = Schemas['SchoolInfoSection'];
 export type SchoolImportChange = Schemas['SchoolImportChange'];
+
+// After the contract, on the dashboard (/admin/v1/crm/journey, services, translations, paper-batches, arrivals)
+export type StudentJourney = Schemas['StudentJourney'];
+export type StudentService = Schemas['StudentService'];
+export type StudentServiceInput = Schemas['StudentServiceInput'];
+export type PickupRun = Schemas['PickupRun'];
+export type TranslationRow = Schemas['TranslationRow'];
+export type PaperItem = Schemas['PaperItem'];
+export type PaperBatch = Schemas['PaperBatch'];
+export type KoreaTerm = Schemas['KoreaTerm'];
+export type JourneyAlert = Schemas['JourneyAlert'];

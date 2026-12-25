@@ -13,7 +13,7 @@ export type Waiting = 'fee' | 'docs';
 export function waitingOn(r: { entityTypeId: number; categoryId: number; stageId: string }): Waiting | null {
   for (const team of TEAMS) {
     if (team.workspace !== 'payments' && team.workspace !== 'documents') continue;
-    const hit = team.scopes.some((s) => s.entityTypeId === r.entityTypeId && s.categoryId === r.categoryId && (!s.stages || s.stages.includes(r.stageId)));
+    const hit = team.scopes.some((s) => s.access === 'edit' && s.entityTypeId === r.entityTypeId && s.categoryId === r.categoryId && (!s.stages || s.stages.includes(r.stageId)));
     if (hit) return team.workspace === 'payments' ? 'fee' : 'docs';
   }
   return null;

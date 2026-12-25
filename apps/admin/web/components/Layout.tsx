@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, MessagesSquare, Building2,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, MessagesSquare, Building2, Package, PlaneLanding,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -45,6 +45,8 @@ import { useTeamChatLive, useTeamChatUnread } from '../teamChat';
 import { useTeamChatT } from '../teamChatText';
 import { useUni } from '../uniText';
 import { useSchoolInfoT } from '../schoolInfoText';
+import { seesArrivals, seesPapers } from '../journey';
+import { useJT } from '../journeyText';
 import { seesUni } from '../uni';
 import { TourHost, tourCtx } from './Tour';
 
@@ -89,6 +91,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   useTeamChatLive(ownView, alerts.on);
   const teamChatUnread = useTeamChatUnread(ownView);
   const ux = useUX();
+  const jt = useJT();
   const uni = useUni();
   const schoolInfo = useSchoolInfoT();
   const cal = useCal();
@@ -242,6 +245,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                   </>
                 )}
                 {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
+                {team && ['docs', 'd2mn', 'd2kr'].includes(team.id) && seesPapers(me.persona) && <NavLink to="/shipping" title={jt.shipTitle}><Package size={18} />{jt.shipNav}</NavLink>}
+                {team && ['d2mn', 'd4mn', 'd2kr', 'fr', 'mgmt'].includes(team.id) && seesArrivals(me.persona) && <NavLink to="/arrivals" title={jt.arrTitle}><PlaneLanding size={18} />{jt.arrNav}</NavLink>}
                 {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
                 {!seesUni(me) && me.persona.teams.includes('d4mn') && <NavLink to="/schools" title={schoolInfo.nav}><School size={18} />{schoolInfo.navShort}</NavLink>}
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}

@@ -30,6 +30,7 @@ import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard, useExtras } from './Stu
 import { FEE_STAGES, FeePanel } from './FeeStatus';
 import { DiscountBand, DiscountClosed } from './Discount';
 import { DISCOUNT, useDiscountDoor } from '../discount';
+import { JourneyBlock } from './Journey';
 import { RegistrationInfo } from './RegistrationInfo';
 import { RefundPanel } from './RefundPanel';
 import { fileStaysHere } from '../../shared/sensitive';
@@ -219,6 +220,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
+        <JourneyBlock r={r} />
       </section>
       <RefZone r={r} me={me}
         map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
@@ -268,6 +270,7 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
         <ZoneHead requirements={requirements} />
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
+        <JourneyBlock r={r} />
       </section>
       <RefZone r={r} me={me} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
     </>

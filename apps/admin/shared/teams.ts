@@ -154,10 +154,12 @@ export const TEAMS: Team[] = [
       // D2 Korea 1. МОНГОЛ: documents collected in Mongolia and sent to Seoul. Bitrix24 makes user 53 the owner on
       // entry; the SUCCESS robot gives Seoul (user 1233) a task and dates the 27 item.
       ...sp(SP.D2_KR, [33]),
-      ...sp(SP.D2_MN, [25], 'edit', ['DT1046_25:UC_DGBEVJ', 'DT1046_25:UC_67QD00']), // 1.1 материал → "Материал бүрэн" (111); 1.2.2 → "шууданд илгээсэн" + date (115)
-      ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:NEW']),                         // 2.1 визийн материал → "Материал бүрэн" (135)
-      ...sp(SP.D4, [19], 'edit', ['DT1042_19:UC_RSS1BZ']),                      // 1.1 материал → "Материал бүрэн" (35)
-      ...sp(SP.D4, [21], 'edit', ['DT1042_21:NEW']),                            // 2.1 визийн материал → "бүрэн" (51)
+      // D2 Mongolia and D4: the consultant checks the papers, applies online and scans (the maps and the owner, Dec 2026).
+      // This team translates and posts, so it sees the students at those steps but moves none of them.
+      ...sp(SP.D2_MN, [25], 'read', ['DT1046_25:UC_DGBEVJ', 'DT1046_25:UC_67QD00']),
+      ...sp(SP.D2_MN, [31], 'read', ['DT1046_31:NEW']),
+      ...sp(SP.D4, [19], 'read', ['DT1042_19:UC_RSS1BZ']),
+      ...sp(SP.D4, [21], 'read', ['DT1042_21:NEW']),
     ],
     sensitive: ['identity', 'immigration'],
     roles: ['staff', 'manager'],

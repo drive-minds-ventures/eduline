@@ -160,8 +160,6 @@ var robotScenarios = []robotScenario{
 		want: []string{"set UF_CRM_9_1790892467346 = 2177"}},
 	{stage: "DT1042_43:UC_95DQXS", name: "needs attention",
 		want: []string{"to-do for [5]: Анхаарах шаардлагатай оюутан: test robots. Оюута"}},
-	{stage: "DT1042_43:UC_B2PLD6", name: "a degree deal", with: map[string]any{"UF_CRM_9_1787655637": "611", "UF_CRM_9_1790892350930": "2163"},
-		want: []string{"new 2 item \"Бат Тест - Эдүлайн оюутан\""}},
 	{stage: "DT1042_47:NEW", name: "new number",
 		want: []string{"to-do for [5]: Солонгос дугаар: test robots. Оюутан Солонгос д"}},
 	{stage: "DT1042_47:SUCCESS", name: "the number is in", with: map[string]any{"UF_CRM_9_KR_NUMBER": "010-1234-5678"},
@@ -555,9 +553,9 @@ func TestEveryRobotStage(t *testing.T) {
 	if bad := get[string](t, l.s.env, `select coalesce(string_agg(email_key || ' ' || status, ', '), '') from app.crm_emails where status <> 'sent'`); bad != "" {
 		t.Errorf("not sent: %s", bad)
 	}
-	// Where the robots' new records went: a college student's and a doctorate's ЭДҮЛАЙН ОЮУТНУУД items, and the degree
-	// deal (the step log has only their titles).
-	for et, want := range map[int][]string{1068: {"DT1068_61:NEW", "DT1068_67:NEW"}, 2: {"C9:UC_GUHVWY"}} {
+	// Where the robots' new records went: a college student's and a doctorate's ЭДҮЛАЙН ОЮУТНУУД items (the step
+	// log has only their titles), and no degree deal: staff make that one (crm/flow_to_d2.go).
+	for et, want := range map[int][]string{1068: {"DT1068_61:NEW", "DT1068_67:NEW"}, 2: {}} {
 		var list struct {
 			Items []map[string]any `json:"items"`
 		}

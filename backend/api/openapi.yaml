@@ -27,6 +27,151 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    StudentService:
+      type: object
+      required: [id, entityTypeId, itemId, categoryId, contactId, kind, status, amount, currency, onDate, note, receipt, confirmedAt, confirmedBy, paidOutOn, paidOutBy, flightNo, arrivesAt, airport, area, runId, free]
+      properties:
+        id: { type: string, format: uuid }
+        entityTypeId: { type: integer }
+        itemId: { type: integer }
+        categoryId: { type: integer }
+        contactId: { type: integer }
+        kind: { type: string, enum: [course, flight, pickup, refund, visa_seoul, app_fee, other] }
+        status: { type: string, enum: [wanted, doing, done, cancelled] }
+        amount: { type: [number, 'null'], description: null also when this person may not see money }
+        currency: { type: string, enum: [KRW, MNT] }
+        onDate: { type: [string, 'null'], format: date }
+        note: { type: string }
+        receipt: { type: [string, 'null'], description: The kept file's name }
+        confirmedAt: { type: [string, 'null'], format: date-time }
+        confirmedBy: { type: string }
+        paidOutOn: { type: [string, 'null'], format: date }
+        paidOutBy: { type: string }
+        flightNo: { type: string }
+        arrivesAt: { type: [string, 'null'], format: date-time }
+        airport: { type: string }
+        area: { type: string, enum: ['', seoul, gyeonggi, other] }
+        runId: { type: [string, 'null'] }
+        free: { type: boolean, description: A pick-up the D4 contract includes }
+        student: { type: string }
+    StudentServiceInput:
+      type: object
+      properties:
+        entityTypeId: { type: integer, description: Only when adding }
+        itemId: { type: integer, description: Only when adding }
+        kind: { type: string, enum: [course, flight, pickup, refund, visa_seoul, app_fee, other], description: Only when adding }
+        status: { type: string, enum: [wanted, doing, done, cancelled] }
+        amount: { type: number, minimum: 0 }
+        clearAmount: { type: boolean }
+        currency: { type: string, enum: [KRW, MNT] }
+        onDate: { type: string }
+        note: { type: string }
+        flightNo: { type: string }
+        arrivesAt: { type: string, description: "RFC 3339; empty clears it" }
+        airport: { type: string }
+        area: { type: string, enum: ['', seoul, gyeonggi, other] }
+    PickupRun:
+      type: object
+      required: [id, going, driver, driverPhone, cost, currency, note, decidedBy, decidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        going: { type: boolean }
+        driver: { type: string }
+        driverPhone: { type: string }
+        cost: { type: [number, 'null'] }
+        currency: { type: string }
+        note: { type: string }
+        decidedBy: { type: string }
+        decidedAt: { type: string, format: date-time }
+    TranslationRow:
+      type: object
+      required: [dealId, categoryId, student, contactId, assignedById, status, note, since, canEdit, opens]
+      properties:
+        opens: { type: [object, 'null'], description: The card this person may open, required: [entityTypeId, id], properties: { entityTypeId: { type: integer }, id: { type: integer } } }
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string }
+        contactId: { type: integer }
+        assignedById: { type: [integer, 'null'] }
+        status: { type: string }
+        note: { type: string }
+        since: { type: [string, 'null'], format: date-time }
+        canEdit: { type: boolean }
+    PaperItem:
+      type: object
+      required: [entityTypeId, itemId, contactId, student, school, schoolKorean, address, phone, forwardedOn, forwardNote, translation, ready]
+      properties:
+        entityTypeId: { type: integer }
+        itemId: { type: integer }
+        contactId: { type: [integer, 'null'] }
+        student: { type: string }
+        school: { type: string }
+        schoolKorean: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        forwardedOn: { type: [string, 'null'], format: date }
+        forwardNote: { type: string }
+        translation: { type: string }
+        ready: { type: boolean }
+    PaperBatch:
+      type: object
+      required: [id, carrier, tracking, sentOn, note, sentBy, receivedOn, receivedBy, items]
+      properties:
+        id: { type: string, format: uuid }
+        carrier: { type: string }
+        tracking: { type: string }
+        sentOn: { type: string, format: date }
+        note: { type: string }
+        sentBy: { type: string }
+        receivedOn: { type: [string, 'null'], format: date }
+        receivedBy: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/PaperItem' } }
+    KoreaTerm:
+      type: object
+      required: [term, attendance, passed, grade, note, level, contactedAt]
+      properties:
+        term: { type: integer }
+        attendance: { type: [number, 'null'] }
+        passed: { type: [boolean, 'null'] }
+        grade: { type: string }
+        note: { type: string }
+        level: { type: string, enum: ['', warn, urgent, legal] }
+        contactedAt: { type: [string, 'null'], format: date-time }
+    JourneyAlert:
+      type: object
+      required: [kind, entityTypeId, id, student, contactId, assignedById, daysLeft, until]
+      properties:
+        kind: { type: string, enum: [fee_year, attendance] }
+        entityTypeId: { type: integer }
+        id: { type: integer }
+        student: { type: string }
+        contactId: { type: integer }
+        assignedById: { type: [integer, 'null'] }
+        daysLeft: { type: integer, description: "fee_year: below zero, it has run out" }
+        until: { type: string }
+        term: { type: integer }
+        attendance: { type: number }
+        level: { type: string, enum: [warn, urgent, legal] }
+        legal: { type: number }
+    StudentJourney:
+      type: object
+      required: [canEdit, canConfirm, ownStudent, canPay, canArrivals, money, dealId, own, canEditDeal, fee, batch, services, terms, limits, degreeDeal]
+      properties:
+        canEdit: { type: boolean }
+        canConfirm: { type: array, items: { type: string }, description: The currencies whose service money this person confirms }
+        ownStudent: { type: boolean }
+        canPay: { type: boolean }
+        canArrivals: { type: boolean }
+        money: { type: boolean, description: May see amounts }
+        dealId: { type: integer }
+        own: { type: object, additionalProperties: { type: string } }
+        canEditDeal: { type: boolean }
+        fee: { type: [object, 'null'], required: [contractOn, until, daysLeft, warn], properties: { contractOn: { type: string }, until: { type: string }, daysLeft: { type: integer }, warn: { type: boolean } } }
+        batch: { type: [object, 'null'], required: [sentOn, carrier, tracking, receivedOn, forwardedOn], properties: { sentOn: { type: string }, carrier: { type: string }, tracking: { type: string }, receivedOn: { type: [string, 'null'] }, forwardedOn: { type: [string, 'null'] } } }
+        services: { type: array, items: { $ref: '#/components/schemas/StudentService' } }
+        terms: { type: array, items: { $ref: '#/components/schemas/KoreaTerm' } }
+        limits: { type: [object, 'null'], required: [warn, urgent, legal], properties: { warn: { type: number }, urgent: { type: number }, legal: { type: number } } }
+        degreeDeal: { type: integer, description: "The student's D2 Korea deal, 0 when there is none" }
     SheetPriceList:
       type: object
       required: [prices, fees, rules]
@@ -6967,6 +7112,242 @@ paths:
         '200': { description: Every value the deal has now, content: { application/json: { schema: { type: object, required: [ok, own], properties: { ok: { type: boolean }, own: { type: object, additionalProperties: { type: string } } } } } } }
         '400': { description: bad_field or bad_value }
         '403': { description: forbidden }
+  /admin/v1/crm/journey/{et}/{id}:
+    get:
+      summary: "What the dashboard keeps beside a student after the contract, for the card: the deal's own columns, services, the parcel to Seoul, D4 terms in Korea, and the registration fee's year"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, description: "2, 1042, 1046 or 1050", schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: The student's journey, content: { application/json: { schema: { $ref: '#/components/schemas/StudentJourney' } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/journey-alerts:
+    get:
+      summary: "Students to act on: a registration fee whose year is about to run out, and D4 attendance under the warning whose family nobody has told"
+      tags: [admin, crm]
+      parameters:
+        - { name: team, in: query, required: true, schema: { type: string, enum: [d2mn, d4mn] } }
+        - { name: mine, in: query, description: "1: only the person's own students", schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: The students, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/JourneyAlert' } } } } }
+  /admin/v1/crm/services:
+    get:
+      summary: "Service money waiting for this person: amounts to confirm (accounting, by currency) and application fees to send to the university (directors and managers)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The two lists, content: { application/json: { schema: { type: object, required: [confirm, pay], properties: { confirm: { type: array, items: { $ref: '#/components/schemas/StudentService' } }, pay: { type: array, items: { $ref: '#/components/schemas/StudentService' } } } } } } }
+    post:
+      summary: "Add a service beside the contract to a student's card. None of it counts as a contract fee"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StudentServiceInput' } } } }
+      responses:
+        '200': { description: The service, content: { application/json: { schema: { $ref: '#/components/schemas/StudentService' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+        '409': { description: "exists: this student has one already" }
+  /admin/v1/crm/services/{sid}:
+    patch:
+      summary: "Change a service; fields left out stay. The amount can't change once accounting confirmed it"
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StudentServiceInput' } } } }
+      responses:
+        '200': { description: The service, content: { application/json: { schema: { $ref: '#/components/schemas/StudentService' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+        '409': { description: confirmed or exists }
+  /admin/v1/crm/services/{sid}/confirm:
+    post:
+      summary: "Accounting saw the money, or takes that back with a reason. Nobody confirms their own student's"
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [confirmed], properties: { confirmed: { type: boolean }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: The service, content: { application/json: { schema: { $ref: '#/components/schemas/StudentService' } } } }
+        '400': { description: reason_required or no_amount }
+        '403': { description: forbidden }
+        '409': { description: paid_out }
+  /admin/v1/crm/services/{sid}/paid-out:
+    post:
+      summary: "The university got its application fee on this date (directors and managers); an empty date takes it back"
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [date], properties: { date: { type: string } } } } } }
+      responses:
+        '200': { description: The service, content: { application/json: { schema: { $ref: '#/components/schemas/StudentService' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+  /admin/v1/crm/services/{sid}/receipt:
+    parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: The receipt kept with a service (the people of the card, and who handles the money)
+      tags: [admin, crm]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+    post:
+      summary: Keep a receipt with a service; a new one replaces it
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        '200': { description: The service, content: { application/json: { schema: { $ref: '#/components/schemas/StudentService' } } } }
+        '403': { description: forbidden }
+        '503': { description: Private storage unavailable }
+  /admin/v1/crm/arrivals:
+    get:
+      summary: "Students who asked for a pick-up, grouped by when they land, with the decision on each car"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: The groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups, noFlight, canDecide, enough, hours]
+                properties:
+                  groups: { type: array, items: { type: object, required: [run, students], properties: { run: { oneOf: [{ $ref: '#/components/schemas/PickupRun' }, { type: 'null' }] }, students: { type: array, items: { $ref: '#/components/schemas/StudentService' } } } } }
+                  noFlight: { type: array, items: { $ref: '#/components/schemas/StudentService' } }
+                  canDecide: { type: boolean }
+                  enough: { type: number, description: How many students together are worth a car (a setting) }
+                  hours: { type: number, description: Landings within this many hours are one group (a setting) }
+        '403': { description: forbidden }
+  /admin/v1/crm/arrivals/runs:
+    post:
+      summary: "A car goes for these students, or it doesn't, and who drives; with id the decision is changed"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [services, going]
+              properties:
+                id: { type: string }
+                services: { type: array, items: { type: string, format: uuid } }
+                going: { type: boolean }
+                driver: { type: string }
+                driverPhone: { type: string }
+                cost: { type: [number, 'null'] }
+                currency: { type: string, enum: [KRW, MNT] }
+                note: { type: string }
+      responses:
+        '200': { description: Decided, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: string } } } } } }
+        '403': { description: forbidden }
+        '409': { description: changed }
+  /admin/v1/crm/arrivals/runs/{sid}:
+    delete:
+      summary: Take the decision back; the students wait again
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+  /admin/v1/crm/translations:
+    get:
+      summary: "Students handed over for translation, by the five statuses the Seoul sheet uses, and (for the documents team) those gathering papers whom nobody handed over"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The two lists, content: { application/json: { schema: { type: object, required: [rows, notGiven], properties: { rows: { type: array, items: { $ref: '#/components/schemas/TranslationRow' } }, notGiven: { type: array, items: { $ref: '#/components/schemas/TranslationRow' } } } } } } }
+  /admin/v1/crm/translations/{id}:
+    patch:
+      summary: "Set a deal's translation status or note; an empty status takes the student off the list. The student's 1050/33 card follows forward"
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, description: The deal, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: ['', met, waiting, doing, ready, sent] }, note: { type: string } } } } } }
+      responses:
+        '200': { description: "Saved; stagesMoved false: the Bitrix24 card has to be moved by hand", content: { application/json: { schema: { type: object, required: [ok, stagesMoved], properties: { ok: { type: boolean }, stagesMoved: { type: boolean } } } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+  /admin/v1/crm/paper-batches:
+    get:
+      summary: "Papers ready to leave Ulaanbaatar and the parcels on their way to, or at, the Seoul office"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The papers, content: { application/json: { schema: { type: object, required: [open, batches, canSend, canReceive], properties: { open: { type: array, items: { $ref: '#/components/schemas/PaperItem' } }, batches: { type: array, items: { $ref: '#/components/schemas/PaperBatch' } }, canSend: { type: boolean }, canReceive: { type: boolean } } } } } }
+        '403': { description: forbidden }
+    post:
+      summary: "Send these students' papers to the Seoul office in one parcel; their cards move on"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { type: object, required: [entityTypeId, itemId], properties: { entityTypeId: { type: integer }, itemId: { type: integer } } } }
+                carrier: { type: string }
+                tracking: { type: string }
+                sentOn: { type: string, format: date }
+                note: { type: string }
+      responses:
+        '200': { description: "Sent; notMoved: students whose Bitrix24 card has to be moved by hand", content: { application/json: { schema: { type: object, required: [ok, id, notMoved], properties: { ok: { type: boolean }, id: { type: string }, notMoved: { type: array, items: { type: string } } } } } } }
+        '403': { description: forbidden }
+        '409': { description: changed }
+        '503': { description: writes_off }
+  /admin/v1/crm/paper-batches/{sid}/received:
+    post:
+      summary: "The Seoul office has the parcel (Seoul only); an empty date takes it back while nothing was sent on"
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [date], properties: { date: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '409': { description: changed }
+  /admin/v1/crm/paper-batches/{sid}/forward:
+    post:
+      summary: "One university's papers went on from Seoul (Seoul only); an empty date takes it back"
+      tags: [admin, crm]
+      parameters: [{ name: sid, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [school, date], properties: { school: { type: string }, date: { type: string }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '409': { description: changed }
+  /admin/v1/crm/terms/{id}/{term}:
+    put:
+      summary: "A D4 student's term in Korea as it should be (terms 1-4 also go to Bitrix24). Saying whether they passed moves the card to the next term"
+      tags: [admin, crm]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: term, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 8 } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { attendance: { type: [number, 'null'], minimum: 0, maximum: 100 }, passed: { type: [boolean, 'null'] }, grade: { type: string }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [ok, bitrixSaved], properties: { ok: { type: boolean }, bitrixSaved: { type: boolean } } } } } }
+        '400': { description: bad_value or bad_stage }
+        '403': { description: forbidden }
+  /admin/v1/crm/terms/{id}/{term}/contacted:
+    post:
+      summary: The student and the family were told about the attendance; the warning goes until the figure changes
+      tags: [admin, crm]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: term, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 8 } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/flow/d4/{id}/to-d2:
+    post:
+      summary: "A D4 student in Korea goes on to a degree: the D2 Korea deal is made, once. A student who has one gets that one's id (existing)"
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, description: The 1042 card, schema: { type: integer } }]
+      responses:
+        '200': { description: The deal, content: { application/json: { schema: { type: object, required: [ok, dealId, existing], properties: { ok: { type: boolean }, dealId: { type: integer }, existing: { type: boolean } } } } } }
+        '400': { description: bad_stage }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
       summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at, studentId, signerName, contractName}: its contract signed in the app (contractName only when the student typed another name than the contract prints). Admissions fields the persona may not see are left out"
@@ -7176,8 +7557,9 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/flow/kr/followups:
     get:
-      summary: "Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates"
+      summary: "Follow-ups: the contact-later list with dates and, for Seoul, confirmed students whose every application ended with no school (decisions)"
       tags: [admin, crm]
+      parameters: [{ name: pipeline, in: query, description: "9 (Seoul, when left out), 7 (D2 Mongolia) or 5 (D4)", schema: { type: integer, enum: [5, 7, 9] } }]
       responses:
         '200': { description: Follow-ups, content: { application/json: { schema: { type: object, required: [decisions, later], properties: { decisions: { type: array, items: { type: object, additionalProperties: true } }, later: { type: array, items: { type: object, additionalProperties: true } } } } } } }
   /admin/v1/crm/flow/requirements/{et}/{id}:

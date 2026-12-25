@@ -33,6 +33,8 @@ export const ENTRY = 'OWN_ENTRY';
 export const CODE = 'OWN_CODE', CANCEL = 'OWN_CANCEL', CANCEL_ON = 'OWN_CANCEL_DATE', CANCEL_WHY = 'OWN_CANCEL_WHY';
 export const SIGNED_ON = 'OWN_SIGNED', NUMBER = 'OWN_CONTRACT_NO', HOW_SIGNED = 'OWN_HOW', LANG = 'OWN_LANG', AGENCY = 'OWN_AGENCY';
 export const TRANSLATE = 'OWN_TRANSLATE', TR_STATUS = 'OWN_TR_STATUS', TR_NOTE = 'OWN_TR_NOTE', HIDE = 'OWN_HIDE', ACCOUNT = 'OWN_ACCOUNT', LINK = 'OWN_LINK';
+/** After the contract, D2 Mongolia and D4: what the consultant follows that Bitrix24 has no field for. */
+export const ESSAY = 'OWN_ESSAY', EMBASSY = 'OWN_EMBASSY', NOTARY = 'OWN_NOTARY', EXTRA = 'OWN_EXTRA', EXTRA_OK = 'OWN_EXTRA_OK';
 
 /** The Seoul team keeps the money per student and school, not per student. The 6th line is for a payment that belongs
  *  to no school (a visa change, say). */
@@ -95,12 +97,22 @@ export const OWN_FIELDS: OwnField[] = [
   { code: LINK, type: 'string', name: l('Линк', 'Link', 'LINK') },
   { code: HIDE, type: 'boolean', manager: true, name: l('Хүснэгтээс нуух', 'Leave out of the sheet', '시트에서 숨김') },
   ...SLOTS.map((n): OwnField => ({ code: `OWN_ROUND_${n}`, type: 'enumeration', options: ROUNDS, name: l(`${n}-р сургуулийн ээлж`, `Round, university ${n}`, `${n}지망 차수`) })),
+  ...SLOTS.map((n): OwnField => ({ code: `OWN_SCHOLAR_${n}`, type: 'string', name: l(`${n}-р сургуулийн тэтгэлэг %`, `Scholarship %, university ${n}`, `${n}지망 장학금 %`) })),
+  { code: ESSAY, type: 'enumeration', name: l('Эссэ', 'Essay', '에세이'), options: [
+    { id: 'writing', name: l('Сурагч бичиж байна', 'Student is writing', '학생 작성 중') }, { id: 'checking', name: l('Бид засаж байна', 'We are correcting', '교정 중') }, { id: 'done', name: l('Бэлэн', 'Ready', '완료') }] },
+  { code: EMBASSY, type: 'enumeration', name: l('Элчингийн анкет', 'Embassy form', '대사관 신청서'), options: [
+    { id: 'filling', name: l('Бөглөж байна', 'Being filled in', '작성 중') }, { id: 'checked', name: l('Шалгасан', 'Checked', '확인함') }, { id: 'given', name: l('Өгсөн', 'Handed in', '제출함') }] },
+  { code: NOTARY, type: 'enumeration', name: l('Нотариат', 'Notary', '공증'), options: [
+    { id: 'needed', name: l('Хийлгэх хэрэгтэй', 'Needed', '필요') }, { id: 'done', name: l('Хийлгэсэн', 'Done', '완료') }, { id: 'no', name: l('Хэрэггүй', 'Not needed', '불필요') }] },
+  { code: EXTRA, type: 'string', name: l('Нэмэлт материал', 'Extra papers', '추가 서류') },
+  { code: EXTRA_OK, type: 'boolean', name: l('Нэмэлт материал ирсэн', 'Extra papers are in', '추가 서류 받음') },
   ...LINES.flatMap(moneyLine),
 ];
 
 /** On a university item these stand for the deal's value of the item's own school slot. */
 export const PER_SCHOOL: Record<string, L> = {
   OWN_ROUND: l('Ээлж', 'Round', '차수'), OWN_EXAM_FEE: l('Шалгалтын хураамж', 'Exam fee', '전형료'),
+  OWN_SCHOLAR: l('Тэтгэлэг %', 'Scholarship %', '장학금 %'),
 };
 
 const BY_CODE = new Map(OWN_FIELDS.map((f) => [f.code, f]));

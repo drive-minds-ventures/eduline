@@ -43,6 +43,10 @@ import { TeamChatScreen } from './screens/TeamChat';
 import { UniversitiesScreen } from './screens/Universities';
 import { SchoolScreen, SchoolsScreen } from './screens/SchoolInfo';
 import { seesUni } from './uni';
+import { DocumentsHome } from './screens/Documents';
+import { ShippingScreen } from './screens/Shipping';
+import { ArrivalsScreen } from './screens/Arrivals';
+import { seesArrivals, seesPapers } from './journey';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
 
@@ -91,6 +95,7 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
     : isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} />
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
+      : home === 'documents' ? <DocumentsHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
   return (
     <ActiveTeam.Provider value={team}>
@@ -108,6 +113,8 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         {seesUni(me) && <Route path="/universities" element={<UniversitiesScreen me={me} />} />}
         <Route path="/schools" element={<SchoolsScreen />} />
         <Route path="/schools/:id" element={<SchoolScreen me={me} />} />
+        {seesPapers(me.persona) && <Route path="/shipping" element={<ShippingScreen />} />}
+        {seesArrivals(me.persona) && <Route path="/arrivals" element={<ArrivalsScreen />} />}
         <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={`${team.id}:spa`} phase="spa" me={me} team={team} />} />}
