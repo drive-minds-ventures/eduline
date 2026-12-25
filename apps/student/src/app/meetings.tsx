@@ -15,7 +15,7 @@ import { Avatar, Button, Card, Screen, ScreenHeader, Text, TextField } from '@/u
 const ERRORS: Record<string, string> = {
   slot_taken: 'Энэ цаг дөнгөж сая захиалагдсан байна. Өөр цаг сонгоно уу.',
   meeting_exists: 'Танд аль хэдийн уулзалт байна. Өөр цаг авах бол эхлээд түүнийг цуцлаарай.',
-  no_consultant: 'Танд зөвлөх хараахан хуваарилагдаагүй байна.',
+  no_consultant: 'Одоогоор аппаар цаг захиалах боломжгүй байна. Чатаар бичээрэй.',
 };
 
 const message = (e: unknown) => (e instanceof ApiError && ERRORS[e.code]) || 'Хүсэлт амжилтгүй боллоо. Дахин оролдоно уу.';
@@ -68,7 +68,7 @@ export default function MeetingsScreen() {
 
   const next = meetings.data?.meetings[0];
   const consultant = slots.data?.consultant;
-  // The consultant may have no calendar here: then the deal still says who they are.
+  // A consultant without an active dashboard account has no calendar to book in: the deal still says who they are.
   const status = useApplicationStatus((s) => (s.userId === user?.id ? s.data : null));
   const named = status?.linked ? status.deal.consultant?.name : undefined;
   const minutes = slots.data?.slotMinutes ?? 30;
@@ -107,9 +107,9 @@ export default function MeetingsScreen() {
       ) : slots.error ? (
         <Text color="danger">{slots.error}</Text>
       ) : !consultant && named ? (
-        <Empty title={`Таны зөвлөх: ${named}`} body="Уулзах цагаа зөвлөхтэйгөө чатаар тохироорой." chat />
+        <Empty title={`Таны зөвлөх: ${named}`} body="Энэ зөвлөхийн цагийг аппаар захиалах боломжгүй байна. Чатаар бичээд уулзах цагаа тохироорой." chat />
       ) : !consultant ? (
-        <Empty title="Зөвлөх хараахан хуваарилагдаагүй" body="Зөвлөх тань хуваарилагдмагц энд уулзах цагаа захиална." />
+        <Empty title="Зөвлөх хараахан хуваарилагдаагүй" body="Зөвлөх тань хуваарилагдмагц энд уулзах цагаа захиална. Одоо асуух зүйл байвал чатаар бичээрэй, манай баг хариулна." chat />
       ) : !days.length ? (
         <Empty title="Одоогоор сул цаг алга" body="Зөвлөхтэйгөө чатаар холбогдож тохирох цагаа асуугаарай." chat />
       ) : (
