@@ -33,15 +33,6 @@ var registrationDates = []struct {
 	{"resultAt", "Хариу гарах өдөр", []string{"DT1050_27:UC_658QFR", "DT1046_25:UC_EP0QW9"}},
 }
 
-// propertyStages: where the student makes the property pledge contract at the office (documents/property.go lists the
-// papers for it).
-var propertyStages = []string{"DT1042_19:UC_JJ0W19", "DT1042_21:UC_41LF8J", "DT1046_25:UC_BKCXGD"}
-
-const propertyHow = "Өмчлөгч өөрөө эсвэл итгэмжлэгдсэн төлөөлөгч нь оффис дээр ирж байгуулна. Өдрөө зөвлөхтэйгөө тохироорой."
-
-// AtPropertyStage: the application waits for the property papers and contract.
-func AtPropertyStage(stageID string) bool { return slices.Contains(propertyStages, stageID) }
-
 func inRegistration(stageID string) bool {
 	return slices.ContainsFunc(registrationPipelines, func(p string) bool { return strings.HasPrefix(stageID, p) })
 }
@@ -134,9 +125,6 @@ type appDetail struct {
 // step is about it.
 func stepDetails(p *Portal, stageID string, reg map[string]string, now time.Time) []appDetail {
 	out := []appDetail{}
-	if AtPropertyStage(stageID) {
-		return append(out, appDetail{"Гэрээ", propertyHow})
-	}
 	if s := p.StageOf(stageID); !inRegistration(stageID) || s == nil || s.Semantics != "process" {
 		return out
 	}

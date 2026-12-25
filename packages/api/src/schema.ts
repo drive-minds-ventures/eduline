@@ -21860,7 +21860,7 @@ export interface components {
             /** @description entityTypeId:id of every item of this university: the document box group ids */
             items: string[];
             movedAt: string | null;
-            /** @description What the student should know at this step, one line each (the interview date, the registration number, where the property contract is made) */
+            /** @description What the student should know at this step, one line each (the interview date, the registration number) */
             details?: {
                 /** @example Ярилцлага */
                 label: string;

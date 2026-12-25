@@ -20,7 +20,6 @@ func TestRegistrationDates(t *testing.T) {
 		{"no exam date yet", "DT1050_27:UC_O5ALGL", nil, []appDetail{{"Шалгалт", "өдрийг зөвлөх тань удахгүй оруулна"}}},
 		{"D2 Mongolia's interview", "DT1046_25:CLIENT", nil, []appDetail{{"Ярилцлага", "өдрийг зөвлөх тань удахгүй оруулна"}}},
 		{"a failed application", "DT1050_27:FAIL", reg, []appDetail{}},
-		{"property pledge", "DT1042_21:UC_41LF8J", nil, []appDetail{{"Гэрээ", propertyHow}}},
 		{"another pipeline", "DT1042_19:CLIENT", reg, []appDetail{}},
 	} {
 		if got := stepDetails(Snapshot(), c.stage, c.reg, now); !reflect.DeepEqual(got, c.want) {
@@ -40,7 +39,7 @@ func TestRegistrationDates(t *testing.T) {
 
 // The stages these rules name are on the portal.
 func TestRegistrationStagesExist(t *testing.T) {
-	stages := append([]string{}, propertyStages...)
+	var stages []string
 	for _, d := range registrationDates {
 		stages = append(stages, d.stages...)
 	}

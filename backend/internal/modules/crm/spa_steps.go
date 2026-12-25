@@ -93,8 +93,9 @@ var SPAProcesses = []SPAProcess{
 			st("UC_T9JOE9", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_4C7R12", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 			st("UC_SA20MK", you("Сургалтын төлбөр төлөх", pay)),
-			st("UC_JJ0W19", you("Үл хөдлөх хөрөнгийн бичиг баримт", docs)),
-			st("UC_IVPHZN", quiet(us("Үл хөдлөх хөрөнгийг баталгаажуулж байна"))),
+			// The property pledge is made on paper at the office: the app never mentions it.
+			st("UC_JJ0W19", quiet(us("Дотуур байрны бүртгэлд бэлдэж байна"))),
+			st("UC_IVPHZN", quiet(us("Дотуур байрны бүртгэлд бэлдэж байна"))),
 			st("UC_0CK6X6", quiet(us("Дотуур байранд бүртгүүлж байна"))),
 			st("UC_0NQF10", you("Түвшин тогтоох шалгалт өгөх", "")),
 			st("UC_C8L9ZE", you("Дотуур байрны төлбөр төлөх", pay)),
@@ -106,8 +107,8 @@ var SPAProcesses = []SPAProcess{
 		}},
 		{Key: "visa", Title: "Виз", Categories: []int{21}, Steps: []spaStage{
 			st("NEW", you("Визийн бичиг баримт бүрдүүлэх", docs)),
-			st("UC_41LF8J", you("Үл хөдлөх хөрөнгийн гэрээ", docs)),
-			st("CLIENT", quiet(us("Үл хөдлөх хөрөнгийн гэрээг шалгаж байна"))),
+			st("UC_41LF8J", quiet(us("Визийн материал бэлтгэж байна"))),
+			st("CLIENT", quiet(us("Визийн материал бэлтгэж байна"))),
 			st("PREPARATION", you("Зуучлалын хөлс төлөх", pay)),
 			st("UC_DKSYXZ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
 			st("UC_PPYECO", quiet(us("Онгоцны тийз захиалж байна"))),
@@ -131,7 +132,7 @@ var SPAProcesses = []SPAProcess{
 			st("UC_5XGBMF", quiet(us("7-р улирал"))), st("UC_ZRMNIE", quiet(us("8-р улирал"))),
 			st("UC_95DQXS", quiet(us("Суралцаж байна"))), // staff's own flag: the student only sees that they are studying
 		}, Ends: []spaStage{
-			st("SUCCESS", end("Үл хөдлөх хөрөнгө чөлөөлөгдлөө", OutcomeDone)),
+			st("SUCCESS", quiet(end("Хөтөлбөр амжилттай дууслаа", OutcomeDone))),
 			st("FAIL", quiet(end("Монголд буцсан", OutcomeStopped))),
 			st("UC_11GMBR", quiet(end("Хөтөлбөр дууссан", OutcomeStopped))),
 		}},
@@ -147,7 +148,7 @@ var SPAProcesses = []SPAProcess{
 			st("UC_EP0QW9", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_1NFBPZ", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 			st("UC_N5RWDO", you("Сургалтын төлбөр төлөх", pay)),
-			st("UC_BKCXGD", you("Үл хөдлөх хөрөнгийн бичиг баримт", docs)),
+			st("UC_BKCXGD", quiet(us("Дотуур байрны бүртгэлд бэлдэж байна"))),
 			st("UC_3V444Z", quiet(us("Дотуур байранд бүртгүүлж байна"))),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Энэ сургуульд суралцана", OutcomeChosen)),

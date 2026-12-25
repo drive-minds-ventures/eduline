@@ -125,12 +125,11 @@ have a date field the student sees.
 | 1.4 Хариу | Сургуулийн хариу хүлээж байна | School | |
 | 1.4.1 Тэнцсэн | Сургуульд тэнцлээ 🎉 | Eduline | |
 | 1.5 Сургалтын төлбөр | Сургалтын төлбөр төлөх | Student | 📅 gap 1 |
-| 1.6.1 Үл хөдлөх | Үл хөдлөх хөрөнгийн бичиг баримт | Student | 📄 2 |
-| 1.6.2 → 1.7 | Баталгаажуулж байна → Дотуур байранд бүртгүүлж байна | Eduline | |
+| 1.6.1 → 1.6.2 → 1.7 | Дотуур байрны бүртгэлд бэлдэж байна → Дотуур байранд бүртгүүлж байна | Eduline | property, on paper |
 | 1.8 Түвшин | Түвшин тогтоох шалгалт өгөх | Student | 📅 |
 | 1.9 Байрны төлбөр | Дотуур байрны төлбөр төлөх | Student | 📅 gap 1 |
 | Амжилттай → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10, gap 4 |
-| 2.2 → 2.2.1 | Үл хөдлөх хөрөнгийн гэрээ → шалгаж байна | Student → Eduline | 📄 2 |
+| 2.2 → 2.2.1 | Визийн материал бэлтгэж байна | Eduline | property, on paper |
 | 2.3 Зуучлалын хөлс | Зуучлалын хөлс төлөх | Student | gap 1 |
 | 2.4 Виз мэдүүлэх | Виз мэдүүлсэн, хариу хүлээж байна | Embassy | |
 | 2.5 Тийз | Онгоцны тийз захиалж байна | Eduline | |
@@ -149,7 +148,7 @@ have a date field the student sees.
 | 1.4 Ярилцлага | Ярилцлагад орох | Student | 📅 |
 | 1.5 → 1.5.1 | Хариу хүлээж байна → Сургуульд тэнцлээ 🎉 | School → Eduline | |
 | 1.6 Төлбөр | Сургалтын төлбөр төлөх | Student | gap 1 |
-| 1.6.1 Soongsil үл хөдлөх | Үл хөдлөх хөрөнгийн бичиг баримт | Student | 📄 2 |
+| 1.6.1 Soongsil үл хөдлөх | Дотуур байрны бүртгэлд бэлдэж байна | Eduline | property, on paper |
 | 1.7 Байр | Дотуур байранд бүртгүүлж байна | Eduline | |
 | Сонгосон сургууль → **2.1** (robot) | Визийн бичиг баримт бүрдүүлэх | Student | 📄 10, gap 4 |
 | 2.2 | Виз мэдүүлсэн, хариу хүлээж байна | Embassy | |
@@ -184,9 +183,8 @@ the levels on screen** (gap 3).
   separate.
 - At "Онлайн бүртгэлийн мэдээлэл өгөх" (D2, 1.2.1 and 2.2.1) the personal, education, family and language forms are
   due, and the step opens that page.
-- **Property papers.** At the property steps (D4 1.6.1 and 2.2, Soongsil 1.6.1) the student sends the property certificate
-  and the owner's ID card (`documents/property.go`), and the step's button opens those two. Staff type the owner,
-  address and certificate number off them. They stay on our server and never go to Bitrix24.
+- **Property** (D4 1.6.1, 1.6.2, 2.2, 2.2.1, Soongsil 1.6.1, and its release at the end) is a paper process at the office: the
+  app asks for nothing, sends no push and doesn't mention it. Consultants tell the student.
 - **The school's registration** (its number, when it was sent, the interview, exam and result dates) is staff's to fill in, on
   the application's card in the dashboard, under "Сургуулийн бүртгэл". The student sees it on the application's card and
   isn't asked for it (`crm/registration.go`). At an interview or exam step without a date, the card says the consultant will add it.
@@ -202,9 +200,9 @@ move only changes what the app shows. `TestWhichStagesPush` lists all the silent
 | | Pushed | Silent |
 |---|---|---|
 | Before the contract | "2. Зөвлөгөө" (a consultant took them on), contract, fee, БАТАЛГААЖСАН | New, Eduline's own student, "Бүртгэх боломжтой", call back later, moved to another programme, can't register, lost |
-| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, real estate check, papers ready to send, another school chosen, gave up, contract cancelled |
+| School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, property steps, papers ready to send, another school chosen, gave up, contract cancelled |
 | Visa, travel | Student's turn, visa filed, granted or refused, D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, D4 ticket booking, SIM card, gave up, contract cancelled |
-| In Korea | Real estate released | Terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
+| In Korea | | Property released, terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
 | Сургалт | Exam, level finished | A and B waiting or active, left |
 
 The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal

@@ -123,7 +123,7 @@ components:
         movedAt: { type: [string, 'null'] }
         details:
           type: array
-          description: What the student should know at this step, one line each (the interview date, the registration number, where the property contract is made)
+          description: What the student should know at this step, one line each (the interview date, the registration number)
           items: { type: object, required: [label, value], properties: { label: { type: string, example: Ярилцлага }, value: { type: string, example: '1-р сарын 15, 10:30' } } }
     KeyDate:
       type: object
