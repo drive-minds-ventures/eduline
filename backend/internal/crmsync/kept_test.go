@@ -14,7 +14,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
@@ -67,7 +66,7 @@ func openKept(t *testing.T, mode string, opts ...func(*config.Config)) (saver, *
 	t.Helper()
 	s := openSaver(t, mode, opts...)
 	w := &wire{portal: demo.New()}
-	s.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: w})
+	s.Deps.Bitrix = newPortal(w)
 	s.App = server.New(s.Deps, s.Verifier)
 	s.Router = s.App.Router
 	s.sync = crmsync.New(s.Deps)

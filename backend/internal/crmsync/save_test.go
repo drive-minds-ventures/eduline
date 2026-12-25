@@ -12,7 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
@@ -104,7 +103,7 @@ func openSaver(t *testing.T, mode string, more ...func(*config.Config)) saver {
 	base.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs, app.crm_ids, app.form_links, app.form_submissions`)
 	base.Exec(t, `delete from app.audit_log where target like 'crm:%'`) // earlier runs on this database
 	bx := &moody{portal: demo.New()}
-	base.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
+	base.Deps.Bitrix = newPortal(bx)
 	base.Deps.Storage = storage.NewMemory() // contracts made here keep their PDF
 	base.App = server.New(base.Deps, base.Verifier)
 	base.Router = base.App.Router

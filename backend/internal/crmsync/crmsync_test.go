@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -19,6 +21,16 @@ import (
 type env struct {
 	*testutil.Env
 	sync *crmsync.Sync
+}
+
+// newPortal is a client of a made-up portal. It retries at once: when the portal is "down", a test would only sit
+// through the real waits (internal/bitrix/retry_test.go checks those).
+func newPortal(tr http.RoundTripper, more ...func(*bitrix.Options)) *bitrix.Client {
+	o := bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, RetryWait: time.Millisecond, WriteEnabled: true, Transport: tr}
+	for _, f := range more {
+		f(&o)
+	}
+	return bitrix.New(o)
 }
 
 // open runs the API on the demo portal with an empty copy, and imports it.
