@@ -9361,7 +9361,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Keep a value beside a record (exam, materials, admissions, later…); null removes it. Admissions values copy into the deal's Bitrix24 fields where they have one */
+        /** Keep a value beside a record (exam, materials, admissions, later…); null removes it. On a D2 Mongolia application only the school registration (number, sent, exam and result dates) is kept. Admissions values copy into the deal's Bitrix24 fields where they have one */
         put: {
             parameters: {
                 query?: never;
@@ -21923,6 +21923,13 @@ export interface components {
             /** @description entityTypeId:id of every item of this university: the document box group ids */
             items: string[];
             movedAt: string | null;
+            /** @description What the student should know at this step, one line each (the interview date, the registration number) */
+            details?: {
+                /** @example Ярилцлага */
+                label: string;
+                /** @example 1-р сарын 15, 10:30 */
+                value: string;
+            }[];
             /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
             parts?: components["schemas"]["ApplicationPart"][];
         };
@@ -21945,7 +21952,7 @@ export interface components {
         KeyDate: {
             /** @enum {string} */
             kind: "interview" | "payment" | "documents" | "travel" | "class" | "expiry";
-            /** @description The Bitrix24 field name, in Mongolian */
+            /** @description What happens that day, in Mongolian (the Bitrix24 field name, or the school registration date staff filled in) */
             label: string;
             /**
              * Format: date

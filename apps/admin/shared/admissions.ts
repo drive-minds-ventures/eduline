@@ -6,7 +6,7 @@
 // change them here (labels, order, new fields) and the screen follows.
 import type { SensitiveGroup } from './teams';
 
-export type AdmissionsFieldType = 'text' | 'date' | 'select' | 'textarea' | 'email' | 'phone' | 'yesno';
+export type AdmissionsFieldType = 'text' | 'date' | 'datetime' | 'select' | 'textarea' | 'email' | 'phone' | 'yesno';
 export interface L { mn: string; en: string; ko: string }
 export interface AdmissionsField {
   key: string;
@@ -115,8 +115,8 @@ export const ADMISSIONS: AdmissionsSection[] = [
       f('portalPassword', l('Портал нууц үг', 'Portal password', '포털 비밀번호'), 'text', { half: true, perItem: true, sensitive: 'credentials' }),
       f('applicationNo', l('Бүртгэлийн / шалгалтын дугаар', 'Application / exam number', '수험번호'), 'text', { half: true, perItem: true }),
       f('appliedAt', l('Бүртгэл илгээсэн огноо', 'Submitted on', '접수일'), 'date', { half: true, perItem: true }),
-      f('interviewAt', l('Ярилцлагын огноо', 'Interview date', '면접일'), 'date', { half: true, perItem: true }),
-      f('examAt', l('Шалгалтын огноо', 'Exam date', '시험일'), 'date', { half: true, perItem: true }),
+      f('interviewAt', l('Ярилцлагын огноо', 'Interview date', '면접일'), 'datetime', { half: true, perItem: true }),
+      f('examAt', l('Шалгалтын огноо', 'Exam date', '시험일'), 'datetime', { half: true, perItem: true }),
       f('resultAt', l('Хариу гарах огноо', 'Result date', '합격 발표일'), 'date', { half: true, perItem: true }),
       f('portalNote', l('Тэмдэглэл', 'Notes', '메모'), 'textarea', { perItem: true }),
     ],

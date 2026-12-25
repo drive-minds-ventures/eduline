@@ -139,7 +139,7 @@ export function ApplicationRow({ a, title, track, forParent = false }: { a: Appl
   // The online registration waits for the forms on the same page, whatever papers are missing.
   const forms = !forParent && a.action === 'documents' && a.waitingOn === 'you';
   const toDocs = (missing > 0 || forms) && !muted && !pay;
-  if (a.parts?.length) return <SideBySideRow parts={a.parts} title={title} forParent={forParent} />;
+  if (a.parts?.length) return <SideBySideRow a={a} parts={a.parts} title={title} forParent={forParent} />;
   return (
     <Pressable
       accessibilityRole={toDocs || pay ? 'button' : undefined}
@@ -156,17 +156,27 @@ export function ApplicationRow({ a, title, track, forParent = false }: { a: Appl
       <Text variant="caption" color="textMuted">
         {a.step}
       </Text>
+      {!muted && <Details a={a} />}
       {pay && <Text variant="bodyLgStrong" color="primary">Төлбөр харах ›</Text>}
       {toDocs && <DocsLink missing={missing} />}
     </Pressable>
   );
 }
 
+/** The registration number and the interview, exam and result dates, as staff filled them in. */
+function Details({ a }: { a: Application }) {
+  return a.details?.map((d) => (
+    <Text key={d.label} variant="small" color="primary">
+      {d.label}: {d.value}
+    </Text>
+  ));
+}
+
 /**
  * University from Korea: a school's two records run at once, Mongolia's papers and the application. Each says its own
  * step and whose turn it is, so "papers complete" on one never hides what is still to do on the other.
  */
-function SideBySideRow({ parts, title, forParent }: { parts: ApplicationPart[]; title: string; forParent: boolean }) {
+function SideBySideRow({ a, parts, title, forParent }: { a: Application; parts: ApplicationPart[]; title: string; forParent: boolean }) {
   // The school's yes comes first; else Mongolia's papers, as they start first.
   const good = (p: ApplicationPart) => Number(p.outcome === 'accepted' || p.outcome === 'chosen');
   const news = [...parts].sort((x, y) => good(y) - good(x));
@@ -180,6 +190,7 @@ function SideBySideRow({ parts, title, forParent }: { parts: ApplicationPart[]; 
       {news.map((p) => (
         <PartLine key={p.key} p={p} forParent={forParent} />
       ))}
+      <Details a={a} />
     </View>
   );
 }
