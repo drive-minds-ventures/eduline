@@ -25,6 +25,11 @@ export const useUniMissing = (me: Me) => useQuery({
 
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const sameApplicant = (a: UniRow, b: UniRow) => (a.studentId ? a.studentId === b.studentId : !b.studentId && a.name === b.name && a.birthDate === b.birthDate) && same(a.school, b.school);
+/** A student with two applications to one university: what tells this one apart ("2-р ээлж · Хууль"). Empty for the others. */
+export const whichApplication = (rows: UniRow[], r: UniRow, rounds: Record<string, string>) => (rows.some((o) => o.key !== r.key && sameApplicant(o, r))
+  ? [rounds[r.values.round], r.values.major].filter(Boolean).join(' · ') || r.key.split('-')[1] : '');
+
 export interface Counts { applied: number; accepted: number; enrol: number; visa: number; final: number; missing: number }
 export const countUni = (rows: UniRow[]): Counts => {
   const n = (f: (r: UniRow) => boolean) => rows.filter(f).length;

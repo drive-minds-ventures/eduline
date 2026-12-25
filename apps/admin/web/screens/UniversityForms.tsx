@@ -68,12 +68,13 @@ export function EditRow({ row, me, staff, schools, all, onClose }: { row: UniRow
   const [more, setMore] = useState(false);
   const [view, setView] = useState<'answers' | 'student' | 'school' | 'remove'>('answers');
   const [school, setSchool] = useState('');
+  const [again, setAgain] = useState<Values>({});
   const corrects = editsAll(me.persona);
   const isLocked = (f: string) => !row.canEdit || (row.locked.includes(f) && !corrects);
   const markOf = (f: string) => (row.corrected.includes(f) ? x.corrected : row.locked.includes(f) ? x.fromCard : undefined);
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== (row.values[k] || '')));
   const save = useUniSave(() => api.patch(`${U}/rows/${row.key}`, { fields: changed }), () => { toast(x.saved); onClose(); });
-  const add = useUniSave(() => api.post(`${U}/students/${row.studentId}/applications`, { school, intake: row.intake }), () => { toast(x.added(school)); onClose(); });
+  const add = useUniSave(() => api.post(`${U}/students/${row.studentId}/applications`, { school, intake: row.intake, fields: again }), () => { toast(x.added(school)); onClose(); });
   const remove = useUniSave(() => api.del(`${U}/applications/${row.key.slice(4)}`), () => { toast(x.removed); onClose(); });
   const back = <button className="btn" onClick={() => setView('answers')}>{x.p.back}</button>;
   const title = `${row.name} · ${row.school || x.noSchool}`;
@@ -81,8 +82,11 @@ export function EditRow({ row, me, staff, schools, all, onClose }: { row: UniRow
   if (view === 'student') return <EditStudent id={row.studentId} name={row.name} staff={staff} all={all} me={me} onClose={() => setView('answers')} />;
   if (view === 'school') {
     return (
-      <Modal title={x.anotherSchool} onClose={onClose} size="sm" footer={<>{back}<button className="btn btn-primary" disabled={!school.trim() || add.isPending} onClick={() => add.mutate(undefined)}>{x.save}</button></>}>
-        <div className="stack"><p className="muted">{row.name}</p><SchoolPicker school={school} setSchool={setSchool} schools={schools} />{!!add.error && <ErrorBox error={add.error} />}</div>
+      <Modal title={x.anotherSchool} onClose={onClose} size="sm" footer={<>{back}<button className="btn btn-primary" disabled={!school.trim() || add.isPending || (same(school, row.school) && !again.round && !again.major?.trim())} onClick={() => add.mutate(undefined)}>{x.save}</button></>}>
+        <div className="stack"><p className="muted">{row.name}</p><SchoolPicker school={school} setSchool={setSchool} schools={schools} />
+          {same(school, row.school) && <Callout>{x.sameSchool}</Callout>}
+          <div className="form-grid">{['round', 'major'].map((f) => <Field key={f} field={f} values={again} set={setAgain} />)}</div>
+          {!!add.error && <ErrorBox error={add.error} />}</div>
       </Modal>
     );
   }

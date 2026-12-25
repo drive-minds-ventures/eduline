@@ -2,12 +2,13 @@
 // university). First every university (or consultant) with its counts, then one list. What a student's card says comes
 // in locked; the blanks are filled in here, one question at a time if people like. Windows: UniversityForms.tsx.
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, ClipboardPaste, FileSpreadsheet, Lock, UserPlus } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ChevronLeft, ChevronRight, ClipboardPaste, FileSpreadsheet, Lock, School, UserPlus } from 'lucide-react';
 import type { UniRow } from '@eduline/api';
 import type { Me } from '../lib';
 import { useT } from '../i18n';
-import { countUni, groupUni, same, sectionsOf, useUniLists, type Counts } from '../uni';
+import { countUni, groupUni, same, whichApplication, sectionsOf, useUniLists, type Counts } from '../uni';
+import { useSchoolInfoT } from '../schoolInfoText';
 import { intakeName, nationName, useUni, type UniText } from '../uniText';
 import { Badge, Callout, Card, EmptyState, ErrorBox, PageHeader, Segmented, Skeleton, Stat, useMode } from '../components/ui';
 import { AskMissing, EditRow, ExcelList, PasteRows, StudentForm } from './UniversityForms';
@@ -18,6 +19,7 @@ const ANSWER_TONE: Record<string, 'success' | 'danger' | 'warning' | 'neutral'> 
 
 export function UniversitiesScreen({ me }: { me: Me }) {
   const x = useUni();
+  const si = useSchoolInfoT();
   const [params, setParams] = useSearchParams();
   const intake = params.has('intake') ? params.get('intake')! : null;
   const by = params.get('by') === 'person' ? 'person' : 'school';
@@ -63,7 +65,7 @@ export function UniversitiesScreen({ me }: { me: Me }) {
       {!rows.length ? <Card><EmptyState title={x.empty}>{x.emptyText}</EmptyState></Card>
         : open === null ? (
           <>
-            {d.all && <div><Segmented value={by} onChange={(v) => go({ by: v === 'person' ? 'person' : null })} options={[{ value: 'school', label: x.bySchool }, { value: 'person', label: x.byPerson }]} /></div>}
+            <div className="xbar">{d.all && <Segmented value={by} onChange={(v) => go({ by: v === 'person' ? 'person' : null })} options={[{ value: 'school', label: x.bySchool }, { value: 'person', label: x.byPerson }]} />}<Link className="link-btn" to="/schools"><School size={15} />{si.nav}</Link></div>
             <Groups groups={groupUni(rows, (r) => keyOf(r).toLowerCase()).map((g) => ({ ...g, key: keyOf(g.rows[0]), name: nameOf(g.rows[0]) }))} by={by} x={x}
               sheets={d.sheets} onOpen={(k) => go({ open: k })} />
           </>
@@ -148,6 +150,7 @@ function List({ rows, me, all, staff, schools, intake, by, x }: {
     ? sectionsOf(shown).map((s) => ({ key: s.key, rows: s.rows, title: [x.o.degree[s.degree] || x.noDegree, x.o.round[s.round]].filter(Boolean).join(' · ') }))
     : groupUni(shown, (r) => r.school.toLowerCase()).map((g) => ({ ...g, title: g.rows[0].school || x.noSchool })).sort((a, b) => a.title.localeCompare(b.title));
   const cols = advanced ? ADVANCED : SIMPLE;
+  const which = (r: UniRow) => whichApplication(rows, r, x.o.round);
   const showPerson = all && by === 'school';
   const current = editing ? rows.find((r) => r.key === editing) : undefined;
   const canExcel = by === 'school' && !!rows[0]?.school && rows.some((r) => r.canEdit) && !!intake;
@@ -179,6 +182,7 @@ function List({ rows, me, all, staff, schools, intake, by, x }: {
                   <tr key={r.key} onClick={() => setEditing(r.key)}>
                     <td>
                       <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(r.key); }}><b>{r.name || '—'}</b></button>
+                      {which(r) && <div className="small">{which(r)}</div>}
                       {(r.values.nameKo || r.nationality !== 'MN') && <div className="muted small">{[r.values.nameKo, r.nationality !== 'MN' && nationName(x, r.nationality, lang)].filter(Boolean).join(' · ')}</div>}
                     </td>
                     {showPerson && <td>{r.consultant.name || <span className="muted">{x.nobody}</span>}</td>}
