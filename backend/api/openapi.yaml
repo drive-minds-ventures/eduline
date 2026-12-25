@@ -1678,7 +1678,7 @@ components:
     AdminSchool:
       type: object
       description: A school as the dashboard's school list shows it, hidden ones too.
-      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published]
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published, missing]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
@@ -1690,6 +1690,7 @@ components:
         hasScholarship: { type: boolean }
         hasDorm: { type: boolean }
         published: { type: boolean, description: shown in the app }
+        missing: { type: array, items: { type: string }, description: "what staff haven't filled in for a language centre (openTerm, registration, tuition, hasDorm, dormFee, paymentNote); empty for other schools" }
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).

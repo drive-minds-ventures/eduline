@@ -321,6 +321,9 @@ export function activeFilterCount(f: UniFilters) {
 
 const fieldCategory = (key: string) => getUniFields()[key]?.cat ?? 'other';
 
+/** How many schools the pages belong to: a school's bachelor's and graduate pages share its slug. */
+export const schoolCount = (pages: University[]) => new Set(pages.map((u) => u.slug)).size;
+
 export function filterUniversities(list: University[], f: UniFilters, level: UniLevel, today = todayIso()) {
   const words = f.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return list.filter((u) => {

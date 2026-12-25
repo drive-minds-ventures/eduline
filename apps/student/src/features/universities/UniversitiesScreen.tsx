@@ -12,7 +12,7 @@ import { palette, radius, screen } from '@/theme';
 import { Button, Chip, Icon, IconTile, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 import { UniversityCard } from './components';
-import { activeFilterCount, filterUniversities, fmtDate, levelForDegree, levelOptions, sortOptions, sortUniversities, userTopikLevel } from './logic';
+import { activeFilterCount, filterUniversities, fmtDate, levelForDegree, levelLabel, levelOptions, schoolCount, sortOptions, sortUniversities, userTopikLevel } from './logic';
 
 const PAGE = 15;
 
@@ -54,7 +54,7 @@ export function UniversitiesScreen({ user }: { user: User }) {
         <View style={{ flex: 1 }}>
           <Text variant="h1">Сургуулиуд</Text>
           <Text variant="captionStrong" color="success">
-            {all.length} сургууль · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
+            {schoolCount(all)} сургууль · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
           </Text>
         </View>
         <SavedHeaderButton kinds={['university', 'program']} />
@@ -148,7 +148,7 @@ export function UniversitiesScreen({ user }: { user: User }) {
       </ScrollView>
 
       <Text variant="caption" color="textMuted">
-        {isLoading && all.length === 0 ? 'Ачаалж байна…' : `${results.length} сургууль · Эрэмбэ: ${sortLabel}`}
+        {isLoading && all.length === 0 ? 'Ачаалж байна…' : `${levelLabel[level]} · ${results.length} сургууль · Эрэмбэ: ${sortLabel}`}
       </Text>
 
       {results.slice(0, limit).map((u) => (

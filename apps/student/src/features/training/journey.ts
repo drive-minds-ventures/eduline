@@ -4,7 +4,7 @@ import { BookOpen, ClipboardCheck, FileSignature, FileText, GraduationCap, type 
 
 import type { User } from '@/data/types';
 import { monthDay } from '@/features/account';
-import { formatDateTime } from '@/features/training/logic';
+import { formatDateTime, formatDay } from '@/features/training/logic';
 import type { StepState, TimelineStep } from '@/ui';
 
 export type TrainingJourney = {
@@ -121,7 +121,7 @@ export function deriveTrainingJourney(
     } else if (activeProgress && activeProgress.totalSteps > 0) {
       step5Desc = `${classLabel} · ${activeProgress.completedSteps}/${activeProgress.totalSteps} бүлэг`;
     } else if (activeEnrollment.startsOn) {
-      step5Desc = `${classLabel} · Эхлэх ${activeEnrollment.startsOn}`;
+      step5Desc = `${classLabel} · Эхлэх ${formatDay(activeEnrollment.startsOn)}`;
     } else {
       step5Desc = classLabel;
     }
@@ -195,7 +195,7 @@ export function deriveTrainingJourney(
       title: 'Хичээл эхлэх',
       description: step5Desc,
       state: step5State,
-      meta: activeEnrollment?.startsOn ?? undefined,
+      meta: activeEnrollment?.startsOn?.slice(5).replace('-', '.'),
       action: step5State === 'now' && !readOnly ? { label: 'Миний сургалт', onPress: openChoose } : undefined,
       heroTitle: step5Done ? 'Хөтөлбөр дууссан' : 'Хичээл ба ирц харах',
       heroIcon: GraduationCap,

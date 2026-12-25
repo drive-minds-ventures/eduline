@@ -62,7 +62,7 @@ func TestAppChat(t *testing.T) {
 
 	// The consultant reads (which marks it read) and answers.
 	l := decode[struct{ Items []chatMsg }](t, e.do(t, "GET", msgs, cons, nil), 200)
-	if len(l.Items) != 1 || !l.Items[0].FromStudent || l.Items[0].SenderName == nil || *l.Items[0].SenderName != "Тэмүүжин Бат" {
+	if len(l.Items) != 1 || !l.Items[0].FromStudent || l.Items[0].SenderName == nil || *l.Items[0].SenderName != "Бат Тэмүүжин" {
 		t.Fatalf("messages: %+v", l)
 	}
 	sent := decode[chatMsg](t, e.do(t, "POST", msgs, cons, map[string]string{"body": "Хүлээж авлаа, баярлалаа!"}), 201)

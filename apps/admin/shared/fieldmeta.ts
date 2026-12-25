@@ -122,14 +122,16 @@ export const PICK_RULES: PickRule[] = [
   { et: 1050, codes: ['UF_CRM_13_1786430257'], keep: /хавар|намар/, why: 'D2 KR intake season: spring or autumn' },
 ];
 
-/** The options to offer in a picker. The value the record already holds is always kept, and if a rule would leave
- *  nothing (the list was renamed in Bitrix24), every option is offered. */
-export function pickable<O extends { id: string; value: string }>(options: O[] | undefined, at: FieldAt | undefined, current?: unknown): O[] | undefined {
+/** The options to offer in a picker: no empty lines (ОЮУТНЫ СТАТУС has one in Bitrix24), nor options a rule leaves out.
+ *  The value the record already holds is always kept, and if a rule would leave nothing (the list was renamed in
+ *  Bitrix24), every option is offered. */
+export function pickable<O extends { id: string; value: string }>(all: O[] | undefined, at: FieldAt | undefined, current?: unknown): O[] | undefined {
+  const held = new Set((Array.isArray(current) ? current : [current]).filter((v) => v !== null && v !== undefined && v !== '').map(String));
+  const options = all?.every((o) => o.value.trim()) ? all : all?.filter((o) => o.value.trim() || held.has(o.id));
   if (!options || !at) return options;
   const rules = PICK_RULES.filter((r) => r.et === at.et && r.codes.includes(at.code)
     && (!r.categories || (at.category !== undefined && r.categories.includes(at.category))));
   if (!rules.length) return options;
-  const held = new Set((Array.isArray(current) ? current : [current]).filter((v) => v !== null && v !== undefined && v !== '').map(String));
   const label = (o: O) => o.value.replace(/\s+/g, ' ').trim().toLowerCase();
   const out = options.filter((o) => held.has(o.id) || rules.every((r) => (!r.keep || r.keep.test(label(o))) && (!r.drop || !r.drop.test(label(o)))));
   return out.some((o) => !held.has(o.id)) ? out : options;

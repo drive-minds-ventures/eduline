@@ -197,7 +197,7 @@ func (m *Module) queryStudentMe(ctx context.Context, studentID string) (Training
 }
 
 const placementAssessmentSelect = `
-	select pa.id, pa.student_id, trim(s.first_name || ' ' || s.last_name),
+	select pa.id, pa.student_id, trim(s.last_name || ' ' || s.first_name),
 	       pa.format, pa.method, pa.attempt_id, pta.score, pta.max_score,
 	       pa.status, pa.scheduled_at, pa.test_url,
 	       pa.placed_course_id, pc.level_code, pc.title,

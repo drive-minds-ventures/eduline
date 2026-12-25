@@ -107,8 +107,9 @@ export function missingFor(p: Portal, entityTypeId: number, item: Record<string,
 }
 
 /** Side entrances, not a step after the stage before them: "1.2 Эдүлайн сурагч" is where students already in
- *  Eduline classes start. Next-step guidance skips them. */
-export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY']);
+ *  Eduline classes start; "Анхаарах шаардлагатай" is for a D4 student in Korea with a problem, not what follows the 8th
+ *  term. Next-step guidance skips them. */
+export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY', 'DT1042_43:UC_95DQXS']);
 
 /** The next process stage after the current one, by sort order. `skip` holds stages that don't apply to this item
  *  (shared/schoolOnly.ts); the item's own stage always counts. */

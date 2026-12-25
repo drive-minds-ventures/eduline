@@ -6,7 +6,7 @@ import { api } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { toLocalInput } from '../lib';
+import { shortDate, shortDateTime, shortDay, toLocalInput } from '../lib';
 import { Badge, Callout, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton } from '../components/TrainingConfirm';
@@ -112,7 +112,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
   const fmtRange = (s: ClassSessionItem) => {
     const start = new Date(s.startsAt);
     const end = new Date(s.endsAt);
-    const datePart = start.toLocaleDateString(loc, { month: 'short', day: 'numeric', weekday: 'short' });
+    const datePart = shortDay(s.startsAt, lang);
     const t1 = start.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false });
     const t2 = end.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false });
     return `${datePart} · ${t1}–${t2}`;
@@ -363,7 +363,6 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
   const errText = useTrainingError();
   const qc = useQueryClient();
   const { openStudent } = useOpenTraining();
-  const loc = localeFor(lang);
   const key = ['training', 'attendance-matrix', classId];
 
   const q = useQuery({
@@ -400,10 +399,9 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
             <th className="tr-matrix-sticky">{a.tabPeople}</th>
             <th className="num">%</th>
             {mx.sessions.map((s) => {
-              const dt = new Date(s.startsAt);
-              const label = dt.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' });
+              const label = shortDate(s.startsAt, lang);
               return (
-                <th key={s.id} title={`${s.title} · ${dt.toLocaleString(loc)}`}>
+                <th key={s.id} title={`${s.title} · ${shortDateTime(s.startsAt, lang)}`}>
                   <span>{label}</span>
                 </th>
               );
