@@ -101,7 +101,11 @@ func (m *Module) applications(ctx context.Context, studentID string, payments bo
 	if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
 		return nil, err
 	}
-	return map[string]any{"linked": true, "tracks": buildTracks(found.items), "notices": found.notices}, nil
+	res := map[string]any{"linked": true, "tracks": buildTracks(found.items)}
+	if len(found.notices) > 0 {
+		res["notices"] = found.notices
+	}
+	return res, nil
 }
 
 // spaFound is what a student's smart-process items say.
@@ -113,7 +117,7 @@ type spaFound struct {
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.
 func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (spaFound, error) {
-	out := spaFound{notices: []appNotice{}}
+	var out spaFound
 	cmds := map[string]bitrix.Cmd{}
 	for _, p := range SPAProcesses {
 		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
