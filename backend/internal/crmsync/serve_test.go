@@ -51,11 +51,11 @@ type pair struct {
 	live   *testutil.Env
 }
 
-func openPair(t *testing.T) pair {
+func openPair(t *testing.T, more ...func(*bitrix.Options)) pair {
 	t.Helper()
 	e := open(t)
 	portal := &counted{portal: demo.New()}
-	bx := bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: portal})
+	bx := newPortal(portal, more...)
 	d := *e.Deps
 	d.Bitrix = bx
 	copied := *e.Env
@@ -329,7 +329,7 @@ func (n *noScopeFor) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestForbiddenMethodIsAskedOnce(t *testing.T) {
 	e := open(t)
 	n := &noScopeFor{portal: demo.New(), method: "imopenlines.crm.chat.getLastId"}
-	e.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, Transport: n})
+	e.Deps.Bitrix = newPortal(n)
 	for range 3 {
 		res, err := e.sync.Batch(context.Background(), map[string]bitrix.Cmd{"chat": {Method: n.method, Params: map[string]any{"CRM_ENTITY": 1}}})
 		if err != nil || res.Errors["chat"] != "insufficient_scope" {
