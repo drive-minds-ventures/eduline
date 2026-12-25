@@ -28,6 +28,7 @@ import { todayIn } from '../../shared/dates';
 import { useT } from '../i18n';
 import { usePortal, fieldDef, stageInfo, useLocalState, daysSince, type Me } from '../lib';
 import { useTask, isWaitStage } from '../taskText';
+import { turnOf } from '../../shared/turns';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
@@ -715,7 +716,9 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const plain = useMode().mode === 'simple' && !!onToggle;
   const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
   const days = live ? daysSince(rec.movedTime) : null;
-  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
+  const turn = turnOf(rec.stageId);
+  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : turn !== null || isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
+  const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
 
   const go = async (s: FlowStep) => {
     setBusy(true);
@@ -745,10 +748,10 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
             <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD]) ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
             {!plain && <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>}
           </span>
-          {plain ? (live && <span className={`unistack-dot dot-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>) : <>
+          {plain ? (live && <span className={`unistack-dot dot-${mood}`}>{moodTag}</span>) : <>
           {here >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((here + 1) / steps.length) * 100)}%` }} /></span>}
           {failed ? <Badge tone="danger">{nice(failed.name)}</Badge> : here >= 0 ? <Badge tone={next ? 'brand' : 'success'}>{steps[here].label}</Badge> : null}
-          {live && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+          {live && <span className={`unistack-tag tag-${mood}`}>{moodTag}</span>}
           {days !== null && <span className={`small unistack-days ${mood === 'late' ? 'text-warning' : 'muted'}`}>{t.daysShort(days)}</span>}</>}
         </button>
       )}

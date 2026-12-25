@@ -14,6 +14,7 @@ export function MeetingCard({ user }: { user: User }) {
   useReloadOnFocus(reload);
   if (!user.account || !data) return null;
   const next = data.meetings[0];
+  if (!next && data.canBook === false) return null; // nobody to book with yet: don't invite them to
   return (
     <Card padding={14} onPress={() => router.push('/meetings')} accessibilityLabel="Зөвлөхтэй уулзах">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

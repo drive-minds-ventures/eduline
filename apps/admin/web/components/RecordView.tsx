@@ -36,6 +36,7 @@ import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { SignedInApp } from './SignedInApp';
 import { useTask, isWaitStage } from '../taskText';
+import { turnOf } from '../../shared/turns';
 import { useQuestion } from '../questionText';
 
 export interface Rec {
@@ -1168,9 +1169,11 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
   const canOpen = !!rec;
   // Whose move it is: the consultant's, someone else's (the school, the accountant), or it has sat too long
   const waitFor = useWaiting();
-  const waits = !!rec && live && (isWaitStage(info.stage?.name || '') || !!waitFor(rec));
+  const turn = turnOf(info.stage?.id);
+  const waits = !!rec && live && (turn !== null || isWaitStage(info.stage?.name || '') || !!waitFor(rec));
   const late = d !== null && d >= 7;
   const mood = !live ? (info.stage?.semantics === 'success' ? 'done' : 'failed') : late ? 'late' : waits ? 'wait' : rec?.canEdit ? 'turn' : 'wait';
+  const moodTag = mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : turn === 'student' ? t.studentTag : t.waitTag;
   const steps = pipe ? pipe.stages.filter((x) => x.semantics === 'process') : [];
   const at = steps.findIndex((x) => x.id === info.stage?.id);
   return (
@@ -1182,10 +1185,10 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
           {!simple && <span className="muted small">{[manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId), at >= 0 && t.stepXofY(at + 1, steps.length), isSelf && t.thisRecord].filter(Boolean).join(' · ')}</span>}
           {simple && manySteps && <span className="muted small">{pipelineShort(portal, item.entityTypeId, item.categoryId)}</span>}
         </span>
-        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>)
+        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={moodTag}>{moodTag}</span>)
           : <>{at >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((at + 1) / steps.length) * 100)}%` }} /></span>}
         <StageBadge info={info} />
-        {live && rec && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+        {live && rec && <span className={`unistack-tag tag-${mood}`}>{moodTag}</span>}
         {d !== null && <span className={`small unistack-days ${late ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}</>}
       </button>
       {open && rec && (

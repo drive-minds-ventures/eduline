@@ -198,7 +198,8 @@ type person struct {
 	Name string `json:"name"`
 }
 
-// consultantOf is the staff member who owns the student's deal (from our CRM copy), else the one on their chat.
+// consultantOf is the staff member who owns the student's deal (from our CRM copy), else the one on their chat. nil
+// also when the deal's consultant has no active dashboard account: they have no calendar here to book in.
 func (m *Module) consultantOf(ctx context.Context, student string) (*person, error) {
 	var p person
 	err := m.d.DB.QueryRow(ctx, `
@@ -245,7 +246,11 @@ func (m *Module) myMeetings(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"meetings": out})
+	c, err := m.consultantOf(r.Context(), auth.MustFrom(r.Context()).AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"meetings": out, "canBook": c != nil})
 }
 
 func (m *Module) slots(w http.ResponseWriter, r *http.Request) error {

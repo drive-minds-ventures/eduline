@@ -172,6 +172,7 @@ export type UniversityPage = Schemas['UniversityPage'];
 export type Meeting = Schemas['Meeting'];
 export type KeyDate = Schemas['KeyDate'];
 export type ApplicationTrack = Schemas['ApplicationTrack'];
+export type ApplicationPart = Schemas['ApplicationPart'];
 export type Application = Schemas['Application'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];

@@ -4,9 +4,11 @@ import { useCallback, useState } from 'react';
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { byDay, hhmm, partsOf, span, WEEKDAYS, WEEKDAYS_SHORT, useMyMeetings, zoneLabel, type Meeting, type Slots } from '@/features/meetings/meetings';
+import { useApplicationStatus, useApplicationStatusOnFocus } from '@/features/application/status';
 import { goBack } from '@/features/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
+import { useSession } from '@/state/session';
 import { colors, palette, radius, screen } from '@/theme';
 import { Avatar, Button, Card, Screen, ScreenHeader, Text, TextField } from '@/ui';
 
@@ -30,6 +32,8 @@ const dayLabel = (d: Date) => `${WEEKDAYS[d.getDay()]}, ${d.getMonth() + 1}-р �
 
 /** Уулзалт: pick a day, then a time, and book a meeting with my consultant; or see and cancel the one I have. */
 export default function MeetingsScreen() {
+  const user = useSession((s) => s.user);
+  useApplicationStatusOnFocus(user);
   const meetings = useMyMeetings();
   const slots = useGet<Slots>('/v1/meetings/slots');
   const reloadMeetings = meetings.reload;
@@ -64,6 +68,9 @@ export default function MeetingsScreen() {
 
   const next = meetings.data?.meetings[0];
   const consultant = slots.data?.consultant;
+  // The consultant may have no calendar here: then the deal still says who they are.
+  const status = useApplicationStatus((s) => (s.userId === user?.id ? s.data : null));
+  const named = status?.linked ? status.deal.consultant?.name : undefined;
   const minutes = slots.data?.slotMinutes ?? 30;
   const days = byDay(slots.data?.slots ?? []);
   const day = days.find((d) => d.key === dayKey) ?? days[0];
@@ -99,6 +106,8 @@ export default function MeetingsScreen() {
         <Text color="textMuted">Ачаалж байна…</Text>
       ) : slots.error ? (
         <Text color="danger">{slots.error}</Text>
+      ) : !consultant && named ? (
+        <Empty title={`Таны зөвлөх: ${named}`} body="Уулзах цагаа зөвлөхтэйгөө чатаар тохироорой." chat />
       ) : !consultant ? (
         <Empty title="Зөвлөх хараахан хуваарилагдаагүй" body="Зөвлөх тань хуваарилагдмагц энд уулзах цагаа захиална." />
       ) : !days.length ? (

@@ -3155,6 +3155,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/key-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's interviews, deadlines and flight, as the child sees them on /v1/key-dates (guardian, read-only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dates, soonest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dates: components["schemas"]["KeyDate"][];
+                        };
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/guardian/children/{studentID}/contract": {
         parameters: {
             query?: never;
@@ -3416,6 +3477,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             meetings: components["schemas"]["Meeting"][];
+                            /** @description There is a consultant with a calendar here to book. false before one is assigned, or when theirs is not in the dashboard */
+                            canBook: boolean;
                         };
                     };
                 };
@@ -21860,6 +21923,24 @@ export interface components {
             /** @description entityTypeId:id of every item of this university: the document box group ids */
             items: string[];
             movedAt: string | null;
+            /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
+            parts?: components["schemas"]["ApplicationPart"][];
+        };
+        ApplicationPart: {
+            /**
+             * @description entityTypeId:id, also the document box group
+             * @example 1050:123
+             */
+            key: string;
+            /** @example Монголоос ирэх бичиг баримт */
+            title: string;
+            step: string;
+            /** @enum {string|null} */
+            waitingOn: "you" | "us" | "them" | null;
+            /** @enum {string|null} */
+            action: "documents" | "pay" | null;
+            /** @enum {string|null} */
+            outcome: "accepted" | "chosen" | "done" | "not_chosen" | "rejected" | "stopped" | null;
         };
         KeyDate: {
             /** @enum {string} */
@@ -22575,6 +22656,8 @@ export interface components {
         ApplicationStatus: {
             /** @constant */
             linked: false;
+            /** @description The phone number is on another card: staff check first whether it is the same person, so there is no consultant yet */
+            checkingDetails?: boolean;
         } | {
             /** @constant */
             linked: true;
