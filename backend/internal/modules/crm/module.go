@@ -167,6 +167,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/flow/admissions/{id}/copy", httpx.H(m.copyAdmissions))
 		r.With(write).Put("/flow/school/{key}", httpx.H(m.putSchoolPrefs))
 		r.With(write).Post("/flow/deal/{id}/defer-fee", httpx.H(m.deferFee))
+		r.With(write).Post("/flow/deal/{id}/fee-said", httpx.H(m.feeSaid))
+		r.Get("/flow/unpaid", httpx.H(m.unpaidDeals))
 		r.With(write).Post("/flow/deal/{id}/fee-paid", httpx.H(m.feePaid))
 		r.With(write).Post("/flow/deal/{id}/later", httpx.H(m.later))
 		r.With(write).Post("/flow/deal/{id}/revive", httpx.H(m.revive))

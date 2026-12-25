@@ -25,7 +25,8 @@ import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
-import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
+import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard, useExtras } from './StudentFlow';
+import { FEE_STAGES, FeePanel } from './FeeStatus';
 import { RegistrationInfo } from './RegistrationInfo';
 import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
@@ -191,11 +192,15 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const itemCards = usesItemCards(r);
   const simpleMode = useMode().mode === 'simple';
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
+  const feeAt = r.entityTypeId === 2 && r.categoryId !== 9 ? FEE_STAGES[r.categoryId] : undefined;
+  const fee = useExtras(2, feeAt && (r.stageId === feeAt.fee || r.stageId === feeAt.won) ? r.id : undefined).data?.fee;
+  const feePanel = <FeePanel r={r} me={me} fee={fee} />;
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
       <SignedInApp r={r} />
+      {feePanel}
       {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
@@ -205,6 +210,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       <section className="actzone" data-tour="nextstep">
         <ZoneHead requirements={requirements} />
         <SignedInApp r={r} />
+        {feePanel}
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
@@ -413,7 +419,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
         <div className="record-badges">
           {!journeyEt(r) && <StageBadge info={s} showStep />}
           {r.isTest && <Badge tone="violet"><FlaskConical size={12} /> {t.testRecord}</Badge>}
-          {showsKrCard(r) && <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />}
+          <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />
           {!r.canEdit && <Badge><Lock size={12} /> {t.readOnlyTag}</Badge>}
         </div>
         {!compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (

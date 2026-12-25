@@ -34,6 +34,8 @@ export interface Row {
   /** Seoul deals (sheetLines.ts): what the own columns say while nobody typed them, the chosen schools' names, and which
    *  school's line this row is on the tab with a row per school */
   auto?: Record<string, string>; schools?: string[]; line?: number;
+  /** Deals that wait for their fee: the student says they paid, or went ahead unpaid */
+  fee?: { saidAt?: string; saidBy?: string; deferred?: boolean; due?: string; note?: string; credit?: number };
   values?: Record<string, unknown>; canEdit: boolean;
   next?: { id: string; name: string } | null; missing?: string[]; stale?: boolean;
 }

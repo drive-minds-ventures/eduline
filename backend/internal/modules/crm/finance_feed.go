@@ -5,8 +5,8 @@ package crm
 // БАЙГУУЛСАН, C5/C7/C9:WON БАТАЛГААЖСАН), and for the deals finance already holds as signed, those now at a
 // failure stage (the contract was cancelled, e.g. flow.go cancelContract moves C9 to АМЖИЛТГҮЙ).
 //
-// A Seoul deal can reach БАТАЛГААЖСАН before the student pays ("continue unpaid", flow.go deferFee). Until its fee
-// date is filled it goes to finance as "deferred", which finance holds out of bonus and income; once paid it goes as
+// A deal can reach БАТАЛГААЖСАН before the student pays ("continue unpaid", flow_fee.go deferFee). Until the fee is
+// confirmed (a Seoul deal: until its fee date is filled) it goes to finance as "deferred", which finance holds out of bonus and income; once paid it goes as
 // "signed" on the fee date (or the move date, if that is later).
 
 import (
@@ -37,7 +37,15 @@ var feeZone = func() *time.Location {
 // feeState: for a deal at the success stage, "signed" with the moment it counts from, or "deferred" when a Seoul
 // deal with a fee has no fee date yet (it went ahead unpaid). A deal without a fee is confirmed by a Bitrix24 robot
 // and has nothing to wait for.
-func feeState(it item, cat int, moved time.Time, amount float64) (string, time.Time) {
+func feeState(it item, cat int, moved time.Time, amount float64, note FeeState) (string, time.Time) {
+	if note.Deferred && amount > 0 {
+		return "deferred", moved
+	}
+	if day, err := time.ParseInLocation(time.DateOnly, note.PaidAt, feeZone); err == nil && cat != krCat() {
+		if paid := day.Add(12 * time.Hour); paid.After(moved) {
+			return "signed", paid // went ahead unpaid, and paid later
+		}
+	}
 	if cat != krCat() || rules.KR.FeeDate == "" {
 		return "signed", moved
 	}
@@ -94,7 +102,15 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 	var out []finance.DealSignal
 	moved := map[int64]time.Time{} // when each deal reached its stage
 	seen := map[int64]bool{}
-	add := func(items []item, state string) {
+	add := func(items []item, state string) error {
+		ids := make([]int64, len(items))
+		for i, it := range items {
+			ids[i] = num(it["id"])
+		}
+		notes, err := FeeStates(ctx, m.d.DB, ids)
+		if err != nil {
+			return err
+		}
 		for _, it := range items {
 			if seen[num(it["id"])] {
 				continue
@@ -114,26 +130,31 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 			fmt.Sscan(jsString(it["opportunity"]), &amount) //nolint:errcheck
 			st := state
 			if state == "signed" {
-				st, at = feeState(it, cat, at, amount)
+				st, at = feeState(it, cat, at, amount, notes[num(it["id"])])
 			}
 			out = append(out, finance.DealSignal{DealID: num(it["id"]), CategoryID: cat, Team: team, Title: str(it["title"]),
 				AssignedTo: num(it["assignedById"]), Amount: amount, Currency: str(it["currencyId"]), State: st,
 				StageName: stageName[str(it["stageId"])], At: at})
 		}
+		return nil
 	}
 
 	signed, err := m.listAllDeals(ctx, map[string]any{"@categoryId": cats, "@stageId": success, ">=movedTime": since.Format(time.RFC3339)})
 	if err != nil {
 		return nil, err
 	}
-	add(signed, "signed")
+	if err := add(signed, "signed"); err != nil {
+		return nil, err
+	}
 	for start := 0; start < len(pending); start += 50 {
 		chunk := pending[start:min(start+50, len(pending))]
 		paid, err := m.listAllDeals(ctx, map[string]any{"@id": chunk, "@stageId": success})
 		if err != nil {
 			return nil, err
 		}
-		add(paid, "signed")
+		if err := add(paid, "signed"); err != nil {
+			return nil, err
+		}
 	}
 	for start := 0; start < len(open); start += 50 {
 		chunk := open[start:min(start+50, len(open))]
@@ -141,7 +162,9 @@ func (m *Module) ContractDeals(ctx context.Context, since time.Time, open, pendi
 		if err != nil {
 			return nil, err
 		}
-		add(lost, "cancelled")
+		if err := add(lost, "cancelled"); err != nil {
+			return nil, err
+		}
 	}
 	if out == nil {
 		out = []finance.DealSignal{}

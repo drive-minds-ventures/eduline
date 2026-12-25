@@ -364,8 +364,8 @@ func TestContractFollowsDealStage(t *testing.T) {
 	// The fee to transfer shows until staff confirm the deal, to the account of the deal's programme, and only when something is owed.
 	currency = "KRW"
 	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
-	if s.Confirmed {
-		t.Fatal("signed, unpaid: not in force yet")
+	if !s.Confirmed {
+		t.Fatal("signed, unpaid: the contract is valid")
 	}
 	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
@@ -390,8 +390,8 @@ func TestContractFollowsDealStage(t *testing.T) {
 		amount          int
 	}{{"C9:PREPAYMENT_INVOICE", "MNT", 385000}, {"C9:PREPAYMENT_INVOICE", "KRW", 0}, {"C9:WON", "KRW", 385000}, {"C9:LOSE", "KRW", 385000}} {
 		stage, currency, amount = c.stage, c.currency, c.amount
-		if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Payment != nil || s.Confirmed != (stage == "C9:WON") {
-			t.Fatalf("%+v: want no payment, in force only when won, got %s %+v %v", c, s.Status, s.Payment, s.Confirmed)
+		if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Payment != nil || s.Confirmed != (stage != "C9:LOSE") {
+			t.Fatalf("%+v: want no payment, valid unless cancelled, got %s %+v %v", c, s.Status, s.Payment, s.Confirmed)
 		}
 		if res := e.Do(t, "POST", "/v1/contract/payment-reported", tok, nil); res.Code != http.StatusConflict {
 			t.Fatalf("%+v: report with nothing due: want 409, got %d", c, res.Code)

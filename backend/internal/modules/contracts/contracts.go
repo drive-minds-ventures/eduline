@@ -140,7 +140,7 @@ type stateOut struct {
 	// SignedDocumentURL: the signed copy as one PDF (the contract, a signature page, an audit page), once built
 	// (final.go). Like documentUrl, a path on this API that works for an hour.
 	SignedDocumentURL string `json:"signedDocumentUrl,omitempty"`
-	// Confirmed: signed, and Eduline has confirmed the payment, which is when the contract takes effect.
+	// Confirmed: the contract is valid: everyone has signed it, paid or not.
 	Confirmed bool `json:"confirmed,omitempty"`
 	// Payment: where to transfer the fee, once everyone has signed and until staff confirm it (payment.go).
 	InvoiceRef string      `json:"invoiceRef,omitempty"`

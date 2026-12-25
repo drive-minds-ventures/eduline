@@ -551,7 +551,7 @@ components:
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
         invoiceRef: { type: string, description: Linked mock checkout reference }
-        confirmed: { type: boolean, description: 'True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then' }
+        confirmed: { type: boolean, description: 'True once everyone has signed: the contract is valid, paid or not. Left out until then' }
         payment: { $ref: '#/components/schemas/ContractPayment' }
     TrainingContractDetails:
       type: object
@@ -1217,6 +1217,7 @@ components:
         currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
         contractCode: { type: string, description: "Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none" }
         contractDocNo: { type: string, description: "Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made" }
+        fee: { $ref: '#/components/schemas/DealFee' }
         values: { type: object, additionalProperties: true }
         dealId: { type: integer, description: "With own=1: the student's deal, where the teams' own columns are kept" }
         own: { type: object, additionalProperties: { type: string }, description: "With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only" }
@@ -1634,6 +1635,16 @@ components:
         forms: { type: array, items: { type: object, required: [slug, title], properties: { slug: { type: string }, title: { type: string } } } }
         consultants: { type: array, items: { $ref: '#/components/schemas/FormConsultant' } }
         general: { type: object, additionalProperties: { type: string }, description: form → its general link }
+    DealFee:
+      type: object
+      description: "A deal that waits for its registration fee, or went ahead before it was paid. Missing when nobody said anything yet"
+      properties:
+        saidAt: { type: string, format: date-time, description: "The student, or the consultant for them, says the money is sent. Accounting still has to find it" }
+        saidBy: { type: string, description: "The member of staff who said it; missing when the student did in the app" }
+        deferred: { type: boolean, description: "Went ahead before paying" }
+        due: { type: string, format: date }
+        note: { type: string }
+        credit: { type: number, description: "Paid under the contract this one replaces" }
     PriceTable:
       type: object
       required: [categoryId, currency, rows, schools, programs]
@@ -6757,12 +6768,28 @@ paths:
     post:
       summary: "Go ahead to БАТАЛГААЖСАН before the fee is paid, with a note (and when it will be paid)"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, due: { type: string, format: date } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, due: { type: string, format: date }, force: { type: boolean, description: "A manager goes past a refused check (missing_fields); the note is the reason" } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
         '400': { description: note_needed or bad_stage }
         '403': { description: forbidden }
         '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/fee-said:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "The consultant says the student paid (a student without the app), or takes it back; accounting takes it back when the money isn't there, and the consultant gets a to-do. It confirms nothing"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [said], properties: { said: { type: boolean }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '409': { description: "bad_stage: this deal isn't waiting for its fee" }
+  /admin/v1/crm/flow/unpaid:
+    get:
+      summary: "The students who went ahead before paying, whom this person may open; oldest first"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Deals, content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } } } } } } }
   /admin/v1/crm/flow/deal/{id}/fee-paid:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:

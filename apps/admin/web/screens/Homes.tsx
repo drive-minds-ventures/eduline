@@ -29,6 +29,8 @@ import { SP, type Team } from '../../shared/teams';
 import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
 import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
+import { FeeBadge, NotFoundButton, UnpaidList } from '../components/FeeStatus';
+import { useFeeText } from '../feeText';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
 import { UpcomingFold } from './Calendar';
 import { useKtMe } from '../kt';
@@ -467,6 +469,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <ListNote lists={[q.data]} />
       <WeekStats rows={rows} loading={q.isLoading} />
+      <UnpaidList me={me} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
       <Card title={t.consultants} count={people.length} flush>
         {q.isLoading ? <Skeleton lines={4} /> : (
@@ -571,7 +574,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   // The list shows the longest wait first, so when it is too long to load whole those are the ones to load
   const query = qs({ team: team.id, columns: columns.join(','), mine, oldest: 1 });
   const q = useQuery({ queryKey: ['records', query], enabled: ws !== 'documents' || !!portal, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: 60_000 });
-  const rows = useMemo(() => [...(q.data?.rows || [])].sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)), [q.data]);
+  // Whoever says they paid comes first: that money can be checked now
+  const rows = useMemo(() => [...(q.data?.rows || [])].sort((a, b) => Number(!!b.fee?.saidAt) - Number(!!a.fee?.saidAt) || daysSince(b.movedTime) - daysSince(a.movedTime)), [q.data]);
 
   const stages = useMemo(() => {
     const m = new Map<string, number>();
@@ -580,7 +584,9 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       .sort((a, b) => (a.info.pipeline?.categoryId ?? 0) - (b.info.pipeline?.categoryId ?? 0) || (a.info.stage?.sort ?? 0) - (b.info.stage?.sort ?? 0));
   }, [rows, portal]);
   const isLong = (r: Row) => daysSince(r.movedTime) >= 3;
-  const shown = stage === 'long' ? rows.filter(isLong) : stage ? rows.filter((r) => r.stageId === stage) : rows;
+  const feeWords = useFeeText();
+  const said = ws === 'payments' ? rows.filter((r) => r.fee?.saidAt).length : 0;
+  const shown = stage === 'long' ? rows.filter(isLong) : stage === 'said' ? rows.filter((r) => r.fee?.saidAt) : stage ? rows.filter((r) => r.stageId === stage) : rows;
   const long = rows.filter(isLong).length;
   // A deal's amount and its currency: the opportunity carries currencyId, money fields carry "amount|CUR".
   const amountOf = (r: Row): [number, string] => {
@@ -707,7 +713,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       : undefined;
     if (ws === 'payments') {
       // The accountant sees the amount and fee type before confirming: the robots e-mail the student right after
-      return <StepMove r={r} stageId={next.id} submit={submit} label={ux.check} confirmLabel={isRefund(r) ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
+      const check = <StepMove r={r} stageId={next.id} submit={submit} tone={r.fee?.saidAt ? undefined : 'soft'} label={ux.check} confirmLabel={isRefund(r) ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
+      return r.fee?.saidAt ? <div className="row-actions"><NotFoundButton id={r.id} />{check}</div> : check;
     }
     return <StepMove r={r} stageId={next.id} submit={submit} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
   };
@@ -719,7 +726,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     ws === 'payments' ? (totals.length ? t.sumTotal(totals.join(' · ')) : '') : oldest ? t.sumOldest(oldest.contact?.name || oldest.title, t.days(daysSince(oldest.movedTime))) : '',
   ].filter(Boolean);
   const pipeGroups = [...new Set(stages.map((x) => pipeKey(x)))];
-  const title = stage === 'long' ? t.waitingLong : stage ? stageInfo(portal, stage).name : META.list;
+  const title = stage === 'long' ? t.waitingLong : stage === 'said' ? feeWords.said : stage ? stageInfo(portal, stage).name : META.list;
 
   return (
     <div className="page home-anim">
@@ -730,13 +737,15 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <MyTasks />
       <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
+      {ws === 'payments' && <UnpaidList me={me} />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
         {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}
-        {(stages.length > 1 || (long > 0 && long < rows.length)) && (
+        {(stages.length > 1 || said > 0 || (long > 0 && long < rows.length)) && (
           <>
             <div className="card-chips queue-chips" role="group" aria-label={t.stagesFilter}>
               <button className={`chip ${stage === '' ? 'chip-on' : ''}`} onClick={() => setStage('')} aria-pressed={stage === ''}>{t.queueAll}<span className="chip-n">{rows.length}</span></button>
+              {said > 0 && <button className={`chip ${stage === 'said' ? 'chip-on' : ''}`} onClick={() => setStage(stage === 'said' ? '' : 'said')} aria-pressed={stage === 'said'}>{feeWords.said}<span className="chip-n">{said}</span></button>}
               {long > 0 && long < rows.length && <button className={`chip chip-warn ${stage === 'long' ? 'chip-on' : ''}`} onClick={() => setStage(stage === 'long' ? '' : 'long')} aria-pressed={stage === 'long'}><Clock size={13} /> {t.waitingLong}<span className="chip-n">{long}</span></button>}
               {!simple && stages.length > 1 && !manyPipes && stages.map((x) => chip(x))}
             </div>
@@ -773,7 +782,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
         )}
         <ListNote lists={[q.data]} />
         {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
-          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
+          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline tag={ws === 'payments' && <FeeBadge fee={r.fee} />} sub={sub(r)} aside={aside(r)} action={action(r)} />}
             empty={<CaughtUp>{t.allClear}</CaughtUp>} />
         )}
       </Card>

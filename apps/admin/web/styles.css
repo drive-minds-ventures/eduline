@@ -3150,3 +3150,6 @@ label.tc-person:hover { background: var(--hover); }
 .price-gaps { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: 12px 16px; }
 .price-gaps summary { cursor: pointer; font-weight: 600; }
 .table-scroll { overflow-x: auto; }
+.fee-panel { display: grid; justify-items: start; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.fee-panel > b { display: inline-flex; align-items: center; gap: 6px; }
+.fee-panel > .callout { justify-self: stretch; }

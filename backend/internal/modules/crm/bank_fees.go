@@ -132,16 +132,8 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 			return errors.New("CRM payment transition not confirmed")
 		}
 	}
-	if f.Category == 9 {
-		ex, err := m.readExtras(ctx, 2, f.Deal)
-		if err != nil {
-			return err
-		}
-		if truthyJS(ex["fee"]["deferred"]) {
-			next := stripMeta(ex["fee"])
-			next["deferred"], next["paidAt"], next["paidBy"] = false, day, a.Name
-			return m.putExtra(ctx, 2, f.Deal, "fee", next)
-		}
+	if f.Entity == 2 {
+		return m.settleFee(ctx, f.Deal, day, a.Name, a.Email)
 	}
 	return nil
 }

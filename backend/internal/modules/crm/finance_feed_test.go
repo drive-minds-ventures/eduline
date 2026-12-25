@@ -23,7 +23,7 @@ func TestFeeState(t *testing.T) {
 		{"Seoul, paid after the move", item{fee: "2026-12-03T00:00:00+03:00"}, krCat(), 1500000, "signed", time.Date(2026, 12, 3, 3, 0, 0, 0, time.UTC)},
 	}
 	for _, c := range cases {
-		state, at := feeState(c.it, c.cat, moved, c.amount)
+		state, at := feeState(c.it, c.cat, moved, c.amount, FeeState{})
 		if state != c.state || !at.Equal(c.at) {
 			t.Errorf("%s: %s %s, want %s %s", c.name, state, at, c.state, c.at)
 		}

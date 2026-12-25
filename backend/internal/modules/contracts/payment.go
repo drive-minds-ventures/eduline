@@ -39,8 +39,8 @@ type paymentOut struct {
 }
 
 // payment: the transfer a fully signed contract still waits for, nil when nothing is owed or the programme has no account
-// (app.payment_accounts). confirmed: staff have confirmed the payment, or the deal is at БАТАЛГААЖСАН. Until then the contract is
-// signed but not in force (its own clauses: 7.4 of the Seoul one, 7.5 of the Mongolia one, 14.5 of the language one).
+// (app.payment_accounts). confirmed: the contract is valid, which it is once everyone signed it in the app, paid or not
+// (Cyberio, 25 Dec 2026); false when the deal was cancelled or went back for another contract.
 func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (pay *paymentOut, confirmed bool, err error) {
 	out := &paymentOut{}
 	dealID, made := s.dealID, ""
@@ -59,13 +59,23 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 		if err != nil {
 			// The signed copy is ours: it still opens while Bitrix24 is down.
 			slog.ErrorContext(ctx, "contract: payment", "deal", s.dealID, "err", err)
+			return nil, true, nil
+		}
+		if deal == nil {
 			return nil, false, nil
 		}
-		amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64)
-		won := deal != nil && strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON")
-		if deal == nil || won || amount <= 0 {
-			return nil, won, nil
+		fees, err := crm.FeeStates(ctx, m.d.DB, []int64{*s.dealID})
+		if err != nil {
+			return nil, true, err
 		}
+		fee := fees[*s.dealID]
+		amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64)
+		amount -= fee.Credit // paid under the contract this one replaces
+		won := strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON")
+		if won && !fee.Deferred || amount <= 0 {
+			return nil, true, nil
+		}
+		out.ReportedAt = fee.SaidAt
 		out.Amount, out.Currency, category = amount, currencyOf(deal), pipeline
 		made, _ = deal["createdTime"].(string)
 	}
@@ -75,11 +85,15 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 	}
 	// A fee in another currency than the programme's account can't be sent to it: the student asks their consultant.
 	if err != nil || acc == nil || (out.Currency != "" && out.Currency != acc.Currency) {
-		return nil, false, err
+		return nil, err == nil, err
 	}
 	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
+	said := out.ReportedAt
 	var fee *int // the first month's, as the class contract they signed names it
 	err = m.d.DB.QueryRow(ctx, `select payment_reported_at, fee_amount from app.student_contracts where id = $1`, contractID).Scan(&out.ReportedAt, &fee)
+	if out.ReportedAt == nil {
+		out.ReportedAt = said // their consultant said it for them
+	}
 	if fee != nil {
 		out.Amount = float64(*fee)
 	}
@@ -102,13 +116,13 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 			return nil, false, err
 		}
 		out.Note, err = paynote.With(ctx, m.d.DB, s.id, number)
-		return out, false, err
+		return out, true, err
 	}
 	if dealID == nil || made == "" {
-		return out, false, nil
+		return out, true, nil
 	}
 	out.Note, err = paynote.For(ctx, m.d.DB, s.id, *dealID, made)
-	return out, false, err
+	return out, true, err
 }
 
 // currencyOf is a deal's currency, "" when it has none: its amount is then in the programme's own.
@@ -176,6 +190,18 @@ func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		// The accountants' list shows it as "said paid"; a class contract's payment is confirmed on the class roster.
+		if out.ClassID == nil {
+			var deal *int64
+			if err := tx.QueryRow(ctx, `select bitrix_deal_id from app.student_contracts where id = $1`, contractID).Scan(&deal); err != nil {
+				return err
+			}
+			if deal != nil {
+				if err := crm.StudentSaysPaid(ctx, tx, *deal); err != nil {
+					return err
+				}
+			}
+		}
 		if err := tx.QueryRow(ctx, `update app.student_contracts set payment_reported_at = coalesce(payment_reported_at, now())
 			where id = $1 returning payment_reported_at`, contractID).Scan(&out.Payment.ReportedAt); err != nil {
 			return err

@@ -41,6 +41,7 @@ import {
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
+import { DeferDialog, FEE_STAGES, FeeBadge, FeeSaid } from './FeeStatus';
 import { RegistrationInfo, dateTimeInput } from './RegistrationInfo';
 import { canConfirmFeeOn as mayConfirmFee, isManager, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
@@ -53,7 +54,7 @@ interface Extras {
   exam?: { fromStage?: string };
   materials?: Record<string, boolean>;
   admissions?: Record<string, string> & { _by?: string; _at?: string };
-  fee?: { deferred?: boolean; note?: string; due?: string | null; since?: string; amount?: number; paidAt?: string; paidBy?: string };
+  fee?: { deferred?: boolean; note?: string; due?: string | null; since?: string; amount?: number; paidAt?: string; paidBy?: string; saidAt?: string; saidBy?: string; credit?: number };
   later?: { reason?: string; date?: string | null; revivedAt?: string };
   replan?: { kind?: 'swap' | 'cancel' | 'reapply'; reason?: string; at?: string };
 }
@@ -389,6 +390,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         <div className="sflow-status-line"><CircleCheck size={18} className="text-success" /><b>{confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</b></div>
         <div className="sflow-status-line"><Wallet size={18} /><div><b>{ft.waitFee}</b> · <span className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</span>
           {!canConfirmFee && <p className="muted small">{ft.feeOnlyAccounting}</p>}</div></div>
+        <FeeSaid r={r} me={me} fee={ex?.fee} />
         <div className="sflow-links">
           {canConfirmFee && <button className="btn btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={15} /> {ft.confirmFee}</button>}
           {r.canEdit && me.persona.role !== 'accountant' && <button className="btn btn-ghost" disabled={busy} onClick={() => setAsk('defer')}>{ft.continueUnpaid} <ArrowRight size={14} /></button>}
@@ -400,11 +402,12 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       <Callout tone="danger" icon={<Wallet size={18} />} title={ft.unpaid}
         action={canConfirmFee && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={14} /> {ft.markPaid}</button>}>
         {ft.unpaidSince(ex.fee.since || '', ex.fee.due)}{ex.fee.note ? ` · ${ex.fee.note}` : ''}
+        <FeeSaid r={r} me={me} fee={ex.fee} />
       </Callout>
     ) : null;
   }
   const status = phase === 'waitStudent' ? (waitingLine ? <Badge tone="warning"><Clock size={12} /> {ft.waitStudent}</Badge> : <Badge tone="success"><Check size={12} /> {ft.confirmed}</Badge>)
-    : phase === 'waitFee' ? <Badge tone="warning"><Wallet size={12} /> {ft.waitFee}</Badge>
+    : phase === 'waitFee' ? (ex?.fee?.saidAt ? <FeeBadge fee={ex.fee} /> : <Badge tone="warning"><Wallet size={12} /> {ft.waitFee}</Badge>)
       : phase === 'done' ? (ex?.fee?.deferred ? <Badge tone="danger">{ft.unpaid}</Badge> : <Badge tone="success"><Check size={12} /> {confirmed && confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</Badge>)
         : undefined;
   return (
@@ -458,34 +461,17 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
           </div>
         </Confirm>
       )}
-      {ask === 'defer' && <DeferModal busy={busy} onCancel={() => setAsk(null)} onOk={(note, due) => run(() => api.post(`/api/flow/deal/${r.id}/defer-fee`, { note, due }), ft.unpaid)} />}
+      {ask === 'defer' && <DeferDialog id={r.id} onClose={() => setAsk(null)} onDone={() => { refresh(); invalidate(['extras', 2, r.id]); }} />}
     </>
-  );
-}
-
-function DeferModal({ onOk, onCancel, busy }: { onOk: (note: string, due: string) => void; onCancel: () => void; busy: boolean }) {
-  const ft = useFT();
-  const { t } = useT();
-  const [note, setNote] = useState('');
-  const [due, setDue] = useState('');
-  return (
-    <Modal title={ft.continueUnpaidTitle} onClose={onCancel} size="md"
-      footer={<><button className="btn" onClick={onCancel}>{t.cancel}</button><button className="btn btn-primary" disabled={busy || !note.trim()} onClick={() => onOk(note, due)}>{ft.continueBtn}</button></>}>
-      <div className="stack">
-        <p>{ft.continueUnpaidHint}</p>
-        <label className="form-row"><span className="form-label">{ft.agreement}</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus /></label>
-        <label className="form-row"><span className="form-label">{ft.payBy}</span><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        <Callout tone="warning" icon={<TriangleAlert size={18} />}>{ft.continueUnpaidWarn}</Callout>
-      </div>
-    </Modal>
   );
 }
 
 /** A red "unpaid" tag for the record header, on the deal and on its university items. */
 export function UnpaidTag({ dealId, stageId }: { dealId?: number; stageId?: string }) {
   const ft = useFT();
-  const ex = useExtras(2, stageId === KR.WON ? dealId : undefined).data;
-  if (stageId !== KR.WON || !ex?.fee?.deferred) return null;
+  const confirmed = Object.values(FEE_STAGES).some((x) => x.won === stageId);
+  const ex = useExtras(2, confirmed ? dealId : undefined).data;
+  if (!confirmed || !ex?.fee?.deferred) return null;
   return <Badge tone="danger" title={ex.fee.note}><Wallet size={12} /> {ft.unpaid}</Badge>;
 }
 
