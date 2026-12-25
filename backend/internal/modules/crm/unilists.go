@@ -270,6 +270,11 @@ func (m *Module) uniCRM(ctx context.Context) ([]uniRow, error) {
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(et)] {
 			sel = append(sel, code, other)
 		}
+		for _, code := range spaMajors[et] {
+			if code != f.major {
+				sel = append(sel, code)
+			}
+		}
 		items, err := m.listItems(ctx, et, map[string]any{"@categoryId": cats}, sel, map[string]string{"id": "ASC"}, uniMax)
 		if err != nil {
 			return nil, err
@@ -299,7 +304,8 @@ func (m *Module) uniCRM(ctx context.Context) ([]uniRow, error) {
 		return nil, err
 	}
 
-	// One application: the contact's items for one school and intake. An item without an intake belongs with the others.
+	// One application: the contact's items for one school and intake, two when they applied there twice (twice.go). An
+	// item without an intake belongs with the others.
 	type group struct {
 		et            int
 		contact, deal int64
@@ -325,7 +331,7 @@ func (m *Module) uniCRM(ctx context.Context) ([]uniRow, error) {
 		k := fmt.Sprintf("%d|%d|%s", r.EntityTypeID, *r.ContactID, uniSchoolKey(school))
 		f := uniSpa[r.EntityTypeID]
 		intake := uniIntake(name(r.EntityTypeID, f.year, it[f.year]), name(r.EntityTypeID, f.term, it[f.term]))
-		it["_intake"] = intake
+		it["_intake"], it["_deal"] = intake, r.DealID
 		g := groups[k]
 		if g == nil {
 			g = &group{et: r.EntityTypeID, contact: *r.ContactID, c: r.Contact, school: school}
@@ -350,8 +356,8 @@ func (m *Module) uniCRM(ctx context.Context) ([]uniRow, error) {
 	var out []uniRow
 	for _, k := range order {
 		g := groups[k]
-		deal := deals[g.deal]
 		if len(g.intakes) == 0 {
+			deal := deals[g.deal]
 			g.intakes = []string{uniIntake(name(2, uniDealYear, deal[uniDealYear]), name(2, uniDealTerm, deal[uniDealTerm]))}
 		}
 		slices.Sort(g.intakes)
@@ -362,9 +368,27 @@ func (m *Module) uniCRM(ctx context.Context) ([]uniRow, error) {
 					items = append(items, it)
 				}
 			}
-			row := m.uniCRMRow(ctx, portal, g.et, g.contact, g.c, g.school, intake, items, deal, owns[g.deal], adm, passports, name)
-			row.dealID = g.deal
-			out = append(out, row)
+			lines := splitTwice(items, func(it item) applying { a, _ := applyingOf(g.et, it); return a },
+				func(it item) bool { c := num(it["categoryId"]); return c == 25 || c == 27 },
+				func(it item) bool { return strings.HasSuffix(str(it["stageId"]), ":SUCCESS") })
+			for _, line := range lines {
+				from, slot := g.deal, 0
+				if len(lines) > 1 { // each may be of its own contract, and is of its own choice
+					from = 0
+					for _, it := range line {
+						from = max(from, it["_deal"].(int64))
+						if a, _ := applyingOf(g.et, it); slot == 0 {
+							slot = a.slot
+						}
+					}
+					if from == 0 {
+						from = g.deal
+					}
+				}
+				row := m.uniCRMRow(ctx, portal, g.et, g.contact, g.c, g.school, intake, slot, line, deals[from], owns[from], adm, passports, name)
+				row.dealID = from
+				out = append(out, row)
+			}
 		}
 	}
 	if keep {
@@ -408,7 +432,8 @@ func (m *Module) uniDeals(ctx context.Context, rows []*Row) (map[int64]item, map
 	return deals, owns, err
 }
 
-func (m *Module) uniCRMRow(ctx context.Context, portal *Portal, et int, contact int64, c *RowContact, school, intake string, items []item, deal item,
+// uniCRMRow: slot is which of the student's choices the row is, when they applied to the school twice (0 = any).
+func (m *Module) uniCRMRow(ctx context.Context, portal *Portal, et int, contact int64, c *RowContact, school, intake string, slot int, items []item, deal item,
 	own map[string]string, adm map[int64]map[string]any, passports map[string]bool, name func(int, string, any) string) uniRow {
 	r := uniRow{EntityTypeID: et, School: school, Intake: intake, Nationality: "MN", person: fmt.Sprintf("c%d", contact), Values: map[string]string{}}
 	if c != nil {
@@ -475,7 +500,11 @@ func (m *Module) uniCRMRow(ctx context.Context, portal *Portal, et int, contact 
 	f := uniSpa[et]
 	for _, it := range items {
 		set("degree", uniDegree(name(et, f.program, it[f.program])))
-		set("major", jsString(it[f.major]))
+		if _, major := applyingOf(et, it); major != "" {
+			set("major", major)
+		} else if slot == 0 {
+			set("major", jsString(it[f.major]))
+		}
 		if et == spD2KR && r.Values["enrol"] == "no" {
 			if d := portal.Fields[strconv.Itoa(et)][uniKRReason]; d != nil {
 				for _, o := range d.Items {
@@ -514,6 +543,9 @@ func (m *Module) uniCRMRow(ctx context.Context, portal *Portal, et int, contact 
 	set("cert", joinNonEmpty(jsString(deal[uniDealLang]), option(uniDealLevel)))
 	set("entry", own["OWN_ENTRY"])
 	for _, s := range rules.KR.Slots {
+		if slot != 0 && s.N != slot { // the round and major of the other application
+			continue
+		}
 		n := name(2, s.School, deal[s.School])
 		if isOtherOption(n) {
 			n = jsString(deal[s.Other])
@@ -700,17 +732,25 @@ func (m *Module) uniAll(ctx context.Context) ([]uniRow, error) {
 			}
 		}
 	}
-	// Someone who chose another university: that is the reason, so nobody has to type it.
-	chosen := map[string]string{}
+	// Someone who chose another university, or their other application at this one: that is the reason, so nobody has
+	// to type it.
+	chosen := map[string]uniRow{}
 	for _, r := range rows {
 		if r.Values["enrol"] == "yes" {
-			chosen[r.person+"|"+r.Intake] = r.School
+			chosen[r.person+"|"+r.Intake] = r
 		}
 	}
 	now := time.Now()
 	for i := range rows {
 		r := &rows[i]
-		if to := chosen[r.person+"|"+r.Intake]; to != "" && uniSchoolKey(to) != uniSchoolKey(r.School) {
+		c := chosen[r.person+"|"+r.Intake]
+		here := uniSchoolKey(c.School) == uniSchoolKey(r.School)
+		// The same school in the other team's process is the same application.
+		if c.Key != "" && c.Key != r.Key && (!here || c.EntityTypeID == r.EntityTypeID) {
+			to := c.School
+			if here {
+				to = uniLine(c)
+			}
 			if r.Values["result"] == "accepted" && r.Values["enrol"] == "" {
 				r.Values["enrol"] = "no"
 			}
@@ -721,6 +761,14 @@ func (m *Module) uniAll(ctx context.Context) ([]uniRow, error) {
 		r.Missing = uniMissing(*r, now)
 	}
 	return rows, nil
+}
+
+// uniLine names one of two applications at the same university by what tells it apart.
+func uniLine(r uniRow) string {
+	if n := r.Values["round"]; n != "" {
+		return joinNonEmpty(r.School+", "+n+"-р ээлж", r.Values["major"])
+	}
+	return joinNonEmpty(r.School, r.Values["major"])
 }
 
 // uniMissing: what someone still has to answer on a row.

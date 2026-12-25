@@ -474,14 +474,37 @@ func storeUniStudent(ctx context.Context, q execer, s uniStudentRec) error {
 	return err
 }
 
-func addUniApplication(ctx context.Context, tx pgx.Tx, student int64, school, intake string) (int64, error) {
-	var id int64
-	err := tx.QueryRow(ctx, `insert into app.uni_applications (student_id, school, intake) values ($1, $2, $3)
-		on conflict (student_id, lower(school), intake) where deleted_at is null do nothing returning id`, student, school, intake).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, httpx.NewError(http.StatusConflict, "already_there", "This student is already on that university’s list.")
+// addUniApplication puts a student on a university's list. A second application to the same one needs a round or a
+// major that tells it from the first (fields).
+func addUniApplication(ctx context.Context, tx pgx.Tx, student int64, school, intake string, fields map[string]string) (int64, error) {
+	if _, err := tx.Exec(ctx, `select 1 from app.uni_students where id = $1 for update`, student); err != nil { // one at a time
+		return 0, err
 	}
-	return id, err
+	rows, err := tx.Query(ctx, `select coalesce(r.value, ''), coalesce(m.value, '') from app.uni_applications a
+		left join app.uni_answers r on r.subject = 'own:' || a.id and r.field = 'round'
+		left join app.uni_answers m on m.subject = 'own:' || a.id and m.field = 'major'
+		where a.student_id = $1 and lower(a.school) = lower($2) and a.intake = $3 and a.deleted_at is null`, student, school, intake)
+	if err != nil {
+		return 0, err
+	}
+	there, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (map[string]string, error) {
+		var round, major string
+		err := row.Scan(&round, &major)
+		return map[string]string{"round": round, "major": major}, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if slices.ContainsFunc(there, func(v map[string]string) bool { return uniNoOther(fields, v) }) {
+		return 0, httpx.NewError(http.StatusConflict, "already_there", "This student is already on that university’s list. For a second application, give its round or its major.")
+	}
+	var id int64
+	return id, tx.QueryRow(ctx, `insert into app.uni_applications (student_id, school, intake) values ($1, $2, $3) returning id`, student, school, intake).Scan(&id)
+}
+
+// uniNoOther: nothing in next says it is another application than the one with these values.
+func uniNoOther(next, there map[string]string) bool {
+	return !slices.ContainsFunc([]string{"round", "major"}, func(f string) bool { return next[f] != "" && uniWord(next[f]) != uniWord(there[f]) })
 }
 
 // POST /admin/v1/crm/uni-lists/students  {student, school, intake, fields}
@@ -511,15 +534,9 @@ func (m *Module) uniAddStudent(w http.ResponseWriter, r *http.Request) error {
 		me := actualFrom(ctx).AccountID
 		in.Student.AssignedTo = &me
 	}
-	fields := map[string]string{}
-	for f, v := range in.Fields {
-		c, ok := uniClean(f, v)
-		if !ok {
-			return uniBad("This can’t be saved here.")
-		}
-		if c != "" {
-			fields[f] = c
-		}
+	fields, err := uniFilled(in.Fields)
+	if err != nil {
+		return err
 	}
 	var app int64
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
@@ -534,6 +551,21 @@ func (m *Module) uniAddStudent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.JSON(w, http.StatusCreated, row)
+}
+
+// uniFilled checks the columns typed with a new application.
+func uniFilled(in map[string]string) (map[string]string, error) {
+	fields := map[string]string{}
+	for f, v := range in {
+		c, ok := uniClean(f, v)
+		if !ok {
+			return nil, uniBad("This can’t be saved here.")
+		}
+		if c != "" {
+			fields[f] = c
+		}
+	}
+	return fields, nil
 }
 
 func (m *Module) uniCreate(ctx context.Context, tx pgx.Tx, in uniStudentIn, consultant, school, intake string, fields map[string]string) (student, app int64, err error) {
@@ -554,7 +586,7 @@ func (m *Module) uniCreate(ctx context.Context, tx pgx.Tx, in uniStudentIn, cons
 			return 0, 0, err
 		}
 	}
-	if app, err = addUniApplication(ctx, tx, s.ID, school, intake); err != nil {
+	if app, err = addUniApplication(ctx, tx, s.ID, school, intake, fields); err != nil {
 		return 0, 0, err
 	}
 	for _, f := range sortedKeys(fields) {
@@ -650,20 +682,26 @@ func (m *Module) uniDeleteStudent(w http.ResponseWriter, r *http.Request) error 
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// POST /admin/v1/crm/uni-lists/students/{id}/applications  {school, intake}: another university for one of our own students.
+// POST /admin/v1/crm/uni-lists/students/{id}/applications  {school, intake, fields}: another university for one of our
+// own students, or the same one again with another round or major in fields.
 func (m *Module) uniAddApplication(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
 	}
 	var in struct {
-		School string `json:"school"`
-		Intake string `json:"intake"`
+		School string            `json:"school"`
+		Intake string            `json:"intake"`
+		Fields map[string]string `json:"fields"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
 	school, intake, err := uniPlace(in.School, in.Intake)
+	if err != nil {
+		return err
+	}
+	fields, err := uniFilled(in.Fields)
 	if err != nil {
 		return err
 	}
@@ -674,10 +712,18 @@ func (m *Module) uniAddApplication(w http.ResponseWriter, r *http.Request) error
 		if err != nil {
 			return err
 		}
-		if app, err = addUniApplication(ctx, tx, id, school, intake); err != nil {
+		if app, err = addUniApplication(ctx, tx, id, school, intake, fields); err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, actualFrom(ctx).AccountID, "uni.apply", uniTarget(id), LogData{Title: s.Name + " · " + school, Via: "person"})
+		by := actualFrom(ctx).AccountID
+		var changes []Change
+		for _, f := range sortedKeys(fields) {
+			if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], by, false); err != nil {
+				return err
+			}
+			changes = append(changes, Change{Code: "uni." + f, Label: f, After: fields[f]})
+		}
+		return audit.Log(ctx, tx, by, "uni.apply", uniTarget(id), LogData{Title: s.Name + " · " + school, Via: "person", Changes: changes})
 	})
 	if err != nil {
 		return err
@@ -839,6 +885,54 @@ func uniName(s string) string {
 	return strings.ToLower(strings.Join(strings.FieldsFunc(s, func(r rune) bool { return isJSSpace(r) || r == '-' || r == '.' || r == ',' }), " "))
 }
 
+// uniSameLine: two pasted lines of a student are one application unless both say another round, or another major.
+func uniSameLine(a, b map[string]string) bool {
+	return !slices.ContainsFunc([]string{"round", "major"}, func(f string) bool { return a[f] != "" && b[f] != "" && uniWord(a[f]) != uniWord(b[f]) })
+}
+
+// uniMatch finds the student's row a pasted line is about: not one of another round, nor one an earlier line took; the
+// one with the same major when there are several. dup: the line says nothing that isn't on a row already taken.
+func uniMatch(rows []uniRow, taken map[string]bool, school, intake string, fields map[string]string) (row uniRow, dup bool) {
+	best := -1
+	for _, x := range rows {
+		if x.Intake != intake || uniSchoolKey(x.School) != uniSchoolKey(school) {
+			continue
+		}
+		if taken[x.Key] {
+			dup = dup || uniNoOther(fields, x.Values)
+			continue
+		}
+		score := 0
+		for _, f := range []string{"round", "major"} {
+			switch {
+			case fields[f] == "" || x.Values[f] == "":
+			case uniWord(fields[f]) == uniWord(x.Values[f]):
+				score += 2
+			case f == "round":
+				score = -10
+			}
+		}
+		if score > best {
+			row, best = x, score
+		}
+	}
+	return row, dup && row.Key == ""
+}
+
+func uniImportApplication(ctx context.Context, tx pgx.Tx, student int64, name, school, intake string, fields map[string]string) error {
+	app, err := addUniApplication(ctx, tx, student, school, intake, fields)
+	if err != nil {
+		return err
+	}
+	by := actualFrom(ctx).AccountID
+	for _, f := range sortedKeys(fields) {
+		if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], by, false); err != nil {
+			return err
+		}
+	}
+	return audit.Log(ctx, tx, by, "uni.apply", uniTarget(student), map[string]any{"title": name + " · " + school, "fields": fields, "via": "spreadsheet"})
+}
+
 // POST /admin/v1/crm/uni-lists/import  {intake, school, rows, consultants, apply}
 // apply false only says what would happen. A pasted row is matched by passport number, then by name with date of birth.
 // It fills blanks and never changes what is already there. Mongolian students are made in Bitrix24, never here.
@@ -901,7 +995,9 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 	}
 	lines := []uniImportLine{}
 	noKey := false
-	seen := map[string]bool{}
+	seen := map[string][]map[string]string{} // by student, the lines pasted for them before
+	taken := map[string]bool{}               // rows a line was matched to
+	made := map[string]int64{}               // students this paste adds
 	run := func(tx pgx.Tx) error {
 		for i, p := range in.Rows {
 			l := uniImportLine{Line: i + 1, Name: textIn(p.Name, 120)}
@@ -956,19 +1052,21 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 				if key == "" {
 					key = no + "|" + uniName(l.Name) + "|" + birth
 				}
-				if seen[key] {
+				// The same student again is their second application, when its round or major is another one.
+				if slices.ContainsFunc(seen[key], func(x map[string]string) bool { return uniSameLine(x, fields) }) {
 					l.Action, l.Why = "skip", "twice"
 					return nil
 				}
-				seen[key] = true
+				again := len(seen[key]) > 0
+				seen[key] = append(seen[key], fields)
 
 				if person != "" {
-					row := uniRow{}
-					for _, x := range apps[person] {
-						if x.Intake == intake && uniSchoolKey(x.School) == uniSchoolKey(school) {
-							row = x
-						}
+					row, dup := uniMatch(apps[person], taken, school, intake, fields)
+					if dup {
+						l.Action, l.Why = "skip", "twice"
+						return nil
 					}
+					taken[row.Key] = true
 					if row.Key == "" {
 						if strings.HasPrefix(person, "c") {
 							l.Action, l.Why = "skip", "no_application"
@@ -979,16 +1077,7 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 							return nil
 						}
 						student := apps[person][0].StudentID
-						app, err := addUniApplication(ctx, tx, student, school, intake)
-						if err != nil {
-							return err
-						}
-						for _, f := range sortedKeys(fields) {
-							if err := setUniAnswer(ctx, tx, fmt.Sprintf("own:%d", app), f, fields[f], actualFrom(ctx).AccountID, false); err != nil {
-								return err
-							}
-						}
-						return audit.Log(ctx, tx, actualFrom(ctx).AccountID, "uni.apply", uniTarget(student), map[string]any{"title": l.Name + " · " + school, "fields": fields, "via": "spreadsheet"})
+						return uniImportApplication(ctx, tx, student, l.Name, school, intake, fields)
 					}
 					next := map[string]string{}
 					for _, f := range sortedKeys(fields) {
@@ -1019,6 +1108,13 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 					l.Action, l.Why = "skip", "not_in_bitrix"
 					return nil
 				}
+				if again { // a student this paste adds: another application of theirs
+					l.Action = "apply"
+					if !in.Apply {
+						return nil
+					}
+					return uniImportApplication(ctx, tx, made[key], l.Name, school, intake, fields)
+				}
 				l.Action = "new"
 				if no != "" && box == nil {
 					noKey = true
@@ -1033,7 +1129,7 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 				if a := in.Consultants[consultant]; a != "" {
 					st.AssignedTo = &a
 				}
-				_, _, err := m.uniCreate(ctx, tx, st, consultant, school, intake, fields)
+				made[key], _, err = m.uniCreate(ctx, tx, st, consultant, school, intake, fields)
 				return err
 			}(); err != nil {
 				return err

@@ -315,3 +315,62 @@ func TestUniImport(t *testing.T) {
 		t.Fatalf("imported: %+v", l.Rows)
 	}
 }
+
+// Two rounds, or two majors, at one university are two applications.
+func TestUniSameSchoolTwice(t *testing.T) {
+	e := openUni(t, true)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	row := func(name, pass string, f map[string]string) map[string]any {
+		return map[string]any{"name": name, "nationality": "베트남", "passport": pass, "fields": f}
+	}
+	run := func(apply bool, rows ...map[string]any) (got []string) {
+		t.Helper()
+		b := map[string]any{"intake": "2027-spring", "school": "Inha", "apply": apply, "rows": rows}
+		for _, l := range decode[uniLinesOut](t, e.do(t, "POST", uniBase+"/import", admin, b), 200).Lines {
+			got = append(got, l.Action+l.Why)
+		}
+		return got
+	}
+	r1, r2 := row("TRAN LAN", "P100", map[string]string{"round": "1차", "result": "합격"}), row("TRAN LAN", "P100", map[string]string{"round": "2차", "result": "합격"})
+	two := row("LE HOA", "P200", map[string]string{"major": "경영", "round": "1차"})
+	other := row("LE HOA", "P200", map[string]string{"major": "경제", "round": "1차"})
+	for _, apply := range []bool{false, true} {
+		if got := run(apply, r1, r2, r2, two, other); !slices.Equal(got, []string{"new", "apply", "skiptwice", "new", "apply"}) {
+			t.Fatalf("apply %v: %v", apply, got)
+		}
+	}
+	if got := run(true, r2, r1, other); !slices.Equal(got, []string{"same", "same", "same"}) {
+		t.Fatalf("pasted again: %v", got)
+	}
+	lan := func() (rows []uniRowOut) {
+		for _, r := range decode[uniOut](t, e.do(t, "GET", uniBase+"?intake=2027-spring", admin, nil), 200).Rows {
+			if r.Name == "TRAN LAN" {
+				rows = append(rows, r)
+			}
+		}
+		slices.SortFunc(rows, func(a, b uniRowOut) int { return strings.Compare(a.Values["round"], b.Values["round"]) })
+		return rows
+	}
+	rows := lan()
+	if len(rows) != 2 || rows[0].StudentID != rows[1].StudentID {
+		t.Fatalf("Lan's rows: %+v", rows)
+	}
+	// Enrolling through the second round answers for the first.
+	e.do(t, "PATCH", uniBase+"/rows/"+rows[1].Key, admin, map[string]any{"fields": map[string]string{"enrol": "yes"}})
+	if rows = lan(); rows[0].Values["enrol"] != "no" || rows[0].Values["reason"] != "→ Inha, 2-р ээлж" || rows[1].Values["enrol"] != "yes" {
+		t.Fatalf("after choosing round 2: %+v", rows)
+	}
+	// By hand: the second application says what it is.
+	add := fmt.Sprintf("%s/students/%d/applications", uniBase, rows[0].StudentID)
+	for _, c := range []struct {
+		fields map[string]string
+		want   int
+	}{{nil, 409}, {map[string]string{"round": "2"}, 409}, {map[string]string{"round": "9"}, 400}, {map[string]string{"round": "3"}, 201}, {map[string]string{"round": "3"}, 409}} {
+		if rec := e.do(t, "POST", add, admin, map[string]any{"school": "Inha", "intake": "2027-spring", "fields": c.fields}); rec.Code != c.want {
+			t.Fatalf("add %v: %d %s, want %d", c.fields, rec.Code, rec.Body, c.want)
+		}
+	}
+	if rows = lan(); len(rows) != 3 || rows[2].Values["round"] != "3" {
+		t.Fatalf("a third: %+v", rows)
+	}
+}
