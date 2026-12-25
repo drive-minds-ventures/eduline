@@ -15,10 +15,8 @@ func TestNeverFieldsKeptSealed(t *testing.T) {
 	key := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	s := openSaver(t, "", func(c *config.Config) { c.CRMTokenKey = key })
 	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
-	if err := s.Deps.Bitrix.Call(context.Background(), "crm.contact.update", map[string]any{"id": contact,
-		"fields": map[string]any{"UF_CRM_1779882735": "E1234567"}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	s.InBitrix(t, "crm.contact.update", map[string]any{"id": contact, "fields": map[string]any{"UF_CRM_1779882735": "E1234567"}}, nil)
+	s.Exec(t, `delete from app.crm_secrets where entity_type_id = 3`) // the test database keeps earlier runs' rows
 	box, err := crm.SecretsBox(key)
 	if err != nil {
 		t.Fatal(err)
@@ -56,5 +54,17 @@ func TestNeverFieldsKeptSealed(t *testing.T) {
 	}
 	if n := get[int](t, s.env, `select count(*) from app.crm_reference where key = 'secrets:backfill' and data->>'done' = 'true'`); n != 1 {
 		t.Fatal("the backfill didn't finish")
+	}
+
+	// One typed on our side stays, whatever Bitrix24 still has.
+	ad := crm.SecretAD(3, contact, "UF_CRM_1779882735")
+	s.Exec(t, `update app.crm_secrets set sealed = $2, ours = true where entity_type_id = 3 and id = $1 and field = 'UF_CRM_1779882735'`,
+		contact, box.Seal([]byte(`"E7777777"`), ad))
+	s.Exec(t, `update app.crm_records set updated_at = 'epoch' where entity_type_id = 3 and id = $1`, contact)
+	s.Exec(t, `update app.crm_sync_state set full_at = null where entity_type_id = 3`)
+	s.Exec(t, `delete from app.crm_reference where key = 'secrets:backfill'`)
+	s.run(t)
+	if got := opened(); got != `"E7777777"` {
+		t.Fatalf("the number typed here was replaced: %q", got)
 	}
 }

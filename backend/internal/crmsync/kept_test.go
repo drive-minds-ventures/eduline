@@ -235,7 +235,7 @@ func TestSchoolLoginStaysHere(t *testing.T) {
 
 // Without the key the login can't be kept safely: it is refused, never sent instead.
 func TestSchoolLoginNeedsKey(t *testing.T) {
-	s, w, id := openKept(t, "")
+	s, w, id := openKept(t, "", func(c *config.Config) { c.CRMTokenKey = "" })
 	r := s.Do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/1042/%d", id), s.tok, map[string]any{"fields": map[string]any{loginCode: loginText}})
 	if r.Code != http.StatusServiceUnavailable || w.has("Pa55") {
 		t.Fatalf("%d %s", r.Code, r.Body)
@@ -271,7 +271,8 @@ func TestCopiedItemGetsTheNote(t *testing.T) {
 	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1042, "id": id, "useOriginalUfNames": "Y", "fields": map[string]any{loginCode: loginText}})
+	s.InBitrix(t, "crm.item.update", map[string]any{"entityTypeId": 1042, "id": id, "useOriginalUfNames": "Y", "fields": map[string]any{loginCode: loginText}}, nil)
+	s.reread(t, id)
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	last := get[int64](t, s.env, `select max(id) from app.crm_records where entity_type_id = 1042`)
 	w.mu.Lock()

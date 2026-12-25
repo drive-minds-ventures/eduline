@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/sealbox"
@@ -12,7 +13,7 @@ import (
 // The Never fields (bitrix.Never: the contact's register and passport numbers) never leave the API and aren't in our
 // copy of the CRM. Every contract template prints one of them, though ({ContactUfCrm1779882720} the register number,
 // {ContactUfCrm1779882735} the passport number in Seoul's), so the copy keeps them sealed apart (app.crm_secrets,
-// crmsync/read.go) and only the contract we make opens them. Without CRM_TOKEN_KEY nothing is kept, and a contract
+// crmsync/read.go; one typed in our app: secret_writes.go) and only the contract we make opens them. Without CRM_TOKEN_KEY nothing is kept, and a contract
 // made from the copy asks Bitrix24 for them.
 
 // SecretsBox seals and opens app.crm_secrets (nil without a key).
@@ -84,19 +85,25 @@ func (m *Module) withNever(ctx context.Context, id int64, c map[string]any) {
 	if !missing {
 		return
 	}
-	// The sealed copy first. None there may mean the contact has none, or that the backfill hasn't reached them (or
-	// the key changed): Bitrix24 is asked then, so a contract never prints blank numbers it could have had.
+	// Ours first. One we have none of may be in Bitrix24 only (the backfill hasn't reached the contact, or the key
+	// changed): it is asked then, so a contract never prints a blank number it could have had.
 	got, err := m.secrets(ctx, 3, id)
 	if err != nil {
 		logWarn(ctx, "crm: sealed register and passport numbers not read, asking Bitrix24", err)
 	}
-	if len(got) == 0 {
+	if got == nil {
+		got = map[string]any{}
+	}
+	if slices.ContainsFunc(neverContactFields, func(code string) bool { _, ok := got[code]; return !ok }) {
 		var live map[string]any
 		if err := m.live().Call(ctx, "crm.contact.get", map[string]any{"id": id}, &live); err != nil {
 			logWarn(ctx, "crm: register and passport numbers not read from Bitrix24", err)
-			return
 		}
-		got = live
+		for _, code := range neverContactFields {
+			if _, ok := got[code]; !ok && live[code] != nil {
+				got[code] = live[code]
+			}
+		}
 	}
 	for _, code := range neverContactFields {
 		if _, ok := c[code]; !ok && got[code] != nil {

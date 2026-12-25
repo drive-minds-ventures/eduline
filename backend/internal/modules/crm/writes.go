@@ -721,6 +721,9 @@ func (m *Module) addNote(ctx context.Context, et int, id int64, text string) (st
 	if clean == "" {
 		return "", httpx.NewError(http.StatusBadRequest, "empty", "Write something first.")
 	}
+	if bitrix.HasPersonalNumber(clean) {
+		return "", httpx.NewError(http.StatusBadRequest, "personal_number", "Тэмдэглэл Bitrix24 руу очдог тул регистр, паспорт, үнэмлэхний дугаарыг энд бичихгүй. Дугаарыг авч хаяад хадгална уу; дугаарыг «Гэрээний мэдээлэл» эсвэл «Элсэлтийн мэдээлэл» хэсэгт бичнэ.")
+	}
 	token, via := m.via(ctx, a)
 	body := clean
 	if token == "" {
@@ -766,9 +769,13 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 	defs := portal.Fields["3"]
 	hidden := HiddenFor(portal, persona, 3)
 	fields := map[string]any{}
-	ways := map[string]string{}
+	ways, numbers := map[string]string{}, map[string]string{}
 	for _, k := range sortedKeys(input) {
 		d := defs[k]
+		if bitrix.Never(bitrix.EntityContact, k) && slices.Contains(SensitiveGroupsFor(persona), "identity") {
+			numbers[k] = strings.TrimSpace(jsString(input[k])) // stays here (secret_writes.go)
+			continue
+		}
 		if _, ok := contactWays[k]; ok {
 			v := strings.TrimSpace(jsString(input[k]))
 			if v == "" || len(v) > 200 || (k == "EMAIL" && !strings.Contains(v, "@")) || (k == "PHONE" && len(nonDigits.ReplaceAllString(v, "")) < 6) {
@@ -809,6 +816,17 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 		putWays(fields, before, k, way.kind, way.same, ways[k])
 		if _, changed := fields[k]; changed {
 			changes = append(changes, Change{Code: "CONTACT." + k, Label: way.label, Before: nilIfBlank(old), After: ways[k]})
+		}
+	}
+	if len(numbers) > 0 {
+		var hiddenChanges []Change
+		for _, k := range sortedKeys(numbers) {
+			hiddenChanges = append(hiddenChanges, Change{Code: "CONTACT." + k, Label: k, Before: "•••", After: "•••"})
+		}
+		if err := m.saveWithNever(ctx, contactID, numbers, func(tx pgx.Tx) error {
+			return m.logTx(ctx, tx, "update", et, id, LogData{Title: str(it["title"]), Changes: hiddenChanges, Via: via})
+		}); err != nil {
+			return nil, "", err
 		}
 	}
 	if len(fields) == 0 {

@@ -81,9 +81,7 @@ func testJourneyBilling(t *testing.T, mode string) {
 					{"crm.contact.add", map[string]any{"NAME": "Journey", "LAST_NAME": "Preview", "UF_CRM_1779882720": "УБ99112233", "PHONE": []any{phone("99112233"), phone("88112233")}}, &contact},
 					{"crm.company.add", map[string]any{"TITLE": "Parents", "PHONE": []any{phone("99001122")}}, &company},
 				} {
-					if err := e.Deps.Bitrix.Call(ctx, x.method, map[string]any{"fields": x.fields}, x.id); err != nil {
-						t.Fatal(err)
-					}
+					e.InBitrix(t, x.method, map[string]any{"fields": x.fields}, x.id)
 				}
 				dealFields["contactId"], dealFields["companyId"] = contact, company
 				for _, code := range []string{"UF_CRM_1791775656", "UF_CRM_1782110589", "UF_CRM_1781515601", "UF_CRM_1791776987", "UF_CRM_1791776373", "UF_CRM_1782108767", "UF_CRM_1782108610"} {

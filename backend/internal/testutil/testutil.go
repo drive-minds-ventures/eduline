@@ -77,13 +77,18 @@ func Open(t *testing.T, opts ...Option) *Env {
 	if err != nil {
 		t.Fatalf("storage: %v", err)
 	}
-	cfg := config.Config{Env: "test", CORSOrigins: []string{"*"}}
+	// A made-up seal key, as every real server has one (compose.prod.yaml requires CRM_TOKEN_KEY).
+	cfg := config.Config{Env: "test", CORSOrigins: []string{"*"}, CRMTokenKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY"}
 	for _, o := range opts {
 		o(&cfg)
 	}
 	bx := bitrix.New(bitrix.Options{WebhookURL: cfg.BitrixWebhookURL, RatePerSec: 1000, WriteEnabled: cfg.BitrixWriteEnable})
 	if cfg.BitrixDemo {
 		bx = demo.NewClient(0)
+		// A fresh portal gives its new contacts the same ids again: numbers an earlier test typed for them go.
+		if _, err := pool.Exec(ctx, `delete from app.crm_secrets where entity_type_id = 3 and ours`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d := &deps.Deps{
 		Config: cfg,
@@ -97,6 +102,11 @@ func Open(t *testing.T, opts ...Option) *Env {
 		Mail:    mail.Log("test@eduline.mn"),
 	}
 	app := server.New(d, v)
+	// The one-off move of old answers into the sealed tables, booked at every start with a key: a test of something
+	// else would run it in place of the job it waits for.
+	if _, err := pool.Exec(ctx, `delete from app.jobs where kind = 'crm.seal_backlog' and done_at is null`); err != nil {
+		t.Fatal(err)
+	}
 	return &Env{App: app, Deps: d, Pool: pool, Verifier: v, Router: app.Router}
 }
 

@@ -40,7 +40,7 @@ func (b *mailBox) to(addr string) []mail.Message {
 
 func (e env) runJobs(t *testing.T) {
 	t.Helper()
-	for range 50 {
+	for range 500 {
 		ran, err := e.Deps.Jobs.RunOnce(t.Context())
 		if err != nil {
 			t.Fatal(err)

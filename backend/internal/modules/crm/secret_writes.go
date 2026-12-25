@@ -4,21 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
+	"net/http"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
 // The register and passport numbers someone types in our app: the admissions details on a Seoul university item
-// (passportNo, registrationNo; a student's approved answers reach them there too, admissionAnswers.ts). They are the
-// contact's Never fields, so a new number is kept sealed in app.crm_secrets for the contracts and sent on to
-// Bitrix24 by a job (KindCRMSecret), whose payload holds the number sealed too. Nothing here shows them back.
+// (passportNo, registrationNo; a student's approved answers reach them there too, admissionAnswers.ts) and the
+// contract's details (contract_info.go). They are the contact's Never fields and stay here: sealed in app.crm_secrets
+// (ours = true) for the contracts, and never sent to Bitrix24 (row 98). A number Bitrix24 already had is still read
+// from it until one is typed here. Nothing here shows them back.
 
-// KindCRMSecret sends one sealed Never field to the Bitrix24 contact. Payload: secretJob.
+// KindCRMSecret is a job older servers queued to send a sealed number to Bitrix24. Now it keeps the number here.
 const KindCRMSecret = "crm.secret"
 
 // admissionsNever: the admissions keys that are the contact's Never fields.
@@ -31,7 +31,7 @@ type secretJob struct {
 	ContactID int64  `json:"contactId"`
 	Field     string `json:"field"`
 	Sealed    []byte `json:"sealed"` // the value as JSON, sealed with secretJobAD
-	At        int64  `json:"at"`     // when it was typed (Unix ns): an older job never overwrites a newer number
+	At        int64  `json:"at"`     // when it was typed (Unix ns)
 }
 
 func secretJobAD(id int64, field string) []byte { return append(SecretAD(3, id, field), "/send"...) }
@@ -57,8 +57,10 @@ func neverFromAdmissions(before map[string]any, in map[string]string) map[string
 	return out
 }
 
-// saveWithNever runs save and keeps the contact's changed Never fields in one transaction, then Bitrix24 hears of
-// them. Without CRM_TOKEN_KEY nothing can be kept sealed, so Bitrix24 is told first, directly.
+var errNoNumberKey = httpx.NewError(http.StatusServiceUnavailable, "secrets_unavailable",
+	"The register or passport number can’t be saved safely right now, so it wasn’t saved. Tell the people who run the website (CRM_TOKEN_KEY is not set).")
+
+// saveWithNever runs save and keeps the contact's changed Never fields, sealed, in one transaction.
 func (m *Module) saveWithNever(ctx context.Context, contactID int64, never map[string]string, save func(pgx.Tx) error) error {
 	if contactID == 0 || len(never) == 0 {
 		return pgx.BeginFunc(ctx, m.d.DB, save)
@@ -68,41 +70,19 @@ func (m *Module) saveWithNever(ctx context.Context, contactID int64, never map[s
 		return err
 	}
 	if box == nil {
-		if !m.d.Bitrix.WriteEnabled() {
-			return errWritesOff
-		}
-		fields := map[string]any{}
-		for code, v := range never {
-			fields[code] = v
-		}
-		if err := m.live().Call(ctx, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
-			return bitrixErr(err)
-		}
-		return pgx.BeginFunc(ctx, m.d.DB, save)
+		return errNoNumberKey
 	}
-	at := time.Now().UnixNano()
 	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		if err := save(tx); err != nil {
 			return err
 		}
 		for _, code := range sortedKeys(never) {
-			v := never[code]
-			plain, err := json.Marshal(v)
+			plain, err := json.Marshal(never[code])
 			if err != nil {
 				return err
 			}
-			if v == "" {
-				_, err = tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = 3 and id = $1 and field = $2`, contactID, code)
-			} else {
-				_, err = tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed) values (3, $1, $2, $3)
-					on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now()`,
-					contactID, code, box.Seal(plain, SecretAD(3, contactID, code)))
-			}
-			if err != nil {
-				return err
-			}
-			job := secretJob{ContactID: contactID, Field: code, Sealed: box.Seal(plain, secretJobAD(contactID, code)), At: at}
-			if err := jobs.EnqueueTx(ctx, tx, KindCRMSecret, job); err != nil {
+			// A cleared number is kept as cleared, or the one Bitrix24 still has would come back.
+			if err := keepNumber(ctx, tx, contactID, code, box.Seal(plain, SecretAD(3, contactID, code)), true); err != nil {
 				return err
 			}
 		}
@@ -110,8 +90,16 @@ func (m *Module) saveWithNever(ctx context.Context, contactID int64, never map[s
 	})
 }
 
-// sendSecret: the KindCRMSecret job. Safe to run twice (it sets the same value), and skipped when a newer number for
-// the same field was typed since: that job sends it.
+// keepNumber saves a sealed Never field as ours. replace: over one already typed here.
+func keepNumber(ctx context.Context, q execer, contactID int64, code string, sealed []byte, replace bool) error {
+	_, err := q.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed, ours) values (3, $1, $2, $3, true)
+		on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, ours = true, updated_at = now()
+		where $4 or not app.crm_secrets.ours`, contactID, code, sealed, replace)
+	return err
+}
+
+// sendSecret: a KindCRMSecret job from before the numbers stayed here. Its number is kept as ours, unless one was
+// typed since. Safe to run twice.
 func (m *Module) sendSecret(ctx context.Context, payload json.RawMessage) error {
 	var j secretJob
 	if err := json.Unmarshal(payload, &j); err != nil {
@@ -119,19 +107,6 @@ func (m *Module) sendSecret(ctx context.Context, payload json.RawMessage) error 
 	}
 	if j.ContactID == 0 || (j.Field != admissionsNever["registrationNo"] && j.Field != admissionsNever["passportNo"]) {
 		return errors.New("crm secret job: bad payload")
-	}
-	var newer bool
-	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.jobs where kind = $1 and failed_at is null
-		and (payload->>'contactId')::bigint = $2 and payload->>'field' = $3 and (payload->>'at')::bigint > $4)`,
-		KindCRMSecret, j.ContactID, j.Field, j.At).Scan(&newer); err != nil {
-		return err
-	}
-	if newer {
-		return nil
-	}
-	if !m.d.Bitrix.WriteEnabled() {
-		slog.WarnContext(ctx, "crm: a register or passport number was not sent to Bitrix24: writes are off", "contact", j.ContactID)
-		return nil
 	}
 	box, err := m.secretsBox()
 	if err != nil {
@@ -144,9 +119,11 @@ func (m *Module) sendSecret(ctx context.Context, payload json.RawMessage) error 
 	if err != nil {
 		return err
 	}
-	var v string
-	if err := json.Unmarshal(plain, &v); err != nil {
+	var newer bool // a later job for the same field: that one has the number
+	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.jobs where kind = $1 and failed_at is null
+		and (payload->>'contactId')::bigint = $2 and payload->>'field' = $3 and (payload->>'at')::bigint > $4)`,
+		KindCRMSecret, j.ContactID, j.Field, j.At).Scan(&newer); err != nil || newer {
 		return err
 	}
-	return m.live().Call(ctx, "crm.contact.update", map[string]any{"id": j.ContactID, "fields": map[string]any{j.Field: v}}, nil)
+	return keepNumber(ctx, m.d.DB, j.ContactID, j.Field, box.Seal(plain, SecretAD(3, j.ContactID, j.Field)), false)
 }
