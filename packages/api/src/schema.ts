@@ -2665,7 +2665,7 @@ export interface paths {
             };
         };
         /**
-         * Replace the student's list (at most 5, in order of preference)
+         * Replace the student's list (in order of preference; the app stops at max, the route takes up to 5)
          * @description Each entry is a choice already in the list ({id}, which keeps its status) or a university page with an optional programme ({pageId, programIndex}), which waits for the consultant. Choices left out are removed, except approved ones: they are on the deal in Bitrix24, and only the consultant changes them (409 approved_kept). Nothing here is written to Bitrix24.
          */
         put: {
@@ -7812,7 +7812,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a student's choice and write it into the deal's school slots
-         * @description Into the slot that already holds the university (with no other programme), else the first free one (slot 2's "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in the slot's name field; the programme goes into the slot's major when that is empty. Logged, noted on the deal's timeline, and the student is told.
+         * @description Into the slot that already holds the university (with no other programme), else the first free one (slot 2's "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in the slot's name field; the programme goes into the slot's major when that is empty. 409 slots_full once the deal has as many universities as its contract allows (3 from Mongolia, 5 from Korea). Logged, noted on the deal's timeline, and the student is told.
          */
         post: {
             parameters: {
@@ -23054,7 +23054,7 @@ export interface components {
             choice: components["schemas"]["LanguageSchoolChoice"] | null;
         };
         SchoolChoices: {
-            /** @description how many the student may choose (5) */
+            /** @description how many the student may choose: 3 applying from Mongolia, 5 from Korea */
             max: number;
             choices: components["schemas"]["SchoolChoice"][];
         };
