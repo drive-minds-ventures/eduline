@@ -82,8 +82,21 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 	if fee != nil {
 		out.Amount = float64(*fee)
 	}
-	if err != nil || dealID == nil || made == "" {
+	if err != nil {
 		return out, false, err
+	}
+	if classID != nil && fee != nil { // the company's class contract has a number of its own (training.go), not the deal's
+		var number string
+		if err := m.d.DB.QueryRow(ctx, `select to_char(c.signed_at at time zone 'Asia/Ulaanbaatar', 'YYYY') || '/СТ-' || e.contract_no
+			from app.student_contracts c join app.enrollments e on e.student_id = c.student_id and e.class_id = c.training_class_id
+			where c.id = $1`, contractID).Scan(&number); err != nil {
+			return nil, false, err
+		}
+		out.Note, err = crm.NoteWith(ctx, m.d.DB, s.id, number)
+		return out, false, err
+	}
+	if dealID == nil || made == "" {
+		return out, false, nil
 	}
 	out.Note, err = crm.PaymentNote(ctx, m.d.DB, s.id, *dealID, made)
 	return out, false, err

@@ -272,7 +272,7 @@ all match. A wrong term means no dates.
   agency fees have no such field: staff move those themselves.
 - **What to write in the transfer**, here and for the contract's fee, is the student's e-mail, which accounting matches
   by, then the contract's number and the student's name, as the contract asks ("bat@example.com 2026/12345 Бат Болд").
-  Builds up to 1.4 tell the student to write only the e-mail.
+  A training class's contract has its own number ("2026/СТ-12"). Builds up to 1.4 tell the student to write only the e-mail.
 
 ## 4. Gaps, most serious first
 

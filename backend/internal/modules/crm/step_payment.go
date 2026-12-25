@@ -228,6 +228,11 @@ func PaymentNote(ctx context.Context, q *pgxpool.Pool, studentID string, dealID 
 		}
 		number = fmt.Sprintf("%s/%d", created[:4], *onBitrix)
 	}
+	return NoteWith(ctx, q, studentID, number)
+}
+
+// NoteWith is the PaymentNote of a contract whose number the caller knows.
+func NoteWith(ctx context.Context, q *pgxpool.Pool, studentID, number string) (string, error) {
 	var email, name string
 	if err := q.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), concat_ws(' ', nullif(trim(s.last_name), ''), nullif(trim(s.first_name), ''))
 		from app.students s join app.accounts a on a.id = s.account_id where s.account_id = $1`, studentID).Scan(&email, &name); err != nil {
