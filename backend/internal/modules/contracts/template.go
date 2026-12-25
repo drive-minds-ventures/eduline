@@ -14,12 +14,12 @@ import (
 )
 
 // TemplateVersion names the contract text the app sets itself, from the company's own contracts (contractdoc/templates,
-// the 20 Dec 2026 texts, laid out again on the 24th), for demo and test students and where there is no Bitrix24. Bump it when a template changes: a
+// the 20 Dec 2026 texts, laid out again on the 24th and 25th), for demo and test students and where there is no Bitrix24. Bump it when a template changes: a
 // signature records the version and the exact text, and the app must send back the hash of what it showed.
-const TemplateVersion = "contract-2026-12-24"
+const TemplateVersion = "contract-2026-12-25"
 
 // TrainingTemplateVersion is TemplateVersion for a class's contract (template 63).
-const TrainingTemplateVersion = "contract-2026-12-24-training"
+const TrainingTemplateVersion = "contract-2026-12-25-training"
 
 // TrainingDraftVersion names the text below that a real student's class contract still has.
 //
@@ -78,6 +78,14 @@ func (p Party) fullName() string {
 		return "[Овог Нэр]"
 	}
 	return n
+}
+
+// knownName is the name the contract prints, "" when we don't have both parts of it.
+func (p Party) knownName() string {
+	if strings.TrimSpace(p.LastName) == "" || strings.TrimSpace(p.FirstName) == "" {
+		return ""
+	}
+	return strings.Join(strings.Fields(p.LastName+" "+p.FirstName), " ")
 }
 
 // contractTemplateFor: the company's contract for the student's programme: the class (63), the language course (55),

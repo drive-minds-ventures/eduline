@@ -71,7 +71,14 @@ const (
 // BuildSignedPDF returns the signed copy: original (the PDF the student read; nil for the app's own text, which is
 // set from f.Sections), then the signature and audit pages.
 func BuildSignedPDF(ctx context.Context, f Final, original []byte) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
+	// Relaxed validation: Bitrix24's converter writes PDFs that strict mode can reject.
+	// Stateless: pdfcpu would otherwise read and write a config folder under the user's home.
+	conf, err := api.LoadConfiguration(api.ConfigurationOptions{Mode: api.ConfigurationModeStateless})
+	if err != nil {
+		return nil, fmt.Errorf("signed contract: pdfcpu configuration: %w", err)
+	}
+	conf.ValidationMode = model.ValidationRelaxed
+	pdf := fpdf.NewCustom(&fpdf.InitType{OrientationStr: "P", UnitStr: "mm", Size: pageSize(ctx, original, conf)})
 	pdf.AddUTF8FontFromBytes(fontName, "", fontRegular)
 	pdf.AddUTF8FontFromBytes(fontName, "B", fontBold)
 	pdf.SetMargins(pageMargin, pageMargin, pageMargin)
@@ -103,20 +110,32 @@ func BuildSignedPDF(ctx context.Context, f Final, original []byte) ([]byte, erro
 		return pages.Bytes(), nil
 	}
 
-	// Append the pages to the contract. Relaxed validation: Bitrix24's converter writes PDFs that strict mode
-	// can reject, and the contract's pages are copied, not changed.
-	// Stateless: pdfcpu would otherwise read and write a config folder under the user's home.
-	conf, err := api.LoadConfiguration(api.ConfigurationOptions{Mode: api.ConfigurationModeStateless})
-	if err != nil {
-		return nil, fmt.Errorf("signed contract: pdfcpu configuration: %w", err)
-	}
-	conf.ValidationMode = model.ValidationRelaxed
+	// Append the pages to the contract: its own are copied, not changed.
 	var out bytes.Buffer
 	rs := []io.ReadSeeker{bytes.NewReader(original), bytes.NewReader(pages.Bytes())}
 	if err := api.MergeRaw(ctx, rs, &out, false, conf); err != nil {
 		return nil, fmt.Errorf("signed contract: append pages to the contract PDF: %w", err)
 	}
 	return out.Bytes(), nil
+}
+
+// pageSize is the size, in mm, of the contract's own first page, so that a printout is even: Bitrix24's contracts are
+// Letter. A4 for the app's own text, a page that can't be read and one lying on its side.
+func pageSize(ctx context.Context, original []byte, conf *model.Configuration) fpdf.SizeType {
+	a4 := fpdf.SizeType{Wd: 210, Ht: 297}
+	if original == nil {
+		return a4
+	}
+	dims, err := api.PageDims(ctx, bytes.NewReader(original), conf)
+	if err != nil || len(dims) == 0 {
+		return a4
+	}
+	const mm = 25.4 / 72
+	size := fpdf.SizeType{Wd: dims[0].Width * mm, Ht: dims[0].Height * mm}
+	if size.Wd < 180 || size.Ht < size.Wd {
+		return a4
+	}
+	return size
 }
 
 // textPages sets the app's own contract text (a draft), as the student read it in the app.
@@ -178,7 +197,8 @@ func signaturePage(pdf *fpdf.Fpdf, f Final) {
 // not signed yet, pending says so.
 func signatureBlock(pdf *fpdf.Fpdf, label string, s *Signer, pending string) {
 	const boxW, boxH = 80.0, 36.0
-	if pdf.GetY()+boxH+16 > 297-pageMargin {
+	pageW, pageH := pdf.GetPageSize()
+	if pdf.GetY()+boxH+16 > pageH-pageMargin {
 		pdf.AddPage()
 	}
 	pdf.SetTextColor(0, 0, 0)
@@ -195,7 +215,7 @@ func signatureBlock(pdf *fpdf.Fpdf, label string, s *Signer, pending string) {
 	}
 
 	pdf.SetXY(x+boxW+6, y)
-	textW := 210 - 2*pageMargin - boxW - 6
+	textW := pageW - 2*pageMargin - boxW - 6
 	if s == nil {
 		pdf.SetFont(fontName, "", 9)
 		pdf.SetTextColor(150, 90, 0)
@@ -285,7 +305,7 @@ func drawSignature(pdf *fpdf.Fpdf, svg string, x, y, w, h float64) {
 
 func auditPage(pdf *fpdf.Fpdf, f Final) {
 	heading(pdf, "Баталгаажуулалтын бүртгэл", f)
-	status := "Бүрэн баталгаажсан"
+	status := "Бүх гарын үсэг зурагдсан"
 	if !f.complete() {
 		status = "Эцэг, эх эсвэл асран хамгаалагчийн гарын үсэг хүлээгдэж байна"
 	}
@@ -353,12 +373,13 @@ func orDash(s string) string {
 // table draws label/value rows; long values (hashes, user agents) wrap within their column.
 func table(pdf *fpdf.Fpdf, rows [][2]string) {
 	const labelW = 52.0
-	valueW := 210 - 2*pageMargin - labelW
+	pageW, pageH := pdf.GetPageSize()
+	valueW := pageW - 2*pageMargin - labelW
 	for _, r := range rows {
 		pdf.SetFont(fontName, "", 9)
 		n := max(len(pdf.SplitText(r[0], labelW-2)), len(pdf.SplitText(r[1], valueW-2)), 1)
 		h := float64(n)*4.5 + 2
-		if pdf.GetY()+h > 297-pageMargin {
+		if pdf.GetY()+h > pageH-pageMargin {
 			pdf.AddPage()
 		}
 		x, y := pageMargin, pdf.GetY()

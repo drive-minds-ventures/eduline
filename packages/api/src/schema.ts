@@ -9312,7 +9312,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at, studentId, signerName, contractName}: its contract signed in the app (contractName only when the student typed another name than the contract prints). Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -22303,6 +22303,8 @@ export interface components {
             title: string;
             /** @description Empty for a Bitrix24 contract */
             sections: components["schemas"]["ContractSection"][];
+            /** @description The student's name as the contract prints it, to warn when they type another one; only on a contract to sign, and left out when it is not known */
+            partyName?: string;
             /** @description Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections */
             documentUrl?: string;
         };
@@ -22337,6 +22339,8 @@ export interface components {
             signedDocumentUrl?: string;
             /** @description Linked mock checkout reference */
             invoiceRef?: string;
+            /** @description True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then */
+            confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
         };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */

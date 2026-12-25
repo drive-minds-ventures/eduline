@@ -190,6 +190,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
+      <SignedInApp r={r} />
       {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
@@ -198,6 +199,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <>
       <section className="actzone" data-tour="nextstep">
         <h4 className="zone-label">{t.doNowZone}</h4>
+        <SignedInApp r={r} />
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
@@ -601,7 +603,6 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
     if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
     return (
       <section className="guided">
-        <SignedInApp r={r} />
         <RegistrationInfo r={r} />
         <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
         {code && def ? (
@@ -643,7 +644,6 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   return (
     <section className="nextstep" data-tour="nextstep">
       {waitingCallout}
-      <SignedInApp r={r} />
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>

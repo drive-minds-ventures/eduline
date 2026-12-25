@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"bytes"
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/go-pdf/fpdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 )
@@ -55,7 +57,7 @@ func final(guardian bool) contracts.Final {
 
 // A Bitrix24 contract: its pages come first and stay as they were, then the signature and audit pages.
 func TestBuildSignedPDFAppendsPages(t *testing.T) {
-	orig := fpdf.New("P", "mm", "A4", "")
+	orig := fpdf.New("P", "mm", "Letter", "")
 	for range 3 {
 		orig.AddPage()
 		orig.SetFont("Helvetica", "", 12)
@@ -73,6 +75,15 @@ func TestBuildSignedPDFAppendsPages(t *testing.T) {
 		}
 		if n := pageCount(t, out); n != 5 {
 			t.Fatalf("guardian=%v: want 3 contract pages + signature + audit = 5, got %d", guardian, n)
+		}
+		dims, err := api.PageDims(t.Context(), bytes.NewReader(out), model.NewDefaultConfiguration())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, d := range dims { // our pages are the contract's size, so the whole prints on one paper
+			if math.Abs(d.Width-dims[0].Width) > 1 || math.Abs(d.Height-dims[0].Height) > 1 {
+				t.Fatalf("page %d is %v, the contract is %v", i+1, d, dims[0])
+			}
 		}
 		if guardian {
 			dump(t, "bitrix-cosigned.pdf", out)
