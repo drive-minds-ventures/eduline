@@ -68,7 +68,8 @@ export function ClassCard({ cls, canManage, hideTeacher, startBusy, onOpen, onEd
   const showUnmarked = isInProgress && cls.unmarkedSessionCount > 0;
   const showPending = canManage && !isCompleted && !isCancelled && cls.pendingCount > 0;
   const showGrading = isCompleted && activeCount > 0;
-  const hasAlerts = isStartOverdue || showUnmarked || showPending || showGrading;
+  const showNoFee = canManage && !isCompleted && !isCancelled && cls.monthlyFee == null;
+  const hasAlerts = showNoFee || isStartOverdue || showUnmarked || showPending || showGrading;
 
   return (
     <article
@@ -101,6 +102,7 @@ export function ClassCard({ cls, canManage, hideTeacher, startBusy, onOpen, onEd
             {isStartOverdue && <Badge tone="danger">{tr.ws.startOverdueBadge}</Badge>}
             {showUnmarked && <Badge tone="danger">{tr.ws.unmarkedBadge(cls.unmarkedSessionCount)}</Badge>}
             {showPending && <Badge tone="warning">{tr.pendingBadge(cls.pendingCount)}</Badge>}
+            {showNoFee && <Badge tone="warning">{tr.monthlyFeeMissing}</Badge>}
             {showGrading && <Badge tone="brand">{tr.ws.gradingBadge(activeCount)}</Badge>}
           </div>
         )}
@@ -194,7 +196,7 @@ export function ClassesTab({
   const [unmarkedOnly, setUnmarkedOnly] = useState(params.get('unmarked') === '1');
   const [gradingOnly, setGradingOnly] = useState(params.get('grading') === '1');
   const [openFinished, setOpenFinished] = useState(false);
-  const [editModal, setEditModal] = useState<{ cls: TrainingClass | null; courseId?: string } | null>(null);
+  const [editModal, setEditModal] = useState<{ cls: AdminTrainingClass | null; courseId?: string } | null>(null);
 
   const setCourseFilter = (id: string) => {
     const next = new URLSearchParams(params);
@@ -454,7 +456,7 @@ export function ClassesTab({
 }
 
 export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
-  courseId?: string; courses?: TrainingCourse[]; cls: TrainingClass | null; lockCourse?: boolean; onClose: () => void;
+  courseId?: string; courses?: TrainingCourse[]; cls: AdminTrainingClass | null; lockCourse?: boolean; onClose: () => void;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
@@ -472,6 +474,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const [teacherId, setTeacherId] = useState(cls?.teacherId || '');
   const [startsOn, setStartsOn] = useState(cls?.startsOn || '');
   const [seats, setSeats] = useState(cls ? (cls.seats != null ? String(cls.seats) : '') : '15');
+  const [fee, setFee] = useState(cls?.monthlyFee != null ? cls.monthlyFee.toLocaleString('en-US') : '');
   const [status, setStatus] = useState<string>(cls?.status || 'open');
   const [schedDays, setSchedDays] = useState(typeof cls?.schedule?.days === 'string' ? cls.schedule.days : '');
   const [schedTime, setSchedTime] = useState(typeof cls?.schedule?.time === 'string' ? cls.schedule.time : '');
@@ -488,6 +491,9 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const minSeats = Math.max(1, cls?.seatsTaken ?? 0);
   const seatsParsed = parseOptionalInt(seats, minSeats);
   const seatsOk = seatsParsed.ok && !(cls?.seats != null && seatsParsed.value === null);
+  // The contract prints the fee, so a new class needs one. An older class can still be saved without, and a fee can't be cleared.
+  const feeParsed = parseOptionalInt(fee.replace(/[\s,₮]/g, ''), 1000, 100_000_000);
+  const feeOk = feeParsed.ok && (feeParsed.value !== null || (!!cls && cls.monthlyFee == null));
   const effectiveStartDate = startsOn || todayUlatYmd();
   const genNeedsTeacher = !cls && genNow && !teacherId;
   const genOk = !genNow || (!genNeedsTeacher && validateGenerateSessions({ startDate: effectiveStartDate, weekdays, startTime: genStart, endTime: genEnd, count: genCount }));
@@ -511,6 +517,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
         startsOn: startsOn || '',
         schedule: mergedSchedule,
         ...(seatsParsed.ok && seatsParsed.value !== null ? { seats: seatsParsed.value } : {}),
+        ...(feeParsed.ok && feeParsed.value !== null ? { monthlyFee: feeParsed.value } : {}),
         status,
       };
       const saved = cls
@@ -563,7 +570,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || !seatsOk || !genOk || save.isPending} onClick={() => {
+          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || !seatsOk || !feeOk || !genOk || save.isPending} onClick={() => {
               // Cancelling a class withdraws its students and cancels its requests (the API does it in the same save).
               if (cls && status === 'cancelled' && cls.status !== 'cancelled' && cls.seatsTaken > 0) {
                 setConfirmCancel(true);
@@ -620,6 +627,11 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
             <input className="input" type="number" min={minSeats} step={1} value={seats} onChange={(e) => setSeats(e.target.value)}
               aria-invalid={!seatsOk} />
             {!seatsOk && <small className="muted">{tr.seatsMin(minSeats)}</small>}</label>
+          <label className="form-row"><span className="form-label">{tr.monthlyFee}{cls ? '' : ' *'}</span>
+            <input className="input" inputMode="numeric" value={fee} placeholder="330,000" onChange={(e) => setFee(e.target.value)}
+              onBlur={() => { if (feeParsed.ok && feeParsed.value !== null) setFee(feeParsed.value.toLocaleString('en-US')); }}
+              aria-invalid={fee.trim() !== '' && !feeOk} />
+            <small className="muted">{fee.trim() !== '' && !feeOk ? tr.monthlyFeeWrong : tr.monthlyFeeHint}</small></label>
           <label className="form-row"><span className="form-label">{tr.status}</span>
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
               {(cls ? (['open', 'full', 'in_progress', 'completed', 'cancelled'] as const) : (['open', 'in_progress'] as const)).map((s) => (

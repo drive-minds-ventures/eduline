@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useUniversities, useUniversitiesUpdated } from '@/data/hooks';
 import type { User } from '@/data/types';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
-import { MAX_CHOICES, useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
+import { useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
 import { useUniversityUi } from '@/state/universities';
 import { palette, radius, screen } from '@/theme';
 import { Button, Chip, Icon, IconTile, Screen, SegmentedControl, Text, TextField } from '@/ui';
@@ -249,6 +249,7 @@ const styles = StyleSheet.create({
 function MySchoolsLink({ user }: { user: User }) {
   useSchoolChoicesOnFocus(user);
   const choices = useSchoolChoices((s) => s.choices);
+  const max = useSchoolChoices((s) => s.max);
   const approved = choices.filter((c) => c.status === 'approved').length;
   return (
     <Pressable
@@ -258,11 +259,11 @@ function MySchoolsLink({ user }: { user: User }) {
       <Icon icon={ListChecks} size={20} color="primary" />
       <View style={{ flex: 1 }}>
         <Text variant="bodyBold">
-          Миний сургуулиуд · {choices.length}/{MAX_CHOICES}
+          Миний сургуулиуд · {choices.length}/{max}
         </Text>
         <Text variant="caption" color="textMuted">
           {choices.length === 0
-            ? `${MAX_CHOICES} хүртэл сургууль сонгоно`
+            ? `${max} хүртэл сургууль сонгоно`
             : approved > 0
               ? `${approved} нь зөвлөхөөр зөвшөөрөгдсөн`
               : 'Зөвлөх тань шалгаж байна'}

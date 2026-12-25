@@ -31,7 +31,7 @@ type paymentOut struct {
 	// name. Reference stays for the app builds that show only that (1.4 and older).
 	Note     string  `json:"note,omitempty"`
 	Currency string  `json:"currency"`         // MNT | KRW, the account's
-	Amount   float64 `json:"amount,omitempty"` // left out when we don't know it (training)
+	Amount   float64 `json:"amount,omitempty"` // left out when we don't know it (a class without a fee)
 	// ReportedAt: the student said they transferred it. It changes nothing by itself: staff look for the transfer.
 	ReportedAt *time.Time `json:"reportedAt,omitempty"`
 }
@@ -76,8 +76,12 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 		return nil, false, err
 	}
 	out.BankName, out.AccountNumber, out.AccountName, out.Currency = acc.Bank, acc.Number, acc.Holder, acc.Currency
-	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
-		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt)
+	var fee *int // the first month's, as the class contract they signed names it
+	err = m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at, c.fee_amount
+		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt, &fee)
+	if fee != nil {
+		out.Amount = float64(*fee)
+	}
 	if err != nil || dealID == nil || made == "" {
 		return out, false, err
 	}

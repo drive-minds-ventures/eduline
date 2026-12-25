@@ -23,10 +23,12 @@ type choiceOut struct {
 }
 
 type choicesOut struct {
+	Max     int         `json:"max"`
 	Choices []choiceOut `json:"choices"`
 }
 
 type cardChoicesOut struct {
+	Max     int         `json:"max"`
 	InApp   bool        `json:"inApp"`
 	Blocked string      `json:"blocked"`
 	Choices []choiceOut `json:"choices"`
@@ -58,12 +60,12 @@ func TestSchoolChoices(t *testing.T) {
 	}
 
 	sid, _ := e.SeedStudent(t, "Сарнай", "Бат")
-	e.Exec(t, `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3, bitrix_status = 'matched' where account_id = $1`,
+	e.Exec(t, `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3, bitrix_status = 'matched', group_id = 'higher' where account_id = $1`,
 		sid, *deal.ContactID, deal.ID)
 	stu := e.Token(t, sid)
 
 	// The student's list: empty, then three universities in order; Inha with its first programme.
-	if l := decode[choicesOut](t, e.do(t, "GET", "/v1/school-choices", stu, nil), 200); len(l.Choices) != 0 {
+	if l := decode[choicesOut](t, e.do(t, "GET", "/v1/school-choices", stu, nil), 200); len(l.Choices) != 0 || l.Max != 3 {
 		t.Fatalf("start: %+v", l)
 	}
 	zero := 0
@@ -107,7 +109,7 @@ func TestSchoolChoices(t *testing.T) {
 
 	// The consultant's card shows the list and the deal's free slots.
 	card := decode[cardChoicesOut](t, e.do(t, "GET", path+"/school-choices", admin, nil), 200)
-	if !card.InApp || card.Blocked != "" || len(card.Choices) != 3 || len(card.Slots) != 5 || card.Slots[0].School != "" {
+	if !card.InApp || card.Max != 3 || card.Blocked != "" || len(card.Choices) != 3 || len(card.Slots) != 5 || card.Slots[0].School != "" {
 		t.Fatalf("card: %+v", card)
 	}
 
@@ -179,6 +181,20 @@ func TestSchoolChoices(t *testing.T) {
 	l = put(200, map[string]any{"id": korea.ID}, map[string]any{"id": inha.ID}, map[string]any{"pageId": "u-sogang-university", "programIndex": zero})
 	if len(l.Choices) != 3 || l.Choices[2].ID != sogang.ID || l.Choices[2].ProgramName == nil {
 		t.Fatalf("sogang with a programme: %+v", l.Choices)
+	}
+
+	// The Mongolia contract is for three. An app that knows only five still saves a fourth, but it can't be approved.
+	l = put(200, map[string]any{"id": korea.ID}, map[string]any{"id": inha.ID}, map[string]any{"id": sogang.ID}, map[string]any{"pageId": "u-ajou-university"})
+	if len(l.Choices) != 4 || l.Max != 3 {
+		t.Fatalf("a fourth: %+v", l)
+	}
+	decode[map[string]any](t, e.do(t, "POST", path+"/school-choices/"+sogang.ID+"/approve", admin, nil), 200)
+	if r := decode[errOut](t, e.do(t, "POST", path+"/school-choices/"+l.Choices[3].ID+"/approve", admin, nil), 409); r.Error.Code != "slots_full" {
+		t.Fatalf("approve a fourth: %+v", r)
+	}
+	e.Exec(t, `update app.students set apply_from = 'kr' where account_id = $1`, sid)
+	if l := decode[choicesOut](t, e.do(t, "GET", "/v1/school-choices", stu, nil), 200); l.Max != 5 {
+		t.Fatalf("from Korea: %d", l.Max)
 	}
 
 	// A deal at 4.1 Гэрээ байгуулах or later: its contract is made from the slots, so nothing more is written to them.

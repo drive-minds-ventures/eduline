@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { saveBirthDate } from '@/features/account';
 import { PaymentCard } from '@/features/contract/PaymentCard';
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
+import { TrainingDetailsCard } from '@/features/contract/TrainingDetailsCard';
 import { formatDate, reportPayment, resolveContractScope, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -188,6 +189,14 @@ export default function ContractScreen() {
           />
           <Button label="Эцэг эхээ урих" iconLeft={UserPlus} inline onPress={() => router.push('/guardians')} />
         </View>
+      )}
+      {!signed && data.trainingDetails && (
+        <TrainingDetailsCard
+          details={data.trainingDetails}
+          missing={needs === 'training_details'}
+          classId={classId}
+          onSaved={() => refresh?.()}
+        />
       )}
       {data.guardianSignature ? (
         <InfoBanner

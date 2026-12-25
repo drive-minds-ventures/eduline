@@ -94,6 +94,12 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 - **Signed isn't in force.** By its own clauses a contract takes effect when Eduline confirms the payment, so the app says
   `Гарын үсэг зурсан` until then and `Баталгаажсан` after. Under 18, D2 Монгол and D4 contracts want the payment from the
   parent's account, and the app says so.
+- **A class contract (Сургалт)** is made by the app from the class, not from a deal: the company's own text (template 63)
+  with the class's monthly fee, and "-" where we know nothing (the school year). Before signing, the app asks for the
+  register number and a parent's phone unless the student, staff, the admission form or a parent's invitation already
+  gave them; what the student types also reaches the consultant as `Гэрээний мэдээлэл`. A class with no monthly fee, and
+  an app that can't ask (1.4 and older) when a detail is missing, still give the older draft text. Its number is
+  `СТ-` and the place in class. Code: `backend/internal/modules/contracts/training.go`, `crm/training_details.go`.
 - Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
 
 ### What staff hear of a student's actions in the app
