@@ -236,6 +236,48 @@ func NoteFilesSent(ctx context.Context, d *deps.Deps, et int, id int64, fields m
 	}
 }
 
+// storeCRMFile keeps a file here for a record's field; more, when given, runs in the same transaction.
+func (m *Module) storeCRMFile(ctx context.Context, et int, id int64, field, name, contentType string, data []byte, more func(tx pgx.Tx) error) (fileID, key string, err error) {
+	key = storage.Key("crm-files", fmt.Sprintf("%d-%d", et, id), name)
+	if err := m.d.Storage.Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType); err != nil {
+		return "", "", httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "Files can’t be uploaded right now.")
+	}
+	fileID = uuid.NewString()
+	var by any
+	if a := actualFrom(ctx).AccountID; a != "" {
+		by = a
+	}
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `insert into app.crm_files (id, entity_type_id, item_id, field, filename, content_type, size, object_key, uploaded_by)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, fileID, et, id, field, name, contentType, len(data), key, by); err != nil || more == nil {
+			return err
+		}
+		return more(tx)
+	})
+	if err != nil {
+		_ = m.d.Storage.Delete(ctx, key)
+		return "", "", err
+	}
+	return fileID, key, nil
+}
+
+// putRecordFile keeps a file here and puts it in the record's field, as a change to the record. For a field whose
+// files go to Bitrix24.
+func (m *Module) putRecordFile(ctx context.Context, portal *Portal, et int, id int64, field, name, contentType string, data []byte) (string, *writeResult, error) {
+	fileID, key, err := m.storeCRMFile(ctx, et, id, field, name, contentType, data, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	res, err := m.writeRecord(ctx, portal, et, id, map[string]any{field: map[string]any{"appFile": fileID, "name": name}}, "", writeOpts{saveFirst: true})
+	if err != nil {
+		// Nothing points at it: neither the record here nor Bitrix24 has it.
+		_, _ = m.d.DB.Exec(ctx, `delete from app.crm_files where id::text = $1`, fileID)
+		_ = m.d.Storage.Delete(ctx, key)
+		return "", nil, err
+	}
+	return fileID, res, nil
+}
+
 /* ───────────── routes ───────────── */
 
 // POST /admin/v1/crm/record/{et}/{id}/file/{field} (multipart "file") → the file is kept here and put in the field,
@@ -298,37 +340,20 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusUnsupportedMediaType, "unsupported_file", "That kind of file can't be added.")
 	}
 	name := cleanFileName(header.Filename)
-	key := storage.Key("crm-files", fmt.Sprintf("%d-%d", et, id), name)
-	if err := m.d.Storage.Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType); err != nil {
-		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "Files can’t be uploaded right now.")
-	}
-	fileID := uuid.NewString()
-	var by any
-	if a := actualFrom(ctx).AccountID; a != "" {
-		by = a
-	}
-	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into app.crm_files (id, entity_type_id, item_id, field, filename, content_type, size, object_key, uploaded_by)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, fileID, et, id, field, name, contentType, len(data), key, by); err != nil || !kept {
+	if kept {
+		fileID, _, err := m.storeCRMFile(ctx, et, id, field, name, contentType, data, func(tx pgx.Tx) error {
+			return m.logTx(ctx, tx, "update", et, id, LogData{Title: title, Changes: []Change{{Code: field, Label: d.Label, After: name}}, Via: "person"})
+		})
+		if err != nil {
 			return err
 		}
-		return m.logTx(ctx, tx, "update", et, id, LogData{Title: title, Changes: []Change{{Code: field, Label: d.Label, After: name}}, Via: "person"})
-	})
-	if err != nil {
-		_ = m.d.Storage.Delete(ctx, key)
-		return err
-	}
-	if kept {
 		m.Bump(et)
 		at := time.Now()
 		return httpx.OK(w, map[string]any{"ok": true, "via": "person",
 			"file": FileView{ID: "app:" + fileID, Name: name, Size: int64(len(data)), UploadedAt: &at, Kept: true}})
 	}
-	res, err := m.writeRecord(ctx, portal, et, id, map[string]any{field: map[string]any{"appFile": fileID, "name": name}}, "", writeOpts{saveFirst: true})
+	fileID, res, err := m.putRecordFile(ctx, portal, et, id, field, name, contentType, data)
 	if err != nil {
-		// Nothing points at it: neither the record here nor Bitrix24 has it.
-		_, _ = m.d.DB.Exec(ctx, `delete from app.crm_files where id::text = $1`, fileID)
-		_ = m.d.Storage.Delete(ctx, key)
 		return err
 	}
 	ours, err := recordFiles(ctx, m.d.DB, et, id)

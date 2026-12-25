@@ -39,6 +39,7 @@ type state struct {
 	Payment *struct {
 		AccountNumber string  `json:"accountNumber"`
 		Reference     string  `json:"reference"`
+		Note          string  `json:"note"`
 		Currency      string  `json:"currency"`
 		Amount        float64 `json:"amount"`
 		ReportedAt    *string `json:"reportedAt"`
@@ -201,7 +202,7 @@ func TestContractFollowsDealStage(t *testing.T) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9, "currencyId": currency, "opportunity": amount}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9, "currencyId": currency, "opportunity": amount, "createdTime": "2026-11-05T10:00:00+03:00"}}})
 		case strings.HasSuffix(r.URL.Path, "/crm.status.list.json"):
 			c9Stages(w)
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
@@ -359,6 +360,10 @@ func TestContractFollowsDealStage(t *testing.T) {
 	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
 	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.Currency != "KRW" || s.Payment.AccountNumber != "3333-09-5694508" || !strings.Contains(s.Payment.Reference, "@") {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
+	}
+	// What the contract asks for in the description: its number and the student's name, last name first.
+	if s.Payment.Note != "2026/530 contract test" {
+		t.Fatalf("want the contract's number and the student's name, got %q", s.Payment.Note)
 	}
 	// "I've paid" tells the consultant once, in the student's chat, and leaves the payment open for staff to confirm.
 	for range 2 {

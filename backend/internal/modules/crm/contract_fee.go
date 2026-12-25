@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -101,8 +103,8 @@ type contractFee struct {
 }
 
 // priceRules are a pipeline's prices, a program's own price before the "any program" one: feeFor takes the first that fits.
-func (m *Module) priceRules(ctx context.Context, category int) ([]priceRule, error) {
-	rows, err := m.d.DB.Query(ctx, `select id, program, school_ids, fee_type, product_id, price::float8, discount::float8
+func priceRules(ctx context.Context, q *pgxpool.Pool, category int) ([]priceRule, error) {
+	rows, err := q.Query(ctx, `select id, program, school_ids, fee_type, product_id, price::float8, discount::float8
 		from app.contract_prices where category_id = $1 order by program = '*', id`, category)
 	if err != nil {
 		return nil, err
@@ -122,7 +124,7 @@ func (m *Module) priceRules(ctx context.Context, category int) ([]priceRule, err
 // planContractFee works out the fee and the contract's school names for the deal as it will be at 4.1.
 func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (contractFee, error) {
 	cat := int(num(deal["categoryId"]))
-	rules, err := m.priceRules(ctx, cat)
+	rules, err := priceRules(ctx, m.d.DB, cat)
 	if err != nil {
 		return contractFee{}, err
 	}
@@ -313,7 +315,7 @@ func (m *Module) priceMockSend(ctx context.Context, before item, fields map[stri
 		return nil
 	}
 	if prepared == nil {
-		rules, err := m.priceRules(ctx, cat)
+		rules, err := priceRules(ctx, m.d.DB, cat)
 		if err != nil {
 			return err
 		}

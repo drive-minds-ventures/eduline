@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import type { ContractPayment } from '@eduline/api';
 
+import { TransferRows } from '@/features/TransferRows';
 import { formatDate } from '@/features/contract/contract';
 import { groupDigits } from '@/features/partners/kt';
 import { Button, Card, KeyValueRow, Text } from '@/ui';
@@ -16,31 +17,14 @@ export function PaymentCard({ payment, onReport }: { payment: ContractPayment; o
     setFailed(!(await onReport()));
     setSending(false);
   };
-  const rows = [
-    ['Банк', payment.bankName],
-    ['Дансны дугаар', payment.accountNumber],
-    ['Хүлээн авагч', payment.accountName],
-    ['Гүйлгээний утга', payment.reference],
-  ];
   return (
     <Card padding={18} style={{ gap: 12 }}>
       <Text variant="h3">Төлбөр төлөх</Text>
       <Text variant="body" color="textMuted">
-        Доорх данс руу шилжүүлж, гүйлгээний утга дээр имэйл хаягаа яг доорх шиг бичнэ үү.
+        Доорх данс руу шилжүүлж, гүйлгээний утга дээр {payment.note ? 'гэрээний дугаар, нэрээ' : 'имэйл хаягаа'} яг доорх шиг бичнэ үү.
       </Text>
-      <KeyValueRow label="Төлөх дүн" value={payment.amount ? `${groupDigits(payment.amount)}${payment.currency === 'KRW' ? '₩' : '₮'}` : 'Нэхэмжлэлийн дагуу'} strong />
-      {rows.map(([label, value], i) => (
-        <KeyValueRow
-          key={label}
-          label={label}
-          divider={i < rows.length - 1}
-          value={
-            <Text variant="bodyBold" color="primary" align="right" selectable style={{ flexShrink: 1 }}>
-              {value}
-            </Text>
-          }
-        />
-      ))}
+      <KeyValueRow label="Төлөх дүн" value={payment.amount ? `${groupDigits(payment.amount)}${payment.currency === 'KRW' ? '₩' : '₮'}` : 'Гэрээнд бичсэн дүн'} strong />
+      <TransferRows {...payment} note={payment.note ?? payment.reference} />
       {!payment.reportedAt && <Button label="Төлбөр төлсөн" iconLeft={Check} loading={sending} onPress={report} />}
       {failed && (
         <Text variant="body" color="danger">

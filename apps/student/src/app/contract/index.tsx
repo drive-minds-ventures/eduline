@@ -130,7 +130,7 @@ export default function ContractScreen() {
           body={
             data.invoiceRef ? `${signature.signerName}. Төлбөрийн төлөв болон баримтаа Төлбөр хэсгээс харна уу.` : isTraining
               ? `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулж, төлбөр баталгаажсаны дараа таны анги идэвхжинэ.`
-              : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`
+              : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, төлбөрөө төлнө.`
           }
           tint={palette.amberSoft}
           fg={palette.amberText}
@@ -145,7 +145,7 @@ export default function ContractScreen() {
               ? `${signature.signerName}. Сургалтын төлбөр баталгаажмагц таны анги автоматаар идэвхжинэ.`
               : data.payment
                 ? `${signature.signerName}. Одоо төлбөрөө төлнө үү.`
-                : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`
+                : `${signature.signerName}. Төлбөр төлөх бол гэрээнд бичсэн дансаар шилжүүлнэ. Дүнгээ зөвлөхөөсөө тодруулаарай.`
           }
           tint={palette.greenSoft}
         />

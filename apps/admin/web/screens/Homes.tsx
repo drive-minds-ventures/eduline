@@ -5,7 +5,7 @@ import type { StaffTodo } from '@eduline/api';
 import { useAutomationText } from '../automationText';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
+  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { bitrixSignInHref } from '../backend';
@@ -17,6 +17,8 @@ import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
+import { EnterAmount } from '../components/EnterAmount';
+import { PAY_COLUMNS, amountQuestion, contractNumber, payFacts, type PayFacts } from '../payQueue';
 import { entryRule } from '../../shared/process';
 import { KR } from '../../shared/krflow';
 import { pipelineOf, nextStage, type Portal } from '../../shared/portal';
@@ -468,10 +470,6 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
 // =====================================================================================
 // Queue teams: payments, documents, KT phones, intake. "What's waiting for me, oldest first?"
 // =====================================================================================
-const AMOUNT_FIELDS = ['UF_CRM_1787839771845'];
-const FEE_TYPE_FIELDS = ['UF_CRM_1789377157591', 'UF_CRM_1787840057199'];
-/** Хөнгөлөлт % (Урамшуулал): D2 Korea's discount, which replaced its fee-type list */
-const DISCOUNT_FIELD = 'UF_CRM_1795152770637';
 /** Customer Center: what the caller asked about. The type, then the matching topic list, then the note. */
 const INQUIRY_TYPE = 'UF_CRM_1779951654';
 const INQUIRY_TOPICS = ['UF_CRM_1779951697', 'UF_CRM_1779951728', 'UF_CRM_1779951760', 'UF_CRM_1779951784', 'UF_CRM_1779951833'];
@@ -508,7 +506,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const open = useOpenRecord();
   const ws = team.workspace;
   const columns = useMemo(() => {
-    if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD];
+    if (ws === 'payments') return PAY_COLUMNS;
     if (ws === 'documents') return [...new Set(team.scopes.flatMap((s) => checklistFields(portal, s.entityTypeId, s.categoryId)))].slice(0, 30);
     if (ws === 'intake') return [INQUIRY_TYPE, ...INQUIRY_TOPICS, 'COMMENTS'];
     return [];
@@ -526,19 +524,11 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const isLong = (r: Row) => daysSince(r.movedTime) >= 3;
   const shown = stage === 'long' ? rows.filter(isLong) : stage ? rows.filter((r) => r.stageId === stage) : rows;
   const long = rows.filter(isLong).length;
-  // A deal's amount and its currency: the opportunity carries currencyId, money fields carry "amount|CUR".
-  const amountOf = (r: Row): [number, string] => {
-    if (Number(r.opportunity) > 0) return [Number(r.opportunity), r.currencyId || ''];
-    const v = AMOUNT_FIELDS.map((c) => r.values?.[c]).find((x) => x && Number(String(x).split('|')[0]) > 0);
-    if (!v) return [0, ''];
-    const [n, cur] = String(v).split('|');
-    return [Number(n) || 0, cur || ''];
-  };
   // Totals per currency: amounts in different currencies are never added together.
   const totals = useMemo(() => {
     if (ws !== 'payments') return [];
-    return sumByCurrency(rows.map(amountOf));
-  }, [ws, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+    return sumByCurrency(rows.map((r) => { const p = payFacts(portal, r); return p.free ? [0, ''] : [p.amount, p.currency]; }));
+  }, [ws, rows, portal]);
   const manyPipes = new Set(stages.map((x) => `${x.info.pipeline?.entityTypeId}:${x.info.pipeline?.categoryId}`)).size > 1;
   const pipeKey = (x: { info: ReturnType<typeof stageInfo> }) => x.info.pipeline ? `${x.info.pipeline.entityTypeId}:${x.info.pipeline.categoryId}` : '';
   const chip = (x: { id: string; n: number; info: ReturnType<typeof stageInfo> }) => (
@@ -566,27 +556,25 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   // Who a request belongs to matters only when the list mixes people
   const mixedOwners = new Set(rows.map((r) => r.assignedById)).size > 1;
 
-  const amountOf2 = (r: Row) => { const [n, cur] = amountOf(r); return n ? (cur ? `${n}|${cur}` : n) : undefined; };
-  const feeOf = (r: Row) => {
-    const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
-    const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
-    return feeCode ? fieldDef(portal, r.entityTypeId, feeCode)?.items?.find((x) => x.id === String(r.values?.[feeCode]))?.value : discount ? `−${discount}%` : '';
+  const feeText = (p: PayFacts) => [p.feeType, p.discount ? t.discountOf(p.discount) : ''].filter(Boolean).join(' · ');
+  const paySummary = (r: Row) => {
+    const p = payFacts(portal, r);
+    return (
+      <dl className="sheet-facts">
+        <div><dt>{ux.sheetAmount}</dt><dd className="tnum">{p.amount ? money(`${p.amount}|${p.currency}`) : t.nothingToPay}</dd></div>
+        {feeText(p) && <div><dt>{ux.sheetFee}</dt><dd>{feeText(p)}</dd></div>}
+        {/* The transfer's description says one of these: the contract's number (new app), or the e-mail (1.4 and older) */}
+        {contractNumber(r) && <div><dt>{t.contractNo}</dt><dd className="tnum">{contractNumber(r)}</dd></div>}
+        {r.contact?.email && <div><dt>{t.email}</dt><dd>{r.contact.email}</dd></div>}
+        <div><dt>{t.stage}</dt><dd>{stageInfo(portal, r.stageId).name}</dd></div>
+      </dl>
+    );
   };
-  const paySummary = (r: Row) => (
-    <dl className="sheet-facts">
-      <div><dt>{ux.sheetAmount}</dt><dd className="tnum">{money(amountOf2(r))}</dd></div>
-      {feeOf(r) && <div><dt>{ux.sheetFee}</dt><dd>{feeOf(r)}</dd></div>}
-      <div><dt>{t.stage}</dt><dd>{stageInfo(portal, r.stageId).name}</dd></div>
-    </dl>
-  );
   const aside = (r: Row) => {
     if (ws === 'payments') {
-      const amount = amountOf2(r);
-      const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
-      const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
-      const fee = feeCode ? fieldDef(portal, r.entityTypeId, feeCode)?.items?.find((x) => x.id === String(r.values?.[feeCode]))?.value : discount ? `−${discount}%` : '';
-      if (!amount) return <span className="reason reason-warn">{t.noAmount}</span>;
-      return <div className="aside-stack"><b className="tnum">{money(amount)}</b>{fee && <span className="muted small">{fee}</span>}</div>;
+      const p = payFacts(portal, r);
+      if (!p.amount && !p.free) return amountQuestion(r) && <span className="reason reason-warn">{t.noAmount}</span>;
+      return <div className="aside-stack">{p.amount > 0 && <b className="tnum">{money(`${p.amount}|${p.currency}`)}</b>}{feeText(p) && <span className="muted small">{feeText(p)}</span>}</div>;
     }
     if (ws === 'documents') {
       const list = checklistFields(portal, r.entityTypeId, r.categoryId);
@@ -598,6 +586,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     return null;
   };
   const sub = (r: Row) => {
+    // The accountant matches the bank's transfer by the contract's number
+    if (ws === 'payments' && contractNumber(r)) return <span>{pipelineName(portal, r.entityTypeId, r.categoryId)} · {t.contractNo} {contractNumber(r)}</span>;
     if (ws !== 'intake') return undefined;
     const type = enumLabel(r, INQUIRY_TYPE);
     const topic = INQUIRY_TOPICS.map((c) => enumLabel(r, c)).find(Boolean);
@@ -641,8 +631,14 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       if (list.length >= 3 && list.some((c) => r.values?.[c] !== 'Y' && r.values?.[c] !== true)) return undefined;
       return <StepMove r={r} stageId={next.id} tone="soft" label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
     }
-    // No amount yet: confirming "paid" would be a guess, so the button opens the record to enter it
-    if (ws === 'payments' && !amountOf2(r)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}><PenLine size={14} /> {t.enterAmount}</button>;
+    // No amount yet: confirming "paid" would be a guess, so the button asks for it
+    if (ws === 'payments') {
+      const p = payFacts(portal, r);
+      if (!p.amount && !p.free) {
+        // A refund: what to pay back is on its card
+        return amountQuestion(r) ? <EnterAmount r={r} currency={p.currency} /> : <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}>{ux.openCard}</button>;
+      }
+    }
     // D2 Korea's fee: the fee date goes in through the fee route, which also clears a "continue unpaid" reminder
     const submit = r.entityTypeId === 2 && r.stageId === KR.FEE
       ? (f: Record<string, unknown>) => api.post(`/api/flow/deal/${r.id}/fee-paid`, { date: Object.values(f).find((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) })

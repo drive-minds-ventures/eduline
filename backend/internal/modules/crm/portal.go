@@ -107,6 +107,13 @@ func (p *Portal) StageOf(stageID string) *Stage {
 	return nil
 }
 
+// askedTooEarly: Bitrix24 asks for these two on the way into 1.9 ДОТУУР БАЙРНЫ ТӨЛБӨР, but the invoice and the receipt
+// only come during it. The stage's own trigger waits for the newer receipt field (UF_CRM_9_DORM_RECEIPT) before it
+// moves the student on, so nothing is skipped. The same rule is ASKED_TOO_EARLY in apps/admin/shared/portal.ts.
+func askedTooEarly(code, stageID string) bool {
+	return stageID == "DT1042_19:UC_C8L9ZE" && (code == "UF_CRM_9_1787827791660" || code == "UF_CRM_9_1787827811776")
+}
+
 // RequiredAt lists the codes required while an item sits in stageID (Bitrix24 "required from stage X to Y"),
 // plus always-required fields, minus retired and robot fields. Order is not meaningful.
 func (p *Portal) RequiredAt(et, cat int, stageID string) []string {
@@ -129,7 +136,7 @@ func (p *Portal) RequiredAt(et, cat int, stageID string) []string {
 					if (here.Semantics == "failure") != (a.Semantics == "failure") {
 						continue
 					}
-					if here.Sort >= min(a.Sort, b.Sort) && here.Sort <= max(a.Sort, b.Sort) {
+					if here.Sort >= min(a.Sort, b.Sort) && here.Sort <= max(a.Sort, b.Sort) && !askedTooEarly(code, stageID) {
 						add(code)
 					}
 				}

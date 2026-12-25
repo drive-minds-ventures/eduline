@@ -121,6 +121,28 @@ components:
         outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
         items: { type: array, items: { type: string }, description: 'entityTypeId:id of every item of this university: the document box group ids' }
         movedAt: { type: [string, 'null'] }
+        payment: { $ref: '#/components/schemas/StepPayment' }
+    StepPayment:
+      type: object
+      description: 'How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app'
+      required: [to, receipt]
+      properties:
+        to: { type: string, enum: [eduline, school], description: 'eduline = Eduline''s own fee, with the amount and account; school = the school''s fee, by the school''s invoice' }
+        amount: { type: integer }
+        currency: { type: string, example: MNT }
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name' }
+        deadline: { type: string, format: date }
+        receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
+    StudentNotice:
+      type: object
+      required: [key, title, text]
+      properties:
+        key: { type: string, example: kr_number_fee }
+        title: { type: string }
+        text: { type: string }
     KeyDate:
       type: object
       required: [kind, label, date, time, days, deadline, school]
@@ -470,10 +492,11 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        reference: { type: string, description: 'What the student writes in the transfer description: their account e-mail' }
+        reference: { type: string, description: 'The student''s account e-mail. App builds up to 1.4 tell the student to write it in the transfer description' }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What the contract asks for in the transfer description: its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
         currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
         reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
-        amount: { type: number, description: 'Left out when the server does not know it (a training class)' }
+        amount: { type: number, description: 'Left out when the server does not know it' }
     GuardianSignature:
       type: object
       required: [signerName, relation, signedAt]
@@ -3993,7 +4016,7 @@ paths:
       responses:
         '200':
           description: Tracks
-          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
+          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } }, notices: { type: array, items: { $ref: '#/components/schemas/StudentNotice' }, description: 'What else the student should know: a fee that is not a step of a track' } } } } }
         '403': { description: not a student }
         '502': { description: Bitrix24 unavailable }
 

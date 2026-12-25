@@ -4,7 +4,8 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Image, Linking, View } from 'react-native';
 
 import { useApplicationStatus } from '@/features/application/status';
-import { useApplications } from '@/features/applications/applications';
+import { NoticeCards, useApplications } from '@/features/applications/applications';
+import { StepPaymentCard } from '@/features/applications/StepPaymentCard';
 import { goBack } from '@/features/navigation';
 import { api } from '@/lib/api';
 import { appendFile } from '@/lib/formFile';
@@ -120,14 +121,15 @@ function Invoices() {
       {list && list.mode !== 'off' && list.mode !== 'live' && list.mode !== 'bank' && (
         <Tag tone="warning" label="Туршилтын горим · Бодит төлбөр хийхгүй" />
       )}
-      {steps.map(a => (
+      {steps.map(a => a.payment ? <StepPaymentCard key={a.key} a={a} payment={a.payment} /> : (
         <Card key={a.key} style={{ gap: 8 }}>
           <Text variant="h4">{a.school ? a.school + ' · ' : ''}{a.step}</Text>
           <Text>Сургууль эсвэл зөвлөхөөс ирсэн нэхэмжлэхийн дүн, валют, дансыг шалгана уу. Өөр төлбөрийн QR код бүү ашиглаарай.</Text>
         </Card>
       ))}
-      {!list && !error && <Text>Уншиж байна…</Text>}
-      {list?.invoices.length === 0 && <Text>Аппад нэхэмжлэх хараахан ирээгүй байна. Төлбөрийн заавраа зөвлөхөөсөө лавлана уу.</Text>}
+      <NoticeCards notices={after.notices} />
+      {(!list || after.loading) && !error && <Text>Уншиж байна…</Text>}
+      {list?.invoices.length === 0 && !after.loading && !steps.some(a => a.payment) && <Text>Аппад нэхэмжлэх хараахан ирээгүй байна. Төлбөрийн заавраа зөвлөхөөсөө лавлана уу.</Text>}
       {list?.invoices.map(i => (
         <Card key={i.id} style={{ gap: 12 }}>
           <Tag tone={i.paidAt ? 'success' : 'warning'} label={i.paidAt ? 'Төлсөн' : 'Төлбөр хүлээгдэж байна'} />

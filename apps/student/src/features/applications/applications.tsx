@@ -1,4 +1,4 @@
-import type { Application, ApplicationTrack } from '@eduline/api';
+import type { Application, ApplicationTrack, StudentNotice } from '@eduline/api';
 import { router } from 'expo-router';
 import { Check, ChevronDown, ChevronUp, FileWarning } from 'lucide-react-native';
 import { useState } from 'react';
@@ -17,14 +17,14 @@ import { Button, Card, Icon, IconTile, JourneyTimeline, Tag, Text, type StepStat
  * university, where the application stands (GET /v1/applications, backend crm/applications.go). The backend
  * already says it in plain words; staff stage names never reach the app.
  */
-export type Applications = { linked: boolean; tracks: ApplicationTrack[] };
+export type Applications = { linked: boolean; tracks: ApplicationTrack[]; notices?: StudentNotice[] };
 export type { Application, ApplicationTrack };
 
 export function useApplications(user: User | null) {
-  const { data, reload, refreshing } = useGet<Applications>(user?.account ? '/v1/applications' : null);
+  const { data, loading, reload, refreshing } = useGet<Applications>(user?.account ? '/v1/applications' : null);
   useReloadOnFocus(reload);
   useDocumentBoxOnFocus(user); // the "N documents missing" on each school
-  return { tracks: data?.tracks ?? [], reload, refreshing };
+  return { tracks: data?.tracks ?? [], notices: data?.notices ?? [], loading, reload, refreshing };
 }
 
 /** The track's milestone in progress, 1-based; one past the last when the track is finished. */
@@ -252,6 +252,21 @@ export function milestoneProgress(tracks: ApplicationTrack[]) {
     done += t.finished ? t.milestones.length : Math.max(t.current, 0);
   }
   return { done, total };
+}
+
+/** What the student should know that isn't a step of the journey (the Korean number's fee). The consultant answers. */
+export function NoticeCards({ notices }: { notices: StudentNotice[] }) {
+  return notices.map((n) => (
+    <Card key={n.key} padding={14} style={{ gap: 10 }}>
+      <Text variant="bodyLgStrong" color="primary">
+        {n.title}
+      </Text>
+      <Text variant="body" color="textMuted">
+        {n.text}
+      </Text>
+      <Button label="Зөвлөхөөс асуух" size="sm" variant="outline" onPress={() => router.push('/chat')} />
+    </Card>
+  ));
 }
 
 /** Home: what the student has to do now, across every university. Hidden when nothing is. */
