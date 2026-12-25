@@ -71,6 +71,14 @@ func (l robotLab) staffMove(t *testing.T, id int64, stage string) {
 	}
 }
 
+// talked: the consultant says they told the student. A refusal's e-mail waits for that (crm/result_talks.go).
+func (l *robotLab) talked(t *testing.T, id int64) {
+	t.Helper()
+	if w := l.s.Do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/1042/%d/talked", id), l.s.tok, nil); w.Code >= 300 {
+		t.Fatalf("talked: %d %s", w.Code, w.Body)
+	}
+}
+
 func subjects(b *outbox, addr string) []string {
 	out := []string{}
 	for _, m := range b.to(addr) {
@@ -87,6 +95,15 @@ func TestRobotsEmailOnceForAStaffMove(t *testing.T) {
 	l.on(t, "1042-21")
 	l.staffMove(t, id, "DT1042_21:FAIL")
 	for range 3 {
+		l.sweep(t)
+		l.drain(t)
+		l.s.run(t)
+	}
+	if got := subjects(box, "one.email@example.com"); len(got) != 0 {
+		t.Errorf("e-mails %q before anyone talked with the student, want none", got)
+	}
+	l.talked(t, id)
+	for range 2 {
 		l.sweep(t)
 		l.drain(t)
 		l.s.run(t)
@@ -187,9 +204,13 @@ func TestRobotsRunAgainAfterLeavingAndComingBack(t *testing.T) {
 	l.on(t, "1042-21")
 	l.staffMove(t, id, "DT1042_21:FAIL")
 	l.sweep(t)
+	l.drain(t)
+	l.talked(t, id)
 	l.staffMove(t, id, "DT1042_21:UC_41LF8J")
 	l.staffMove(t, id, "DT1042_21:FAIL")
 	l.sweep(t)
+	l.drain(t)
+	l.talked(t, id)
 	l.drain(t)
 	if n := len(box.to("back.again@example.com")); n != 2 {
 		t.Errorf("out of the stage and back between two sweeps (5 minutes): %d e-mails, want 2", n)
@@ -361,6 +382,8 @@ func TestRobotsReadDuringSendDoesNotRepeatAStage(t *testing.T) {
 	l.sweep(t)
 	l.drain(t)
 	l.sweep(t)
+	l.drain(t)
+	l.talked(t, id)
 	l.drain(t)
 	if got := subjects(box, "read.race@example.com"); len(got) != 1 {
 		t.Errorf("e-mails %q, want the refusal once", got)

@@ -248,8 +248,8 @@ The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `q
 stage in Bitrix24 is silent until it is added, or picked as the consultation or contract stage in Тохиргоо → Шат.
 
 **A refusal is told by a person** (`crm/result_talks.go`). When a record reaches a refused visa, a school's rejection or
-a similar "no", the push and the inbox only say that the consultant would like to talk with them. The app keeps showing the
-step before, the refusal's e-mail waits, and the consultant gets a to-do. After calling or writing they press
+a similar "no", the push and the inbox only say that the consultant would like to talk with them. The app shows "Зөвлөх тань тантай ярилцана" at the
+step before the answer, the refusal's e-mail waits, and the consultant gets a to-do. After calling or writing they press
 **Ярилцсан** on the card: then the app shows the real status and the e-mail goes out. Records refused before this
 began show as they are. Bitrix24's own refusal e-mails still go if its robots run. The refused record's document lines
 and dates go away at once, as before.

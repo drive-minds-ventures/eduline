@@ -78,7 +78,7 @@ func Open(t *testing.T, opts ...Option) *Env {
 		t.Fatalf("storage: %v", err)
 	}
 	// A made-up seal key, as every real server has one (compose.prod.yaml requires CRM_TOKEN_KEY).
-	cfg := config.Config{Env: "test", CORSOrigins: []string{"*"}, CRMTokenKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY"}
+	cfg := config.Config{Env: "test", CORSOrigins: []string{"*"}, CRMTokenKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY"} //nolint:gosec // G101: a made-up key, only for tests
 	for _, o := range opts {
 		o(&cfg)
 	}
