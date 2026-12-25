@@ -171,8 +171,15 @@ Two records per school run side by side: "1. МОНГОЛ" (papers from Mongolia
 
 ### Сургалт (1038)
 
-Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. The student gets the exam and finished-level pushes but **not
-the levels on screen** (gap 3).
+Levels 1–6, each A → B → exam; a passed level moves to the next one by robot. **None of it reaches the student.** The
+dashboard's classes own a training student's level (Bel, 25 Dec 2026): the app and the parent's view show the class, and the
+pushes come from what staff do on the class page (`backend/internal/modules/training/notify.go`):
+
+| Staff, on the class page | The student is told |
+|---|---|
+| Mark the last chapter before the "… шалгалт" step done | Only the level exam is left (once per class) |
+| Mark the exam passed | Level finished, and which level's class to choose next |
+| Mark the exam failed | The result, and to choose a class to repeat the level |
 
 ### Which papers are asked for, and when
 
@@ -196,7 +203,7 @@ move only changes what the app shows. `TestWhichStagesPush` lists all the silent
 | School | Student's turn, sent to or waiting on the school, accepted, chosen, rejected, postponed, Mongolia's papers complete and sent | Registration started, online registration, dorm registration, real estate check, papers ready to send, another school chosen, gave up, contract cancelled |
 | Visa, travel | Student's turn, visa filed, granted or refused, D2 Монгол ticket and advice, flight day, airport pickup, arrived | Contract check, D4 ticket booking, SIM card, gave up, contract cancelled |
 | In Korea | Real estate released | Terms 1–8, "Анхаарах шаардлагатай", went home, ХАРЛАСАН |
-| Сургалт | Exam, level finished | A and B waiting or active, left |
+| Сургалт (1038) | Nothing: the dashboard's classes send the exam and level news | Every stage |
 
 The lists are `dealPushes` (`backend/internal/modules/journey/events.go`) and `quiet` (`crm/spa_steps.go`). A new deal
 stage in Bitrix24 is silent until it is added.
@@ -221,7 +228,7 @@ all match. A wrong term means no dates.
 ## 4. Gaps, most serious first
 
 **Fixed in this change:** a school that rejected the student kept saying "Таны ээлж" while papers were open in
-Mongolia · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц" · when every application was turned down or
+Mongolia · Сургалт's level lived in two places (gap 3) · dates didn't name their school · dates were hidden for Сургалт · training pushes were titled "Элсэлтийн явц" · when every application was turned down or
 stopped, Нүүр and Үйл явц still said "Одоо хийж байна" and hid the answer in a closed list (now "Өргөдлийн хариу", with a
 button to the consultant) · a finished journey still said "Одоо сургууль, виз…".
 
@@ -229,7 +236,7 @@ button to the consultant) · a finished journey still said "Одоо сургу�
 |---|---|---|---|---|
 | 1 | **"Pay" steps after the contract say nothing else** (the contract's own fee shows the account) | "Сургалтын төлбөр төлөх" has no amount, account, deadline or place to send the receipt, and tapping does nothing. Staff need that receipt (1.6.2 requires it) | Show amount, account and deadline; let the student upload the receipt | Finance: which accounts and amounts may the app show? |
 | 2 | **"Collect papers" with no list** | D4 1.1 and 1.6.1, D2 Монгол 1.1 and 1.6.1 say it is the student's turn, but Bitrix24 has no list there. The card has no link; D2 sees a general list in the document box, D4 only its own papers | Link the step to the document box; staff give the D4 school list | D4 team |
-| 3 | **Сургалт has two truths** | The app's five steps come from the dashboard's classes; levels also move in Bitrix24 1038. They don't meet: a student with a confirmed contract who had passed all six levels in Bitrix24 still saw "2/5 Түвшин тогтоох шалгалт", while the pushes told them about levels 2–6. A passed level's 🎉 is never sent: the robot has already moved the record on | Pick one owner for the level, and drop the other's pushes | Training team |
+| 3 | **Training levels are kept twice by staff** | The student now sees and hears only the dashboard's class. A level moved in Bitrix24 1038 alone tells the student nothing, and the dashboard doesn't move 1038 | Stop using the 1038 levels, or move them from the dashboard | Training team |
 | 4 | **A new phase starts silently** | School done → a robot makes the visa record. The student gets "Баяр хүргэе!" and no push that visa papers are now theirs (new records never push, on purpose) | Push the first step when it is the student's turn | Product |
 | 5 | **D2 Солонгос has no dates** | "Ярилцлагад орох" and "Шалгалт өгөх" without when | Add interview, exam and payment date fields to 1050, then list them in `dates.ts` and `fields.go` | Bitrix24 admin |
 | 6 | **News is worded as routine** | A visa in D2 Монгол arrives as "Танаас хүлээгдэж буй алхам". A rejection arrives as "Элсэлтийн явц шинэчлэгдлээ" | Titles for a visa and for a rejection, with what happens next | Product |

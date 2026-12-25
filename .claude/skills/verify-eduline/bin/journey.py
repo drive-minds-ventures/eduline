@@ -213,7 +213,10 @@ def walk(programme):
             step = "—" if not a else a["step"] if got["lead"] else f'({a["step"]})'
             who = "" if not a else a["waitingOn"] or a["outcome"] or ""
             print(f'| {name} `{sid}` | {step} | {who} | {got["docs"] or ""} | {push} | {", ".join(asked)} |', flush=True)
-            if not a:
+            if et == 1038:  # Сургалт: the student's level is their class in the dashboard, so nothing here reaches the app
+                if push:
+                    gaps.append(f"{name} ({sid}): a Bitrix24 training level sent a push")
+            elif not a:
                 gaps.append(f"{name} ({sid}): the student sees nothing")
             elif got["lead"] and a["action"] == "documents" and not got["docs"]:
                 gaps.append(f"{name} ({sid}): the app asks for papers, but this record has no list ({got['general']} general lines in the box)")

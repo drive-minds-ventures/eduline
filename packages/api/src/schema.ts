@@ -1913,7 +1913,7 @@ export interface paths {
         };
         /**
          * The student's journey after the contract (smart-process items on their contact)
-         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
+         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
          */
         get: {
             parameters: {
@@ -21817,7 +21817,7 @@ export interface components {
             changed?: boolean;
         };
         ApplicationTrack: {
-            /** @description The smart process (1038, 1042, 1046, 1050) */
+            /** @description The smart process (1042, 1046, 1050) */
             process: number;
             /** @example Их сургууль */
             title: string;
@@ -21831,7 +21831,7 @@ export interface components {
             current: number;
             /** @description The last milestone is done */
             finished: boolean;
-            /** @description One per university (Сургалт: one); still on its way first */
+            /** @description One per university; still on its way first */
             applications: components["schemas"]["Application"][];
         };
         Application: {

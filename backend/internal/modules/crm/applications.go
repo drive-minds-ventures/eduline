@@ -199,12 +199,12 @@ func buildTracks(items []spaItem) []appTrack {
 		for _, ms := range proc.Milestones {
 			t.Milestones = append(t.Milestones, appMilestone{Key: ms.Key, Title: ms.Title})
 		}
-		// One application per school (Сургалт: one for all its items).
+		// One application per school.
 		var order []string
 		bySchool := map[string][]spaItem{}
 		for _, it := range mine {
 			k := ""
-			if proc.PerSchool && it.school != nil {
+			if it.school != nil {
 				k = strings.ToLower(*it.school)
 			}
 			if bySchool[k] == nil {
