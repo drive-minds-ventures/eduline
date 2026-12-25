@@ -68,6 +68,12 @@ export const CONTRACT_FIELDS: Record<string, string[]> = {
   'C9:EXECUTING': ['UF_CRM_1790518341559'],
 };
 
+/** Bitrix24 asks for these on the way into the stage, but they only come during it: the dormitory's invoice and receipt
+ *  at 1.9 (its trigger waits for the newer receipt field). The same rule is askedTooEarly in crm/portal.go. */
+const ASKED_TOO_EARLY: Record<string, string[]> = {
+  'DT1042_19:UC_C8L9ZE': ['UF_CRM_9_1787827791660', 'UF_CRM_9_1787827811776'],
+};
+
 /** Codes required while an item sits in stageId (Bitrix24 "required from stage X to Y"), plus always-required fields. */
 export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, stageId: string): string[] {
   const pipe = pipelineOf(p, entityTypeId, categoryId);
@@ -86,7 +92,7 @@ export function requiredAt(p: Portal, entityTypeId: number, categoryId: number, 
           // A failure stage is only covered by ranges that name failure stages; the progress range covers process + success.
           const rangeIsFailure = semOf(from) === 'failure';
           if ((hereSem === 'failure') !== rangeIsFailure) continue;
-          if (here >= Math.min(a, b) && here <= Math.max(a, b)) out.add(code);
+          if (here >= Math.min(a, b) && here <= Math.max(a, b) && !ASKED_TOO_EARLY[stageId]?.includes(code)) out.add(code);
         }
       }
     }

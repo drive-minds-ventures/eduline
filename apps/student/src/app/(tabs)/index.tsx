@@ -4,7 +4,7 @@ import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { PaymentCard } from '@/features/PaymentCard';
 import { CheckingDetailsCard } from '@/features/application/CheckingDetailsCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
-import { EndedCards, YourTurnCard, useApplications } from '@/features/applications/applications';
+import { EndedCards, NoticeCards, YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
 import { KeyDatesCard } from '@/features/keyDates/KeyDatesCard';
@@ -52,6 +52,7 @@ export default function HomeScreen() {
       {user.account && <PaymentCard key={user.id + ':' + refreshTick} owner={user.id}
         training={isAcademy && !!training.data?.enrollments.some(e => e.enrollmentStatus === 'pending' && e.contractStatus === 'signed' && !e.paidAt)} />}
       {!isAcademy && <YourTurnCard tracks={after.tracks} />}
+      {!isAcademy && <NoticeCards notices={after.notices} />}
       {!isAcademy && <EndedCards tracks={after.tracks} />}
       {!isAcademy && <CheckingDetailsCard user={user} />}
       <KeyDatesCard user={user} />

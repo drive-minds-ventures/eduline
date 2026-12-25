@@ -31,6 +31,7 @@ type trainingContract struct {
 	} `json:"contract"`
 	Payment *struct {
 		Amount float64 `json:"amount"`
+		Note   string  `json:"note"`
 	} `json:"payment"`
 }
 
@@ -166,6 +167,14 @@ func TestTrainingContractDetails(t *testing.T) {
 	runJobs(t, e)
 	if c := get(tok, ""); c.Status != "signed" || c.Payment == nil || c.Payment.Amount != 330000 {
 		t.Fatalf("signed: %s %+v", c.Status, c.Payment)
+	}
+	// The note names the number the signed contract prints, not the deal's.
+	var number string
+	if err := e.Pool.QueryRow(ctx, `select 'СТ-' || contract_no from app.enrollments where student_id = $1`, student).Scan(&number); err != nil {
+		t.Fatal(err)
+	}
+	if note := get(tok, "").Payment.Note; !strings.Contains(text, number) || !strings.Contains(note, "@test.local 20") || !strings.HasSuffix(note, "/"+number+" Бат Тэмүүлэн") {
+		t.Fatalf("payment note %q, want the contract's number %s", note, number)
 	}
 	if res := e.Do(t, "PUT", "/v1/contract/training-details", tok, map[string]any{"registrationNo": "УБ99112235", "parentPhone": "99887766"}); res.Code != http.StatusConflict {
 		t.Fatalf("details after signing: %d %s", res.Code, res.Body)

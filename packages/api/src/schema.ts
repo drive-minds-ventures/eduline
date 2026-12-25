@@ -1933,6 +1933,8 @@ export interface paths {
                         "application/json": {
                             linked: boolean;
                             tracks: components["schemas"]["ApplicationTrack"][];
+                            /** @description What else the student should know: a fee that is not a step of a track */
+                            notices?: components["schemas"]["StudentNotice"][];
                         };
                     };
                 };
@@ -21983,6 +21985,7 @@ export interface components {
             /** @description entityTypeId:id of every item of this university: the document box group ids */
             items: string[];
             movedAt: string | null;
+            payment?: components["schemas"]["StepPayment"];
             /** @description What the student should know at this step, one line each (the interview date, the registration number) */
             details?: {
                 /** @example Ярилцлага */
@@ -21992,6 +21995,35 @@ export interface components {
             }[];
             /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
             parts?: components["schemas"]["ApplicationPart"][];
+        };
+        /** @description How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app */
+        StepPayment: {
+            /**
+             * @description eduline = Eduline's own fee, with the amount and account; school = the school's fee, by the school's invoice
+             * @enum {string}
+             */
+            to: "eduline" | "school";
+            amount?: number;
+            /** @example MNT */
+            currency?: string;
+            bankName?: string;
+            accountNumber?: string;
+            accountName?: string;
+            /**
+             * @description What to write in the transfer description: the student's e-mail, the contract's number and the student's name
+             * @example bat@example.com 2026/12345 Бат Болд
+             */
+            note?: string;
+            /** Format: date */
+            deadline?: string;
+            /** @description The document box line that takes the receipt (POST /v1/documents/uploads requirement) */
+            receipt: string;
+        };
+        StudentNotice: {
+            /** @example kr_number_fee */
+            key: string;
+            title: string;
+            text: string;
         };
         ApplicationPart: {
             /**
@@ -22416,8 +22448,13 @@ export interface components {
             bankName: string;
             accountNumber: string;
             accountName: string;
-            /** @description What the student writes in the transfer description: their account e-mail */
+            /** @description The student's account e-mail. App builds up to 1.4 tell the student to write it in the transfer description */
             reference: string;
+            /**
+             * @description What to write in the transfer description: the student's e-mail, which accounting matches by, then what the contract asks for, its number and the student's name. Left out when the number isn't known; then the reference is used
+             * @example bat@example.com 2026/12345 Бат Болд
+             */
+            note?: string;
             /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */
             currency: string;
             /**
@@ -22425,7 +22462,7 @@ export interface components {
              * @description The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet
              */
             reportedAt?: string;
-            /** @description Left out when the server does not know it (a training class without a monthly fee). For a class: the first month */
+            /** @description Left out when the server does not know it (a training class without a monthly fee, and no fee on the student's deal). For a class: the first month, as the signed contract names it */
             amount?: number;
         };
         GuardianSignature: {

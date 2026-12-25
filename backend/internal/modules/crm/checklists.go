@@ -107,6 +107,10 @@ func (m *Module) recordChecklists(w http.ResponseWriter, r *http.Request) error 
 	// Verify a particular upload. Replacing the file cannot inherit this approval.
 	docID := chi.URLParam(r, "docID")
 	actor := actualFrom(ctx).AccountID
+	// A payment receipt goes into the record first: if that fails nothing is accepted, and pressing again is safe.
+	if err := m.receiptToRecord(ctx, student.ID, contact, docID); err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `update app.student_documents set verified_at=now()
    where id::text=$1 and student_id=$2 and status='uploaded' and deleted_at is null and (verified_at is null or id in (select id from app.document_ocr_reviews where stale))`, docID, student.ID)

@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -123,10 +124,19 @@ func getTrainingMe(t *testing.T, e *testutil.Env, tok string) struct {
 
 func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	// Include a fake Bitrix URL to verify training contracts stay Postgres-driven even when Bitrix is configured.
-	fb := httptest.NewServer(http.NotFoundHandler())
+	deal := map[string]any{"id": 9531, "contactId": 97301, "categoryId": 3, "stageId": "C3:UC_OQQN2T", "createdTime": "2026-12-01T10:00:00+03:00",
+		"opportunity": 0, "currencyId": "MNT"}
+	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/crm.item.get.json") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": deal}})
+			return
+		}
+		http.NotFound(w, r)
+	}))
 	t.Cleanup(fb.Close)
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
+		c.BitrixCacheTTL = 0
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
@@ -175,6 +185,33 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 0 || s.Payment.AccountNumber != "39000500 5128100244" {
 		t.Fatalf("signed, unpaid: want the training centre's account without an amount, got %+v", s.Payment)
 	}
+
+	// Their training centre deal says the amount: its own, else the price of its class type.
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 97301`)
+	e.Exec(t, `update app.students set bitrix_contact_id = 97301, bitrix_deal_id = 9531 where account_id = $1`, student)
+	var classType int
+	var price float64
+	if err := e.Pool.QueryRow(t.Context(), `select fee_type, price::float8 from app.contract_prices where category_id = 3 and price > 0 order by id limit 1`).Scan(&classType, &price); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		deal map[string]any
+		want float64
+	}{
+		{map[string]any{}, 0},
+		{map[string]any{"UF_CRM_1791775656": classType}, price},
+		{map[string]any{"UF_CRM_1791775656": classType, "UF_CRM_1795152770637": 10}, 0}, // a discount the price table doesn't know
+		{map[string]any{"opportunity": 410000}, 410000},
+		{map[string]any{"opportunity": 410000, "currencyId": nil}, 410000}, // no currency: the training centre's own
+		{map[string]any{"opportunity": 410000, "currencyId": "KRW"}, 0},
+	} {
+		deal = maps.Clone(deal)
+		maps.Copy(deal, c.deal)
+		if p := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)).Payment; p == nil || p.Amount != c.want || p.AccountNumber != "39000500 5128100244" || p.Note != p.Reference+" 2026/9531 Бат Тэмүүлэн" {
+			t.Fatalf("%v: want %v on the training centre's account, got %+v", c.deal, c.want, p)
+		}
+	}
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where account_id = $1`, student)
 
 	// "I've paid" shows on the roster; the place still waits for staff.
 	if res := e.Do(t, "POST", "/v1/contract/payment-reported", stok, nil); res.Code != http.StatusOK {
