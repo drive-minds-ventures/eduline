@@ -24,8 +24,11 @@ func AgencyDue(stage string, fields map[string]any) (string, int64) {
 		if paid != "" && paid != "2149" {
 			return "", 0
 		}
+		if value("UF_CRM_9_1789671498060") == "1991" {
+			return "1991", 1650000
+		}
 		option := value("UF_CRM_9_1787908663068")
-		return option, map[string]int64{"1705": 1150000, "1707": 850000, "1709": 500000, "1711": 1237500, "1713": 825000, "1717": 825000, "1991": 1650000}[option]
+		return option, map[string]int64{"1705": 1150000, "1707": 850000, "1709": 500000, "1711": 1237500, "1713": 825000, "1717": 825000}[option]
 	}
 	return "", 0
 }

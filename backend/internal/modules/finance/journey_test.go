@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ func TestJourneyBilling(t *testing.T) {
 func testJourneyBilling(t *testing.T, mode string) {
 	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) {
 		c.QPay.Mode = mode
+		c.CRMEmails = "all"
 		c.QPay.KRWTransfer = &config.Transfer{Bank: "KR", Beneficiary: "company", Account: "123"}
 		c.QPay.MockAddr = "127.0.0.1:55811"
 		c.QPay.Transfer = &config.Transfer{Bank: "Demo", Account: "DEMO", Beneficiary: "Demo"}
@@ -61,9 +63,6 @@ func testJourneyBilling(t *testing.T, mode string) {
 			if mode == "bank" && tc.cat == 3 {
 				return
 			}
-			if mode == "bank" && tc.stage == "C9:WON" {
-				tc.charge = false
-			}
 			contact := int64(uuid.New().ID()) + 9000000000
 			s, _ := e.SeedStudent(t, "Journey", "Preview")
 			start := tc.stage
@@ -92,6 +91,9 @@ func testJourneyBilling(t *testing.T, mode string) {
 				}
 			}
 			deal := add(2, dealFields)
+			if mode == "bank" && tc.stage == "C9:WON" {
+				e.Exec(t, `insert into app.crm_extras(entity_type_id,item_id,key,value,updated_by) values(2,$1,'fee','{"deferred":true}','Test') on conflict(entity_type_id,item_id,key) do update set value=excluded.value`, deal)
+			}
 			et, item := 2, deal
 			switch tc.stage {
 			case "C7:WON":
@@ -99,7 +101,7 @@ func testJourneyBilling(t *testing.T, mode string) {
 				item = add(et, map[string]any{"categoryId": 31, "contactId": contact, "stageId": "DT1046_31:PREPARATION", "UF_CRM_11_1792017834774": "2605", "UF_CRM_11_1792015589588": tc.option})
 			case "C5:WON":
 				et = 1042
-				item = add(et, map[string]any{"categoryId": 21, "parentId2": deal, "contactId": contact, "stageId": "DT1042_21:PREPARATION", "UF_CRM_9_1787908663068": tc.option})
+				item = add(et, map[string]any{"categoryId": 21, "parentId2": deal, "contactId": contact, "stageId": "DT1042_21:PREPARATION", "UF_CRM_9_1789671498060": tc.option})
 			}
 			t.Cleanup(func() {
 				e.Exec(t, `update app.students set bitrix_contact_id=null, bitrix_deal_id=null where account_id=$1`, s)
@@ -173,6 +175,28 @@ func testJourneyBilling(t *testing.T, mode string) {
 				t.Fatalf("invoices %+v", list)
 			}
 			id := list.Invoices[0].ID
+			if mode == "bank" && tc.cat == 5 && tc.stage == "C5:WON" {
+				kr := seed(t, e, auth.RoleConsultant, "accountant", "acc_kr")
+				// A scholarship replaces the standard agency fee after issuance.
+				if err := e.Deps.Bitrix.Call(ctx, "crm.item.update", map[string]any{"entityTypeId": et, "id": item, "fields": map[string]any{"UF_CRM_9_1789671498060": "", "UF_CRM_9_1787908663068": "1705"}}, nil); err != nil {
+					t.Fatal(err)
+				}
+				oldReceipt := map[string]any{"transaction": s, "paidOn": time.Now().In(time.FixedZone("mn", 8*3600)).Format(time.DateOnly), "amount": tc.amount}
+				call(t, e, admin, "POST", "/qpay/"+id+"/bank", oldReceipt, 409)
+				tc.amount = 1150000
+				path := "/qpay/" + id + "/reissue"
+				call(t, e, kr, "POST", path, nil, 403)
+				call(t, e, admin, "POST", path, nil, 200)
+				call(t, e, admin, "POST", path, nil, 404)
+				for range 2 {
+					res := e.Do(t, "POST", "/v1/payments/refresh", tok, nil)
+					if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &list) != nil || len(list.Invoices) != 1 || list.Invoices[0].ID == id || list.Invoices[0].Amount != tc.amount {
+						t.Fatal(res.Code, res.Body.String())
+					}
+				}
+				call(t, e, admin, "POST", "/qpay/"+id+"/bank", oldReceipt, 404)
+				id = list.Invoices[0].ID
+			}
 			if mode == "mock" && tc.cat == 7 && tc.stage == "C7:EXECUTING" {
 				for _, method := range []string{"bank", "qpay"} {
 					res := e.Do(t, "POST", "/v1/payments/"+id+"/method", tok, map[string]string{"method": method})
@@ -248,6 +272,12 @@ func testJourneyBilling(t *testing.T, mode string) {
 				t.Fatal(err)
 			}
 			if mode == "bank" {
+				if tc.stage == "C9:WON" {
+					var notified bool
+					if err := e.Pool.QueryRow(ctx, `select exists(select 1 from app.jobs where kind='crm.email' and payload->>'key'='deal-415-0' and payload->>'dealId'=$1)`, fmt.Sprint(deal)).Scan(&notified); err != nil || !notified {
+						t.Fatal("deferred payment email missing", err)
+					}
+				}
 				var done bool
 				if err := e.Pool.QueryRow(ctx, `select progressed_at is not null from app.qpay_invoices where id=$1`, id).Scan(&done); err != nil || !done {
 					t.Fatal("CRM advance did not complete", err)
@@ -293,5 +323,44 @@ func testJourneyBilling(t *testing.T, mode string) {
 				t.Fatal(out.Item["stageId"])
 			}
 		})
+	}
+}
+
+// Simultaneous refreshes used to pin the pool while the CRM mirror needed
+// a second connection. Bound each request so regressions fail instead of hanging.
+func TestMirrorRefreshBurst(t *testing.T) {
+	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) {
+		c.CRMMirror = true
+		c.QPay.Mode = "bank"
+		c.QPay.Transfer = &config.Transfer{Bank: "test", Account: "demo", Beneficiary: "test"}
+	})
+	id, _ := e.SeedStudent(t, "Mirror", "Burst")
+	contact := int64(uuid.New().ID()) + 9000000000
+	var added struct{ Item struct{ ID int64 } }
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.add", map[string]any{"entityTypeId": 2, "fields": map[string]any{"title": "[ТЕСТ] Mirror", "contactId": contact, "stageId": "C7:EXECUTING", "categoryId": 7, "opportunity": 385000, "currencyId": "MNT", "UF_CRM_1789377157591": "1839"}}, &added); err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(t, `update app.students set bitrix_contact_id=$2,bitrix_deal_id=$3 where account_id=$1`, id, contact, added.Item.ID)
+	tok := e.Token(t, id)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	results := make(chan int, 60)
+	for range cap(results) {
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, "POST", "/v1/payments/refresh?summary=1", nil)
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			e.Router.ServeHTTP(w, r)
+			results <- w.Code
+		}()
+	}
+	for range cap(results) {
+		if status := <-results; status != 200 {
+			t.Errorf("refresh returned %d", status)
+		}
+	}
+	var count int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.qpay_invoices where student_id=$1`, id).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
 	}
 }

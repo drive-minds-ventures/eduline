@@ -54,8 +54,12 @@ func (m *Module) refreshPayments(w http.ResponseWriter, r *http.Request) error {
 
 func (m *Module) syncStudentFees(ctx context.Context, student string) error {
 	if p := demoPortal(m.d); p != nil || m.d.Config.QPay.Mode == "bank" {
-		err := m.inTx(ctx, func(tx pgx.Tx) error {
-			due, err := eligible(ctx, tx, p, student, m.feed)
+		snapshot, err := m.bankSnapshot(ctx, student)
+		if err != nil {
+			return err
+		}
+		err = m.inTx(ctx, func(tx pgx.Tx) error {
+			due, err := eligible(ctx, tx, p, student, snapshot)
 			if err != nil {
 				return err
 			}
@@ -73,13 +77,47 @@ func (m *Module) syncStudentFees(ctx context.Context, student string) error {
 	return nil
 }
 
-func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, feed ContractFeed) ([]bitrix.Fee, error) {
-	var contact int64
-	var deals []int64
-	err := tx.QueryRow(ctx, `select bitrix_contact_id,array(
+const studentDeals = `select bitrix_contact_id,array(
  select s.bitrix_deal_id where s.bitrix_deal_id>0
  union select bitrix_deal_id from app.student_programs where student_id=s.account_id and status='active' and bitrix_deal_id>0)
- from app.students s where account_id=$1 and bitrix_contact_id>0 for update`, student).Scan(&contact, &deals)
+ from app.students s where account_id=$1 and bitrix_contact_id>0`
+
+type feeSnapshot map[[2]int64][]bitrix.Fee
+
+// CRM_MIRROR may borrow another pool connection. Fetch before taking any locks.
+// eligible rechecks the student and active deals under lock before using this snapshot.
+func (m *Module) bankSnapshot(ctx context.Context, student string) (feeSnapshot, error) {
+	if m.d.Config.QPay.Mode != "bank" {
+		return nil, nil
+	}
+	var contact int64
+	var deals []int64
+	err := m.d.DB.QueryRow(ctx, studentDeals, student).Scan(&contact, &deals)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := feeSnapshot{}
+	for _, deal := range deals {
+		crm, ok := m.feed.(bankCRM)
+		if !ok {
+			return nil, errors.New("bank CRM unavailable")
+		}
+		fees, err := crm.BankFees(ctx, deal, contact)
+		if err != nil {
+			return nil, err
+		}
+		out[[2]int64{contact, deal}] = fees
+	}
+	return out, nil
+}
+
+func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, snapshot feeSnapshot) ([]bitrix.Fee, error) {
+	var contact int64
+	var deals []int64
+	err := tx.QueryRow(ctx, studentDeals+" for update", student).Scan(&contact, &deals)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -92,14 +130,7 @@ func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, fe
 		if p != nil {
 			fees = p.Fees(deal, contact)
 		} else {
-			crm, ok := feed.(bankCRM)
-			if !ok {
-				return nil, errors.New("bank CRM unavailable")
-			}
-			fees, err = crm.BankFees(ctx, deal, contact)
-			if err != nil {
-				return nil, err
-			}
+			fees = slices.Clone(snapshot[[2]int64{contact, deal}])
 		}
 		due, err := eligibleDeal(ctx, tx, fees, student)
 		if err != nil {
@@ -137,7 +168,7 @@ func eligibleDeal(ctx context.Context, tx pgx.Tx, due []bitrix.Fee, student stri
 }
 
 // A stale QR cannot settle after the owner, amount, contract or stage changes.
-func (m *Module) prepareProgress(ctx context.Context, tx pgx.Tx, id string, at time.Time) (*int64, error) {
+func (m *Module) prepareProgress(ctx context.Context, tx pgx.Tx, id string, at time.Time, snapshot feeSnapshot) (*int64, error) {
 	var f *bitrix.Fee
 	var student string
 	err := tx.QueryRow(ctx, `select journey,student_id::text from app.qpay_invoices where id=$1`, id).Scan(&f, &student)
@@ -148,7 +179,7 @@ func (m *Module) prepareProgress(ctx context.Context, tx pgx.Tx, id string, at t
 	if p == nil && m.d.Config.QPay.Mode != "bank" {
 		return nil, httpx.ErrNotFound
 	}
-	due, err := eligible(ctx, tx, p, student, m.feed)
+	due, err := eligible(ctx, tx, p, student, snapshot)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +268,14 @@ func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitr
 	}
 	source := fmt.Sprintf("%d/%d/%d", f.Entity, f.Item, f.Contact)
 	ref := "AUTO-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(source)).String()
+	// The student lock serializes issuance. Retired references are never reused.
+	var revision int
+	if err := tx.QueryRow(ctx, `select count(*) from app.qpay_invoices where mode=$1 and retired_at is not null and split_part(reference,'_',1)=$2`, q.Mode, ref).Scan(&revision); err != nil {
+		return err
+	}
+	if revision > 0 {
+		ref = fmt.Sprintf("%s_%d", ref, revision+1)
+	}
 	id := uuid.NewString()
 	currency := "MNT"
 	var transfer *config.Transfer
@@ -382,6 +421,44 @@ func (m *Module) retryProgress(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return audit.Log(ctx, tx, a.AccountID, "finance.bank.retry", "invoice:"+id, nil)
+	})
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]bool{"ok": true})
+}
+
+// Cancel only an unpaid bank journey. The worker reads current CRM eligibility
+// after commit, so a removed fee stays cancelled and retries never double bill.
+func (m *Module) reissue(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	a := accessFrom(ctx)
+	if m.d.Config.QPay.Mode != "bank" {
+		return httpx.ErrNotFound
+	}
+	id := chi.URLParam(r, "id")
+	err := m.inTx(ctx, func(tx pgx.Tx) error {
+		var student, currency string
+		err := tx.QueryRow(ctx, `update app.qpay_invoices set retired_at=now()
+   where id::text=$1 and mode='bank' and paid_at is null and retired_at is null and journey is not null
+   returning student_id::text,currency`, id).Scan(&student, &currency)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		branch := "mn"
+		if currency == "KRW" {
+			branch = "kr"
+		}
+		if !a.keepsBooks(branch) {
+			return httpx.ErrForbidden
+		}
+		if err = jobs.EnqueueTx(ctx, tx, jobs.KindBankFeeSync, student); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, a.AccountID, "finance.invoice.reissue", "invoice:"+id, nil)
 	})
 	if err != nil {
 		return err

@@ -204,7 +204,7 @@ func (m *Module) addPayment(w http.ResponseWriter, r *http.Request) error {
 	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
 		if in.Direction == "in" && in.Kind == "fee" && (m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank") {
 			var linked bool
-			err := tx.QueryRow(r.Context(), `select exists(select 1 from app.qpay_invoices where mode=$3 and
+			err := tx.QueryRow(r.Context(), `select exists(select 1 from app.qpay_invoices where retired_at is null and mode=$3 and
  ((journey->>'Deal')::bigint=$1 or ($2::text<>'' and upper($2) in (upper(reference),upper(provider_payment),substr(upper(provider_payment),6)))))`, in.BitrixDealID, strings.TrimSpace(in.Reference), m.d.Config.QPay.Mode).Scan(&linked)
 			if err != nil {
 				return err
@@ -260,6 +260,13 @@ func (m *Module) voidPayment(w http.ResponseWriter, r *http.Request) error {
 		}
 		if tag.RowsAffected() == 0 {
 			return conflict("already_voided", "This payment is already voided.")
+		}
+		// Preserve the original receipt for audit, but release its bank transaction
+		// and allow the student's next refresh to recover a still-due fee.
+		if _, err := tx.Exec(r.Context(), `update app.qpay_invoices i set retired_at=now()
+    from app.fin_payments p where p.id=$1 and i.ledger_id=p.id and p.method='bank'
+    and i.mode in ('bank','mock') and i.provider_payment like 'bank-%'`, id); err != nil {
+			return err
 		}
 		// A payroll whose payment is voided is no longer paid: back to approved, so the accountant can pay it again.
 		if _, err := tx.Exec(r.Context(), `update app.fin_payroll_runs set status = 'approved', paid_by = null, paid_at = null

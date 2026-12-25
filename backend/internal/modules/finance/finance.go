@@ -90,6 +90,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/qpay", httpx.H(m.staffInvoices))
 		r.Get("/qpay/proofs/{id}", httpx.H(m.proofURL))
 		r.With(write).Post("/qpay/proofs/{id}", httpx.H(m.reviewProof))
+		r.With(write).Post("/qpay/{id}/reissue", httpx.H(m.reissue))
 		r.With(write).Post("/qpay/{id}/retry", httpx.H(m.retryProgress))
 		r.With(write).Post("/qpay/{id}/bank", httpx.H(m.bankReceipt))
 		r.With(write).Post("/qpay", httpx.H(m.issue))
@@ -501,7 +502,7 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 	}
 	out["myOpen"] = n
 	if mode := m.d.Config.QPay.Mode; mode != "" && mode != "off" && (a.keepsBooks("mn") || a.keepsBooks("kr")) {
-		if err := m.d.DB.QueryRow(ctx, `select count(*) from app.qpay_invoices where mode=$1 and paid_at is null and ((currency='MNT' and $2) or (currency='KRW' and $3))`, mode, a.keepsBooks("mn"), a.keepsBooks("kr")).Scan(&n); err != nil {
+		if err := m.d.DB.QueryRow(ctx, `select count(*) from app.qpay_invoices where retired_at is null and mode=$1 and paid_at is null and ((currency='MNT' and $2) or (currency='KRW' and $3))`, mode, a.keepsBooks("mn"), a.keepsBooks("kr")).Scan(&n); err != nil {
 			return err
 		}
 		out["unpaidInvoices"] = n

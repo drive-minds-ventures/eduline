@@ -162,6 +162,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		w.Write([]byte(docsHTML)) //nolint:errcheck
 	})
 
+	r.Get("/webhooks/qpay/{key}", httpx.H(fin.QPayCallback))
 	r.Post("/webhooks/qpay/{key}", httpx.H(fin.QPayCallback))
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent, mirror.OnEvent))
 

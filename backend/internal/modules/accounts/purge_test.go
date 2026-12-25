@@ -23,6 +23,11 @@ func TestPurge(t *testing.T) {
 	e.Exec(t, `update app.students set bitrix_contact_id = $2, birth_date = '2008-01-02' where account_id = $1`, id, contact)
 	e.Exec(t, `update app.accounts set phone = '+97699001122' where id = $1`, id)
 	e.Exec(t, `insert into app.credentials (account_id, password_hash) values ($1, 'x')`, id)
+	proof := "proof/" + id
+	if err := files.Put(t.Context(), proof, strings.NewReader("proof"), 5, "application/pdf"); err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(t, `insert into app.transfer_proofs(id,student_id,purpose,amount,file_key) values(gen_random_uuid(),$1,'dorm',100,$2)`, id, proof)
 	key := "students/" + id + "/passport.pdf"
 	if err := files.Put(t.Context(), key, strings.NewReader("scan"), 4, "application/pdf"); err != nil {
 		t.Fatal(err)
@@ -69,6 +74,13 @@ func TestPurge(t *testing.T) {
 		t.Fatal("the uploaded file is still in storage")
 	}
 
+	if _, err := files.Size(t.Context(), proof); err == nil {
+		t.Fatal("proof file retained")
+	}
+	var retained bool
+	if err := e.Pool.QueryRow(t.Context(), `select exists(select 1 from app.transfer_proofs where student_id=$1)`, id).Scan(&retained); err != nil || retained {
+		t.Fatal(retained, err)
+	}
 	// The person signs up again: the new account can take the same Bitrix24 contact.
 	again, _ := e.SeedStudent(t, "test", "Again")
 	e.Exec(t, `update app.students set bitrix_contact_id = $2 where account_id = $1`, again, contact)

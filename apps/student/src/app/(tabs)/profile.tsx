@@ -1,4 +1,7 @@
-import { router } from "expo-router";
+import { useCallback, useState } from "react";
+import type { QPayList } from "@eduline/api";
+import { api } from "@/lib/api";
+import { router, useFocusEffect } from "expo-router";
 import { Wallet, ClipboardList, FileText, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
 import { View } from "react-native";
 
@@ -22,6 +25,18 @@ export default function ProfileScreen() {
   const signInDemo = useSession((s) => s.signInDemo);
   const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const signOut = useSession((s) => s.signOut);
+  const owner = user?.id;
+  const [paymentOwner, setPaymentOwner] = useState<string>();
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setPaymentOwner(undefined);
+    if (owner) {
+      void api<QPayList>("/v1/payments?summary=1").then(list => {
+        if (active && list.mode !== "off") setPaymentOwner(owner);
+      }).catch(() => { /* Hide unavailable payments. */ });
+    }
+    return () => { active = false; };
+  }, [owner]));
   if (!user) return null;
   const theme = groupThemes[user.group];
 
@@ -54,13 +69,13 @@ export default function ProfileScreen() {
           onPress={() => router.push("/documents")} divider={false} />
       </Card>
       <Card padding={0}>
-        <ListRow
+        {paymentOwner === user.id && <ListRow
           icon={Wallet}
           title="Төлбөр"
-          subtitle="QPay нэхэмжлэх, төлбөрийн түүх"
+          subtitle="Нэхэмжлэх, төлбөрийн түүх"
           onPress={() => router.push("/payments")}
           divider
-        />
+        />}
         <ListRow
           icon={Users}
           title="Эцэг эх, асран хамгаалагч"

@@ -440,10 +440,10 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 		if out.Status == "signed" {
 			if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 				err = m.d.DB.QueryRow(r.Context(), `select coalesce((select reference from app.qpay_invoices
- where mode=$4 and student_id=$1 and journey->>'Entity'='2' and
+ where retired_at is null and mode=$4 and student_id=$1 and journey->>'Entity'='2' and
  (($2::text is not null and journey->>'Class'=$2) or ($2 is null and journey->>'Deal'=$3::bigint::text and journey->>'Class'=''))
  order by created_at desc limit 1),'')`, s.id, classID, s.dealID, m.d.Config.QPay.Mode).Scan(&out.InvoiceRef)
-				if err != nil || out.InvoiceRef != "" {
+				if err != nil {
 					return out, done.ID, err
 				}
 			}

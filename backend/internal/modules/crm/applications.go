@@ -98,7 +98,7 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			case 1046:
 				sel = append(sel, "UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588")
 			case 1042:
-				sel = append(sel, "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068")
+				sel = append(sel, "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068", "UF_CRM_9_1789671498060")
 			}
 		}
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {

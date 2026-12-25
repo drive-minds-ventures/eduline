@@ -34,6 +34,9 @@ func TestQPay(t *testing.T) {
 	if got := e.Do(t, "GET", "/v1/payments", e.Token(t, other), nil); strings.Contains(got.Body.String(), id) {
 		t.Fatal("cross student invoice")
 	}
+	if got := e.Do(t, "GET", "/webhooks/qpay/"+id+"?payment_id=untrusted", "", nil); got.Code != 404 {
+		t.Fatal(got.Code)
+	}
 	if got := e.Do(t, "POST", "/webhooks/qpay/"+id, "", map[string]string{"status": "PAID"}); got.Code != 404 {
 		t.Fatal(got.Code)
 	}
@@ -255,6 +258,16 @@ func testBankReceipt(t *testing.T, mode string) {
 	var n int
 	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.fin_payments where method='bank' and reference=$1`, "bank-"+strings.ToUpper(student)).Scan(&n); err != nil || n != 1 {
 		t.Fatal(err, n)
+	}
+	var ledger int64
+	if err := e.Pool.QueryRow(t.Context(), `select ledger_id from app.qpay_invoices where id=$1`, id).Scan(&ledger); err != nil {
+		t.Fatal(err)
+	}
+	other := seed(t, e, auth.RoleConsultant, "accountant", "acc_mn")
+	call(t, e, other, "POST", fmt.Sprintf("/payments/%d/void", ledger), map[string]string{"reason": "Wrong invoice"}, 200)
+	call(t, e, mn, "POST", "/qpay/"+second+"/bank", receipt, 200)
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.fin_payments where reference=$1 and voided_at is null`, "bank-"+strings.ToUpper(student)).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 }
 

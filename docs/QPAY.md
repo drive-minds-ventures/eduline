@@ -85,3 +85,13 @@ check returns an error and leaves the invoice pending. Investigate missing callb
 invoice creation with the merchant before reissuing. No background provider polling is performed.
 Refunds, automatic reversals, e-receipts, partial payments and automatic CRM confirmation are outside
 this version. A cash void is an accounting adjustment and does not refund the bank transfer.
+
+### Recovering a bank invoice
+
+Keep production on `QPAY_MODE=off` until the bank rollout checks pass. Apply migration 00097 before deploying the API. Release the student changes in the next app build. Do not publish them as an OTA from main.
+
+For a changed price or deferred Seoul fee, correct the CRM record first. Under Санхүү → Нэхэмжлэх, the responsible branch accountant can choose **Цуцалж шинэчлэх** on an unpaid automatic bank invoice. The old reference stops accepting deposits immediately. The worker checks the current fees and issues a new reference only if a fee is still due. Refreshing payments also runs this check. If the replacement is missing, check the sync job and student linkage before recording cash.
+
+For a deposit matched to the wrong student, a different authorized accountant must void the ledger entry with a reason. The old receipt stays in history. Match its statement ID to the correct invoice. Review any CRM transition already applied to the wrong student separately. Voiding cash does not roll back a CRM stage.
+
+GET and POST callbacks both require the invoice capability and use server-side payment verification. Confirm the delivery method and retry behavior with QPay in sandbox before enabling merchant checkout.
