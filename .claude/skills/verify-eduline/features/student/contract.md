@@ -11,7 +11,7 @@ co-signs in their own app. Once everyone has signed, a job builds the signed PDF
 - `contract-guardian` the parent co-signs, and the student then sees `signed`. A second co-sign → 409.
 - `contract-copy` the finalize job stores the signed copy (`…-signed-1.pdf` for the student alone, `…-signed-2.pdf` with the parent).
 - `contract-payment-reported` `POST /v1/contract/payment-reported` sets `payment.reportedAt` and puts one message in the student's chat; again → same time, no second message; nothing due → 409.
-- `contract-payment` once `signed`, `payment` (bank, account, the student's e-mail, the deal's amount in MNT or KRW; placeholders locally) shows as `Төлбөр төлөх` until staff mark the class paid or the deal is won.
+- `contract-payment` once `signed`, `payment` (bank, account, the student's e-mail, the deal's amount; the account is the programme's, `app.payment_accounts`) shows as `Төлбөр төлөх` until staff mark the class paid or the deal is won.
 - `contract-screen` `/contract` shows `БАТАЛГААЖСАН`, the parent's `ЭЦЭГ ЭХ` co-signature, and `Гарын үсэгтэй хувийг нээх`.
 - `contract-scope` `?scope=training|deal` selects the training or study-abroad contract on student (`/v1/contract`, `/v1/contract/sign`), guardian (`/v1/guardian/children/<id>/contract`), and staff (`/admin/v1/students/<id>/contract`) routes. An `academy`-only student requesting `scope=deal` gets `not_ready` (or `422` when signing).
 

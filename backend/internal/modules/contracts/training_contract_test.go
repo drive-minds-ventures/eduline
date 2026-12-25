@@ -127,7 +127,6 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	t.Cleanup(fb.Close)
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
-		withAccount(c)
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
@@ -173,8 +172,8 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 		t.Fatalf("after sign unpaid: %+v", me.Enrollments)
 	}
 
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 0 {
-		t.Fatalf("signed, unpaid: want the transfer details without an amount, got %+v", s.Payment)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 0 || s.Payment.AccountNumber != "39000500 5128100244" {
+		t.Fatalf("signed, unpaid: want the training centre's account without an amount, got %+v", s.Payment)
 	}
 
 	// "I've paid" shows on the roster; the place still waits for staff.

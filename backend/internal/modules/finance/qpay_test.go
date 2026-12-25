@@ -227,6 +227,7 @@ func testBankReceipt(t *testing.T, mode string) {
 	mn := seed(t, e, auth.RoleConsultant, "accountant", "acc_mn")
 	kr := seed(t, e, auth.RoleConsultant, "accountant", "acc_kr")
 	student, email := e.SeedStudent(t, "Bank", "Test")
+	e.Exec(t, `update app.students set group_id = 'language' where account_id = $1`, student)
 	in := map[string]any{"email": email, "amount": 5000, "description": "Training", "reference": student, "method": "bank"}
 	if mode == "bank" {
 		in["method"] = "qpay"
@@ -236,7 +237,11 @@ func testBankReceipt(t *testing.T, mode string) {
 	id := call(t, e, mn, "POST", "/qpay", in, 201)["id"].(string)
 	tok := e.Token(t, student)
 	res := e.Do(t, "GET", "/v1/payments", tok, nil)
-	if !strings.Contains(res.Body.String(), "DEMO-ONLY") || strings.Contains(res.Body.String(), `"qr"`) {
+	account := "DEMO-ONLY"
+	if mode == "bank" { // the account of the student's programme (app.payment_accounts)
+		account = "80000500 5128085441"
+	}
+	if !strings.Contains(res.Body.String(), account) || strings.Contains(res.Body.String(), `"qr"`) {
 		t.Fatal("invalid transfer instructions")
 	}
 	if e.Do(t, "POST", "/v1/payments/"+id+"/simulate", tok, nil).Code != 404 {

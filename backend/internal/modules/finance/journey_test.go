@@ -22,7 +22,6 @@ func TestJourneyBilling(t *testing.T) {
 func testJourneyBilling(t *testing.T, mode string) {
 	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) {
 		c.QPay.Mode = mode
-		c.QPay.KRWTransfer = &config.Transfer{Bank: "KR", Beneficiary: "company", Account: "123"}
 		c.QPay.MockAddr = "127.0.0.1:55811"
 		c.QPay.Transfer = &config.Transfer{Bank: "Demo", Account: "DEMO", Beneficiary: "Demo"}
 	})
@@ -173,6 +172,13 @@ func testJourneyBilling(t *testing.T, mode string) {
 				t.Fatalf("invoices %+v", list)
 			}
 			id := list.Invoices[0].ID
+			if mode == "bank" {
+				want := map[int]string{5: "80000500 5128085441", 7: "54000500 5128098325", 9: "3333-09-5694508"}[tc.cat]
+				var account string
+				if err := e.Pool.QueryRow(ctx, `select transfer->>'account' from app.qpay_invoices where id=$1`, id).Scan(&account); err != nil || account != want {
+					t.Fatalf("account %q, want the programme's %q (%v)", account, want, err)
+				}
+			}
 			if mode == "mock" && tc.cat == 7 && tc.stage == "C7:EXECUTING" {
 				for _, method := range []string{"bank", "qpay"} {
 					res := e.Do(t, "POST", "/v1/payments/"+id+"/method", tok, map[string]string{"method": method})

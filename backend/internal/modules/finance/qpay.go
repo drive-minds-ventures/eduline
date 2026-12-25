@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -121,7 +122,7 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
 			return err
 		}
 	}
-	return httpx.OK(w, map[string]any{"proofs": proofs, "mode": mode, "invoices": out, "transferEnabled": m.d.Config.QPay.Transfer != nil})
+	return httpx.OK(w, map[string]any{"proofs": proofs, "mode": mode, "invoices": out, "transferEnabled": mode == "bank" || m.d.Config.QPay.Transfer != nil})
 }
 
 var refPattern = regexp.MustCompile(`^[A-Z0-9_-]{1,48}$`)
@@ -146,7 +147,7 @@ func (m *Module) issue(w http.ResponseWriter, r *http.Request) error {
 	if q.Mode == "bank" && in.Method != "bank" {
 		return httpx.BadRequest("bank transfer required")
 	}
-	if in.Method != "qpay" && in.Method != "" && (in.Method != "bank" || q.Transfer == nil) {
+	if in.Method != "qpay" && in.Method != "" && (in.Method != "bank" || (q.Mode != "bank" && q.Transfer == nil)) {
 		return httpx.BadRequest("unsupported payment method")
 	}
 	in.Reference = strings.ToUpper(strings.TrimSpace(in.Reference))
@@ -167,10 +168,24 @@ func (m *Module) issue(w http.ResponseWriter, r *http.Request) error {
 	}
 	id, key := uuid.NewString(), uuid.NewString()
 	err := m.inTx(ctx, func(tx pgx.Tx) error {
+		transfer := q.Transfer
+		if q.Mode == "bank" {
+			var group, applyFrom string
+			err := tx.QueryRow(ctx, `select coalesce(group_id, ''), coalesce(apply_from, '') from app.students where account_id = $1`, student).Scan(&group, &applyFrom)
+			if err != nil {
+				return err
+			}
+			if transfer, err = bankTransfer(ctx, tx, bitrix.DealPipeline(group, applyFrom), "MNT"); err != nil {
+				return err
+			}
+			if transfer == nil {
+				return httpx.BadRequest("the student's programme has no MNT account")
+			}
+		}
 		// Reserve the business reference before contacting QPay. Concurrent retries wait here.
 		result, err := tx.Exec(ctx, `insert into app.qpay_invoices(id,mode,student_id,issued_by,reference,amount,description,provider_id,callback_key,qr,links,transfer)
  values($1,$2,$3,$4,$5,$6,$7,$8,$9,'','[]',case when $10 then $11::jsonb end) on conflict(mode,reference) do nothing`,
-			id, q.Mode, student, a.AccountID, in.Reference, in.Amount, in.Description, id, key, in.Method == "bank", q.Transfer)
+			id, q.Mode, student, a.AccountID, in.Reference, in.Amount, in.Description, id, key, in.Method == "bank", transfer)
 		if err != nil {
 			return err
 		}

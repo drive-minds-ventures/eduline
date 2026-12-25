@@ -34,22 +34,12 @@ func TestBankBillingConfig(t *testing.T) {
 	t.Setenv("QPAY_MODE", "bank")
 	t.Setenv("BITRIX_DEMO", "0")
 	t.Setenv("BITRIX_WRITE_ENABLED", "true")
-	for _, prefix := range []string{"PAYMENT_", "PAYMENT_KRW_"} {
-		for _, suffix := range []string{"BANK_NAME", "ACCOUNT_NAME", "ACCOUNT_NUMBER"} {
-			t.Setenv(prefix+suffix, prefix+suffix)
-		}
-	}
 	q, err := readQPay("prod")
-	if err != nil || q.Transfer == nil || q.KRWTransfer == nil || q.Transfer.Account == q.KRWTransfer.Account || q.MockListen != "" {
+	if err != nil || q.Mode != "bank" || q.MockListen != "" {
 		t.Fatalf("bank configuration: %v", err)
 	}
 	t.Setenv("BITRIX_WRITE_ENABLED", "false")
 	if _, err = readQPay("prod"); err == nil {
 		t.Fatal("accepted read-only CRM")
-	}
-	t.Setenv("BITRIX_WRITE_ENABLED", "true")
-	t.Setenv("PAYMENT_KRW_ACCOUNT_NUMBER", "  ")
-	if _, err = readQPay("prod"); err == nil {
-		t.Fatal("accepted missing KR account")
 	}
 }
