@@ -16,6 +16,8 @@ func TestAdvisorForms(t *testing.T) {
 	deal := e.find(t, admin, "entityTypeId=2&categoryId=5", func(r rowOut) bool { return r.ContactID != nil })
 	sid, _ := e.SeedStudent(t, "test", "Form")
 	other, _ := e.SeedStudent(t, "test", "Other")
+	e.SetStudentGroup(t, sid, "language")
+	e.SetStudentGroup(t, other, "language")
 	stu := e.Token(t, sid)
 	e.Exec(t, "update app.students set bitrix_contact_id=null where bitrix_contact_id=$1", *deal.ContactID)
 	e.Exec(t, "update app.students set bitrix_contact_id=$2 where account_id=$1", sid, *deal.ContactID)
@@ -162,8 +164,9 @@ func TestAdvisorTemplateRoundTrips(t *testing.T) {
 			ShowIf             *struct{ Code, Value string }
 		}
 	}
-	cases := map[string][3]int{"admission_portal": {5, 5, 5}}
-	for _, retired := range []string{"consultation", "school_placement_test", "topik", "ielts_toefl", "school_application"} {
+	e.Exec(t, "update app.students set group_id='higher', apply_from='kr' where account_id=$1", sid)
+	cases := map[string][3]int{}
+	for _, retired := range []string{"admission_portal", "consultation", "school_placement_test", "topik", "ielts_toefl", "school_application"} {
 		if res := e.do(t, "POST", path, admin, map[string]any{"studentId": sid, "action": "request", "key": retired, "revision": 0}); res.Code != 404 {
 			t.Fatalf("unexpected request for %s: %d", retired, res.Code)
 		}
@@ -247,44 +250,113 @@ func TestAdvisorTemplateRoundTrips(t *testing.T) {
 	}
 }
 
-func TestRegistrationBySchool(t *testing.T) {
+// The registration number and dates are staff's to fill in. A form a student sent while they were still asked stays
+// readable, and isn't offered.
+func TestRegistrationNotAsked(t *testing.T) {
 	e := openDemo(t)
 	sid, _ := e.SeedStudent(t, "test", "Schools")
 	other, _ := e.SeedStudent(t, "test", "Other")
+	e.SetStudentGroup(t, sid, "higher")
+	e.SetStudentGroup(t, other, "higher")
 	token := e.Token(t, sid)
 	e.Exec(t, `insert into app.student_school_choices(student_id,rank,school_id)
  select $1,row_number() over(order by id),id from app.schools where published order by id limit 2`, sid)
+	e.Exec(t, `insert into app.advisor_forms(student_id,form_key,status,answers)
+ select $1,'admission_portal_'||id::text,'draft','{"applicationNo":["123"]}' from app.student_school_choices where student_id=$1 and rank=1`, sid)
 	const path = "/v1/advisor-forms"
-	type row struct {
-		Key, Status string
-		Filled      int
-	}
-	rows := decode[[]row](t, e.do(t, "GET", path, token, nil), 200)
-	if len(rows) != 8 || rows[6].Key == rows[7].Key || !strings.HasPrefix(rows[6].Key, "admission_portal_") {
+	rows := decode[[]struct{ Key string }](t, e.do(t, "GET", path, token, nil), 200)
+	if len(rows) != 6 {
 		t.Fatalf("school forms %+v", rows)
 	}
-	first := path + "/" + rows[6].Key
+	for _, f := range rows {
+		if strings.HasPrefix(f.Key, "admission_portal") {
+			t.Fatalf("the registration is asked: %+v", rows)
+		}
+	}
+	var first, second string
+	if err := e.Pool.QueryRow(t.Context(), `select max(id::text) filter (where rank=1), max(id::text) filter (where rank=2)
+ from app.student_school_choices where student_id=$1`, sid).Scan(&first, &second); err != nil {
+		t.Fatal(err)
+	}
+	first, second = path+"/admission_portal_"+first, path+"/admission_portal_"+second
+	if f := decode[struct{ Answers map[string][]string }](t, e.do(t, "GET", first, token, nil), 200); f.Answers["applicationNo"][0] != "123" {
+		t.Fatalf("sent answers lost: %+v", f)
+	}
+	if e.do(t, "GET", second, token, nil).Code != 404 {
+		t.Fatal("a form nobody sent")
+	}
 	if e.do(t, "GET", first, e.Token(t, other), nil).Code != 404 {
 		t.Fatal("another student's school")
 	}
-	save := func(field string) int {
-		return e.do(t, "PUT", first, token, map[string]any{"revision": 0, "answers": map[string][]string{field: {"123"}}}).Code
-	}
 	for _, field := range []string{"portalId", "portalPassword", "portalNote"} {
-		if save(field) != 400 {
+		if e.do(t, "PUT", first, token, map[string]any{"revision": 1, "answers": map[string][]string{field: {"123"}}}).Code != 400 {
 			t.Fatal(field)
 		}
-	}
-	if save("applicationNo") != 200 {
-		t.Fatal("failed save")
-	}
-	rows = decode[[]row](t, e.do(t, "GET", path, token, nil), 200)
-	if rows[6].Filled != 1 || rows[7].Filled != 0 {
-		t.Fatal("school answers mixed")
 	}
 	e.Exec(t, "update app.student_school_choices set status='declined' where student_id=$1 and rank=1", sid)
 	if e.do(t, "GET", first, token, nil).Code != 404 {
 		t.Fatal("inactive school")
+	}
+}
+
+// A training centre student applies to no school and for no visa: no anket, unless they also joined another programme.
+func TestNoAnketForTraining(t *testing.T) {
+	e := openDemo(t)
+	sid, _ := e.SeedStudent(t, "test", "Training")
+	e.SetStudentGroup(t, sid, "academy")
+	token := e.Token(t, sid)
+	anket := func() (n int) {
+		for _, f := range decode[[]struct{ Key string }](t, e.do(t, "GET", "/v1/advisor-forms", token, nil), 200) {
+			if strings.HasPrefix(f.Key, "admission_") {
+				n++
+			}
+		}
+		return n
+	}
+	if n := anket(); n != 0 {
+		t.Fatalf("%d anket forms", n)
+	}
+	if e.do(t, "GET", "/v1/advisor-forms/admission_personal", token, nil).Code != 404 {
+		t.Fatal("the anket opens")
+	}
+	e.Exec(t, `insert into app.advisor_forms(student_id,form_key,status,answers) values($1,'admission_family','submitted','{"fatherName":["Test"]}')`, sid)
+	if n := anket(); n != 1 {
+		t.Fatalf("a form already sent: %d", n)
+	}
+	e.Exec(t, `insert into app.student_programs(student_id,group_id,status) values($1,'language','active')
+ on conflict (student_id,group_id) do update set status='active'`, sid)
+	if n := anket(); n != 6 {
+		t.Fatalf("also a language student: %d", n)
+	}
+}
+
+// The contract form asks the visa history of everyone but D2 Korea's students, so only theirs asks it in the anket.
+func TestVisaHistoryAskedOnce(t *testing.T) {
+	e := openDemo(t)
+	const path = "/v1/advisor-forms/admission_history"
+	type form struct {
+		Revision int
+		Answers  map[string][]string
+		Fields   []struct{ Code string }
+	}
+	for _, c := range []struct {
+		group, from string
+		asked       bool
+	}{{"language", "mn", false}, {"higher", "mn", false}, {"higher", "kr", true}} {
+		sid, _ := e.SeedStudent(t, "test", "Visa")
+		e.Exec(t, "update app.students set group_id=$2, apply_from=$3 where account_id=$1", sid, c.group, c.from)
+		token := e.Token(t, sid)
+		has := func(f form) bool {
+			return slices.ContainsFunc(f.Fields, func(q struct{ Code string }) bool { return q.Code == "visaRefused" || q.Code == "illegalStay" })
+		}
+		if f := decode[form](t, e.do(t, "GET", path, token, nil), 200); has(f) != c.asked || len(f.Fields) == 0 {
+			t.Fatalf("%s %s: %+v", c.group, c.from, f.Fields)
+		}
+		// An app that opened the form before still sends them.
+		saved := decode[form](t, e.do(t, "PUT", path, token, map[string]any{"revision": 0, "answers": map[string][]string{"visaRefused": {"Үгүй"}}}), 200)
+		if _, kept := saved.Answers["visaRefused"]; kept != c.asked {
+			t.Fatalf("%s %s: saved %v", c.group, c.from, saved.Answers)
+		}
 	}
 }
 
@@ -330,6 +402,8 @@ func TestStudentFormList(t *testing.T) {
 	e := openDemo(t)
 	id, _ := e.SeedStudent(t, "test", "List")
 	other, _ := e.SeedStudent(t, "test", "Other")
+	e.SetStudentGroup(t, id, "higher")
+	e.SetStudentGroup(t, other, "higher")
 	e.Exec(t, `insert into app.advisor_forms(student_id,form_key,status,feedback,answers) values
  ($1,'admission_education','correction','Check year','{"highSchool":["Private school"]}'),
  ($1,'school_application','draft','private','{}'),
@@ -340,7 +414,7 @@ func TestStudentFormList(t *testing.T) {
 		Key, Status, Feedback string
 		Filled                int
 	}](t, e.do(t, "GET", path, token, nil), 200)
-	if len(fresh) != 7 {
+	if len(fresh) != 6 {
 		t.Fatalf("got %d templates", len(fresh))
 	}
 	for _, r := range fresh {
@@ -383,7 +457,7 @@ func TestStudentFormList(t *testing.T) {
 		Key, Status, Feedback string
 		Filled, Total         int
 	}](t, res, 200)
-	if len(rows) != 7 || rows[1].Key != "admission_education" || rows[1].Feedback != "Check year" || rows[1].Filled != 1 || rows[1].Total != 9 || rows[6].Feedback != "" || rows[6].Total != 5 || rows[6].Key != "admission_portal" || rows[6].Filled != 0 {
+	if len(rows) != 6 || rows[1].Key != "admission_education" || rows[1].Feedback != "Check year" || rows[1].Filled != 1 || rows[1].Total != 9 {
 		t.Fatalf("summaries: %+v", rows)
 	}
 }
@@ -428,7 +502,7 @@ func TestFormsDueAtRegistration(t *testing.T) {
 	if got := due("DT1046_25:UC_DGBEVJ"); len(got) != 0 {
 		t.Fatalf("collecting papers: %v", got)
 	}
-	want := []string{"admission_personal", "admission_education", "admission_family", "admission_language", "admission_portal"}
+	want := []string{"admission_personal", "admission_education", "admission_family", "admission_language"}
 	if got := due("DT1046_25:PREPARATION"); !slices.Equal(got, want) {
 		t.Fatalf("at the registration: %v", got)
 	}
