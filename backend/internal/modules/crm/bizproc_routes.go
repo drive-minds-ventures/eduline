@@ -78,10 +78,7 @@ func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
 			rows.Close()
 			return err
 		}
-		if stage = stepStage(et, template, stage); stage == "" {
-			continue
-		}
-		k := pipelineKey(et, stage)
+		k := logPipeline(et, template, stepStage(et, template, stage))
 		if counts[k] == nil {
 			counts[k] = map[string]int{}
 		}
@@ -92,17 +89,22 @@ func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	portal := m.portalNow(ctx, false).Portal
-	out := []automationPipeline{}
-	for _, p := range bizprocPipelines() {
-		ap := automationPipeline{Pipeline: p.Pipeline, Name: p.Name, EntityTypeID: p.EntityTypeID, CategoryID: p.CategoryID,
-			Mode: "off", Stages: []automationStage{}, LastWeek: map[string]int{"done": 0, "would": 0, "failed": 0}}
-		if s, ok := switches[p.Pipeline]; ok {
+	row := func(key string) automationPipeline {
+		ap := automationPipeline{Pipeline: key, Mode: "off", Stages: []automationStage{},
+			LastWeek: map[string]int{"done": 0, "would": 0, "failed": 0}}
+		if s, ok := switches[key]; ok {
 			ap.Mode, ap.ChangedBy = s.mode, s.by
 			ap.Since = &s.since
 		}
-		for k, v := range counts[p.Pipeline] {
+		for k, v := range counts[key] {
 			ap.LastWeek[k] = v
 		}
+		return ap
+	}
+	out := []automationPipeline{}
+	for _, p := range bizprocPipelines() {
+		ap := row(p.Pipeline)
+		ap.Name, ap.EntityTypeID, ap.CategoryID = p.Name, p.EntityTypeID, p.CategoryID
 		names := map[string]string{}
 		if pl := portal.PipelineOf(p.EntityTypeID, p.CategoryID); pl != nil {
 			ap.Name = pl.Name
@@ -120,6 +122,7 @@ func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
 		}
 		out = append(out, ap)
 	}
+	out = append(out, changePipelines(row)...)
 	return httpx.OK(w, map[string]any{"engine": m.d.Config.CRMRules, "pipelines": out})
 }
 
@@ -160,7 +163,7 @@ func (m *Module) automationLog(w http.ResponseWriter, r *http.Request) error {
 	out := make([]automationLogRow, 0, len(list))
 	for _, x := range list {
 		x.Stage = stepStage(x.EntityTypeID, x.TemplateID, x.Stage)
-		if pipeline == "" || pipelineKey(x.EntityTypeID, x.Stage) == pipeline {
+		if pipeline == "" || logPipeline(x.EntityTypeID, x.TemplateID, x.Stage) == pipeline {
 			out = append(out, x)
 		}
 		if len(out) == 100 {
@@ -174,7 +177,7 @@ func (m *Module) automationLog(w http.ResponseWriter, r *http.Request) error {
 // have; only those entering a stage from now on are the engine's.
 func (m *Module) switchAutomation(w http.ResponseWriter, r *http.Request) error {
 	key := chi.URLParam(r, "pipeline")
-	known := false
+	known := changeFlowOf(key) != nil
 	for _, p := range bizprocPipelines() {
 		known = known || p.Pipeline == key
 	}

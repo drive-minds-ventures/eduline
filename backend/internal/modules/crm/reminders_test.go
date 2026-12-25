@@ -28,7 +28,9 @@ func TestDateReminders(t *testing.T) {
 	stranger, _ := e.SeedGuardian(t)
 	e.Exec(t, `insert into app.guardian_links (student_id, guardian_id, relation, full_name, phone, status) values
 		($1, $2, 'mother', 'M', '99110011', 'active'), ($1, $3, 'father', 'F', '99110012', 'revoked')`, student, parent, stranger)
-	at := func(before int) time.Time { return time.Date(day.Year(), day.Month(), day.Day()-before, 11, 0, 0, 0, mn) }
+	at := func(before int) time.Time {
+		return time.Date(day.Year(), day.Month(), day.Day()-before, 11, 0, 0, 0, mn)
+	}
 	told := func(who string) (n int, last string) {
 		t.Helper()
 		if err := e.Pool.QueryRow(t.Context(), `select count(*), coalesce(max(title || ' / ' || body), '') from app.notifications
@@ -73,7 +75,7 @@ func TestDateReminders(t *testing.T) {
 	// The receipt is with staff.
 	day = day.AddDate(0, 0, 1)
 	set(map[string]any{deadline: date(day)})
-	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status) values ($1, '1042:'||$2::text||':UF_CRM_9_1787827741481', 'r', gen_random_uuid()::text, 'r.pdf', 'uploaded')`, student, item)
+	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status) values ($1, '1042:'||$2::bigint::text||':UF_CRM_9_1787827741481', 'r', gen_random_uuid()::text, 'r.pdf', 'uploaded')`, student, item)
 	run(at(3))
 	if n, _ := told(student); n != 0 {
 		t.Fatalf("a paid one: %d", n)

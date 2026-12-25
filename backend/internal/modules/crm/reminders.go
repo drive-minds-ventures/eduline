@@ -40,6 +40,13 @@ var (
 		Hint: orgset.Text{MN: "Апп-аар хүүхэдтэйгээ холбогдсон эцэг эх төлбөр, чухал огнооны сануулгыг мөн авна.",
 			EN: "Parents connected to the student in the app get the same reminders.",
 			KO: "앱에서 연결된 보호자도 같은 알림을 받습니다."}}, true)
+	// A note for staff only: nothing in this repository says who answers the mailbox the app, the site and the
+	// contracts give students.
+	_ = orgset.Words(orgset.Def{Key: "messages.support_mailbox", Group: "messages",
+		Label: orgset.Text{MN: "support@contact.eduline.mn хаягийг хэн хариулдаг вэ", EN: "Who answers support@contact.eduline.mn", KO: "support@contact.eduline.mn 담당자"},
+		Hint: orgset.Text{MN: "Ажилтнуудад зориулсан тэмдэглэл. Сайт дээр 1 ажлын өдөрт хариулна гэж бичсэн. Оюутанд харагдахгүй.",
+			EN: "A note for staff. The site promises a reply within 1 working day. Students don't see it.",
+			KO: "직원용 메모입니다. 사이트에는 1영업일 내 답변으로 안내합니다. 학생에게 보이지 않습니다."}}, "Тодорхойгүй")
 )
 
 // queueReminders queues the next run unless one is waiting (a run in progress has attempts > 0).

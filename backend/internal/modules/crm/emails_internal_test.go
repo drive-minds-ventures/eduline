@@ -20,7 +20,8 @@ func TestRobotEmailsData(t *testing.T) {
 		if emailByApp[e.EntityTypeID] == "" || e.Subject == "" {
 			t.Errorf("%s: entity %d, subject %q", e.Key, e.EntityTypeID, e.Subject)
 		}
-		if pipe := p.PipelineOfStage(e.Stage); pipe == nil || pipe.EntityTypeID != e.EntityTypeID {
+		// The e-mails of the workflows on a change (robots_on_change.go) go with no stage.
+		if pipe := p.PipelineOfStage(e.Stage); e.Stage != "" && (pipe == nil || pipe.EntityTypeID != e.EntityTypeID) {
 			t.Errorf("%s: stage %s not in the portal", e.Key, e.Stage)
 		}
 		body, err := emailFiles.ReadFile("data/emails/" + e.Key + ".html")

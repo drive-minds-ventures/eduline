@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,11 +26,24 @@ func TestRobotsMatchThePortal(t *testing.T) {
 		}
 	}
 	checked := 0
-	for _, p := range bizprocPipelines() {
+	all := bizprocPipelines()
+	for _, f := range changeFlows { // the workflows on a change (robots_on_change.go) name fields and stages too
+		p := bpPipeline{Pipeline: f.Key, EntityTypeID: f.EntityTypeID}
+		for _, part := range f.Parts {
+			p.Templates = append(p.Templates, bpTemplate{ID: f.Template, code: &codeStage{Template: f.Template, Run: part.Run}})
+		}
+		all = append(slices.Clone(all), p)
+	}
+	for _, s := range []string{stageInterview, stageMediationFee} {
+		if portal.PipelineOf(spD2MN, 25).stage(s) == nil && portal.PipelineOf(spD2MN, 31).stage(s) == nil {
+			t.Errorf("no stage %s", s)
+		}
+	}
+	for _, p := range all {
 		for i := range p.Templates {
 			tpl := &p.Templates[i]
 			at := strconv.Itoa(tpl.ID) + " " + tpl.Stage + ": "
-			if !stage(p.EntityTypeID, p.CategoryID, tpl.Stage) {
+			if tpl.Stage != "" && !stage(p.EntityTypeID, p.CategoryID, tpl.Stage) {
 				once(at + "no such stage")
 			}
 			if tpl.code == nil {

@@ -69,6 +69,7 @@ func them(label string) SPAStep { return SPAStep{Label: label, WaitingOn: WaitTh
 func end(label, outcome string) SPAStep {
 	return SPAStep{Label: label, Outcome: outcome}
 }
+
 // fullID is the stage's id in Bitrix24.
 func (s spaStage) fullID(et, category int) string {
 	if strings.Contains(s.ID, ":") {

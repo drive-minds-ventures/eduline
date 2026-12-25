@@ -190,6 +190,9 @@ type ruleEntry struct {
 	// Passed: the record entered this stage and left it between two sweeps. Its robots run once, as Bitrix24 runs them
 	// on entry, but its pauses and moves are dropped: the record is elsewhere now.
 	Passed bool
+	// Anywhere: not a stage's robots but a workflow on the record's change (robots_on_change.go): its changes are
+	// saved at whatever stage the record is.
+	Anywhere bool
 }
 
 // startRules queues the first run when CRM_RULES is on.
