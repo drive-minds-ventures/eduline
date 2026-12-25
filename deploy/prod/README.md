@@ -327,6 +327,24 @@ docker compose run --rm -T backup-store sh -c 'rclone cat "$BACKUP_DEST/<file>.d
   | docker compose exec -T db pg_restore -U eduline -d eduline --clean --if-exists
 ```
 
+### Encrypting students' files
+
+With `FILE_ENCRYPTION_KEY` set, the server encrypts (AES-256-GCM) students' documents, card files, contracts, receipts,
+KT sheets and chat files before they are in the bucket (`backend/internal/platform/storage/sealed.go`). Without it they
+are stored as sent, protected only by the bucket's credentials and whatever the storage provider does itself.
+
+1. Deploy the release and check it. An older server can't open encrypted files, so set the key when you no longer
+   expect to roll back past this release.
+2. Make the key: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Keep a copy outside this server and outside the
+   bucket (a password manager): **without it every encrypted file is lost, and the database's backup doesn't have it.**
+3. Put it in `.env` as `FILE_ENCRYPTION_KEY` and restart the backend and the OCR worker (both need it).
+4. Send a test document from the app and open it in the app and in the dashboard.
+
+What stays unencrypted by us: files sent before the key was set; a document sent from the phone for the seconds until
+the server encrypts it (and for good if the app never confirmed the upload); post pictures; the staff's shared folders
+(`files/`); the company seal; the database backups in `db-backups` (passport and register numbers are sealed inside
+them, names and phone numbers are not). Encrypted files are downloaded through the API (`/v1/file/…`), not from the bucket.
+
 ### API traces in Grafana Cloud
 
 Set `TRACE_OTLP_ENDPOINT` to the stack's full OTLP HTTP endpoint ending in `/v1/traces`,

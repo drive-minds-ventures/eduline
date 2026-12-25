@@ -5,6 +5,7 @@ package documents
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -483,6 +484,9 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
 			return err
 		}
+		if err := jobs.EnqueueTx(r.Context(), tx, kindSeal, id); err != nil {
+			return err
+		}
 		if err := tellStaff(tx); err != nil {
 			return err
 		}
@@ -492,6 +496,35 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Don't write the Bitrix24 yes/no field: ticking it is the staff's "checked and accepted", and triggers watch some.
 	return httpx.OK(w, map[string]any{"id": id, "status": "uploaded"})
+}
+
+// kindSeal encrypts a file the phone sent straight to the bucket (storage/sealed.go; nothing to do when that is off).
+const kindSeal = "document.seal"
+
+func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(kindSeal, func(ctx context.Context, payload json.RawMessage) error {
+		var id string
+		if err := json.Unmarshal(payload, &id); err != nil {
+			return nil //nolint:nilerr // a broken payload can't be retried into shape: drop it
+		}
+		var key string
+		err := m.d.DB.QueryRow(ctx, `select object_key from app.student_documents where id = $1 and deleted_at is null`, id).Scan(&key)
+		if db.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := storage.SealObject(ctx, m.d.Storage, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		// Taken back while it was being sealed: the sealed copy goes too.
+		var gone bool
+		if err := m.d.DB.QueryRow(ctx, `select not exists (select 1 from app.student_documents where id = $1 and deleted_at is null)`, id).Scan(&gone); err != nil || !gone {
+			return err
+		}
+		return m.d.Storage.Delete(ctx, key)
+	})
 }
 
 // GET /v1/documents/{id}/file → {url}: a short-lived link to view the student's own file.

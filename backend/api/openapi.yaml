@@ -5428,6 +5428,16 @@ paths:
         '410': { description: 'contract_changed: staff regenerated the contract; open it again from the app' }
         '502': { description: 'Bitrix24 unavailable, and the contract is not in our storage yet' }
         '503': { description: 'storage_unavailable: the contract could not be kept in storage' }
+  /v1/file/{token}:
+    get:
+      summary: A student's encrypted file, by a short-lived link
+      description: The API answers such a link (url) where it would answer the bucket's own one, when files are encrypted at rest. Open it as it is; it lasts minutes and names one file.
+      tags: [app]
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { description: The link has expired or isn't one }
   /v1/contract/file/{token}:
     get:
       summary: "A contract our app made at stage 4.1 (CRM_CONTRACTS), behind the deal's UF_CRM_CONTRACT_PDF_URL (no bearer token: the random token is the key, as Bitrix24's public document link was)"

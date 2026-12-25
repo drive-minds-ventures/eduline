@@ -25,6 +25,8 @@ var ErrNotFound = errors.New("storage: not found")
 type ObjectInfo struct {
 	Size    int64
 	ModTime time.Time
+	// ContentType as stored; empty when the store doesn't say.
+	ContentType string
 }
 
 type Store interface {
@@ -182,7 +184,7 @@ func (s *s3Store) Open(ctx context.Context, key string) (io.ReadSeekCloser, Obje
 		}
 		return nil, ObjectInfo{}, err
 	}
-	return obj, ObjectInfo{Size: info.Size, ModTime: info.LastModified}, nil
+	return obj, ObjectInfo{Size: info.Size, ModTime: info.LastModified, ContentType: info.ContentType}, nil
 }
 
 func readMax(r io.Reader, max int64) ([]byte, error) {

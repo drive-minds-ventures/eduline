@@ -11,6 +11,7 @@ package server
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -53,6 +54,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/changereq"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
@@ -126,6 +128,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	}
 
 	chatMod.RegisterJobs(d.Jobs)
+	docs.RegisterJobs(d.Jobs)
 	acc.RegisterJobs(d.Jobs)
 	jour.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
@@ -168,6 +171,14 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 			return httpx.NewError(http.StatusServiceUnavailable, "chat_fanout_unavailable", "")
 		}
 		return httpx.OK(w, map[string]any{"ok": true, "bitrix": d.Bitrix.Configured()})
+	}))
+	// A student's encrypted file (storage/sealed.go): the token is a short-lived link the server made after checking who asks.
+	r.Get(storage.LinkPath+"{token}", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		err := storage.ServeLink(w, r, d.Storage, chi.URLParam(r, "token"))
+		if errors.Is(err, storage.ErrNotFound) {
+			return httpx.NewError(http.StatusNotFound, "not_found", "This link has expired. Open the file again.")
+		}
+		return err
 	}))
 	r.Get("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")

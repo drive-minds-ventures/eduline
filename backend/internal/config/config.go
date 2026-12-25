@@ -313,6 +313,9 @@ type StorageConfig struct {
 	S3UseSSL    bool
 	// S3PublicEndpoint: host:port clients reach the bucket on, if not S3Endpoint (local Docker + phone).
 	S3PublicEndpoint string
+	// FileKey encrypts students' files before they reach the bucket (storage/sealed.go): 32 bytes, base64url. Empty =
+	// files are stored as they are. Never change or lose it: the files sealed with it can't be read without it.
+	FileKey string
 }
 
 // LoadStorage also serves the OCR process, which needs no API signing keys.
@@ -325,5 +328,6 @@ func LoadStorage() StorageConfig {
 		S3SecretKey:      os.Getenv("S3_SECRET_KEY"),
 		S3UseSSL:         get("S3_USE_SSL", "true") == "true",
 		S3PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
+		FileKey:          os.Getenv("FILE_ENCRYPTION_KEY"),
 	}
 }
