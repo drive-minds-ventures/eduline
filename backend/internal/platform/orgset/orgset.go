@@ -77,6 +77,7 @@ var Groups = []Group{
 	{"times", Text{MN: "Хугацаа, анхааруулга", EN: "Days and warnings", KO: "기간 및 알림"}},
 	{"office", Text{MN: "Ажлын цаг, уулзалт", EN: "Office hours and meetings", KO: "근무 시간 및 상담"}},
 	{"messages", Text{MN: "Сурагчид очих мэдэгдэл", EN: "Messages to students", KO: "학생 알림"}},
+	{"privacy", Text{MN: "Хувийн мэдээлэл", EN: "Personal data", KO: "개인정보"}},
 	{"access", Text{MN: "Эрх", EN: "Access", KO: "권한"}},
 	{"customers", Text{MN: "Харилцагчийн төв", EN: "Customer centre", KO: "고객 센터"}},
 }

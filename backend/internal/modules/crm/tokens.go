@@ -165,6 +165,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		return nil
 	})
 	m.queueReminders(context.Background(), q, time.Now().Add(reminderEvery))
+	m.registerRetention(q)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
 		n, err := m.keepAlive(ctx)
 		if err != nil {

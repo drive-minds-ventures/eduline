@@ -5220,6 +5220,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/file/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A student's encrypted file, by a short-lived link
+         * @description The API answers such a link (url) where it would answer the bucket's own one, when files are encrypted at rest. Open it as it is; it lasts minutes and names one file.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description The link has expired or isn't one */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contract/file/{token}": {
         parameters: {
             query?: never;
@@ -13664,6 +13712,98 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/document-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whose documents are old enough to delete, and what was deleted (admins)
+         * @description The same list whether the deletion (setting privacy.delete_documents) is on or not. Nothing is deleted while it is off, nor in a student's first waitDays on the list.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentRetention"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/document-retention/{contactID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keep one student's old documents, or put them back on the list (admins) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Bitrix24 contact */
+                    contactID: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        keep: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The list now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentRetention"];
+                    };
+                };
+                /** @description The student isn't on the list (not_listed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -29846,6 +29986,49 @@ export interface components {
             fromOn?: string | null;
             /** Format: date */
             toOn?: string | null;
+        };
+        DocumentRetention: {
+            on: boolean;
+            years: number;
+            waitDays: number;
+            /** @description Our copy of the CRM is up to date; nothing is deleted while it isn't */
+            ready: boolean;
+            items: {
+                /** Format: int64 */
+                contactId: number;
+                /** Format: uuid */
+                studentId: string | null;
+                /** Format: int64 */
+                dealId: number | null;
+                name: string;
+                /**
+                 * Format: date
+                 * @description When their last record ended, or their newest file if later
+                 */
+                endedOn: string;
+                files: number;
+                /** Format: date */
+                listedAt: string | null;
+                /** Format: date */
+                deletesOn: string | null;
+                keep: boolean;
+                keepReason: string;
+            }[];
+            /** @description The newest 200 */
+            deleted: {
+                /** Format: int64 */
+                contactId: number;
+                name: string;
+                /** @description What the document was */
+                label: string;
+                /** @enum {string} */
+                source: "app" | "card";
+                /** Format: date */
+                endedOn: string;
+                /** Format: date */
+                deletedAt: string;
+            }[];
+            deletedCount: number;
         };
         /** @description A parent's agreement to a student under 18 sending a passport or another identity document. */
         ParentConsent: {

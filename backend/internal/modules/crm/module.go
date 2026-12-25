@@ -123,6 +123,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.With(write).Post("/record/{et}/{id}/talked", httpx.H(m.resultTalked))
+		r.Get("/document-retention", httpx.H(m.retentionList))
+		r.With(write).Put("/document-retention/{contactID}", httpx.H(m.retentionKeep))
 		r.Get("/student-steps", httpx.H(m.studentSteps))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
 		r.With(write).Post("/record/{et}/{id}/file/{field}", httpx.H(m.uploadFile))

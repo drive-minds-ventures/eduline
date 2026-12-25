@@ -3942,6 +3942,44 @@ components:
         number: { type: string }
         fromOn: { type: [string, 'null'], format: date }
         toOn: { type: [string, 'null'], format: date }
+    DocumentRetention:
+      type: object
+      required: [on, years, waitDays, ready, items, deleted, deletedCount]
+      properties:
+        on: { type: boolean }
+        years: { type: integer }
+        waitDays: { type: integer }
+        ready: { type: boolean, description: Our copy of the CRM is up to date; nothing is deleted while it isn't }
+        items:
+          type: array
+          items:
+            type: object
+            required: [contactId, studentId, dealId, name, endedOn, files, listedAt, deletesOn, keep, keepReason]
+            properties:
+              contactId: { type: integer, format: int64 }
+              studentId: { type: [string, 'null'], format: uuid }
+              dealId: { type: [integer, 'null'], format: int64 }
+              name: { type: string }
+              endedOn: { type: string, format: date, description: 'When their last record ended, or their newest file if later' }
+              files: { type: integer }
+              listedAt: { type: [string, 'null'], format: date }
+              deletesOn: { type: [string, 'null'], format: date }
+              keep: { type: boolean }
+              keepReason: { type: string }
+        deleted:
+          type: array
+          description: The newest 200
+          items:
+            type: object
+            required: [contactId, name, label, source, endedOn, deletedAt]
+            properties:
+              contactId: { type: integer, format: int64 }
+              name: { type: string }
+              label: { type: string, description: What the document was }
+              source: { type: string, enum: [app, card] }
+              endedOn: { type: string, format: date }
+              deletedAt: { type: string, format: date }
+        deletedCount: { type: integer }
     ParentConsent:
       type: object
       description: A parent's agreement to a student under 18 sending a passport or another identity document.
@@ -7395,6 +7433,24 @@ paths:
       tags: [admin, crm]
       responses:
         '200': { description: Cleared, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+  /admin/v1/crm/document-retention:
+    get:
+      summary: Whose documents are old enough to delete, and what was deleted (admins)
+      description: The same list whether the deletion (setting privacy.delete_documents) is on or not. Nothing is deleted while it is off, nor in a student's first waitDays on the list.
+      tags: [admin, crm]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentRetention' } } } }
+  /admin/v1/crm/document-retention/{contactID}:
+    put:
+      summary: Keep one student's old documents, or put them back on the list (admins)
+      tags: [admin, crm]
+      parameters: [{ name: contactID, in: path, required: true, schema: { type: integer, format: int64 }, description: Bitrix24 contact }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [keep], properties: { keep: { type: boolean }, reason: { type: string, maxLength: 500 } } } } }
+      responses:
+        '200': { description: The list now, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentRetention' } } } }
+        '409': { description: The student isn't on the list (not_listed) }
   /admin/v1/crm/admin/refresh-portal:
     post:
       summary: Reload pipelines, stages and fields from Bitrix24 now (dashboard admin)
