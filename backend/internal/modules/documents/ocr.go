@@ -23,6 +23,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/validity"
 )
 
 type scanner struct {
@@ -70,7 +71,13 @@ func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error
 		if err != nil {
 			return err
 		}
-		result = screen(req, label, lines, time.Now().In(zone))
+		now := time.Now().In(zone)
+		result = screen(req, label, lines, now)
+		days, err := validity.BankStatementDays.Get(ctx, m.db)
+		if err != nil {
+			return err
+		}
+		result.bankStatement(req+" "+label, int(days), now)
 	}
 	// Leave an interrupted scan pending for the next worker.
 	if err := ctx.Err(); err != nil {
