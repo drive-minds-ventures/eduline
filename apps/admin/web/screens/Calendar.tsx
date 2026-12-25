@@ -18,10 +18,11 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { levelColor } from './trainingColors';
 import { fetchAllPages, trainingPerms } from './trainingHelpers';
 import type { AdminTrainingSession, Page, TrainingOverview } from '../../shared/appapi';
-import { DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
+import { BANK_STATEMENT_DAYS, DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
 import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
 import type { Portal } from '../../shared/portal';
+import { useOrgSetting } from '../rules';
 import { TEAMS, type Team } from '../../shared/teams';
 
 // FullCalendar loads only when someone opens the grid
@@ -38,7 +39,8 @@ export function fieldLabel(portal: Portal | undefined, f: DateField) {
 /** The dates of these teams' students. Shared by the page, the home fold and the director's overview. */
 export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: number; mine?: boolean } = {}) {
   const portal = usePortal().data;
-  const fields = useMemo(() => dateFields(portal), [portal]);
+  const bankDays = useOrgSetting('times.bank_statement_days', BANK_STATEMENT_DAYS);
+  const fields = useMemo(() => dateFields(portal, bankDays), [portal, bankDays]);
   const { columns, contactColumns } = dateColumns(fields);
   const queries = useQueries({
     queries: teams.map((t) => {

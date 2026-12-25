@@ -14,7 +14,7 @@ import { ErrorBox, Modal, Skeleton, useToast } from '../components/ui';
 
 const MONEY: Record<string, string> = { KRW: '₩', MNT: '₮' };
 
-function useShow() {
+export function useShow() {
   const w = useRulesText();
   const { lang } = useT();
   return (s: OrgSetting, value: unknown): ReactNode => {

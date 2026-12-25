@@ -183,6 +183,18 @@ func screen(req, label string, lines []scanLine, now time.Time) screening {
 	return out
 }
 
+// bankStatement counts a bank statement's validity from its issue date: banks print no expiry on it.
+func (s *screening) bankStatement(name string, days int, now time.Time) {
+	if s.issued == nil || s.expires != nil || (s.reason != "finance" && s.reason != "balance") || !contains(strings.ToLower(name), "банк", "bank") {
+		return
+	}
+	end := s.issued.AddDate(0, 0, days)
+	s.expires = &end
+	if end.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)) {
+		s.reason = "expired"
+	}
+}
+
 // Compare only one explicit KRW balance to one unconditional school minimum.
 // Keep monetary figures in memory, never publish them in the review or audit log.
 var (

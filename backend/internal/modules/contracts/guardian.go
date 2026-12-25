@@ -108,7 +108,7 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID, expli
 		}
 		return out, "", relation, true, nil
 	}
-	done, err := m.live(ctx, studentID, classID)
+	done, _, err := m.current(ctx, s, classID)
 	if err != nil {
 		return out, "", relation, true, err
 	}
@@ -151,7 +151,7 @@ func (m *Module) guardianTrainingFallback(ctx context.Context, s student, base g
 	if err != nil || trClassID == nil {
 		return base, "", relation, true, err
 	}
-	trDone, err := m.live(ctx, s.id, trClassID)
+	trDone, err := m.live(ctx, s.id, trClassID, nil)
 	if err != nil || trDone == nil {
 		return base, "", relation, true, err
 	}

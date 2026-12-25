@@ -56,6 +56,9 @@ func (m *Module) portalNow(ctx context.Context, force bool) *LivePortal {
 		return c.value
 	}
 	v := m.loadPortal(ctx)
+	if err := m.namePackages(ctx, v.Portal); err != nil {
+		logWarn(ctx, "crm: price packages not named", err)
+	}
 	ttl := time.Minute
 	if v.Live {
 		ttl = 10 * time.Minute

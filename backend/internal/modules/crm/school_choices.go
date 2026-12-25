@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,10 +38,31 @@ const maxSchoolChoices = 5
 // (clause 2.1, template 61). The app stops at it and an approval past it is refused. The student's own list isn't: app
 // builds up to 1.4 know only five, and a fourth choice they send just waits, never approved.
 func schoolLimit(category int) int {
-	if category == bitrix.PipelineDegreeMN {
-		return 3
+	if n := rules.KR.SchoolLimit[strconv.Itoa(category)]; n > 0 {
+		return n
 	}
 	return maxSchoolChoices
+}
+
+// tooManySchools: this change puts a university into an empty slot past what the deal's contract covers. Schools past it
+// from before stay as they are.
+func tooManySchools(category int, it item, input map[string]any) bool {
+	if rules.KR.SchoolLimit[strconv.Itoa(category)] == 0 {
+		return false
+	}
+	have, added := 0, false
+	for _, s := range rules.KR.Slots {
+		v, typed := input[s.School]
+		if !typed {
+			v = it[s.School]
+		}
+		if isEmpty(v, "") {
+			continue
+		}
+		have++
+		added = added || typed && isEmpty(it[s.School], "")
+	}
+	return added && have > schoolLimit(category)
 }
 
 // studentSchoolLimit: the limit of the programme the student is on in the app.
@@ -469,7 +491,7 @@ func (m *Module) cardChoice(ctx context.Context, r *http.Request, c *choicesCard
 var choiceBlockedErr = map[string]error{
 	choicesNoDeal:        httpx.NewError(http.StatusConflict, choicesNoDeal, "This student has no degree deal (C7 or C9) to write the university to."),
 	choicesReadOnly:      errCantEdit,
-	choicesContractStage: httpx.NewError(http.StatusConflict, choicesContractStage, "The deal is at 4.1 Гэрээ байгуулах or later: its contract is made from the school slots. Change the schools on the deal instead."),
+	choicesContractStage: httpx.NewError(http.StatusConflict, choicesContractStage, "The deal is at 4.1 Гэрээ байгуулах or later: its contract is made from the school slots. Use Сургууль солих on the card instead."),
 	choicesWritesOff:     errWritesOff,
 }
 

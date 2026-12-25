@@ -1,17 +1,16 @@
 package crm
 
-// The price list behind the Seoul team's payments tab (app.crm_sheet_prices) and its rules. The dashboard works the fees
-// out from them (apps/admin/shared/sheetMoney.ts); the server only keeps them.
+// The universities' exam fees behind the Seoul team's payments tab (app.crm_sheet_prices), with what our own fee is
+// worked out from: the contract's prices and settings (seoul_fee.go), so the sheet and the contract say the same
+// (apps/admin/shared/sheetMoney.ts). The list's own service fees are only shown beside a missing contract price.
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
-	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -25,16 +24,16 @@ type sheetPrice struct {
 	ServiceGrad *float64 `json:"serviceGrad"`
 }
 
-type sheetRules struct {
-	Free      []float64 `json:"free"`
-	Full      float64   `json:"full"`
-	FullAgain float64   `json:"fullAgain"`
-	Cancelled float64   `json:"cancelled"`
-}
-
 type sheetPriceList struct {
 	Prices []sheetPrice `json:"prices"`
-	Rules  *sheetRules  `json:"rules"` // null: the dashboard's own defaults
+}
+
+// contractPrice is a row of app.contract_prices as the sheet needs it.
+type contractPrice struct {
+	ID        int64   `json:"id"`
+	Program   string  `json:"program"`
+	SchoolIDs []int32 `json:"schoolIds"`
+	Price     float64 `json:"price"`
 }
 
 func (m *Module) readSheetPrices(ctx context.Context) (sheetPriceList, error) {
@@ -47,13 +46,7 @@ func (m *Module) readSheetPrices(ctx context.Context) (sheetPriceList, error) {
 	if out.Prices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[sheetPrice]); err != nil {
 		return out, err
 	}
-	var raw []byte
-	if err := m.d.DB.QueryRow(ctx, `select value from app.crm_sheet_rules`).Scan(&raw); db.IsNoRows(err) {
-		return out, nil
-	} else if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out.Rules)
+	return out, nil
 }
 
 // GET /admin/v1/crm/sheet-prices
@@ -62,12 +55,24 @@ func (m *Module) sheetPrices(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, out)
+	rules, err := priceRules(r.Context(), m.d.DB, 9)
+	if err != nil {
+		return err
+	}
+	fees := make([]contractPrice, len(rules))
+	for i, x := range rules {
+		fees[i] = contractPrice{ID: x.ID, Program: x.Program, SchoolIDs: x.SchoolIDs, Price: x.Price}
+	}
+	set, err := loadSeoulRules(r.Context(), m.d.DB)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"prices": out.Prices, "fees": fees, "rules": set})
 }
 
 func okAmount(v *float64) bool { return v == nil || (*v >= 0 && *v <= 1e9) }
 
-// PUT /admin/v1/crm/sheet-prices  {prices, rules}: the whole list as it should be. Managers only.
+// PUT /admin/v1/crm/sheet-prices  {prices}: the whole list as it should be. Managers only.
 func (m *Module) putSheetPrices(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	if !EditsAll(personaFrom(ctx)) {
@@ -86,16 +91,6 @@ func (m *Module) putSheetPrices(w http.ResponseWriter, r *http.Request) error {
 		}
 		seen[p.Key] = true
 	}
-	if u := in.Rules; u != nil {
-		if len(u.Free) == 0 || len(u.Free) > 10 || !okAmount(&u.Full) || !okAmount(&u.FullAgain) || !okAmount(&u.Cancelled) {
-			return bad
-		}
-		for i := range u.Free {
-			if !okAmount(&u.Free[i]) {
-				return bad
-			}
-		}
-	}
 	before, err := m.readSheetPrices(ctx)
 	if err != nil {
 		return err
@@ -108,16 +103,6 @@ func (m *Module) putSheetPrices(w http.ResponseWriter, r *http.Request) error {
 		for _, p := range in.Prices {
 			if _, err := tx.Exec(ctx, `insert into app.crm_sheet_prices (school_key, name, name_ko, exam_ug, exam_grad, service_ug, service_grad, updated_by)
 				values ($1, $2, $3, $4, $5, $6, $7, $8::uuid)`, p.Key, p.Name, p.NameKo, p.ExamUG, p.ExamGrad, p.ServiceUG, p.ServiceGrad, by); err != nil {
-				return err
-			}
-		}
-		if in.Rules != nil {
-			raw, err := json.Marshal(in.Rules)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `insert into app.crm_sheet_rules (value, updated_by) values ($1, $2::uuid)
-				on conflict (id) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`, raw, by); err != nil {
 				return err
 			}
 		}

@@ -10,7 +10,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -36,26 +38,29 @@ func pathID(r *http.Request) (int64, error) {
 }
 
 // POST /admin/v1/crm/flow/deal/{id}/defer-fee  {note, due?}: go ahead with the applications before the student
-// pays. The deal is confirmed, and a reminder stays on it.
+// pays; every consultant may on their own student. The deal is confirmed and keeps an unpaid mark, and the team's
+// managers and that side's accountants hear of it (fee_state.go).
 func (m *Module) deferFee(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err
 	}
 	ctx := r.Context()
-	it, ref, err := m.krDeal(ctx, id)
+	it, ref, err := m.feeDeal(ctx, id)
 	if err != nil {
 		return err
 	}
 	if !CanEdit(personaFrom(ctx), ref) {
 		return errCantEdit
 	}
-	if str(it["stageId"]) != krDealStage("FEE") {
+	at := feeStages[ref.CategoryID]
+	if str(it["stageId"]) != at.Fee {
 		return httpx.NewError(http.StatusBadRequest, "bad_stage", "Only a deal waiting for the fee can go ahead unpaid.")
 	}
 	var in struct {
-		Note string `json:"note"`
-		Due  string `json:"due"`
+		Note  string `json:"note"`
+		Due   string `json:"due"`
+		Force bool   `json:"force"` // a manager goes past a check that refused; the note is the reason
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
@@ -72,36 +77,52 @@ func (m *Module) deferFee(w http.ResponseWriter, r *http.Request) error {
 		return errWritesOff
 	}
 	amount, _ := strconv.ParseFloat(jsString(it["opportunity"]), 64)
-	if err := m.putExtra(ctx, 2, id, "fee", map[string]any{"deferred": true, "note": note, "due": due, "amount": amount, "since": today()}); err != nil {
+	a := actualFrom(ctx)
+	if err := setFee(ctx, m.d.DB, id, a.Name, map[string]any{"deferred": true, "note": note, "due": due, "amount": amount, "since": today()}); err != nil {
 		return err
 	}
-	if _, err := m.writeRecord(ctx, m.portalNow(ctx, false).Portal, 2, id, nil, krDealStage("WON"), writeOpts{allowUnpaid: true, saveFirst: true}); err != nil {
+	if _, err := m.writeRecord(ctx, m.portalNow(ctx, false).Portal, 2, id, nil, at.Won, writeOpts{allowUnpaid: true, saveFirst: true, force: in.Force, reason: note}); err != nil {
+		// Still waiting for the fee where it was: no unpaid mark.
+		if undo := setFee(context.WithoutCancel(ctx), m.d.DB, id, a.Name, map[string]any{"deferred": nil, "note": nil, "due": nil, "amount": nil, "since": nil}); undo != nil {
+			logWarn(ctx, "crm: the unpaid mark not taken back", undo)
+		}
 		return err
 	}
-	text := actualFrom(ctx).Name + ": хураамж төлөгдөөгүй байхад үргэлжлүүлэв. " + note
+	text := a.Name + ": хураамж төлөгдөөгүй байхад үргэлжлүүлэв. " + note
 	if due != nil {
 		text += " (төлөх: " + in.Due + ")"
+	}
+	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		if err := m.tellUnpaid(ctx, tx, it, ref.CategoryID, "Хураамж төлөгдөөгүй байхад үргэлжлүүлсэн\n"+text); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, a.AccountID, "crm.fee.deferred", fmt.Sprintf("deal:%d", id), map[string]any{"note": note, "due": due, "amount": amount})
+	}); err != nil {
+		return err
 	}
 	m.timelineComment(ctx, 2, id, text, "")
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// paidEmailKey is robot 415's "Зуучлалын төлбөр баталгаажлаа" (data/emails).
-const paidEmailKey = "deal-415-0"
+// paidEmailKey: the robots' "payment confirmed" e-mail of each programme (data/emails). The language programme has none.
+var paidEmailKey = map[int]string{7: "deal-355-0", 9: "deal-415-0"}
 
 // sendPaidEmail sends the "payment confirmed" e-mail for a deal that went ahead unpaid and is paid now. Our app sends
 // it where it sends this student's e-mails (CRM_EMAILS); otherwise Bitrix24's business process does.
 func (m *Module) sendPaidEmail(ctx context.Context, deal item) bool {
-	id := num(deal["id"])
+	id, key := num(deal["id"]), paidEmailKey[int(num(deal["categoryId"]))]
+	if key == "" {
+		return true
+	}
 	ours := m.d.Config.CRMEmails == "all" || (m.d.Config.CRMEmails == "test" && m.isTestStudent(ctx, deal))
-	if ours && robotEmailByKey(paidEmailKey) != nil {
-		err := m.d.Jobs.Enqueue(ctx, KindCRMEmail, emailJob{MoveID: uuid.NewString(), Key: paidEmailKey, ET: 2, DealID: id})
+	if ours && robotEmailByKey(key) != nil {
+		err := m.d.Jobs.Enqueue(ctx, KindCRMEmail, emailJob{MoveID: uuid.NewString(), Key: key, ET: 2, DealID: id})
 		if err == nil {
 			return true
 		}
 		logWarn(ctx, "crm: payment e-mail not queued", err)
 	}
-	return m.startPaidEmail(ctx, id)
+	return int(num(deal["categoryId"])) == krCat() && m.startPaidEmail(ctx, id)
 }
 
 // startPaidEmail starts the business process that sends the "payment confirmed" e-mail. The stage robot sends it
@@ -146,7 +167,7 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer unlock()
-	it, ref, err := m.krDeal(ctx, id)
+	it, ref, err := m.feeDeal(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -156,12 +177,17 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	if !CanConfirmFeeOn(persona, ref) {
 		return errFeeConfirm
 	}
+	states, err := FeeStates(ctx, m.d.DB, []int64{id})
+	if err != nil {
+		return err
+	}
+	credit := states[id].Credit
 	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 		var linked bool
-		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Category'='9' and journey->>'Deal'=$1)`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode).Scan(&linked); err != nil {
+		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Entity'='2' and journey->>'Deal'=$1)`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode).Scan(&linked); err != nil {
 			return err
 		}
-		if linked {
+		if linked && credit == 0 { // with a credit the invoice was the earlier contract's
 			return httpx.NewError(409, "invoice_exists", "Санхүү → Нэхэмжлэх хэсэгт орлогыг баталгаажуулна уу.")
 		}
 	}
@@ -186,20 +212,31 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return errWritesOff
 	}
 	portal := m.portalNow(ctx, false).Portal
-	ex, err := m.readExtras(ctx, 2, id)
-	if err != nil {
-		return err
+	at, korea := feeStages[ref.CategoryID], ref.CategoryID == krCat()
+	// A changed contract: the rest was paid under the one before, or was more than the new one costs and goes back.
+	total, _ := strconv.ParseFloat(jsString(it["opportunity"]), 64)
+	refund := max(0, credit-total)
+	if credit > 0 && in.Amount == nil {
+		pay.amount = max(0, pay.amount-credit)
 	}
-	fee := map[string]any{rules.KR.FeeDate: date}
+	if refund > 0 && pay.amount > 0 {
+		return httpx.BadRequest("this student gets money back: there is nothing to receive")
+	}
+	var fee map[string]any
+	if korea {
+		fee = map[string]any{rules.KR.FeeDate: date} // the other programmes' deals have no such field
+	}
 	var emailSent *bool
 	switch {
-	case str(it["stageId"]) == krDealStage("FEE"):
-		if _, err := m.writeRecord(ctx, portal, 2, id, fee, krDealStage("WON"), ours); err != nil {
+	case str(it["stageId"]) == at.Fee:
+		if _, err := m.writeRecord(ctx, portal, 2, id, fee, at.Won, ours); err != nil {
 			return err
 		}
-	case str(it["stageId"]) == krDealStage("WON") && ex["fee"] != nil && truthyJS(ex["fee"]["deferred"]):
+	case str(it["stageId"]) == at.Won && states[id].Deferred:
 		// Accounting may not edit Seoul deals; confirming a payment is theirs to do, so the date goes in either way.
-		if CanEdit(persona, ref) {
+		if len(fee) == 0 {
+			// nothing to write in Bitrix24: the note here says it is paid
+		} else if CanEdit(persona, ref) {
 			if _, err := m.writeRecord(ctx, portal, 2, id, fee, "", ours); err != nil {
 				return err
 			}
@@ -214,24 +251,24 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return httpx.NewError(http.StatusBadRequest, "bad_stage", "This deal is not waiting for a payment.")
 	}
-	if ex["fee"] != nil {
-		next := stripMeta(ex["fee"])
-		next["deferred"], next["paidAt"], next["paidBy"] = false, date, a.Name
-		if err := m.putExtra(ctx, 2, id, "fee", next); err != nil {
-			return err
-		}
+	if err := m.settleFee(ctx, id, date, a.Name, a.Email); err != nil {
+		return err
 	}
-	// The money received goes in the finance module's payments, which the cash report reads (none for a free fee).
-	if pay.amount > 0 {
+	// Seoul's money goes in the finance module's payments, which the cash report reads (none for a free fee). Mongolia's
+	// accountants record theirs under Finance → Payments, as for every confirmed fee there.
+	if korea && pay.amount+refund > 0 {
 		if _, err := m.d.DB.Exec(ctx, `
 		insert into app.fin_payments (branch, direction, kind, amount, currency, paid_on, method, reference, description, bitrix_deal_id, created_by)
-		values ('kr', 'in', 'fee', $1, $2, app.fin_open_day('kr', $3::date), $4, $5, $6, $7, nullif($8, '')::uuid)`,
-			pay.amount, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID); err != nil {
+		values ('kr', case when $9 then 'out' else 'in' end, case when $9 then 'refund' else 'fee' end, $1, $2, app.fin_open_day('kr', $3::date), $4, $5, $6, $7, nullif($8, '')::uuid)`,
+			pay.amount+refund, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID, refund > 0); err != nil {
 			return httpx.NewError(http.StatusInternalServerError, "payment_not_recorded",
 				"The fee is confirmed in Bitrix24, but the payment wasn't recorded. Add it under Finance → Payments.")
 		}
 	}
 	after := "төлсөн " + date
+	if refund > 0 {
+		after = fmt.Sprintf("зөрүү буцаасан %s (%.0f)", date, refund)
+	}
 	if emailSent != nil && !*emailSent {
 		after += " (и-мэйл явсангүй)"
 	}

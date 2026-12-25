@@ -19,6 +19,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/paynote"
 )
 
 type invoice struct {
@@ -70,7 +71,8 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
  p.voided_at is not null,
  case when $2='' then coalesce(a.email,'') else '' end,
  case when not $3 and $2<>'' and paid_at is null and transfer is null then case when i.mode='mock' then callback_key::text else qr end else '' end,
- case when not $3 and $2<>'' and paid_at is null then links else '[]'::jsonb end
+ case when not $3 and $2<>'' and paid_at is null then links else '[]'::jsonb end,
+ coalesce((select fields->>'createdTime' from app.crm_records where entity_type_id=2 and id=(i.journey->>'Deal')::bigint),'')
  from app.qpay_invoices i join app.accounts a on a.id=i.student_id left join lateral (select paid_on,voided_at from app.fin_payments where id=i.ledger_id) p on true
  where mode=$1 and (($2='' and ((i.currency='MNT' and $4) or (i.currency='KRW' and $5))) or i.student_id::text=$2)
  order by (paid_at is null) desc,coalesce(paid_at,i.created_at) desc`, mode, owner, r.URL.Query().Get("summary") == "1", a.keepsBooks("mn") || a.Director, a.keepsBooks("kr") || a.Director)
@@ -79,9 +81,15 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
 	}
 	defer rows.Close()
 	out := []invoice{}
+	type dealOf struct {
+		id   int64
+		made string
+	}
+	deals := map[int]dealOf{} // by place in out: bank transfers for a contract, whose note has its number
 	for rows.Next() {
 		var v invoice
-		if err := rows.Scan(&v.ProgressPending, &v.Currency, &v.ID, &v.Reference, &v.Description, &v.Amount, &v.Created, &v.Paid, &v.Payment, &v.Transfer, &v.LedgerID, &v.DealID, &v.BookedOn, &v.Voided, &v.Email, &v.QR, &v.Links); err != nil {
+		var made string
+		if err := rows.Scan(&v.ProgressPending, &v.Currency, &v.ID, &v.Reference, &v.Description, &v.Amount, &v.Created, &v.Paid, &v.Payment, &v.Transfer, &v.LedgerID, &v.DealID, &v.BookedOn, &v.Voided, &v.Email, &v.QR, &v.Links, &made); err != nil {
 			return err
 		}
 		if mode == "mock" && v.Currency == "KRW" && v.Paid == nil && v.DealID != nil {
@@ -89,6 +97,9 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
 			v.ContractPending = p == nil || p.AwaitingContract(*v.DealID)
 		}
 		if owner != "" {
+			if v.DealID != nil && v.Transfer != nil && mode == "bank" {
+				deals[len(out)] = dealOf{*v.DealID, made}
+			}
 			v.DealID = nil
 		}
 		if mode == "mock" && v.QR != "" {
@@ -113,6 +124,16 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	// The app shows an invoice's reference as what to write in the transfer.
+	for i, d := range deals {
+		note, err := paynote.For(r.Context(), m.d.DB, owner, d.id, d.made)
+		if err != nil {
+			return err
+		}
+		if note != "" {
+			out[i].Reference = note
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	var proofs []transferProof

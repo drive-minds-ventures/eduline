@@ -66,6 +66,7 @@ type writeOpts struct {
 	fromStage   string // the stage the person saw when they moved the record; "" = not said. Elsewhere by now: 409, nothing changes
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
 	force       bool   // a manager goes past a check that would refuse (missing fields, contract stops), with a reason; logged
+	swap        bool   // the "change school" action, which works out the money itself: it passes checkSchoolLock
 }
 
 // overrides: whether a manager's written reason lets this change past a check. The checks are there to catch mistakes, not
@@ -316,6 +317,27 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		feeChange = true
 	}
 
+	schoolsPassed := ""
+	if isSeoulDeal(et, ref.CategoryID) && !o.swap {
+		if schoolsPassed, err = m.checkSchoolLock(ctx, portal, persona, it, input, stageID, o); err != nil {
+			return nil, err
+		}
+	}
+	schoolsOver := false
+	if et == 2 && tooManySchools(ref.CategoryID, it, input) {
+		if !o.overrides(persona) {
+			return nil, overridable(persona, httpx.NewError(http.StatusConflict, "too_many_schools",
+				fmt.Sprintf("Энэ гэрээгээр %d хүртэлх сургуульд бүртгүүлнэ.", schoolLimit(ref.CategoryID))))
+		}
+		schoolsOver = true
+	}
+	lateDiscount := false
+	if v, ok := input[fDiscount]; ok && et == 2 && discountText(v) != discountText(it[fDiscount]) {
+		if lateDiscount, err = m.checkDiscount(ctx, portal, persona, it, v, o); err != nil {
+			return nil, err
+		}
+	}
+
 	// A school site's login and password stay here, sealed: from here on the change only holds the note Bitrix24 gets
 	// in their place (kept.go).
 	logins, input, err := m.takeLogins(portal, et, id, input)
@@ -326,6 +348,15 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	fields, bad := toItemFields(portal, persona, et, input)
 	defs := portal.Fields[strconv.Itoa(et)]
 	passed := []string{} // the checks a manager went past, for the change log
+	if schoolsOver {
+		passed = append(passed, "Гэрээнд заасан тооноос олон сургууль")
+	}
+	if schoolsPassed != "" {
+		passed = append(passed, schoolsPassed)
+	}
+	if lateDiscount {
+		passed = append(passed, "Гэрээ хийсний дараа хөнгөлөлтийг засав")
+	}
 	// The contract confirmation is the student's own answer, so nobody types it in by accident: outside demo mode and
 	// [ТЕСТ] students only a manager corrects it, saying why. Robots act on these fields like on the student's answer.
 	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {
@@ -360,6 +391,12 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		if et == 2 {
 			if contract, err = m.contractStageOf(ctx, portal, ref.CategoryID); err != nil {
 				return nil, err
+			}
+		}
+		// Before anything a manager may pass: nobody registers this student.
+		if registers(portal, et, it, contract, stageID) {
+			if never := neverRegistered(portal, after); len(never) > 0 {
+				return nil, contractStop{stopNever, never}.err()
 			}
 		}
 		missing := stageGaps(portal, et, it, after, contract, stageID)
@@ -402,8 +439,8 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 			passed = append(passed, over...)
 		}
-		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
-		// in Korea illegally). A manager can still decide to.
+		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed when the parents stayed
+		// illegally in the past). A manager can still decide to.
 		if persona.Role == RoleStaff && len(guardsBroken(entryRule(portal, et, stageID, str(it["stageId"])), after)) > 0 {
 			return nil, httpx.NewError(http.StatusForbidden, "not_eligible", "Bitrix24 would not move this student to that stage. Ask your manager.")
 		}
@@ -527,7 +564,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			if err := m.keepLogins(ctx, tx, et, id, logins); err != nil {
 				return err
 			}
-			if err := m.queueBankFees(ctx, tx, et, stageID, num(it["contactId"])); err != nil {
+			if err := m.queueBankFees(ctx, tx, et, stageID, fields, num(it["contactId"])); err != nil {
 				return err
 			}
 			return m.logTx(ctx, tx, action, et, id, data)
@@ -582,7 +619,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	}
 	send, err := ResolveAppFiles(ctx, m.d, m.live(), et, id, fields)
 	if err == nil {
-		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": send, "useOriginalUfNames": "Y"}, &out)
+		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": m.whereBitrix24Has(et, send), "useOriginalUfNames": "Y"}, &out)
 	}
 	if err == nil {
 		NoteFilesSent(ctx, m.d, et, id, fields, out.Item)
@@ -626,8 +663,10 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	if out.Item == nil {
 		out.Item = merged(it, fields)
 	}
-	if m.d.Config.QPay.Mode == "bank" && stageID != "" {
-		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error { return m.queueBankFees(ctx, tx, et, stageID, num(out.Item["contactId"])) }); err != nil {
+	if m.d.Config.QPay.Mode == "bank" {
+		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+			return m.queueBankFees(ctx, tx, et, stageID, fields, num(out.Item["contactId"]))
+		}); err != nil {
 			return nil, err
 		}
 	}

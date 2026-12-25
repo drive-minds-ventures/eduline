@@ -3,7 +3,6 @@ package crm
 import (
 	"context"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -139,14 +138,28 @@ func priceRules(ctx context.Context, q *pgxpool.Pool, category int) ([]priceRule
 	return out, rows.Err()
 }
 
-// planContractFee works out the fee and the contract's school names for the deal as it will be at 4.1.
-func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (contractFee, error) {
-	cat := int(num(deal["categoryId"]))
-	rules, err := priceRules(ctx, m.d.DB, cat)
+// feeOf is a deal's fee by the price table and the settings as they are now.
+func feeOf(ctx context.Context, q *pgxpool.Pool, category int, deal item) (contractFee, error) {
+	rules, err := priceRules(ctx, q, category)
 	if err != nil {
 		return contractFee{}, err
 	}
-	fee := feeFor(cat, deal, rules)
+	var seoul seoulRules
+	if category == 9 {
+		if seoul, err = loadSeoulRules(ctx, q); err != nil {
+			return contractFee{}, err
+		}
+	}
+	return feeFor(category, deal, rules, seoul), nil
+}
+
+// planContractFee works out the fee and the contract's school names for the deal as it will be at 4.1.
+func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (contractFee, error) {
+	cat := int(num(deal["categoryId"]))
+	fee, err := feeOf(ctx, m.d.DB, cat, deal)
+	if err != nil {
+		return contractFee{}, err
+	}
 	if cat == 7 || cat == 9 { // the language course's and the academy's contracts name no school
 		fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
 	}
@@ -158,12 +171,11 @@ var feeTypeField = map[int]string{3: fClassType, 5: fFeeTypeD4, 7: fFeeTypeMN}
 
 // feeFor is robots 261, 349 and 413's fee, from the price table.
 //   - C3: one row for the deal's class type (robot 555: the class's fee for a month).
-//   - C5, C7: one row for the deal's fee type. C5's paid row takes the deal's discount %, and the deal gets robot
-//     261's "fee added" flag.
-//   - C9: one row per chosen school (slot order) that has a price for the deal's program. The first paid school costs
-//     its price, every later paid school half. The deal's discount % applies to every row. The KR fee type follows
+//   - C5, C7: one row for the deal's fee type. C5's deal gets robot 261's "fee added" flag.
+//   - C3, C5, C7: a paid row takes the deal's own discount % (discounts.go) when it is larger than the price's.
+//   - C9: one row per chosen school (seoulFees). The deal's discount % applies to every row. The KR fee type follows
 //     from the result.
-func feeFor(cat int, deal item, rules []priceRule) contractFee {
+func feeFor(cat int, deal item, rules []priceRule, seoul seoulRules) contractFee {
 	fee := contractFee{Fields: map[string]any{}}
 	switch cat {
 	case 3, 5, 7:
@@ -172,9 +184,8 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 		for _, r := range rules {
 			if r.FeeType != nil && strconv.Itoa(int(*r.FeeType)) == t {
 				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount}
-				// Robot 261 takes the deal's own discount % (Урамшуулал) for the paid fee.
-				if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); cat == 5 && r.Price > 0 && d > 0 {
-					row.Discount = d
+				if r.Price > 0 {
+					row.Discount = max(row.Discount, DealDiscount(deal))
 				}
 				fee.Rows = append(fee.Rows, row)
 				break
@@ -185,38 +196,8 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 		}
 	case 9:
 		fee.Currency = "KRW"
-		program := jsString(first(deal[fProgram]))
-		discount, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64)
-		used := map[int64]bool{}
-		paid := 0
-		for n, s := range wonSlots {
-			school := jsString(first(deal[s.school]))
-			if bxEmpty(school) || (n == 1 && school == noSecondSchool) {
-				continue
-			}
-			id, err := strconv.ParseInt(school, 10, 32)
-			if err != nil {
-				continue
-			}
-			for _, r := range rules {
-				if (r.Program != "*" && r.Program != program) || !slices.Contains(r.SchoolIDs, int32(id)) {
-					continue
-				}
-				if used[r.ID] {
-					break // the school is chosen twice: it pays once, not its "any program" price too
-				}
-				used[r.ID] = true
-				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: discount, School: school}
-				if r.Price > 0 {
-					if paid > 0 {
-						row.Price = r.Price / 2
-					}
-					paid++
-				}
-				fee.Rows = append(fee.Rows, row)
-				break
-			}
-		}
+		discount := DealDiscount(deal)
+		fee.Rows = seoulFees(deal, rules, seoul)
 		total := 0.0
 		for _, r := range fee.Rows {
 			total += r.amount()
@@ -333,11 +314,10 @@ func (m *Module) priceMockSend(ctx context.Context, before item, fields map[stri
 		return nil
 	}
 	if prepared == nil {
-		rules, err := priceRules(ctx, m.d.DB, cat)
+		fee, err := feeOf(ctx, m.d.DB, cat, merged(before, fields))
 		if err != nil {
 			return err
 		}
-		fee := feeFor(cat, merged(before, fields), rules)
 		prepared = &fee
 	}
 	fields["currencyId"] = prepared.Currency

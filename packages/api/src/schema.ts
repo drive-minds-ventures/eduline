@@ -8914,7 +8914,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
+                /** @description stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or never_register (a parent stays in Korea illegally or asked for a G-1 visa: nobody passes it; also into stage 3) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10321,7 +10321,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults) */
+        /** What the Seoul team's payments tab is worked out from: the universities' exam fees by degree, and the contract's prices and rules for our own fee */
         get: {
             parameters: {
                 query?: never;
@@ -10342,7 +10342,7 @@ export interface paths {
                 };
             };
         };
-        /** Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices */
+        /** Replace the universities' exam fees (managers). Our own fee is the contract's (/admin/v1/crm/prices); the service fees sent here are only shown beside a missing price */
         put: {
             parameters: {
                 query?: never;
@@ -10352,7 +10352,11 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["SheetPriceList"];
+                    "application/json": {
+                        prices: {
+                            [key: string]: unknown;
+                        }[];
+                    };
                 };
             };
             responses: {
@@ -10737,6 +10741,8 @@ export interface paths {
                         note: string;
                         /** Format: date */
                         due?: string;
+                        /** @description A manager goes past a refused check (missing_fields); the note is the reason */
+                        force?: boolean;
                     };
                 };
             };
@@ -10775,6 +10781,107 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/deal/{id}/fee-said": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The consultant says the student paid (a student without the app), or takes it back; accounting takes it back when the money isn't there, and the consultant gets a to-do. It confirms nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        said: boolean;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bad_stage: this deal isn't waiting for its fee */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The students who went ahead before paying, whom this person may open; oldest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11080,9 +11187,45 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** The deal's schools for the change-school form: locked once an online application is submitted, and what is paid */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolSwap"];
+                    };
+                };
+                /** @description bad_stage: no contract yet */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
-        /** Change schools after the contract: dropped schools close (only before their online application), new ones get applications; back to 3 so 4.1 makes a new contract */
+        /** Change schools before any online application is submitted: the dropped ones close, the new ones take their slots, and the deal goes back to 3 for a new contract. What is paid counts towards it */
         post: {
             parameters: {
                 query?: never;
@@ -11094,18 +11237,33 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CrmReason"];
+                    "application/json": {
+                        /** @description The dropped schools by slot */
+                        slots?: number[];
+                        /** @description The dropped schools by their own card */
+                        items?: number[];
+                        /** @description Slot number to the school that comes instead (an option of that slot's list) */
+                        schools?: {
+                            [key: string]: string;
+                        };
+                        reason?: string;
+                        /** @description Only work out the money */
+                        preview?: boolean;
+                    };
                 };
             };
             responses: {
-                /** @description Done */
+                /** @description Done, or with preview only fee, paid and difference (above 0 the student pays it, below 0 they get it back) */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            ok: boolean;
+                            ok?: boolean;
+                            fee: number;
+                            paid: number;
+                            difference: number;
                             moved?: number[];
                             failed?: number[];
                         };
@@ -11118,7 +11276,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description too_late, with items */
+                /** @description deal_locked: an online application is submitted */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11140,7 +11298,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/crm/flow/deal/{id}/reapply": {
+    "/admin/v1/crm/flow/deal/{id}/new-contract": {
         parameters: {
             query?: never;
             header?: never;
@@ -11151,7 +11309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every application ended with no school: apply again with new schools from 3 */
+        /** Every application ended with no school and the student applies again: a separate deal at 3 with its own contract and fee; the first one stays as it is */
         post: {
             parameters: {
                 query?: never;
@@ -11163,7 +11321,9 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CrmReason"];
+                    "application/json": {
+                        reason?: string;
+                    };
                 };
             };
             responses: {
@@ -11175,9 +11335,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             ok: boolean;
-                            moved?: number[];
-                            failed?: number[];
-                            slots?: number[];
+                            /** @description The new deal */
+                            id: number;
                         };
                     };
                 };
@@ -11195,7 +11354,14 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description writes_off */
+                /** @description not_finished, or already_open with the id of the deal opened before */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description writes_off, copy_not_ready */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -13065,7 +13231,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a Korea row: the school then adds no fee (dashboard admin) */
+        /** Remove a Korea row: the school then costs the fees.kr.missing_price setting (dashboard admin) */
         delete: {
             parameters: {
                 query?: never;
@@ -13106,7 +13272,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a row's price and/or discount (dashboard admin) */
+        /** Change a row's price, discount or (Mongolia, language course) name (dashboard admin). Contracts already made keep theirs */
         patch: {
             parameters: {
                 query?: never;
@@ -13121,6 +13287,7 @@ export interface paths {
                     "application/json": {
                         price?: number;
                         discount?: number;
+                        name?: string;
                     };
                 };
             };
@@ -13135,6 +13302,105 @@ export interface paths {
                             id: number;
                         };
                     };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/agency-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agency fee's packages for D2 Mongolia and D4 (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Packages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgencyPriceRow"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/agency-prices/{optionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                optionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename an agency-fee package or change its price (dashboard admin). Students who have signed keep the price they signed for */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    optionId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        amount?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description not_found */
                 404: {
@@ -14643,6 +14909,8 @@ export interface paths {
                 query?: {
                     classId?: string;
                     scope?: "training" | "deal";
+                    /** @description The contract of this one of their deals; without it the deal they are on now */
+                    dealId?: number;
                 };
                 header?: never;
                 path: {
@@ -14693,6 +14961,8 @@ export interface paths {
                 query?: {
                     classId?: string;
                     scope?: "training" | "deal";
+                    /** @description The contract of this one of their deals; without it the deal they are on now */
+                    dealId?: number;
                 };
                 header?: never;
                 path: {
@@ -24994,12 +25264,33 @@ export interface components {
                 serviceUg: number | null;
                 serviceGrad: number | null;
             }[];
+            /** @description The contract's price rows for Seoul, which the sheet works our own fee out from */
+            fees: {
+                id: number;
+                program: string;
+                schoolIds: number[];
+                price: number;
+            }[];
+            /** @description The settings fees.kr.*: missing price, each further free school, the full fee, each further full-fee school, a cancelled contract */
             rules: {
-                free: number[];
+                missing: number;
+                step: number;
                 full: number;
                 fullAgain: number;
                 cancelled: number;
-            } | null;
+            };
+        };
+        AgencyPriceRow: {
+            /** @description The Bitrix24 list option */
+            optionId: number;
+            /** @enum {integer} */
+            entityTypeId: 1042 | 1046;
+            name: string;
+            /** @description In tögrög */
+            amount: number;
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         AppVersionStatus: {
             /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
@@ -25156,8 +25447,8 @@ export interface components {
             accountNumber?: string;
             accountName?: string;
             /**
-             * @description What to write in the transfer description: the student's e-mail, the contract's number and the student's name
-             * @example bat@example.com 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the contract's number and the student's name
+             * @example 2026/12345 Бат Болд
              */
             note?: string;
             /** Format: date */
@@ -25451,7 +25742,7 @@ export interface components {
             /** @description What stops the contract although every detail is filled in */
             stops: {
                 /** @enum {string} */
-                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk";
+                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk" | "never_register";
                 /** @description The schools, questions or answers it is about */
                 about: string[];
             }[];
@@ -25578,7 +25869,7 @@ export interface components {
             signedDocumentUrl?: string;
             /** @description Linked mock checkout reference */
             invoiceRef?: string;
-            /** @description True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then */
+            /** @description True once everyone has signed: the contract is valid, paid or not. Left out until then */
             confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
         };
@@ -25594,11 +25885,11 @@ export interface components {
             bankName: string;
             accountNumber: string;
             accountName: string;
-            /** @description The student's account e-mail. App builds up to 1.4 tell the student to write it in the transfer description */
+            /** @description The same as note, for app builds up to 1.4, which show only this; the student's name alone while the contract has no number */
             reference: string;
             /**
-             * @description What to write in the transfer description: the student's e-mail, which accounting matches by, then what the contract asks for, its number and the student's name. Left out when the number isn't known; then the reference is used
-             * @example bat@example.com 2026/12345 Бат Болд
+             * @description What to write in the transfer description: the contract's number and the student's name. Left out when the number isn't known; then the reference is used
+             * @example 2026/12345 Бат Болд
              */
             note?: string;
             /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */
@@ -25789,6 +26080,22 @@ export interface components {
                 after?: unknown;
             }[];
         };
+        SchoolSwap: {
+            schools: {
+                /** @description 1-5, 0 when only the school's own card is left */
+                slot: number;
+                /** @description 0 before the school has a card */
+                itemId: number;
+                name: string;
+                /** @description Its online application is submitted */
+                sent: boolean;
+            }[];
+            locked: boolean;
+            /** @description The contract's, in KRW */
+            fee: number;
+            /** @description Of it so far */
+            paid: number;
+        };
         CrmReason: {
             reason?: string;
             /** @enum {string} */
@@ -25798,8 +26105,6 @@ export interface components {
             fields?: {
                 [key: string]: unknown;
             };
-            /** @description the applications to drop or add */
-            items?: number[];
         };
         /** @description A student group (academy, language, higher) with its active packages. */
         GroupWithPackages: {
@@ -26349,6 +26654,7 @@ export interface components {
             contractCode?: string;
             /** @description Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made */
             contractDocNo?: string;
+            fee?: components["schemas"]["DealFee"];
             values?: {
                 [key: string]: unknown;
             };
@@ -26827,6 +27133,23 @@ export interface components {
             general: {
                 [key: string]: string;
             };
+        };
+        /** @description A deal that waits for its registration fee, or went ahead before it was paid. Missing when nobody said anything yet */
+        DealFee: {
+            /**
+             * Format: date-time
+             * @description The student, or the consultant for them, says the money is sent. Accounting still has to find it
+             */
+            saidAt?: string;
+            /** @description The member of staff who said it; missing when the student did in the app */
+            saidBy?: string;
+            /** @description Went ahead before paying */
+            deferred?: boolean;
+            /** Format: date */
+            due?: string;
+            note?: string;
+            /** @description Paid under the contract this one replaces */
+            credit?: number;
         };
         PriceTable: {
             categoryId: number;

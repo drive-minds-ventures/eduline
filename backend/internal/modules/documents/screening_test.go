@@ -210,3 +210,21 @@ func TestWhitespaceTSV(t *testing.T) {
 		t.Fatal("blank token counted as text")
 	}
 }
+
+func TestBankStatementValidity(t *testing.T) {
+	now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		req, issued, want, until string
+	}{{"app:bank", "2026-12-05", "finance", "2026-12-25"}, {"app:bank", "2026-12-04", "expired", "2026-12-24"}, {"app:income", "2026-12-04", "manual", ""}} {
+		label := map[string]string{"app:bank": "Банкны хуулга", "app:income": "Орлогын тодорхойлолт"}[c.req]
+		got := screen(c.req, label, []scanLine{{text: "Issue date " + c.issued}}, now)
+		got.bankStatement(c.req+" "+label, 20, now)
+		until := ""
+		if got.expires != nil {
+			until = got.expires.Format(time.DateOnly)
+		}
+		if got.reason != c.want || until != c.until {
+			t.Errorf("%s issued %s: %s until %q, want %s until %q", c.req, c.issued, got.reason, until, c.want, c.until)
+		}
+	}
+}

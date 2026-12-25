@@ -29,7 +29,7 @@ components:
   schemas:
     SheetPriceList:
       type: object
-      required: [prices, rules]
+      required: [prices, fees, rules]
       properties:
         prices:
           type: array
@@ -44,14 +44,37 @@ components:
               examGrad: { type: [number, 'null'] }
               serviceUg: { type: [number, 'null'] }
               serviceGrad: { type: [number, 'null'] }
+        fees:
+          type: array
+          description: The contract's price rows for Seoul, which the sheet works our own fee out from
+          items:
+            type: object
+            required: [id, program, schoolIds, price]
+            properties:
+              id: { type: integer }
+              program: { type: string }
+              schoolIds: { type: array, items: { type: integer } }
+              price: { type: number }
         rules:
-          type: [object, 'null']
-          required: [free, full, fullAgain, cancelled]
+          type: object
+          description: "The settings fees.kr.*: missing price, each further free school, the full fee, each further full-fee school, a cancelled contract"
+          required: [missing, step, full, fullAgain, cancelled]
           properties:
-            free: { type: array, items: { type: number } }
+            missing: { type: number }
+            step: { type: number }
             full: { type: number }
             fullAgain: { type: number }
             cancelled: { type: number }
+    AgencyPriceRow:
+      type: object
+      required: [optionId, entityTypeId, name, amount, updatedBy, updatedAt]
+      properties:
+        optionId: { type: integer, description: The Bitrix24 list option }
+        entityTypeId: { type: integer, enum: [1042, 1046] }
+        name: { type: string }
+        amount: { type: integer, description: In tögrög }
+        updatedBy: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
     AppVersionStatus:
       type: object
       required: [updateRequired, updateAvailable, minVersion, latestVersion, storeUrl]
@@ -166,7 +189,7 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, the contract''s number and the student''s name' }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name' }
         deadline: { type: string, format: date }
         receipt: { type: string, description: 'The document box line that takes the receipt (POST /v1/documents/uploads requirement)' }
     StudentNotice:
@@ -417,7 +440,7 @@ components:
             type: object
             required: [code, about]
             properties:
-              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk] }
+              code: { type: string, enum: [choices_pending, form_unread, form_correction, two_numbers, visa_risk, never_register] }
               about: { type: array, items: { type: string }, description: 'The schools, questions or answers it is about' }
         canOverride: { type: boolean, description: 'This person may go on in spite of a visa risk, with a reason' }
     AdvisorFormSummary:
@@ -528,7 +551,7 @@ components:
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
         invoiceRef: { type: string, description: Linked mock checkout reference }
-        confirmed: { type: boolean, description: 'True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then' }
+        confirmed: { type: boolean, description: 'True once everyone has signed: the contract is valid, paid or not. Left out until then' }
         payment: { $ref: '#/components/schemas/ContractPayment' }
     TrainingContractDetails:
       type: object
@@ -545,8 +568,8 @@ components:
         bankName: { type: string }
         accountNumber: { type: string }
         accountName: { type: string }
-        reference: { type: string, description: 'The student''s account e-mail. App builds up to 1.4 tell the student to write it in the transfer description' }
-        note: { type: string, example: bat@example.com 2026/12345 Бат Болд, description: 'What to write in the transfer description: the student''s e-mail, which accounting matches by, then what the contract asks for, its number and the student''s name. Left out when the number isn''t known; then the reference is used' }
+        reference: { type: string, description: 'The same as note, for app builds up to 1.4, which show only this; the student''s name alone while the contract has no number' }
+        note: { type: string, example: 2026/12345 Бат Болд, description: 'What to write in the transfer description: the contract''s number and the student''s name. Left out when the number isn''t known; then the reference is used' }
         currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
         reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
         amount: { type: number, description: 'Left out when the server does not know it (a training class without a monthly fee, and no fee on the student''s deal). For a class: the first month, as the signed contract names it' }
@@ -692,6 +715,23 @@ components:
         ok: { type: boolean }
         via: { type: string, enum: [person, webhook], description: "person = the person's own Bitrix24 token, so Bitrix24 shows their name" }
         changes: { type: array, items: { type: object, required: [code, label], properties: { code: { type: string }, label: { type: string }, before: {}, after: {} } } }
+    SchoolSwap:
+      type: object
+      required: [schools, locked, fee, paid]
+      properties:
+        schools:
+          type: array
+          items:
+            type: object
+            required: [slot, itemId, name, sent]
+            properties:
+              slot: { type: integer, description: "1-5, 0 when only the school's own card is left" }
+              itemId: { type: integer, description: 0 before the school has a card }
+              name: { type: string }
+              sent: { type: boolean, description: Its online application is submitted }
+        locked: { type: boolean }
+        fee: { type: number, description: "The contract's, in KRW" }
+        paid: { type: number, description: Of it so far }
     CrmReason:
       type: object
       properties:
@@ -699,7 +739,6 @@ components:
         outcome: { type: string, enum: [later] }
         date: { type: string, format: date }
         fields: { type: object, additionalProperties: true }
-        items: { type: array, items: { type: integer }, description: the applications to drop or add }
     GroupWithPackages:
       type: object
       description: A student group (academy, language, higher) with its active packages.
@@ -1194,6 +1233,7 @@ components:
         currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
         contractCode: { type: string, description: "Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none" }
         contractDocNo: { type: string, description: "Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made" }
+        fee: { $ref: '#/components/schemas/DealFee' }
         values: { type: object, additionalProperties: true }
         dealId: { type: integer, description: "With own=1: the student's deal, where the teams' own columns are kept" }
         own: { type: object, additionalProperties: { type: string }, description: "With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only" }
@@ -1611,6 +1651,16 @@ components:
         forms: { type: array, items: { type: object, required: [slug, title], properties: { slug: { type: string }, title: { type: string } } } }
         consultants: { type: array, items: { $ref: '#/components/schemas/FormConsultant' } }
         general: { type: object, additionalProperties: { type: string }, description: form → its general link }
+    DealFee:
+      type: object
+      description: "A deal that waits for its registration fee, or went ahead before it was paid. Missing when nobody said anything yet"
+      properties:
+        saidAt: { type: string, format: date-time, description: "The student, or the consultant for them, says the money is sent. Accounting still has to find it" }
+        saidBy: { type: string, description: "The member of staff who said it; missing when the student did in the app" }
+        deferred: { type: boolean, description: "Went ahead before paying" }
+        due: { type: string, format: date }
+        note: { type: string }
+        credit: { type: number, description: "Paid under the contract this one replaces" }
     PriceTable:
       type: object
       required: [categoryId, currency, rows, schools, programs]
@@ -6349,7 +6399,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
-        '409': { description: "stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: "stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or never_register (a parent stays in Korea illegally or asked for a G-1 visa: nobody passes it; also into stage 3)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:
@@ -6647,14 +6697,14 @@ paths:
         '404': { description: not_found }
   /admin/v1/crm/sheet-prices:
     get:
-      summary: "The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults)"
+      summary: "What the Seoul team's payments tab is worked out from: the universities' exam fees by degree, and the contract's prices and rules for our own fee"
       tags: [admin, crm]
       responses:
         '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
     put:
-      summary: "Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices"
+      summary: "Replace the universities' exam fees (managers). Our own fee is the contract's (/admin/v1/crm/prices); the service fees sent here are only shown beside a missing price"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [prices], properties: { prices: { type: array, items: { type: object, additionalProperties: true } } } } } } }
       responses:
         '200': { description: The list as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
         '400': { description: bad_value }
@@ -6734,12 +6784,28 @@ paths:
     post:
       summary: "Go ahead to БАТАЛГААЖСАН before the fee is paid, with a note (and when it will be paid)"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, due: { type: string, format: date } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, due: { type: string, format: date }, force: { type: boolean, description: "A manager goes past a refused check (missing_fields); the note is the reason" } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
         '400': { description: note_needed or bad_stage }
         '403': { description: forbidden }
         '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/fee-said:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "The consultant says the student paid (a student without the app), or takes it back; accounting takes it back when the money isn't there, and the consultant gets a to-do. It confirms nothing"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [said], properties: { said: { type: boolean }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '409': { description: "bad_stage: this deal isn't waiting for its fee" }
+  /admin/v1/crm/flow/unpaid:
+    get:
+      summary: "The students who went ahead before paying, whom this person may open; oldest first"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Deals, content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } } } } } } }
   /admin/v1/crm/flow/deal/{id}/fee-paid:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:
@@ -6786,26 +6852,58 @@ paths:
         '503': { description: writes_off }
   /admin/v1/crm/flow/deal/{id}/swap:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
-    post:
-      summary: "Change schools after the contract: dropped schools close (only before their online application), new ones get applications; back to 3 so 4.1 makes a new contract"
+    get:
+      summary: "The deal's schools for the change-school form: locked once an online application is submitted, and what is paid"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
       responses:
-        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
-        '409': { description: "too_late, with items" }
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolSwap' } } } }
+        '400': { description: "bad_stage: no contract yet" }
+        '403': { description: forbidden }
+    post:
+      summary: "Change schools before any online application is submitted: the dropped ones close, the new ones take their slots, and the deal goes back to 3 for a new contract. What is paid counts towards it"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slots: { type: array, items: { type: integer }, description: The dropped schools by slot }
+                items: { type: array, items: { type: integer }, description: The dropped schools by their own card }
+                schools: { type: object, additionalProperties: { type: string }, description: "Slot number to the school that comes instead (an option of that slot's list)" }
+                reason: { type: string, maxLength: 1000 }
+                preview: { type: boolean, description: Only work out the money }
+      responses:
+        '200':
+          description: "Done, or with preview only fee, paid and difference (above 0 the student pays it, below 0 they get it back)"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fee, paid, difference]
+                properties:
+                  ok: { type: boolean }
+                  fee: { type: number }
+                  paid: { type: number }
+                  difference: { type: number }
+                  moved: { type: array, items: { type: integer } }
+                  failed: { type: array, items: { type: integer } }
+        '409': { description: "deal_locked: an online application is submitted" }
         '403': { description: forbidden }
         '503': { description: writes_off }
-  /admin/v1/crm/flow/deal/{id}/reapply:
+  /admin/v1/crm/flow/deal/{id}/new-contract:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:
-      summary: "Every application ended with no school: apply again with new schools from 3"
+      summary: "Every application ended with no school and the student applies again: a separate deal at 3 with its own contract and fee; the first one stays as it is"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 1000 } } } } } }
       responses:
-        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } }, slots: { type: array, items: { type: integer } } } } } } }
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: integer, description: The new deal } } } } } }
         '400': { description: bad_stage }
         '403': { description: forbidden }
-        '503': { description: writes_off }
+        '409': { description: "not_finished, or already_open with the id of the deal opened before" }
+        '503': { description: "writes_off, copy_not_ready" }
   /admin/v1/crm/flow/deal/{id}/decline-offers:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:
@@ -7204,18 +7302,34 @@ paths:
   /admin/v1/crm/prices/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     patch:
-      summary: "Change a row's price and/or discount (dashboard admin)"
+      summary: "Change a row's price, discount or (Mongolia, language course) name (dashboard admin). Contracts already made keep theirs"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { price: { type: number, minimum: 0 }, discount: { type: number, minimum: 0, maximum: 100 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { price: { type: number, minimum: 0 }, discount: { type: number, minimum: 0, maximum: 100 }, name: { type: string, minLength: 1, maxLength: 120 } } } } } }
       responses:
         '200': { description: Changed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '404': { description: not_found }
     delete:
-      summary: "Remove a Korea row: the school then adds no fee (dashboard admin)"
+      summary: "Remove a Korea row: the school then costs the fees.kr.missing_price setting (dashboard admin)"
       tags: [admin, crm]
       responses:
         '200': { description: Removed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
         '400': { description: "Mongolia's rows can't be removed" }
+        '404': { description: not_found }
+  /admin/v1/crm/agency-prices:
+    get:
+      summary: "The agency fee's packages for D2 Mongolia and D4 (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Packages, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AgencyPriceRow' } } } } }
+  /admin/v1/crm/agency-prices/{optionId}:
+    parameters: [{ name: optionId, in: path, required: true, schema: { type: integer } }]
+    patch:
+      summary: "Rename an agency-fee package or change its price (dashboard admin). Students who have signed keep the price they signed for"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 120 }, amount: { type: integer, minimum: 0 } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: bad_request }
         '404': { description: not_found }
   /admin/v1/crm/stage-maps:
     get:
@@ -7619,6 +7733,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
+        - { name: dealId, in: query, required: false, schema: { type: integer }, description: 'The contract of this one of their deals; without it the deal they are on now' }
       responses:
         '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
         '404': { description: Not signed }
@@ -7630,6 +7745,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
+        - { name: dealId, in: query, required: false, schema: { type: integer }, description: 'The contract of this one of their deals; without it the deal they are on now' }
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/announcements:
     get:

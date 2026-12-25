@@ -141,6 +141,7 @@ type priceIn struct {
 	Program    string   `json:"program"`  // an option id, or "*" for any
 	Price      *float64 `json:"price"`
 	Discount   *float64 `json:"discount"`
+	Name       *string  `json:"name"` // Mongolia: the fee type as staff read it
 }
 
 func checkPrice(in priceIn) error {
@@ -237,7 +238,7 @@ func (m *Module) addPrice(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
-// PATCH /admin/v1/crm/prices/{id}: the price and/or discount.
+// PATCH /admin/v1/crm/prices/{id}: the price, the discount and (Mongolia) the package's name.
 func (m *Module) patchPrice(w http.ResponseWriter, r *http.Request) error {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
@@ -250,7 +251,7 @@ func (m *Module) patchPrice(w http.ResponseWriter, r *http.Request) error {
 	if err := checkPrice(in); err != nil {
 		return err
 	}
-	if in.Price == nil && in.Discount == nil {
+	if in.Price == nil && in.Discount == nil && in.Name == nil {
 		return httpx.BadRequest("nothing to change")
 	}
 	ctx := r.Context()
@@ -258,14 +259,26 @@ func (m *Module) patchPrice(w http.ResponseWriter, r *http.Request) error {
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		var cat, product int
 		var price, discount float64
-		if err := tx.QueryRow(ctx, `select category_id, product_id, price::float8, discount::float8 from app.contract_prices
-			where id = $1 for update`, id).Scan(&cat, &product, &price, &discount); err != nil {
+		var name *string
+		var feeType *int32
+		if err := tx.QueryRow(ctx, `select category_id, product_id, price::float8, discount::float8, name, fee_type from app.contract_prices
+			where id = $1 for update`, id).Scan(&cat, &product, &price, &discount, &name, &feeType); err != nil {
 			if db.IsNoRows(err) {
 				return httpx.ErrNotFound
 			}
 			return err
 		}
-		before := map[string]any{"price": price, "discount": discount}
+		before := map[string]any{"price": price, "discount": discount, "name": name}
+		if in.Name != nil {
+			if cat != 5 && cat != 7 {
+				return httpx.BadRequest("only the fee types of Mongolia and the language course have a name")
+			}
+			n, err := packageName(*in.Name)
+			if err != nil {
+				return err
+			}
+			name = &n
+		}
 		if in.Price != nil {
 			price = *in.Price
 			if cat == 9 {
@@ -275,20 +288,27 @@ func (m *Module) patchPrice(w http.ResponseWriter, r *http.Request) error {
 		if in.Discount != nil {
 			discount = *in.Discount
 		}
+		if feeType != nil && (price != before["price"] || discount != before["discount"]) {
+			if _, err := tx.Exec(ctx, `insert into app.contract_price_changes (category_id, fee_type, price, discount) values ($1, $2, $3, $4)`,
+				cat, *feeType, before["price"], before["discount"]); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `update app.contract_prices set price = $2, discount = $3, product_id = $4, updated_by = $5,
-			updated_at = now() where id = $1`, id, price, discount, product, who.Email); err != nil {
+			name = $6, updated_at = now() where id = $1`, id, price, discount, product, who.Email, name); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, who.AccountID, "price.update", "contract_price:"+strconv.FormatInt(id, 10),
-			map[string]any{"before": before, "after": map[string]any{"price": price, "discount": discount}})
+			map[string]any{"before": before, "after": map[string]any{"price": price, "discount": discount, "name": name}})
 	})
 	if err != nil {
 		return err
 	}
+	m.portalNow(ctx, true)
 	return httpx.OK(w, map[string]any{"id": id})
 }
 
-// DELETE /admin/v1/crm/prices/{id}: a Korea row (the school then has no price, so it adds no fee row).
+// DELETE /admin/v1/crm/prices/{id}: a Korea row (the school then costs what Settings → Rules says for a missing price).
 func (m *Module) deletePrice(w http.ResponseWriter, r *http.Request) error {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {

@@ -193,6 +193,7 @@ export type CalendarEventInput = Schemas['CalendarEventInput'];
 export type StaffHours = Schemas['StaffHours'];
 export type StaffDay = Schemas['StaffDay'];
 export type PriceRow = Schemas['PriceRow'];
+export type AgencyPriceRow = Schemas['AgencyPriceRow'];
 export type PriceTable = Schemas['PriceTable'];
 export type OrgSetting = Schemas['OrgSetting'];
 export type OrgSettings = Schemas['OrgSettings'];

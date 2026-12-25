@@ -326,7 +326,13 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const options = [...tally(allRows).keys()].map((key) => ({ key, name: nameIn(code, key), n: here.get(key) ?? 0 })).sort((a, b) => Number(a.key) - Number(b.key));
     return { field: code, label: colInfo(portal, et, code, t.cols).label, options };
   }, [allRows, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dueName = (id: string) => { const d = DUES.find((x) => x.id === id); return d ? t.dueKind[d.kind] : id; };
+  const dueName = (id: string) => {
+    const d = DUES.find((x) => x.id === id);
+    if (!d) return id;
+    const twice = DUES.some((x) => x !== d && x.kind === d.kind && x.entityTypeId === d.entityTypeId);
+    const pipe = twice && portal ? pipelineOf(portal, d.entityTypeId, d.categoryId)?.name : '';
+    return t.dueKind[d.kind] + (pipe ? ` · ${pipe}` : '');
+  };
   const dues = useMemo(() => (dataset ? DUES.filter((d) => d.entityTypeId === dataset.entityTypeId && dataset.categoryIds.includes(d.categoryId) && dueRules[d.id] && allowed.has(d.paid)) : [])
     .map((d) => ({ key: d.id, name: dueName(d.id) })), [dataset, dueRules, allowed, t]); // eslint-disable-line react-hooks/exhaustive-deps
 

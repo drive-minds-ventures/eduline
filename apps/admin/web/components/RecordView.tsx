@@ -19,13 +19,17 @@ import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
 import { SP, teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
+import { SCHOOL_LIMIT } from '../../shared/krflow';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
 import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
-import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
+import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard, useExtras } from './StudentFlow';
+import { FEE_STAGES, FeePanel } from './FeeStatus';
+import { DiscountBand, DiscountClosed } from './Discount';
+import { DISCOUNT, useDiscountDoor } from '../discount';
 import { RegistrationInfo } from './RegistrationInfo';
 import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
@@ -34,7 +38,7 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { useFT } from '../flowText';
 import { AdvisorForms } from './AdvisorForms';
-import { ContractInfo, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
+import { ContractInfo, NeverRegister, RiskCallout, RiskReason, useContractInfo } from './ContractInfo';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
@@ -191,11 +195,15 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const itemCards = usesItemCards(r);
   const simpleMode = useMode().mode === 'simple';
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
+  const feeAt = r.entityTypeId === 2 && r.categoryId !== 9 ? FEE_STAGES[r.categoryId] : undefined;
+  const fee = useExtras(2, feeAt && (r.stageId === feeAt.fee || r.stageId === feeAt.won) ? r.id : undefined).data?.fee;
+  const feePanel = <><NeverRegister r={r} /><FeePanel r={r} me={me} fee={fee} />{r.canEdit && <DiscountBand r={r} />}</>;
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
       <SignedInApp r={r} />
+      {feePanel}
       {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
@@ -205,6 +213,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       <section className="actzone" data-tour="nextstep">
         <ZoneHead requirements={requirements} />
         <SignedInApp r={r} />
+        {feePanel}
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
@@ -413,7 +422,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
         <div className="record-badges">
           {!journeyEt(r) && <StageBadge info={s} showStep />}
           {r.isTest && <Badge tone="violet"><FlaskConical size={12} /> {t.testRecord}</Badge>}
-          {showsKrCard(r) && <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />}
+          <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />
           {!r.canEdit && <Badge><Lock size={12} /> {t.readOnlyTag}</Badge>}
         </div>
         {!compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
@@ -648,7 +657,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
                 : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
-              {manager && !onlyRobot && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
+              {manager && !onlyRobot && !contract.never && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
             </div>
           </div>
         )}
@@ -749,7 +758,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
             {stillMissing.length + (contract.left ?? 0) > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length + (contract.left ?? 0))}</span>}
-            {manager && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
+            {manager && !contract.never && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
           </div>
         </>
       )}
@@ -963,6 +972,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(undefined);
   const me = useMe().data;
+  const discountDoor = useDiscountDoor(r.categoryId);
   // The Seoul contract amount: Bitrix24 works it out; only accounting or a manager overrides it, with a reason.
   const [pending, setPending] = useState<{ v: unknown } | null>(null);
   const [reason, setReason] = useState('');
@@ -973,6 +983,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   if (feeField && r.canEdit && (!me || !canChangeFee(me.persona))) {
     return <span title={t.feeLocked}><FieldValue def={def} value={value} /> <Lock size={12} className="muted" aria-label={t.feeLocked} /></span>;
   }
+  if (r.entityTypeId === 2 && code === DISCOUNT && r.canEdit && !discountDoor.may) return <DiscountClosed r={r} />;
   if (!r.canEdit || !editable(def)) return <FieldValue def={def} value={value} />;
   if (pending) {
     const close = () => { setPending(null); setReason(''); };
@@ -1347,7 +1358,9 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
   const suggestions = useSuggestions(defs);
   const typeOf = (c?: string) => (c ? fieldDef(portal, r.entityTypeId, c)?.type : undefined);
   const filled = (n: number) => Object.values(slots.get(n) || {}).some((c) => !isEmpty(r.values[c!], typeOf(c)));
-  const all = [...slots.keys()].sort((a, b) => a - b);
+  // The contract covers so many schools; one written past it before still shows
+  const limit = (r.entityTypeId === 2 && SCHOOL_LIMIT[r.categoryId]) || slots.size;
+  const all = [...slots.keys()].filter((n) => n <= limit || filled(n)).sort((a, b) => a - b);
   const [extra, setExtra] = useState<number[]>([]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, unknown>>({});

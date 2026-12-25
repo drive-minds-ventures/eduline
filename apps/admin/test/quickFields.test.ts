@@ -45,7 +45,7 @@ describe('quick filter fields', () => {
     expect([...rules['kr-fee']!.stages]).toEqual(['C9:PREPAYMENT_INVOICE', 'C9:WON']);
     expect([...rules['kr-tuition']!.stages]).toEqual(['DT1050_27:SUCCESS']);
     expect([...rules['mn-tuition']!.stages]).toEqual(['DT1046_25:UC_N5RWDO', 'DT1046_25:UC_BKCXGD', 'DT1046_25:UC_3V444Z', 'DT1046_25:SUCCESS']);
-    expect([...rules['mn-agency']!.stages]).toEqual(['DT1046_31:PREPARATION', 'DT1046_31:UC_1U747V', 'DT1046_31:SUCCESS']);
+    expect([...rules['mn-agency']!.stages]).toEqual(['DT1046_31:NEW', 'DT1046_31:UC_N7DNTQ', 'DT1046_31:PREPARATION', 'DT1046_31:UC_1U747V', 'DT1046_31:SUCCESS']);
     expect([...rules['d4-agency']!.stages]).toEqual(['DT1042_21:PREPARATION', 'DT1042_21:UC_DKSYXZ', 'DT1042_21:UC_PPYECO', 'DT1042_21:SUCCESS']);
     // "Paid" is read from the option's name: Төлсөн, Тийм, ТИЙМ
     const name = (et: number, code: string, ids: Set<string> | null) => [...(ids || [])].map((id) => field(et, code)!.items!.find((i) => i.id === id)!.value);

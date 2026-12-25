@@ -290,6 +290,16 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if rec == nil || (len(e.Pauses) > 0 && (str(rec["stageId"]) != e.Stage || !e.holds(rec))) {
 		return m.recordEmail(ctx, j, e, "", "skipped")
 	}
+	// "Your payment is confirmed" never goes to a student who went ahead before paying; it is sent once they have paid.
+	if j.ET == 2 && j.Key == paidEmailKey[int(num(rec["categoryId"]))] {
+		fees, err := FeeStates(ctx, m.d.DB, []int64{j.DealID})
+		if err != nil {
+			return err
+		}
+		if fees[j.DealID].Deferred {
+			return m.recordEmail(ctx, j, e, "", "skipped")
+		}
+	}
 	var contact map[string]any
 	if cid := num(rec["contactId"]); cid > 0 {
 		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": cid}, &contact); err != nil {

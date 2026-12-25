@@ -259,8 +259,16 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return bitrixUnavailable(err)
 		}
+		var dealIDs []int64
 		for _, d := range ds {
-			if !CanRead(p, refOf(2, d)) {
+			dealIDs = append(dealIDs, num(d["id"]))
+		}
+		next, err := nextDeals(ctx, m.d.DB, dealIDs)
+		if err != nil {
+			return err
+		}
+		for _, d := range ds {
+			if !CanRead(p, refOf(2, d)) || next[num(d["id"])] != 0 { // applied again already, under another deal
 				continue
 			}
 			var mine []krItem

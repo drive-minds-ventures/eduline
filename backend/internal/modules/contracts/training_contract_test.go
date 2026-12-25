@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -157,10 +158,49 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	if res := e.Do(t, "POST", "/v1/training/classes/"+f.class1AID+"/enroll", stok, map[string]any{}); res.Code != http.StatusCreated {
 		t.Fatalf("enroll 1A: %d %s", res.Code, res.Body)
 	}
+	// Nobody has set a price: the contract names it, so there is nothing to sign yet. With the student's training centre
+	// deal it is the deal's amount, else the price of its class type, less the deal's discount.
+	if got := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); got.Status != "not_ready" || got.Contract != nil {
+		t.Fatalf("class without a price: want not_ready, got %+v", got)
+	}
+	bare := maps.Clone(deal)
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 97301`)
+	e.Exec(t, `update app.students set bitrix_contact_id = 97301, bitrix_deal_id = 9531 where account_id = $1`, student)
+	var classType, price int
+	if err := e.Pool.QueryRow(t.Context(), `select fee_type, price::int from app.contract_prices where category_id = 3 and price > 0 order by id limit 1`).Scan(&classType, &price); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		deal map[string]any
+		want int // 0: nothing to sign
+	}{
+		{map[string]any{}, 0},
+		{map[string]any{"UF_CRM_1791775656": classType}, price},
+		{map[string]any{"UF_CRM_1791775656": classType, "UF_CRM_1795152770637": 10}, price * 9 / 10},
+		{map[string]any{"opportunity": 410000}, 410000},
+		{map[string]any{"opportunity": 410000, "currencyId": nil}, 410000}, // no currency: the training centre's own
+		{map[string]any{"opportunity": 410000, "currencyId": "KRW"}, 0},
+	} {
+		deal = maps.Clone(bare)
+		maps.Copy(deal, c.deal)
+		got := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+		if (c.want > 0) != (got.Contract != nil) {
+			t.Fatalf("%v: %+v", c.deal, got)
+		}
+		if got.Contract != nil {
+			text, _ := json.Marshal(got.Contract.Sections)
+			if want := fmt.Sprintf("төлбөр %d,%03d төгрөг", c.want/1000, c.want%1000); !strings.Contains(string(text), want) {
+				t.Fatalf("%v: the contract doesn't say %q", c.deal, want)
+			}
+		}
+	}
+	deal = bare
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where account_id = $1`, student)
+	e.Exec(t, `update app.course_classes set monthly_fee = 330000 where id in ($1, $2, $3)`, f.class1AID, f.class1A2, f.class1BID)
 	c1 := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
-	// A real student (Bitrix24 is set, and it isn't the demo portal): no made-up values, so still the dev team's draft.
-	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingDraftVersion || !c1.Contract.Draft {
-		t.Fatalf("pending enrollment contract: want ready training draft, got %+v", c1)
+	// A real student (Bitrix24 is set, and it isn't the demo portal): the company's contract, nothing made up in it.
+	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingBlanksVersion || c1.Contract.Draft {
+		t.Fatalf("pending enrollment contract: want the company's class contract, got %+v", c1)
 	}
 	joined := ""
 	for _, sec := range c1.Contract.Sections {
@@ -182,36 +222,10 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 		t.Fatalf("after sign unpaid: %+v", me.Enrollments)
 	}
 
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 0 || s.Payment.AccountNumber != "39000500 5128100244" {
-		t.Fatalf("signed, unpaid: want the training centre's account without an amount, got %+v", s.Payment)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 330000 || s.Payment.AccountNumber != "39000500 5128100244" || !s.Confirmed ||
+		!strings.HasSuffix(s.Payment.Note, " Бат Тэмүүлэн") || s.Payment.Reference != s.Payment.Note {
+		t.Fatalf("signed, unpaid: want the price the contract names on the training centre's account, got %+v", s.Payment)
 	}
-
-	// Their training centre deal says the amount: its own, else the price of its class type.
-	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 97301`)
-	e.Exec(t, `update app.students set bitrix_contact_id = 97301, bitrix_deal_id = 9531 where account_id = $1`, student)
-	var classType int
-	var price float64
-	if err := e.Pool.QueryRow(t.Context(), `select fee_type, price::float8 from app.contract_prices where category_id = 3 and price > 0 order by id limit 1`).Scan(&classType, &price); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		deal map[string]any
-		want float64
-	}{
-		{map[string]any{}, 0},
-		{map[string]any{"UF_CRM_1791775656": classType}, price},
-		{map[string]any{"UF_CRM_1791775656": classType, "UF_CRM_1795152770637": 10}, 0}, // a discount the price table doesn't know
-		{map[string]any{"opportunity": 410000}, 410000},
-		{map[string]any{"opportunity": 410000, "currencyId": nil}, 410000}, // no currency: the training centre's own
-		{map[string]any{"opportunity": 410000, "currencyId": "KRW"}, 0},
-	} {
-		deal = maps.Clone(deal)
-		maps.Copy(deal, c.deal)
-		if p := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)).Payment; p == nil || p.Amount != c.want || p.AccountNumber != "39000500 5128100244" || p.Note != p.Reference+" 2026/9531 Бат Тэмүүлэн" {
-			t.Fatalf("%v: want %v on the training centre's account, got %+v", c.deal, c.want, p)
-		}
-	}
-	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where account_id = $1`, student)
 
 	// "I've paid" shows on the roster; the place still waits for staff.
 	if res := e.Do(t, "POST", "/v1/contract/payment-reported", stok, nil); res.Code != http.StatusOK {

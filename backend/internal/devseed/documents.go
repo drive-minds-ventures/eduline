@@ -300,7 +300,7 @@ func seedStudentDocs(ctx context.Context, d *deps.Deps, students map[string]docS
 				"Account Holder: Saran Ganbat (D4 Language Program)",
 				"Target School: Gachon University",
 				"Verified Balance: USD 12,500.00",
-				"Status: Issued within 30 days (Demo Seed)",
+				"Status: issued within 20 days (Demo Seed)",
 			}),
 		},
 		{
@@ -605,7 +605,7 @@ func seedAdminFiles(ctx context.Context, d *deps.Deps, dashID, teacherID string,
 			contentType: "text/plain",
 			data: []byte(
 				"Private consultant checklist:\n" +
-					"- Verify bank statement issue date (< 30 days)\n" +
+					"- Verify bank statement issue date (< 20 days)\n" +
 					"- Confirm apostille stamp on transcripts\n" +
 					"- Double-check passport expiry (> 12 months)\n",
 			),

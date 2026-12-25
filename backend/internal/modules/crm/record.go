@@ -225,9 +225,13 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		Siblings: []related{}, Required: map[string][]string{}, HiddenMissing: map[string][]string{}, Card: portal.card(fmt.Sprintf("%d:%d", et, ref.CategoryID)), CanEdit: CanEdit(p, ref)}
 
 	if et == 2 {
+		next, err := nextDeals(ctx, m.d.DB, []int64{id})
+		if err != nil {
+			return nil, err
+		}
 		for _, t := range childTypes {
 			for _, ch := range decodeItems(res.Results[fmt.Sprintf("ch%d", t)], "items") {
-				if !ofDeal(ch, id) {
+				if !ofDeal(ch, id) || (t == spa() && next[id] != 0 && num(ch["parentId2"]) == 0) { // the later deal's (newContract)
 					continue
 				}
 				r := refOf(t, ch)

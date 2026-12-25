@@ -52,15 +52,16 @@ describe('dates staff act on (shared/dates.ts)', () => {
     expect(collectDates([r], DATE_FIELDS, TODAY, { ahead: 30 })).toHaveLength(1);
   });
 
-  it('finds expiring-document fields by name once they exist, and counts a bank statement 30 days from issue', () => {
+  it('finds expiring-document fields by name once they exist, and counts a bank statement 20 days from issue', () => {
     const portal: Portal = JSON.parse(JSON.stringify(SNAPSHOT));
     portal.fields['3'].UF_CRM_PASSPORT_EXP = { label: 'Паспортын хүчинтэй хугацаа', type: 'date', multiple: false, mandatory: false };
     portal.fields['1042'].UF_CRM_9_BANK_DATE = { label: 'Дансны хуулгын огноо', type: 'date', multiple: false, mandatory: false };
     const fields = dateFields(portal);
     const exp = fields.filter((f) => f.kind === 'expiry');
-    expect(exp.map((f) => [f.et, f.code, f.validDays])).toEqual([[3, 'UF_CRM_PASSPORT_EXP', undefined], [1042, 'UF_CRM_9_BANK_DATE', 30]]);
+    expect(exp.map((f) => [f.et, f.code, f.validDays])).toEqual([[3, 'UF_CRM_PASSPORT_EXP', undefined], [1042, 'UF_CRM_9_BANK_DATE', 20]]);
+    expect(dateFields(portal, 45).find((f) => f.code === 'UF_CRM_9_BANK_DATE')?.validDays).toBe(45);
     expect(dateColumns(fields).contactColumns).toEqual(['UF_CRM_PASSPORT_EXP']);
-    const r = row(1042, 'DT1042_21:NEW', { UF_CRM_9_BANK_DATE: '2026-11-08' }, { UF_CRM_PASSPORT_EXP: '2026-12-10' });
+    const r = row(1042, 'DT1042_21:NEW', { UF_CRM_9_BANK_DATE: '2026-11-18' }, { UF_CRM_PASSPORT_EXP: '2026-12-10' });
     const out = collectDates([r], fields, TODAY);
     expect(out.map((x) => [x.field.code, x.date, x.days, isUrgent(x)])).toEqual([
       ['UF_CRM_9_BANK_DATE', '2026-12-08', 3, true],

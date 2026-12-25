@@ -115,6 +115,12 @@ func (m *Module) applications(ctx context.Context, studentID string, payments bo
 	} else if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
 		return nil, err
 	}
+	for i := range found.items {
+		if p := found.items[i].payment; p != nil && p.beside {
+			found.notices = append(found.notices, agencyNotice(*p, Invoiced(m.d.Config)))
+			found.items[i].payment = nil
+		}
+	}
 	tracks := buildTracks(found.items)
 	if err := m.addDetails(ctx, tracks, found.items); err != nil {
 		return nil, err
@@ -138,7 +144,7 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 	var out spaFound
 	cmds := map[string]bitrix.Cmd{}
 	for _, p := range SPAProcesses {
-		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
+		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId", "parentId2", "createdTime"}
 		sel = append(sel, payFields(p.EntityTypeID)...)
 		if p.EntityTypeID == spD2MN {
 			sel = append(sel, f1046InterviewAt)
@@ -175,7 +181,20 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			logWarn(ctx, "applications: "+key, errString(msg))
 			continue
 		}
-		for _, it := range decodeItems(res.Results[key], "items") {
+		list := decodeItems(res.Results[key], "items")
+		var fee *AgencyFee
+		if agencyPay[proc.EntityTypeID].To != "" {
+			records := map[int64]map[string]any{}
+			for _, it := range list {
+				if num(it["contactId"]) == contactID {
+					records[num(it["id"])] = it
+				}
+			}
+			if fee, err = agencyFeeOf(ctx, m.d.DB, proc.EntityTypeID, dealID, out.dealMade, records); err != nil {
+				return out, err
+			}
+		}
+		for _, it := range list {
 			if num(it["contactId"]) != contactID { // the filter should have done it; another student's items never go out
 				continue
 			}
@@ -187,18 +206,21 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			if !ok {
 				continue
 			}
-			payment := stepPaymentOf(stage, num(it["id"]), it)
-			if payment != nil && payment.To == payEduline && payment.Amount == 0 {
+			carries := fee != nil && fee.ItemID == num(it["id"])
+			if payStages[stage].To == payEduline && !carries {
 				// Nothing to pay (free, or paid already), or staff haven't said which fee it is.
-				place.SPAStep, payment = us("Зуучлалын төлбөрийн төлөв шалгаж байна"), nil
+				place.SPAStep = us("Зуучлалын төлбөрийн төлөв шалгаж байна")
 			}
 			school := m.itemSchoolName(ctx, p, proc.EntityTypeID, it)
 			if school == nil && proc.EntityTypeID == 1042 {
 				school = dealSchool
 			}
 			out.items = append(out.items, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
-				movedAt: str(it["movedTime"]), school: school, place: place, payment: payment,
+				movedAt: str(it["movedTime"]), school: school, place: place, payment: stepPaymentOf(stage, num(it["id"]), it),
 				interviewAt: str(first(it[f1046InterviewAt]))})
+			if carries {
+				showAgencyFee(&out.items[len(out.items)-1], fee)
+			}
 		}
 	}
 	return out, nil

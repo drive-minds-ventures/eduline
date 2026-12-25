@@ -5,6 +5,8 @@ import { Fragment, useState } from 'react';
 import { CONTRACT_FIELDS } from '../../shared/portal';
 import { api } from '../api';
 import { useT } from '../i18n';
+import { fieldDef, stageInfo, usePortal } from '../lib';
+import { EditableField, type Rec } from './RecordView';
 import { AdvisorForms, useAdvisorForms } from './AdvisorForms';
 import { StudentSchoolChoices, useAppLink } from './AppPanel';
 import { Callout, Modal, useToast } from './ui';
@@ -13,35 +15,38 @@ const words = {
   mn: { title: 'Гэрээнд хэрэгтэй мэдээлэл', left: (n: number) => `${n} дутуу`, done: 'Гэрээний мэдээлэл бүрэн', save: 'Мэдээлэл хадгалах', saved: 'Хадгаллаа',
     ask: 'Сурагчаас асуух', again: 'Сурагчид дахин сануулах', asked: 'Сурагчид хүсэлт илгээлээ', review: 'Сурагчийн хариуг шалгах', answers: 'Сурагчийн хариуг харах',
     locked: 'Танд харах эрхгүй. Сурагчаас асууна уу.', prints: 'Гэрээнд ингэж бичигдэнэ. Илгээхээс өмнө шалгаарай.', edit: 'Засах', cancel: 'Болих', onFile: 'Бүртгэлтэй',
-    newNumber: 'Буруу бол зөв дугаарыг бичнэ үү', reason: 'Менежерийн шалтгаан', reasonPh: 'Яагаад гэрээ хийж болох вэ?', askManager: 'Гэрээ хийхийн тулд менежер шалтгаан бичиж зөвшөөрнө.',
+    newNumber: 'Буруу бол зөв дугаарыг бичнэ үү', reason: 'Менежерийн шалтгаан', reasonPh: 'Яагаад гэрээ хийж болох вэ?', never: 'Эцэг эх нь Солонгост хууль бусаар оршин сууж байгаа эсвэл G-1 виз хүссэн сурагчийг Эдүлайн бүртгэдэггүй. Менежер ч зөвшөөрөх боломжгүй. Хариулт буруу бол эхлээд хариултыг засна уу.', askManager: 'Гэрээ хийхийн тулд менежер шалтгаан бичиж зөвшөөрнө.',
     stops: {
       choices_pending: 'Сурагчийн сонгосон сургуулийг эхлээд зөвшөөрөх эсвэл буцаана уу',
       form_unread: 'Сурагч мэдээллээ илгээсэн. Шалгаж баталсны дараа гэрээнд орно',
       form_correction: 'Сурагчаас засвар хүссэн. Хариуг хүлээх эсвэл доор өөрөө засаж хадгална уу',
       two_numbers: 'Анкет болон гэрээний дугаар зөрж байна. Паспорт, иргэний үнэмлэхтэй тулгаад зөвийг нь доор бичнэ үү',
       visa_risk: 'Визний эрсдэлтэй хариулт байна',
+      never_register: 'Энэ сурагчийг бүртгэх боломжгүй',
     } },
   en: { title: 'Details the contract needs', left: (n: number) => `${n} missing`, done: 'Contract details complete', save: 'Save details', saved: 'Saved',
     ask: 'Ask the student', again: 'Remind the student', asked: 'Request sent to the student', review: 'Review the student’s answers', answers: 'See the student’s answers',
     locked: 'You can’t see this one. Ask the student.', prints: 'The contract will say this. Check it before you send it.', edit: 'Correct', cancel: 'Cancel', onFile: 'On file',
-    newNumber: 'If it is wrong, type the right number', reason: 'Manager’s reason', reasonPh: 'Why can the contract go ahead?', askManager: 'A manager has to allow this contract and write why.',
+    newNumber: 'If it is wrong, type the right number', reason: 'Manager’s reason', reasonPh: 'Why can the contract go ahead?', never: 'Eduline doesn’t register a student whose parent stays in Korea illegally or asked for a G-1 visa. A manager can’t allow it either. If the answer is wrong, correct it first.', askManager: 'A manager has to allow this contract and write why.',
     stops: {
       choices_pending: 'First approve or decline the schools the student chose',
       form_unread: 'The student has sent their answers. They go into the contract once you approve them',
       form_correction: 'The student was asked for a correction. Wait for it, or correct it below yourself',
       two_numbers: 'The anket and the contract have different numbers. Compare with the passport or ID card and type the right one below',
       visa_risk: 'An answer is a visa risk',
+      never_register: 'This student can’t be registered',
     } },
   ko: { title: '계약에 필요한 정보', left: (n: number) => `${n}개 누락`, done: '계약 정보 완료', save: '정보 저장', saved: '저장했습니다',
     ask: '학생에게 요청', again: '학생에게 다시 알림', asked: '학생에게 요청을 보냈습니다', review: '학생 답변 검토', answers: '학생 답변 보기',
     locked: '열람 권한이 없습니다. 학생에게 요청하세요.', prints: '계약서에 이렇게 표시됩니다. 보내기 전에 확인하세요.', edit: '수정', cancel: '취소', onFile: '등록됨',
-    newNumber: '틀리면 올바른 번호를 입력하세요', reason: '관리자 사유', reasonPh: '계약을 진행해도 되는 이유', askManager: '관리자가 사유를 적고 승인해야 합니다.',
+    newNumber: '틀리면 올바른 번호를 입력하세요', reason: '관리자 사유', reasonPh: '계약을 진행해도 되는 이유', never: '부모가 한국에 불법 체류 중이거나 G-1 비자를 신청한 학생은 등록하지 않습니다. 관리자도 승인할 수 없습니다. 답변이 틀렸다면 먼저 수정하세요.', askManager: '관리자가 사유를 적고 승인해야 합니다.',
     stops: {
       choices_pending: '학생이 선택한 학교를 먼저 승인하거나 반려하세요',
       form_unread: '학생이 답변을 보냈습니다. 승인하면 계약에 반영됩니다',
       form_correction: '학생에게 수정을 요청했습니다. 기다리거나 아래에서 직접 수정하세요',
       two_numbers: '신청서와 계약의 번호가 다릅니다. 여권이나 신분증과 비교해 올바른 번호를 아래에 입력하세요',
       visa_risk: '비자 위험이 있는 답변입니다',
+      never_register: '이 학생은 등록할 수 없습니다',
     } },
 };
 
@@ -53,12 +58,31 @@ export function useContractInfo(et: number, id: number, nextStage?: string) {
   const q = useQuery({ queryKey: ['contract-info', id], enabled: on, queryFn: () => api.get<Info>(`/api/record/2/${id}/contract-info`) });
   const stops = (on && q.data?.stops) || [];
   return { on, info: q.data, error: q.error, left: !on ? 0 : q.data ? q.data.fields.filter((f) => !f.filled).length : null,
-    blocked: stops.some((s) => s.code !== 'visa_risk' || !q.data?.canOverride), risk: stops.find((s) => s.code === 'visa_risk')?.about };
+    blocked: stops.some((s) => s.code !== 'visa_risk' || !q.data?.canOverride), risk: stops.find((s) => s.code === 'visa_risk')?.about,
+    /** Nobody can go on, a manager neither */ never: stops.some((s) => s.code === 'never_register') };
 }
 
 export function RiskCallout({ about, manager }: { about: string[]; manager: boolean }) {
   const t = words[useT().lang];
   return <Callout tone="danger" title={t.stops.visa_risk}>{about.map((x) => <div key={x}>{x}</div>)}{!manager && <div>{t.askManager}</div>}</Callout>;
+}
+
+export function NeverCallout({ about }: { about: string[] }) {
+  const t = words[useT().lang];
+  return <Callout tone="danger" title={t.stops.never_register}>{about.map((x) => <div key={x}><b>{x}</b></div>)}<div>{t.never}</div></Callout>;
+}
+
+// The answers nobody goes past (backend crm/contract_info.go, Never): a parent stays illegally now, or asked for G-1.
+const NEVER: Record<string, string> = { UF_CRM_1779949846: '161', UF_CRM_1792212830688: '2637' };
+
+/** On a D2 Mongolia or D4 card before its contract: said as soon as the answer is in, not after every other question. */
+export function NeverRegister({ r }: { r: Rec }) {
+  const portal = usePortal().data;
+  if (r.entityTypeId !== 2 || ![5, 7].includes(r.categoryId) || stageInfo(portal, r.stageId).stage?.semantics !== 'process') return null;
+  const codes = Object.keys(NEVER).filter((c) => String(r.values[c] ?? '') === NEVER[c]);
+  if (!codes.length) return null;
+  return <><NeverCallout about={[]} />
+    <dl className="kv kv-compact">{codes.map((c) => <Fragment key={c}><dt>{fieldDef(portal, 2, c)?.label}</dt><dd><EditableField r={r} code={c} /></dd></Fragment>)}</dl></>;
 }
 
 export function RiskReason({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -110,6 +134,7 @@ export function ContractInfo({ id, state }: { id: number; state: ReturnType<type
       {missing.length > 0 ? <b>{t.title} · {t.left(missing.length)}</b>
         : <b><Check size={14} /> {t.done}</b>}
       {stops.map((s) => s.code === 'visa_risk' ? <RiskCallout key={s.code} about={s.about} manager={canOverride} />
+        : s.code === 'never_register' ? <NeverCallout key={s.code} about={s.about} />
         : <Callout key={s.code} tone={s.code === 'form_unread' ? 'success' : 'warning'} title={t.stops[s.code]}>
           {s.code === 'choices_pending' ? <StudentSchoolChoices et={2} id={id} /> : s.about.join(', ')}
         </Callout>)}

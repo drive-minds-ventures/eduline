@@ -2,7 +2,6 @@ package crm
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -16,9 +15,8 @@ import (
 )
 
 /* ───────────── when plans change ───────────── */
-// Every case keeps the one deal and, unless the student stops, moves it back to 3 Бүртгэх боломжтой, so 4.1 makes a
-// new contract with the new schools' prices. Before a school's online application is submitted it can be dropped;
-// after it, it can't.
+// Until the first online application is submitted the student can stop (cancelContract) or change schools
+// (school_change.go). After it the deal is locked.
 
 type kid struct {
 	ID         int64
@@ -36,8 +34,15 @@ func (m *Module) studentItems(ctx context.Context, deal item) ([]kid, error) {
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
+	next, err := nextDeals(ctx, m.d.DB, []int64{num(deal["id"])})
+	if err != nil {
+		return nil, err
+	}
 	var out []kid
 	for _, x := range items {
+		if next[num(deal["id"])] != 0 && num(x["parentId2"]) == 0 {
+			continue // the later deal's: this one's items name it (newContract)
+		}
 		k := kid{ID: num(x["id"]), CategoryID: int(num(x["categoryId"])), StageID: str(x["stageId"]), Title: str(x["title"]), Values: x}
 		if k.CategoryID == rules.KR.SPA["KR"] || k.CategoryID == rules.KR.SPA["MN"] {
 			out = append(out, k)
@@ -356,7 +361,6 @@ type reasonIn struct {
 	Outcome string         `json:"outcome"`
 	Date    string         `json:"date"`
 	Fields  map[string]any `json:"fields"`
-	Items   []json.Number  `json:"items"`
 }
 
 // POST /admin/v1/crm/flow/deal/{id}/cancel  {reason, outcome?: "later", date?, fields?}: Гэрээ цуцлах. The student
@@ -429,143 +433,12 @@ func (m *Module) cancelContract(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]any{"ok": true, "moved": res.Moved, "failed": res.Failed})
 }
 
-// POST /admin/v1/crm/flow/deal/{id}/swap  {items, reason}: Сургууль солих. Drop the ticked schools (none submitted
-// yet). Their Seoul items → Сургууль солих, their Mongolia twins close, their deal slots and "item created" flags are
-// cleared, and the deal goes back to 3 for a new contract. The schools the student keeps are not touched.
-func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
-	id, deal, err := m.editableDeal(r)
-	if err != nil {
-		return err
-	}
-	ctx := r.Context()
-	if str(deal["stageId"]) != krDealStage("WON") {
-		return httpx.NewError(http.StatusBadRequest, "bad_stage", "Schools can be swapped once the contract is confirmed.")
-	}
-	var in reasonIn
-	if err := decodeLoose(r, &in); err != nil {
-		return err
-	}
-	reason := textIn(in.Reason, 1000)
-	if reason == "" {
-		return httpx.NewError(http.StatusBadRequest, "reason_needed", "Write why the schools change.")
-	}
-	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, deal)
-	if err != nil {
-		return err
-	}
-	want := map[int64]bool{}
-	for _, n := range in.Items {
-		v, _ := n.Int64()
-		want[v] = true
-	}
-	var drop []kid
-	for _, k := range kids {
-		if want[k.ID] && k.CategoryID == rules.KR.SPA["KR"] && isOpen27(k.StageID) {
-			drop = append(drop, k)
-		}
-	}
-	if len(drop) == 0 {
-		return httpx.NewError(http.StatusBadRequest, "nothing_picked", "Tick the schools the student drops.")
-	}
-	late, err := m.submitted(ctx, portal, drop)
-	if err != nil {
-		return err
-	}
-	if len(late) > 0 {
-		return tooLate(late)
-	}
-	slots := m.slotsOf(ctx, portal, deal, drop)
-	twins := m.twinsOf(ctx, portal, kids, drop)
-	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), ours); err != nil {
-		return err
-	}
-	why := "сургууль солих. " + reason
-	a := m.moveKids(ctx, portal, drop, func(kid) string { return itemStage("SWAPPED") }, why)
-	t := m.moveKids(ctx, portal, twins, func(kid) string { return rules.KR.MNDropped }, why)
-	unmatched := []string{}
-	for _, k := range drop {
-		if _, ok := slots[k.ID]; ok {
-			continue
-		}
-		name := k.Title
-		if v := k.Values[rules.KR.SchoolField]; !isEmpty(v, "") {
-			name = m.schoolName(ctx, portal, spa(), rules.KR.SchoolField, first(v))
-		}
-		if o := jsString(k.Values[rules.KR.OtherName]); o != "" {
-			name += " (" + o + ")"
-		}
-		unmatched = append(unmatched, name)
-	}
-	if err := m.putExtra(ctx, 2, id, "replan", map[string]any{"kind": "swap", "reason": reason, "at": today(), "items": len(drop), "slots": slotNumbers(slots)}); err != nil {
-		return err
-	}
-	text := fmt.Sprintf("%s: сургууль солих (%d). %s", actualFrom(ctx).Name, len(drop), reason)
-	if len(unmatched) > 0 {
-		text += " · Гэрээнээс гараар хасах: " + strings.Join(unmatched, ", ")
-	}
-	m.timelineComment(ctx, 2, id, text, "")
-	return httpx.OK(w, map[string]any{"ok": true, "moved": append(a.Moved, t.Moved...), "failed": append(a.Failed, t.Failed...),
-		"slots": slotNumbers(slots), "unmatched": unmatched})
-}
-
 func kidStages(kids []kid) []krItem {
 	out := make([]krItem, len(kids))
 	for i, k := range kids {
 		out[i] = krItem{CategoryID: k.CategoryID, StageID: k.StageID}
 	}
 	return out
-}
-
-// POST /admin/v1/crm/flow/deal/{id}/reapply  {reason?}: "apply again" for a student every school turned down (or who
-// turned down every offer). Their slots are cleared and the deal goes back to 3, as in a swap.
-func (m *Module) reapply(w http.ResponseWriter, r *http.Request) error {
-	id, deal, err := m.editableDeal(r)
-	if err != nil {
-		return err
-	}
-	ctx := r.Context()
-	if str(deal["stageId"]) != krDealStage("WON") {
-		return httpx.NewError(http.StatusBadRequest, "bad_stage", "This deal is not confirmed.")
-	}
-	var in reasonIn
-	if err := decodeLoose(r, &in); err != nil {
-		return err
-	}
-	reason := textIn(in.Reason, 1000)
-	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, deal)
-	if err != nil {
-		return err
-	}
-	if needsDecision(kidStages(kids)) == "" {
-		return httpx.NewError(http.StatusConflict, "not_finished", "Some applications are still going.")
-	}
-	var done []kid
-	for _, k := range kids {
-		if k.CategoryID == rules.KR.SPA["KR"] && (k.StageID == itemStage("REJECTED") || k.StageID == itemStage("NOT_CHOSEN")) {
-			done = append(done, k)
-		}
-	}
-	slots := m.slotsOf(ctx, portal, deal, done)
-	twins := m.twinsOf(ctx, portal, kids, done)
-	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), ours); err != nil {
-		return err
-	}
-	why := "дахин бүртгүүлэх"
-	if reason != "" {
-		why += ". " + reason
-	}
-	t := m.moveKids(ctx, portal, twins, func(kid) string { return rules.KR.MNDropped }, why)
-	if err := m.putExtra(ctx, 2, id, "replan", map[string]any{"kind": "reapply", "reason": reason, "at": today(), "items": len(done), "slots": slotNumbers(slots)}); err != nil {
-		return err
-	}
-	text := actualFrom(ctx).Name + ": энэ улиралд дахин бүртгүүлнэ."
-	if reason != "" {
-		text += " " + reason
-	}
-	m.timelineComment(ctx, 2, id, text, "")
-	return httpx.OK(w, map[string]any{"ok": true, "slots": slotNumbers(slots), "moved": t.Moved, "failed": t.Failed})
 }
 
 // POST /admin/v1/crm/flow/deal/{id}/decline-offers  {reason}: the student was accepted but goes to none of these

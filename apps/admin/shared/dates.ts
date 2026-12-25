@@ -18,7 +18,7 @@ export interface DateField {
   deadline?: boolean;
   /** Only while the record is in one of these stages ("DT1042_21:*" = any stage of that pipeline). Omit for any. */
   openAt?: string[];
-  /** The field holds the day a document was issued; it is valid this many days (a bank statement: 30). */
+  /** The field holds the day a document was issued; it is valid this many days (a bank statement: 20). */
   validDays?: number;
 }
 
@@ -59,11 +59,13 @@ export const DATE_FIELDS: DateField[] = [
 
 /** Document dates nobody has to list here: once a date field with one of these names exists in Bitrix24 (on the
  *  student's contact or on their deal or school record), it shows up by itself. "Паспортын хүчинтэй хугацаа" is the
- *  day the passport expires; "Дансны хуулгын огноо" is the day the bank statement was issued (valid 30 days). */
-export const EXPIRY_NAMES: { test: RegExp; validDays?: number }[] = [
+ *  day the passport expires; "Дансны хуулгын огноо" is the day the bank statement was issued (valid as many days as Settings → Times says). */
+export const EXPIRY_NAMES: { test: RegExp; bank?: boolean }[] = [
   { test: /паспорт.*(хүчинтэй|дуусах)|passport.*expir/i },
-  { test: /(дансны|банкны).*(хуулг|баталгаа).*(огноо|өдөр)|bank.*statement.*date/i, validDays: 30 },
+  { test: /(дансны|банкны).*(хуулг|баталгаа).*(огноо|өдөр)|bank.*statement.*date/i, bank: true },
 ];
+/** Until the setting is read: times.bank_statement_days (backend platform/validity). */
+export const BANK_STATEMENT_DAYS = 20;
 /** Expiring documents warn this many days ahead (D-7, then D-3 in red). */
 export const EXPIRY_WARN = 7;
 export const EXPIRY_URGENT = 3;
@@ -71,7 +73,7 @@ export const EXPIRY_URGENT = 3;
 const isDate = (f?: FieldDef) => !!f && (f.type === 'date' || f.type === 'datetime');
 
 /** The listed fields that exist in this portal, plus any expiring-document fields found by name. */
-export function dateFields(portal?: Portal): DateField[] {
+export function dateFields(portal?: Portal, bankDays = BANK_STATEMENT_DAYS): DateField[] {
   if (!portal) return [];
   const listed = DATE_FIELDS.filter((f) => isDate(portal.fields[String(f.et)]?.[f.code]));
   const types = [2, 3, SP.D4, SP.D2_MN, SP.D2_KR];
@@ -80,7 +82,7 @@ export function dateFields(portal?: Portal): DateField[] {
     for (const [code, def] of Object.entries(portal.fields[String(et)] || {})) {
       if (!isDate(def)) continue;
       const hit = EXPIRY_NAMES.find((x) => x.test.test(def.label));
-      if (hit) found.push({ et, code, kind: 'expiry', deadline: true, ...(hit.validDays ? { validDays: hit.validDays } : {}) });
+      if (hit) found.push({ et, code, kind: 'expiry', deadline: true, ...(hit.bank ? { validDays: bankDays } : {}) });
     }
   }
   return [...listed, ...found];

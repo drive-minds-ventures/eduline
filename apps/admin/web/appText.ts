@@ -101,7 +101,7 @@ const mn = {
     blocked: {
       no_deal: 'Энэ карт Үндсэн ангийн (C7, C9) хэлцэл биш тул сургууль бичих боломжгүй.',
       read_only: 'Та энэ картыг засах эрхгүй.',
-      contract_started: 'Хэлцэл 4.1 Гэрээ байгуулах шатанд эсвэл түүнээс хойш байна: гэрээ сургуулийн талбаруудаас хийгддэг тул энд бичихгүй. Сургуулиа хэлцэл дээр өөрчилнө үү.',
+      contract_started: 'Хэлцэл 4.1 Гэрээ байгуулах шатанд эсвэл түүнээс хойш байна: гэрээ сургуулийн талбаруудаас хийгддэг тул энд бичихгүй. Картын «Сургууль солих» товчоор солино уу.',
       writes_off: 'Энэ сервер Bitrix24-т бичихгүй тохиргоотой.',
     } as Record<string, string>,
   },
@@ -294,7 +294,7 @@ const en: AppDict = {
     blocked: {
       no_deal: 'This card is not a degree (C7, C9) deal, so schools can’t be written to it.',
       read_only: 'You can’t change this card.',
-      contract_started: 'The deal is at 4.1 Гэрээ байгуулах or later: the contract is made from the school slots, so nothing is written from here. Change the schools on the deal.',
+      contract_started: 'The deal is at 4.1 Гэрээ байгуулах or later: the contract is made from the school slots, so nothing is written from here. Use “Change school” on the card.',
       writes_off: 'This server doesn’t write to Bitrix24.',
     },
   },

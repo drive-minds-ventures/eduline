@@ -383,6 +383,7 @@ type Row struct {
 	CurrencyID    string            `json:"currencyId,omitempty"`
 	ContractCode  string            `json:"contractCode,omitempty"`  // deals: the number on the newest contract (contract_numbers.go)
 	ContractDocNo string            `json:"contractDocNo,omitempty"` // that contract's running number in Bitrix24, when it made it
+	Fee           *feeOnList        `json:"fee,omitempty"`           // deals waiting for a fee: said paid, or gone ahead unpaid (fee_state.go)
 	Values        map[string]any    `json:"values,omitempty"`
 	DealID        int64             `json:"dealId,omitempty"` // the deal the teams' own columns are kept on; with own=1
 	Own           map[string]string `json:"own,omitempty"`    // own_values.go; with own=1
@@ -680,6 +681,9 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		if err := m.attachParents(ctx, portal, p, res.Rows, q.ParentColumns); err != nil {
 			return ListResult{}, err
 		}
+	}
+	if err := m.attachFees(ctx, res.Rows); err != nil {
+		return ListResult{}, err
 	}
 	if err := m.attachContractCodes(ctx, res.Rows); err != nil {
 		return ListResult{}, err

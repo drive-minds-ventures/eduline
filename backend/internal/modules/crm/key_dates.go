@@ -129,6 +129,11 @@ func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any
 	for _, it := range items {
 		dates = append(dates, registrationKeyDates(p, it.stageID, it.school, regs[itemKey{it.et, it.id}], now)...)
 	}
+	fees, err := m.agencyKeyDates(ctx, *contactID, dealID, now)
+	if err != nil {
+		return nil, err
+	}
+	dates = append(dates, fees...)
 	sortKeyDates(dates)
 	return map[string]any{"dates": dates}, nil
 }

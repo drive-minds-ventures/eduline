@@ -10,6 +10,8 @@ package crm
 import (
 	"fmt"
 	"strings"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 )
 
 // SPA 1046 fields of this pipeline.
@@ -335,6 +337,15 @@ var d2mnSchool1 = codePipeline{EntityTypeID: 1046, CategoryID: 25, Name: "1. С�
 		}
 		if err := x.Email("admitted-email", "1046-675-0"); err != nil {
 			return err
+		}
+		// The contract gives the student 3 working days for the agency fee from here. The app asks for it as soon as staff
+		// have chosen the package.
+		if x.Empty(bitrix.AgencyTypeMN) && x.Empty(f1046FeePaidOn) {
+			if err := x.Todo("agency-fee-type", "Тэнцсэн: зуучлалын төлбөрийн төрлийг сонгох\nСургууль тэнцүүлсэн тул гэрээгээр зуучлалын "+
+				"төлбөрийг ажлын 3 өдрийн дотор төлнө. \"Зуучлалын төлбөрийн төрөл\"-ийг сонгоно уу: сурагчийн апп-д дүн, данс, хугацаа тэр даруй гарна. "+
+				"Хэд хэдэн сургуульд тэнцсэн ч нэг л удаа төлнө.", 1); err != nil {
+				return err
+			}
 		}
 		// Bitrix24 did check Soongsil in Сонгосон сургууль only, not in the 2nd–5th choice fields.
 		if x.Is(f1046Choice[0], soongsilChoice1) && x.Is(f1046Program, programM) {

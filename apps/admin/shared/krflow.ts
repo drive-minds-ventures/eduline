@@ -74,6 +74,9 @@ export const DEAL_SLOTS: DealSlot[] = [
   ['UF_CRM_1785639714', 'UF_CRM_1789723054', 'UF_CRM_1795352431', 'UF_CRM_1795444477'],
 ].map(([school, major, lang, other], i) => ({ n: i + 1, school, major, lang, other, flag: `UF_CRM_AUTO_SLOT${i + 1}_ITEMS` }));
 
+/** How many universities one contract covers: three from Mongolia (C7, clause 2.1 of template 61), five in Korea (C9). */
+export const SCHOOL_LIMIT: Record<number, number> = { 7: 3, 9: 5 };
+
 /** Card sections that make up the consultation card (what the registration forms collect). */
 export const CONSULT_SECTION = /дэлгэрэнгүй бүртгэл/i;
 /** Deal fields the contract e-mail and stage 4.1 need, besides the school choices and intake. */

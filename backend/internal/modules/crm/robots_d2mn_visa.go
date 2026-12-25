@@ -3,7 +3,12 @@ package crm
 // D2 Mongolia students, "2. ВИЗ МЭДҮҮЛЭХ" (SPA 1046 Үндсэн анги (mn), pipeline 31): the visa, from the documents to
 // the visa being granted. Replaces Bitrix24 robot templates 465, 467, 469, 471, 473 and 475.
 
-import "strconv"
+import (
+	"strconv"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+)
 
 // SPA 1046 fields.
 const (
@@ -90,11 +95,40 @@ func visaClass(x *robot) int {
 // visaEmail: the documents e-mail for each visa class.
 var visaEmail = map[int]string{visaTop: "1046-465-0", visaE: "1046-465-1", visaPaper: "1046-465-2"}
 
+// agencyPaidElsewhere copies the agency fee's payment from the student's other school record of this contract. A date more
+// than a year old is an earlier contract's (a contract lasts a year).
+func agencyPaidElsewhere(x *robot) error {
+	if !x.Empty(f1046FeePaidOn) {
+		return nil
+	}
+	got, err := x.Read("agency-paid", 1046, [][]emailCond{{eq("CONTACT_ID", "{=Document:CONTACT_ID}"), eq("CATEGORY_ID", "25"),
+		{Field: f1046FeePaidOn, Op: "!empty"}}}, f1046FeePaidOn, bitrix.AgencyTypeMN)
+	if err != nil {
+		return err
+	}
+	on := dateValue.FindStringSubmatch(str(got[f1046FeePaidOn]))
+	if on == nil {
+		return nil
+	}
+	if on[1] < time.Now().AddDate(-1, 0, 0).Format(time.DateOnly) {
+		return nil
+	}
+	set := map[string]any{f1046FeePaidOn: on[1]}
+	if x.Empty(bitrix.AgencyTypeMN) && !isEmpty(got[bitrix.AgencyTypeMN], "") {
+		set[bitrix.AgencyTypeMN] = got[bitrix.AgencyTypeMN]
+	}
+	return x.Set("agency-paid-date", set)
+}
+
 func init() { codePipelines = append(codePipelines, d2mnVisa) }
 
 var d2mnVisa = codePipeline{EntityTypeID: 1046, CategoryID: 31, Name: "2. ВИЗ МЭДҮҮЛЭХ", Stages: []codeStage{
-	// 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ: the visa class (unless staff set it), then that class's documents e-mail.
+	// 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ: the visa class (unless staff set it), then that class's documents e-mail. The agency fee
+	// is asked for when the school says yes, so it may be paid on another school's record by now: its date comes along.
 	{Stage: "DT1046_31:NEW", Template: 465, Run: func(x *robot) error {
+		if err := agencyPaidElsewhere(x); err != nil {
+			return err
+		}
 		class := visaClass(x)
 		if !x.Empty(f1046VisaClass) {
 			class, _ = strconv.Atoi(x.Text(f1046VisaClass))
@@ -106,13 +140,14 @@ var d2mnVisa = codePipeline{EntityTypeID: 1046, CategoryID: 31, Name: "2. ВИЗ
 		}
 		return nil
 	}},
-	// 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР: until the agency fee is paid, a to-do to invoice it.
+	// 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР: the fee was due 3 working days after the school's yes; a to-do when it still
+	// isn't paid.
 	{Stage: "DT1046_31:PREPARATION", Template: 467, Run: func(x *robot) error {
 		if !x.Empty(f1046FeePaidOn) {
 			return nil
 		}
-		return x.Todo("invoice-fee", "Виз гарсан: зуучлалын төлбөр нэхэмжлэх\nВиз гарлаа. Зуучлалын төлбөрийг нэхэмжилж, "+
-			"төлөгдсөний дараа \"Зуучлалын төлбөрийн төрөл\", \"Зуучлалын төлбөр төлсөн өдөр\"-ийг бөглөнө үү. "+
+		return x.Todo("invoice-fee", "Виз гарсан, зуучлалын төлбөр төлөгдөөгүй байна\nГэрээгээр энэ төлбөрийг сургуульд тэнцсэнээс хойш ажлын 3 өдрийн "+
+			"дотор төлөх ёстой байсан. Сурагчтай холбогдож, төлөгдсөний дараа \"Зуучлалын төлбөрийн төрөл\", \"Зуучлалын төлбөр төлсөн өдөр\"-ийг бөглөнө үү. "+
 			"Сөүлээр зуучлуулсан (100,000₩ урьдчилж төлсөн) бол зөвхөн огноог шалгана.", 2)
 	}},
 	// 2.2. ВИЗ МЭДҮҮЛЭХ: how to follow the visa application.

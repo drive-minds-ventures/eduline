@@ -1,7 +1,7 @@
 // The Seoul team's sheet: fees by the price list, a row per school, and comparing with their own spreadsheet.
 // Every student here is made up.
 import { describe, expect, it } from 'vitest';
-import { autoFees, lineMoney, linesOf, type SheetPrice } from '../shared/sheetMoney';
+import { FEE_RULES, autoFees, lineMoney, linesOf, type ContractPrice, type SheetPrice } from '../shared/sheetMoney';
 import { lineCode } from '../shared/ownFields';
 import { guessSchool } from '../shared/schoolKo';
 import { changesFor, compare, nameKey, readBook, readPrices, type CompareCtx } from '../web/sheetCompare';
@@ -16,15 +16,12 @@ const LIST = [price('gachon', '가천대', 150000, 0, 300000), price('inha', '�
 const prices = new Map(LIST.map((p) => [p.key, p]));
 
 describe('fees from the price list', () => {
-  const service = (schools: string[], grad = false, cancelled = false) => autoFees(schools, grad, cancelled, prices).map((f) => f.service);
-  it('ask more for each further free university, and half for a second full one', () => {
-    expect(service(['gachon', 'inha', 'konkuk'])).toEqual([0, 50000, 100000, null, null, null]);
-    expect(service(['yonsei', 'gachon', 'korea', 'inha', 'ajou'])).toEqual([300000, 0, 150000, 50000, 100000, null]);
-    expect(service(['gachon', 'gachon', 'inha'])).toEqual([0, 0, 50000, null, null, null]); // the same one twice moves nobody up
-    expect(service(['gachon'], true)[0]).toBe(300000);
+  it('are the contract\'s for us and the list\'s for the exam', () => {
+    expect(autoFees(['gachon', '', 'inha', 'gachon', 'unknown'], [0, null, 50000, null, 300000], false, false, prices).map((f) => [f.service, f.exam]))
+      .toEqual([[0, 150000], [null, null], [50000, 100000], [0, 150000], [300000, null], [null, null]]);
   });
   it('leave only the cancellation fee of a cancelled contract', () => {
-    expect(autoFees(['yonsei', 'gachon'], false, true, prices).slice(0, 2)).toEqual([{ service: 0, exam: 0, cancel: 50000 }, { service: 0, exam: 0, cancel: null }]);
+    expect(autoFees(['yonsei', 'gachon'], [], false, true, prices).slice(0, 2)).toEqual([{ service: 0, exam: 0, cancel: 50000 }, { service: 0, exam: 0, cancel: null }]);
   });
   it('count what someone typed first, zero included', () => {
     const own = { OWN_SERVICE: '0', OWN_PAY_1_SUM: '200000', OWN_PAY_2_SUM: '-50000' };
@@ -36,7 +33,8 @@ describe('fees from the price list', () => {
 
 const names = new Map([[1, new Map([['11', 'Yonsei'], ['12', 'Gachon']])], [2, new Map([['717', 'Бакалавр']])]]);
 const portal = { fields: { 2: { ...Object.fromEntries(D.schools.map((c) => [c, { iblockId: 1 }])), [D.program]: { iblockId: 2 }, [D.topik]: { items: [{ id: '2775', value: '3' }] } } } } as unknown as LineCtx['portal'];
-const ctx: LineCtx = { portal, names, prices, rules: { free: [0, 50000], full: 300000, fullAgain: 150000, cancelled: 50000 } };
+const fees: ContractPrice[] = [{ id: 1, program: '*', schoolIds: [11], price: 300000 }, { id: 2, program: '717', schoolIds: [12], price: 0 }];
+const ctx: LineCtx = { portal, names, prices, fees, rules: FEE_RULES };
 const deal = (id: number, name: string, phone: string, extra: Partial<Row> = {}): Row => ({ key: `2:${id}`, entityTypeId: 2, id, dealId: id, title: name, stageId: 'C9:PREPAYMENT_INVOICE', categoryId: 9, assignedById: 5, updatedTime: '', createdTime: '2026-12-01', contactId: id,
   opportunity: 300000, currencyId: 'KRW', contact: { id, name, phone, email: '' }, values: { [D.schools[0]]: '11', [D.schools[1]]: '12', [D.program]: '717', [D.topik]: '2775' }, own: {}, canEdit: true, ...extra });
 
@@ -47,8 +45,8 @@ describe('a row per student and school', () => {
     expect([raw(a, 'OWN_SERVICE'), raw(a, 'TOTAL_DUE'), raw(b, 'OWN_SERVICE'), raw(b, 'TOTAL_DUE'), raw(a, 'OWN_LANG')]).toEqual(['300000', '380000|KRW', '0', '150000|KRW', 't3']);
     expect([ownCode(a, 'OWN_PAY_1_SUM'), ownCode(b, 'OWN_PAY_1_SUM'), ownCode(b, 'OWN_EXAM_FEE'), ownCode(b, 'OWN_CODE'), ownCode(b, 'SIGNED')]).toEqual(['OWN_PAY_1_SUM', 'OWN_S2_PAY_1_SUM', 'OWN_EXAM_FEE_2', 'OWN_CODE', 'OWN_SIGNED']);
   });
-  it('take the contract\'s amount when no school is in the list, and the stage as a cancellation', () => {
-    const none = { ...ctx, prices: new Map<string, SheetPrice>() };
+  it('take the contract\'s amount once it is made, whatever the prices say now, and the stage as a cancellation', () => {
+    const none = { ...ctx, prices: new Map<string, SheetPrice>(), fees: [] };
     expect(raw(withLines([deal(1, 'A', '')], none, false)[0], 'TOTAL_DUE')).toBe('300000|KRW');
     const [lost] = withLines([deal(1, 'A', '', { stageId: 'C9:LOSE' })], ctx, false);
     expect([raw(lost, 'CANCELLED'), raw(lost, 'TOTAL_DUE')]).toEqual(['Y', '50000|KRW']);

@@ -214,6 +214,11 @@ func decodeRows(et int, raw json.RawMessage) ([]row, error) {
 				delete(it, k)
 			}
 		}
+		if et == bitrix.SPALanguage {
+			if err := optionHome(et, it); err != nil {
+				return nil, fmt.Errorf("read %d: %w", r.id, err)
+			}
+		}
 		b, err := json.Marshal(it)
 		if err != nil {
 			return nil, err
@@ -222,6 +227,26 @@ func decodeRows(et int, raw json.RawMessage) ([]row, error) {
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// optionHome puts an option Bitrix24 keeps in another field where the dashboard has it (bitrix.OptionFromBitrix24).
+func optionHome(et int, it map[string]json.RawMessage) error {
+	vals := map[string]any{}
+	for _, k := range []string{bitrix.AgencyTypeD4, bitrix.AgencyNormalD4} {
+		if raw := it[k]; len(raw) > 0 {
+			var v any
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return err
+			}
+			vals[k] = v
+		}
+	}
+	had := fmt.Sprint(vals[bitrix.AgencyTypeD4])
+	bitrix.OptionFromBitrix24(et, vals)
+	if now := fmt.Sprint(vals[bitrix.AgencyTypeD4]); now != had {
+		it[bitrix.AgencyTypeD4] = json.RawMessage(now)
+	}
+	return nil
 }
 
 // withoutNUL drops escaped NUL characters: Postgres refuses them in jsonb, and one would block its whole batch.

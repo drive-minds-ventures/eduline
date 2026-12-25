@@ -111,6 +111,7 @@ var rules struct {
 		RecontactReason string            `json:"recontactReason"`
 		FeeDate         string            `json:"feeDate"`
 		Slots           []dealSlot        `json:"slots"`
+		SchoolLimit     map[string]int    `json:"schoolLimit"`
 		OnlineDone      string            `json:"onlineDone"`
 		MNDropped       string            `json:"mnDropped"`
 		MNDone          string            `json:"mnDone"`

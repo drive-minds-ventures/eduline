@@ -1,5 +1,5 @@
 // The Seoul team's sheet from its deals: what the team would have written in each cell when nobody typed it (fees from
-// the price list, the contract type, the language test), and one row per student and school for the payments tab.
+// the price lists, the contract type, the language test), and one row per student and school for the payments tab.
 import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { api } from './api';
@@ -7,11 +7,11 @@ import type { Row } from './lib';
 import { universityKey } from './university';
 import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
 import { AGENCY, CANCEL, CANCEL_ON, HOW_SIGNED, LANG, LINES, SLOTS, isOwn, lineCode } from '../shared/ownFields';
-import { FEE_RULES, autoFees, linesOf, type FeeRules, type SheetPrice } from '../shared/sheetMoney';
-import { D, isCancelledStage } from '../shared/sheetTabs';
+import { FEE_RULES, autoFees, linesOf, seoulFees, toContract, type ContractPrice, type FeeRules, type SheetPrice } from '../shared/sheetMoney';
+import { D, hasContract, isCancelledStage } from '../shared/sheetTabs';
 import type { Portal } from '../shared/portal';
 
-export interface PriceList { prices: SheetPrice[]; rules: FeeRules | null }
+export interface PriceList { prices: SheetPrice[]; fees: ContractPrice[]; rules: FeeRules }
 export const usePriceList = (on: boolean) => useQuery({ queryKey: ['sheet-prices'], enabled: on, staleTime: 5 * 60_000, queryFn: () => api.get<PriceList>('/api/sheet-prices') });
 
 const FEE_PAID = 'UF_CRM_1789181770267'; // Бүртгэлийн хураамж төлсөн өдөр
@@ -20,9 +20,9 @@ const one = (v: unknown) => String((Array.isArray(v) ? v[0] : v) ?? '');
 const blank = (v: string) => !v || v === '0';
 
 /** Everything the worked-out columns read, so the server sends it. */
-export const LINE_FIELDS = [...D.schools, ...D.schools.map((c) => OTHER_SCHOOL_NAME['2']?.[c]).filter((c): c is string => !!c), D.program, D.krType, D.topik, D.ielts, D.krAgency, FEE_PAID];
+export const LINE_FIELDS = [...D.schools, ...D.schools.map((c) => OTHER_SCHOOL_NAME['2']?.[c]).filter((c): c is string => !!c), D.program, D.krDiscount, D.krType, D.topik, D.ielts, D.krAgency, FEE_PAID];
 
-export interface LineCtx { portal?: Portal; names: Map<number, Map<string, string>>; prices: Map<string, SheetPrice>; rules: FeeRules }
+export interface LineCtx { portal?: Portal; names: Map<number, Map<string, string>>; prices: Map<string, SheetPrice>; fees: ContractPrice[]; rules: FeeRules }
 
 /** A deal's five schools by name, "" where none is chosen. */
 export function schoolsOf(r: Row, x: Pick<LineCtx, 'portal' | 'names'>): string[] {
@@ -51,11 +51,11 @@ export function autoValues(r: Row, x: LineCtx): { auto: Record<string, string>; 
   const programId = x.portal?.fields['2']?.[D.program]?.iblockId ?? 0;
   const grad = GRAD.test(x.names.get(programId)?.get(one(r.values?.[D.program])) || '');
   const cancelled = (r.own?.[CANCEL] || auto[CANCEL]) === 'all';
-  const keys = schools.map(universityKey);
-  const fees = autoFees(keys, grad, cancelled, x.prices, x.rules);
-  // A student none of whose schools is in the price list: the contract's amount is the fee, on the first line
   const amount = Number(r.opportunity) || 0;
-  if (!cancelled && amount > 0 && !keys.some((k) => k && x.prices.has(k))) fees[0] = { ...fees[0], service: amount };
+  let service = seoulFees(D.schools.map((c) => one(r.values?.[c])), one(r.values?.[D.program]), D.schools.map((c) => one(r.values?.[OTHER_SCHOOL_NAME['2']?.[c] ?? ''])), x.fees, x.rules, Number(one(r.values?.[D.krDiscount])) || 0);
+  // At 4.1 the contract is out for signing; from there on its amount is what the student agreed to
+  if (hasContract({ ...r, createdTime: r.createdTime, opportunity: amount, values: r.values || {} }) || (r.stageId === 'C9:EXECUTING' && amount > 0)) service = toContract(service, amount);
+  const fees = autoFees(schools.map(universityKey), service, grad, cancelled, x.prices, x.rules);
   LINES.forEach((n, i) => {
     const f = fees[i];
     if (f.service !== null) auto[lineCode('OWN_SERVICE', n)] = String(f.service);
@@ -91,7 +91,7 @@ export function useLines(portal: Portal | undefined, on: boolean) {
   const stamp = lists.map((q) => q.dataUpdatedAt).join();
   return useMemo((): LineCtx | null => (!on ? null : {
     portal, names: new Map(ids.map((id, i) => [id, new Map((lists[i].data || []).map((o) => [String(o.id), o.value.trim()]))])),
-    prices: new Map((list.data?.prices || []).map((p) => [p.key, p])), rules: list.data?.rules || FEE_RULES,
+    prices: new Map((list.data?.prices || []).map((p) => [p.key, p])), fees: list.data?.fees || [], rules: list.data?.rules || FEE_RULES,
   }), [on, portal, ids, stamp, list.data]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

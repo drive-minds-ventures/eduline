@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 )
 
@@ -126,6 +127,7 @@ func (s *Sync) changedThere(ctx context.Context, u *unsent, fields map[string]an
 			return nil, err
 		}
 		now = got.Item
+		bitrix.OptionFromBitrix24(u.et, now)
 	}
 	theirs := map[string]any{}
 	for k, want := range fields {

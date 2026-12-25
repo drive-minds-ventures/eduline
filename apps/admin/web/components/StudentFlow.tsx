@@ -6,6 +6,9 @@
 // Bitrix24 stays the source of truth: every button is a stage move or a field change through the API, and robots
 // still send the e-mails. What Bitrix24 has no field for (exam step, extra documents, admissions details, an unpaid
 // fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
+import { DiscountBand } from './Discount';
+import { ChangeSchoolButton, FeeCredit, NewContractButton, OtherContract, feeLeft } from './ChangeSchool';
+import { useSwapText } from '../swapText';
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
 import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
@@ -41,6 +44,7 @@ import {
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
+import { DeferDialog, FEE_STAGES, FeeBadge, FeeSaid } from './FeeStatus';
 import { RegistrationInfo, dateTimeInput } from './RegistrationInfo';
 import { canConfirmFeeOn as mayConfirmFee, isManager, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
@@ -53,9 +57,10 @@ interface Extras {
   exam?: { fromStage?: string };
   materials?: Record<string, boolean>;
   admissions?: Record<string, string> & { _by?: string; _at?: string };
-  fee?: { deferred?: boolean; note?: string; due?: string | null; since?: string; amount?: number; paidAt?: string; paidBy?: string };
+  fee?: { deferred?: boolean; note?: string; due?: string | null; since?: string; amount?: number; paidAt?: string; paidBy?: string; saidAt?: string; saidBy?: string; credit?: number };
   later?: { reason?: string; date?: string | null; revivedAt?: string };
-  replan?: { kind?: 'swap' | 'cancel' | 'reapply'; reason?: string; at?: string };
+  replan?: { kind?: 'swap' | 'cancel' | 'reapply'; reason?: string; at?: string; from?: number };
+  next?: { deal: number; at?: string }; // the separate deal this student applied again under
 }
 interface SchoolPrefs { steps: StepPrefs; custom: boolean; materials: CustomMaterial[]; by: string | null; at: string | null }
 
@@ -303,6 +308,7 @@ function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, t
 function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<typeof dealPhase>; ex?: Extras }) {
   const ft = useFT();
   const fin = useFin();
+  const sw = useSwapText();
   const { t, lang } = useT();
   const portal = usePortal().data;
   const toast = useToast();
@@ -325,6 +331,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const declined = !!r.values[F.CONFIRM_STATUS] && String(r.values[F.CONFIRM_STATUS]) === enumId(portal, 2, F.CONFIRM_STATUS, /цуцал/i);
   const confirmedAt = String(r.values[F.CONFIRMED_AT] || '').slice(0, 10);
   const amount = Number(r.values[F.AMOUNT]) || 0;
+  const { due, back } = feeLeft(amount, ex?.fee?.credit);
   const canConfirmFee = mayConfirmFee(me.persona, r);
   const email = r.contact?.emails[0];
   // Signed in the app counts as confirmed (backend: crm/confirm_signed.go); the stage follows on its own a little later.
@@ -350,9 +357,11 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
     action = (
       <div className="scard-cta">
         {declined && <Callout tone="danger" title={ft.declined}>{ft.declinedHint}</Callout>}
+        <OtherContract from={ex?.replan?.from} />
         {ex?.replan?.kind && ex.replan.kind !== 'cancel' && (
           <Callout tone="info" icon={<Shuffle size={18} />} title={`${ft.replanned[ex.replan.kind]} · ${ex.replan.at || ''}`}>{ex.replan.reason || ft.appliedAgain}</Callout>
         )}
+        <DiscountBand r={r} />
         <ContractInfo id={r.id} state={info} />
         <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => { setAskedAt(r.stageId); setAsk('send'); }}><Send size={16} /> {ft.sendContract}</button>
         <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
@@ -380,6 +389,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
               { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() }))}><FlaskConical size={14} /> {ft.demoConfirm}</button>
           )}
           {onPaper}
+          <ChangeSchoolButton r={r} />
         </div>
       </div>
     );
@@ -389,9 +399,12 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         <div className="sflow-status-line"><CircleCheck size={18} className="text-success" /><b>{confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</b></div>
         <div className="sflow-status-line"><Wallet size={18} /><div><b>{ft.waitFee}</b> · <span className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</span>
           {!canConfirmFee && <p className="muted small">{ft.feeOnlyAccounting}</p>}</div></div>
+        <FeeCredit total={amount} credit={ex?.fee?.credit} />
+        {!back && <FeeSaid r={r} me={me} fee={ex?.fee} />}
         <div className="sflow-links">
-          {canConfirmFee && <button className="btn btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={15} /> {ft.confirmFee}</button>}
-          {r.canEdit && me.persona.role !== 'accountant' && <button className="btn btn-ghost" disabled={busy} onClick={() => setAsk('defer')}>{ft.continueUnpaid} <ArrowRight size={14} /></button>}
+          {canConfirmFee && <button className="btn btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={15} /> {back ? sw.given : ft.confirmFee}</button>}
+          {r.canEdit && !back && me.persona.role !== 'accountant' && <button className="btn btn-ghost" disabled={busy} onClick={() => setAsk('defer')}>{ft.continueUnpaid} <ArrowRight size={14} /></button>}
+          <ChangeSchoolButton r={r} />
         </div>
       </div>
     );
@@ -400,11 +413,12 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       <Callout tone="danger" icon={<Wallet size={18} />} title={ft.unpaid}
         action={canConfirmFee && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => setAsk('paid')}><Check size={14} /> {ft.markPaid}</button>}>
         {ft.unpaidSince(ex.fee.since || '', ex.fee.due)}{ex.fee.note ? ` · ${ex.fee.note}` : ''}
+        <FeeSaid r={r} me={me} fee={ex.fee} />
       </Callout>
     ) : null;
   }
   const status = phase === 'waitStudent' ? (waitingLine ? <Badge tone="warning"><Clock size={12} /> {ft.waitStudent}</Badge> : <Badge tone="success"><Check size={12} /> {ft.confirmed}</Badge>)
-    : phase === 'waitFee' ? <Badge tone="warning"><Wallet size={12} /> {ft.waitFee}</Badge>
+    : phase === 'waitFee' ? (ex?.fee?.saidAt ? <FeeBadge fee={ex.fee} /> : <Badge tone="warning"><Wallet size={12} /> {ft.waitFee}</Badge>)
       : phase === 'done' ? (ex?.fee?.deferred ? <Badge tone="danger">{ft.unpaid}</Badge> : <Badge tone="success"><Check size={12} /> {confirmed && confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</Badge>)
         : undefined;
   return (
@@ -412,7 +426,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       <StageCard n={2} title={ft.contractCard} state={state} status={status} open={open} onToggle={() => setOpen(!open)}
         action={phase === 'waitStudent' || !ex?.appContract ? action : <>{action}<SignedInApp r={r} /></>}>
         {layout.slots.size > 0 && <Choices r={r} slots={layout.slots} intake={layout.intake} />}
-        <FieldRows r={r} codes={extra} />
+        <FieldRows r={r} codes={extra.filter((c) => c !== F.DISCOUNT || phase !== 'contract')} />
         {phase !== 'contract' && phase !== 'start' && phase !== 'consult' && (
           <FieldRows r={r} codes={[F.CONFIRM_STATUS, F.CONFIRMED_AT, F.FEE_DATE].filter((c) => c in r.values && !isEmpty(r.values[c], typeOf(c)))} />
         )}
@@ -434,19 +448,21 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         </Confirm>
       )}
       {ask === 'paid' && (
-        <Confirm title={ft.confirmFee} okLabel={ft.confirmFee} busy={busy} onCancel={() => setAsk(null)}
+        <Confirm title={back ? sw.given : ft.confirmFee} okLabel={back ? sw.given : ft.confirmFee} busy={busy} onCancel={() => setAsk(null)}
           onOk={() => run(async () => {
             const res = await api.post<{ emailSent: boolean | null }>(`/api/flow/deal/${r.id}/fee-paid`, {
-              date: today(), amount: pay.amount === '' ? amount : Number(pay.amount), method: pay.method, reference: pay.reference,
+              date: today(), amount: pay.amount === '' ? due : Number(pay.amount), method: pay.method, reference: pay.reference,
             });
             if (res.emailSent === false) toast(ft.emailNotSent, 'error');
           }, ft.feePaidOn(today()))}>
           <div className="stack">
             <p>{ft.feeAmount}: <b className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</b></p>
-            {amount > 0 && (
+            <FeeCredit total={amount} credit={ex?.fee?.credit} />
+            {back > 0 && <p>{sw.giveAsk}</p>}
+            {due + back > 0 && (
               <div className="form-grid">
-                <label className="form-row"><span className="form-label">{ft.feeReceived}</span>
-                  <input type="number" min={0} value={pay.amount === '' ? String(amount) : pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
+                {!back && <label className="form-row"><span className="form-label">{ft.feeReceived}</span>
+                  <input type="number" min={0} value={pay.amount === '' ? String(due) : pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>}
                 <label className="form-row"><span className="form-label">{fin.payMethod}</span>
                   <select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
                     {PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{fin.pm[m]}</option>)}</select></label>
@@ -454,38 +470,21 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
                   <input value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></label>
               </div>
             )}
-            {amount > 0 && <p className="muted small">{fin.payMethodHint}</p>}
+            {due > 0 && <p className="muted small">{fin.payMethodHint}</p>}
           </div>
         </Confirm>
       )}
-      {ask === 'defer' && <DeferModal busy={busy} onCancel={() => setAsk(null)} onOk={(note, due) => run(() => api.post(`/api/flow/deal/${r.id}/defer-fee`, { note, due }), ft.unpaid)} />}
+      {ask === 'defer' && <DeferDialog id={r.id} onClose={() => setAsk(null)} onDone={() => { refresh(); invalidate(['extras', 2, r.id]); }} />}
     </>
-  );
-}
-
-function DeferModal({ onOk, onCancel, busy }: { onOk: (note: string, due: string) => void; onCancel: () => void; busy: boolean }) {
-  const ft = useFT();
-  const { t } = useT();
-  const [note, setNote] = useState('');
-  const [due, setDue] = useState('');
-  return (
-    <Modal title={ft.continueUnpaidTitle} onClose={onCancel} size="md"
-      footer={<><button className="btn" onClick={onCancel}>{t.cancel}</button><button className="btn btn-primary" disabled={busy || !note.trim()} onClick={() => onOk(note, due)}>{ft.continueBtn}</button></>}>
-      <div className="stack">
-        <p>{ft.continueUnpaidHint}</p>
-        <label className="form-row"><span className="form-label">{ft.agreement}</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus /></label>
-        <label className="form-row"><span className="form-label">{ft.payBy}</span><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        <Callout tone="warning" icon={<TriangleAlert size={18} />}>{ft.continueUnpaidWarn}</Callout>
-      </div>
-    </Modal>
   );
 }
 
 /** A red "unpaid" tag for the record header, on the deal and on its university items. */
 export function UnpaidTag({ dealId, stageId }: { dealId?: number; stageId?: string }) {
   const ft = useFT();
-  const ex = useExtras(2, stageId === KR.WON ? dealId : undefined).data;
-  if (stageId !== KR.WON || !ex?.fee?.deferred) return null;
+  const confirmed = Object.values(FEE_STAGES).some((x) => x.won === stageId);
+  const ex = useExtras(2, confirmed ? dealId : undefined).data;
+  if (!confirmed || !ex?.fee?.deferred) return null;
   return <Badge tone="danger" title={ex.fee.note}><Wallet size={12} /> {ft.unpaid}</Badge>;
 }
 
@@ -507,20 +506,12 @@ function KrSpaSection({ r, me, ex }: { r: Rec; me: Me; ex?: Extras }) {
   const others = kids.filter((k) => k.categoryId !== KR_SPA.KR && k.categoryId !== KR_SPA.MN);
   const [plan, setPlan] = useState(false);
   const [notNow, setNotNow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
   const refresh = useRefresh(r);
   const invalidate = useInvalidate();
-  const decision = r.stageId === KR.WON ? needsDecision(kids) : null;
+  const decision = r.stageId === KR.WON && !ex?.next ? needsDecision(kids) : null;
   // Plans can change once the contract is confirmed and while some school is still going
   const canReplan = r.canEdit && r.stageId === KR.WON && !decision && kids.some((k) => k.categoryId === KR_SPA.KR && isOpen27(k.stageId));
   if (dealPhase(r.stageId) !== 'done' && !kids.length) return null;
-  const applyAgain = async () => {
-    setBusy(true);
-    try { await api.post(`/api/flow/deal/${r.id}/reapply`, {}); toast(ft.appliedAgain); refresh(); invalidate(['extras', 2, r.id], ['kr-followups']); }
-    catch (e) { toast(errText(e), 'error'); }
-    setBusy(false);
-  };
   return (
     <section className="spa-section">
       <header className="spa-head">
@@ -529,14 +520,16 @@ function KrSpaSection({ r, me, ex }: { r: Rec; me: Me; ex?: Extras }) {
           <Segmented size="sm" value={String(view)} onChange={(v) => setPref(Number(v))}
             options={cats.map((c) => ({ value: String(c), label: c === KR_SPA.KR ? ft.krView : ft.mnView, title: c === KR_SPA.KR ? ft.krViewHint : ft.mnViewHint }))} />
         )}
-        {canReplan && <button className="btn btn-sm btn-ghost spa-replan" onClick={() => setPlan(true)}><Split size={15} /> {ft.planChanged}</button>}
+        {r.stageId === KR.WON && !decision && !ex?.next && <span className="spa-replan"><ChangeSchoolButton r={r} /></span>}
+        {canReplan && <button className="btn btn-sm btn-ghost" onClick={() => setPlan(true)}><Split size={15} /> {ft.planChanged}</button>}
       </header>
+      <OtherContract next={ex?.next?.deal} />
       {decision && (
         <Callout tone="warning" icon={<Split size={18} />} title={ft.decisionTitle[decision]}
           action={r.canEdit && (
             <div className="row-actions">
-              <button className="btn btn-sm" disabled={busy} onClick={() => setNotNow(true)}><PhoneForwarded size={14} /> {ft.notThisSeason}</button>
-              <button className="btn btn-sm btn-primary" disabled={busy} onClick={applyAgain} title={ft.applyAgainHint}><RotateCcw size={14} /> {ft.applyAgain}</button>
+              <button className="btn btn-sm" onClick={() => setNotNow(true)}><PhoneForwarded size={14} /> {ft.notThisSeason}</button>
+              <NewContractButton r={r} />
             </div>
           )}>
           {ft.decisionHint}
@@ -562,7 +555,7 @@ function KrSpaSection({ r, me, ex }: { r: Rec; me: Me; ex?: Extras }) {
 }
 
 // ---------------------------------------------------------------- when plans change
-type PlanKind = 'swap' | 'cancel' | 'decline';
+type PlanKind = 'cancel' | 'decline';
 
 /** "Plans changed": pick what happened, then one short form. Schools whose online application was submitted are
  *  shown locked; the worker checks the same rule. */
@@ -586,7 +579,6 @@ function PlanModal({ r, kids, onClose, onDone }: { r: Rec; kids: Kid[]; onClose:
   const locked = rows.filter((x) => (x.open || x.k.stageId === ITEM.CHOSEN) && !x.free);
   const offers = kr.filter((k) => k.stageId === ITEM.PASSED);
   const [kind, setKind] = useState<PlanKind | null>(null);
-  const [pick, setPick] = useState<number[]>([]);
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<'stop' | 'later'>('stop');
   const [busy, setBusy] = useState(false);
@@ -594,10 +586,7 @@ function PlanModal({ r, kids, onClose, onDone }: { r: Rec; kids: Kid[]; onClose:
   const submit = async () => {
     setBusy(true);
     try {
-      if (kind === 'swap') {
-        const res = await api.post<{ unmatched: string[] }>(`/api/flow/deal/${r.id}/swap`, { items: pick, reason });
-        toast(res.unmatched?.length ? ft.swapUnmatched(res.unmatched.join(', ')) : ft.swapped, res.unmatched?.length ? 'error' : undefined);
-      } else if (kind === 'cancel') {
+      if (kind === 'cancel') {
         await api.post(`/api/flow/deal/${r.id}/cancel`, { reason, outcome: 'failed' }); toast(ft.cancelled);
       } else if (kind === 'decline') {
         await api.post(`/api/flow/deal/${r.id}/decline-offers`, { reason }); toast(ft.declined2);
@@ -606,31 +595,22 @@ function PlanModal({ r, kids, onClose, onDone }: { r: Rec; kids: Kid[]; onClose:
     } catch (e) { toast(errText(e), 'error'); setBusy(false); }
   };
 
-  const school = (x: (typeof rows)[number]) => (
-    <span className="plan-school">
-      {x.rec ? <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={x.rec.values[SCHOOL_FIELD]} /> : `#${x.k.id}`}
-      {x.rec && !isEmpty(x.rec.values[OTHER_NAME]) && <> · {String(x.rec.values[OTHER_NAME])}</>}
-      <span className="muted small"> · {stageInfo(portal, x.k.stageId).name}</span>
-    </span>
-  );
-
   if (kind === 'cancel' && outcome === 'later') {
     return <LaterModal r={r} title={ft.planCancel} path="cancel" extra={{ outcome: 'later' }} initial={{ reason, date: plusMonths(3) }} onClose={onClose} onDone={onDone} />;
   }
 
   const choices: { k: PlanKind; icon: ReactNode; title: string; hint: string; off?: string }[] = [
-    { k: 'swap', icon: <Shuffle size={20} />, title: ft.planSwap, hint: ft.planSwapHint, off: rows.some((x) => x.free) ? undefined : ft.lockedHint },
     { k: 'cancel', icon: <Ban size={20} />, title: ft.planCancel, hint: ft.planCancelHint, off: locked.length ? ft.cancelBlocked(locked.length) : undefined },
     ...(offers.length ? [{ k: 'decline' as PlanKind, icon: <ThumbsDown size={20} />, title: ft.planDecline, hint: ft.planDeclineHint }] : []),
   ];
-  const ok = kind === 'swap' ? pick.length > 0 && !!reason.trim() : !!reason.trim();
+  const ok = !!reason.trim();
   return (
     <Modal title={kind ? choices.find((c) => c.k === kind)?.title : ft.planTitle} onClose={onClose} size="md"
       footer={kind ? <>
         <button className="btn" onClick={() => setKind(null)}><ArrowLeft size={15} /> {ft.back}</button>
         <span className="spacer" />
         <button className={`btn ${kind === 'cancel' ? 'btn-danger' : 'btn-primary'}`} disabled={busy || !ok} onClick={submit}>
-          {kind === 'swap' ? ft.swapBtn(pick.length) : kind === 'cancel' ? ft.planCancel : ft.planDecline}
+          {kind === 'cancel' ? ft.planCancel : ft.planDecline}
         </button>
       </> : <button className="btn" onClick={onClose}>{t.cancel}</button>}>
       {loading ? <Skeleton lines={3} /> : !kind ? (
@@ -645,24 +625,6 @@ function PlanModal({ r, kids, onClose, onDone }: { r: Rec; kids: Kid[]; onClose:
         </div>
       ) : (
         <div className="stack">
-          {kind === 'swap' && (
-            <>
-              <span className="form-label">{ft.swapPick}</span>
-              <ul className="checklist">
-                {rows.filter((x) => x.open).map((x) => (
-                  <li key={x.k.id}>
-                    <button className={`check-item ${pick.includes(x.k.id) ? 'checked' : ''}`} disabled={!x.free} aria-pressed={pick.includes(x.k.id)}
-                      title={x.free ? undefined : ft.lockedHint}
-                      onClick={() => setPick(pick.includes(x.k.id) ? pick.filter((y) => y !== x.k.id) : [...pick, x.k.id])}>
-                      <span className="check-box">{x.free ? pick.includes(x.k.id) && <Check size={13} strokeWidth={3} /> : <Lock size={12} />}</span>
-                      {school(x)}{!x.free && <span className="badge badge-neutral">{ft.locked}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="muted small">{ft.swapAfter}</p>
-            </>
-          )}
           {kind === 'cancel' && (
             <>
               <div className="form-row"><span className="form-label">{ft.cancelOutcome}</span>
