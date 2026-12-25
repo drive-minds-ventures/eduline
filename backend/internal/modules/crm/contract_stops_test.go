@@ -120,7 +120,7 @@ func TestContractWaitsForSchoolsAndVisa(t *testing.T) {
 	const contract = "C7:PREPAYMENT_INVOICE"
 	e := openStops(t, 7, "C7:UC_5TDJ46", contract)
 	e.Exec(t, `insert into app.student_school_choices (student_id, rank, school_id) select $1, 1, id from app.schools where name = 'Yonsei University'`, e.sid)
-	decode[map[string]any](t, e.do(t, "PATCH", e.record, e.admin, map[string]any{"fields": map[string]any{"UF_CRM_1779949846": "161"}}), 200)
+	decode[map[string]any](t, e.do(t, "PATCH", e.record, e.admin, map[string]any{"fields": map[string]any{"UF_CRM_1779949846": "157"}}), 200)
 	info := e.info(t)
 	if got := info.codes(); !slices.Equal(got, []string{"choices_pending", "visa_risk"}) || !slices.Contains(info.Stops[0].About, "Yonsei University") {
 		t.Fatalf("stops: %+v", info.Stops)
@@ -153,6 +153,42 @@ func TestContractWaitsForSchoolsAndVisa(t *testing.T) {
 	if err := e.Pool.QueryRow(t.Context(), `select exists (select 1 from app.audit_log where target = $1 and data->>'reason' = 'Parents have left Korea')`,
 		fmt.Sprintf("crm:2:%d", e.deal)).Scan(&logged); err != nil || !logged {
 		t.Fatalf("the manager's reason isn't in the change log: %v", err)
+	}
+}
+
+// Nobody registers a student whose parent stays in Korea illegally or asked for a G-1 visa: not a manager, not an
+// administrator, with a reason and force or without. Correcting a wrong answer opens it again.
+func TestNeverRegistered(t *testing.T) {
+	for _, c := range []struct {
+		cat                       int
+		from, open, contract, won string
+	}{{5, "C5:UC_8O3XVR", "C5:UC_ACIQ3T", "C5:PREPARATION", "C5:WON"}, {7, "C7:PREPARATION", "C7:UC_5TDJ46", "C7:PREPAYMENT_INVOICE", "C7:WON"}} {
+		e := openStops(t, c.cat, c.from, c.contract)
+		for _, bad := range []struct{ code, option, fixed string }{{"UF_CRM_1779949846", "161", "159"}, {"UF_CRM_1792212830688", "2637", "2639"}} {
+			set := func(v string) {
+				decode[map[string]any](t, e.do(t, "PATCH", e.record, e.admin, map[string]any{"fields": map[string]any{bad.code: v}}), 200)
+			}
+			set(bad.option)
+			if got := e.info(t).codes(); !slices.Contains(got, "never_register") {
+				t.Fatalf("the card doesn't say why: %v", got)
+			}
+			for _, stage := range []string{c.open, c.contract, c.won} {
+				w := e.do(t, "POST", e.record+"/stage", e.admin, map[string]any{"stageId": stage, "reason": "they are friends", "force": true})
+				out := decode[struct {
+					Error struct {
+						Code     string
+						Override bool
+					}
+				}](t, w, 409)
+				if out.Error.Code != "never_register" || out.Error.Override {
+					t.Fatalf("%s to %s: %+v", bad.code, stage, out)
+				}
+			}
+			set(bad.fixed)
+		}
+		if got := e.info(t).codes(); slices.Contains(got, "never_register") {
+			t.Fatalf("a corrected answer still stops it: %v", got)
+		}
 	}
 }
 

@@ -654,7 +654,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
                 : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
-              {manager && !onlyRobot && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
+              {manager && !onlyRobot && !contract.never && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
             </div>
           </div>
         )}
@@ -755,7 +755,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
             {stillMissing.length + (contract.left ?? 0) > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length + (contract.left ?? 0))}</span>}
-            {manager && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
+            {manager && !contract.never && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
           </div>
         </>
       )}

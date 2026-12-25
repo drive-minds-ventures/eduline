@@ -8914,7 +8914,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
+                /** @description stage_changed: the record is not at fromStageId any more, with stageId, where it is now. Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers, visa_risk (a manager passes it with a reason) or never_register (a parent stays in Korea illegally or asked for a G-1 visa: nobody passes it; also into stage 3) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10741,6 +10741,8 @@ export interface paths {
                         note: string;
                         /** Format: date */
                         due?: string;
+                        /** @description A manager goes past a refused check (missing_fields); the note is the reason */
+                        force?: boolean;
                     };
                 };
             };
@@ -10779,6 +10781,107 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/deal/{id}/fee-said": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The consultant says the student paid (a student without the app), or takes it back; accounting takes it back when the money isn't there, and the consultant gets a to-do. It confirms nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        said: boolean;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bad_stage: this deal isn't waiting for its fee */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The students who went ahead before paying, whom this person may open; oldest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -25576,7 +25679,7 @@ export interface components {
             /** @description What stops the contract although every detail is filled in */
             stops: {
                 /** @enum {string} */
-                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk";
+                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk" | "never_register";
                 /** @description The schools, questions or answers it is about */
                 about: string[];
             }[];
@@ -25703,7 +25806,7 @@ export interface components {
             signedDocumentUrl?: string;
             /** @description Linked mock checkout reference */
             invoiceRef?: string;
-            /** @description True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then */
+            /** @description True once everyone has signed: the contract is valid, paid or not. Left out until then */
             confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
         };
@@ -26474,6 +26577,7 @@ export interface components {
             contractCode?: string;
             /** @description Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made */
             contractDocNo?: string;
+            fee?: components["schemas"]["DealFee"];
             values?: {
                 [key: string]: unknown;
             };
@@ -26952,6 +27056,23 @@ export interface components {
             general: {
                 [key: string]: string;
             };
+        };
+        /** @description A deal that waits for its registration fee, or went ahead before it was paid. Missing when nobody said anything yet */
+        DealFee: {
+            /**
+             * Format: date-time
+             * @description The student, or the consultant for them, says the money is sent. Accounting still has to find it
+             */
+            saidAt?: string;
+            /** @description The member of staff who said it; missing when the student did in the app */
+            saidBy?: string;
+            /** @description Went ahead before paying */
+            deferred?: boolean;
+            /** Format: date */
+            due?: string;
+            note?: string;
+            /** @description Paid under the contract this one replaces */
+            credit?: number;
         };
         PriceTable: {
             categoryId: number;

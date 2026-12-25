@@ -29,6 +29,7 @@ const (
 	stopCorrection = "form_correction" // the student was asked to correct the contract form
 	stopTwoNumbers = "two_numbers"     // the anket has another register or passport number than the contract
 	stopVisaRisk   = "visa_risk"       // a stay or visa answer Bitrix24's own trigger stops at; a manager can go on
+	stopNever      = "never_register"  // a parent stays in Korea illegally or asked for a G-1 visa: nobody can go on
 )
 
 var contractStopText = map[string]string{
@@ -37,6 +38,8 @@ var contractStopText = map[string]string{
 	stopCorrection: "Сурагчаас засвар хүссэн. Хариуг хүлээх эсвэл мэдээллийг өөрөө засаж хадгална уу",
 	stopTwoNumbers: "Анкет болон гэрээний дугаар зөрж байна. Зөв дугаарыг гэрээний мэдээлэлд бичиж хадгална уу",
 	stopVisaRisk:   "Визний эрсдэлтэй хариулт байна. Менежер шалтгаан бичиж зөвшөөрнө",
+	stopNever: "Энэ сурагчийг бүртгэх боломжгүй. Эцэг эх нь Солонгост хууль бусаар оршин сууж байгаа, эсвэл G-1 виз хүссэн " +
+		"сурагчийг бүртгэдэггүй бөгөөд менежер ч зөвшөөрөх боломжгүй. Хариулт буруу бол эхлээд засна уу",
 }
 
 func (s contractStop) text() string {
@@ -53,10 +56,33 @@ func (s contractStop) err() error {
 
 // contractRisks: the deal's stay and visa answers that need a manager's yes, as "question: answer".
 func contractRisks(p *Portal, deal item) []string {
+	return answersIn(p, deal, func(f contractField) []string { return f.Risk })
+}
+
+// neverRegistered: the answers that rule the student out. The company registers nobody whose parent stays in Korea
+// illegally or asked for a G-1 visa, and no manager or administrator can decide otherwise.
+func neverRegistered(p *Portal, deal item) []string {
+	return answersIn(p, deal, func(f contractField) []string { return f.Never })
+}
+
+// registrationOpens: stage 3, "can be registered", of the pipelines that ask about the parents.
+var registrationOpens = map[int]string{5: "C5:UC_ACIQ3T", 7: "C7:UC_5TDJ46"}
+
+// registers: a move of a deal without a contract yet to "can be registered" or past it.
+func registers(p *Portal, et int, it item, contractID, stageID string) bool {
+	cat := int(num(it["categoryId"]))
+	if et != 2 || registrationOpens[cat] == "" || !contractAhead(p, cat, contractID, str(it["stageId"])) {
+		return false
+	}
+	to, open := p.PipelineOf(2, cat).stage(stageID), p.PipelineOf(2, cat).stage(registrationOpens[cat])
+	return to != nil && open != nil && to.Semantics != "failure" && to.Sort >= open.Sort
+}
+
+func answersIn(p *Portal, deal item, of func(contractField) []string) []string {
 	var out []string
 	for _, f := range contractFieldsOf(int(num(deal["categoryId"]))) {
 		id := jsString(first(deal[f.Code]))
-		if f.Code == "" || !slices.Contains(f.Risk, id) {
+		if f.Code == "" || !slices.Contains(of(f), id) {
 			continue
 		}
 		answer := id
@@ -115,6 +141,9 @@ func (m *Module) contractStops(ctx context.Context, p *Portal, deal item) ([]con
 			out = append(out, contractStop{stopTwoNumbers, differ})
 		}
 	}
+	if never := neverRegistered(p, deal); len(never) > 0 {
+		out = append(out, contractStop{stopNever, never})
+	}
 	if risks := contractRisks(p, deal); len(risks) > 0 {
 		out = append(out, contractStop{stopVisaRisk, risks})
 	}
@@ -161,6 +190,8 @@ func (m *Module) checkContractStops(ctx context.Context, p *Portal, deal item, p
 	var passed []string
 	for _, s := range stops {
 		switch {
+		case s.Code == stopNever:
+			return "", nil, s.err()
 		case s.Code == stopVisaRisk && IsManager(persona) && strings.TrimSpace(o.reason) != "":
 			why = strings.TrimSpace(o.reason)
 		case o.overrides(persona):

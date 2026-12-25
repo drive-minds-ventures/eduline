@@ -265,7 +265,7 @@ func (m *Module) dummy(ctx context.Context, d *FieldDef) any {
 		return one("1|MNT")
 	case "enumeration":
 		if len(d.Items) > 0 {
-			return one(d.Items[0].ID)
+			return one(safeOption(d))
 		}
 	case "employee":
 		if b := actualFrom(ctx).BitrixUserID; b != nil {
@@ -347,4 +347,14 @@ func (m *Module) removeTest(ctx context.Context, x testRecord, removed *int) err
 	}
 	*removed++
 	return nil
+}
+
+// safeOption: the first option that doesn't rule the test student out (neverRegistered). Option ids are unique in the portal.
+func safeOption(d *FieldDef) string {
+	for _, o := range d.Items {
+		if !slices.ContainsFunc(contractFields, func(f contractField) bool { return slices.Contains(f.Never, o.ID) }) {
+			return o.ID
+		}
+	}
+	return d.Items[0].ID
 }

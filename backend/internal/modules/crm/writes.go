@@ -362,6 +362,12 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 				return nil, err
 			}
 		}
+		// Before anything a manager may pass: nobody registers this student.
+		if registers(portal, et, it, contract, stageID) {
+			if never := neverRegistered(portal, after); len(never) > 0 {
+				return nil, contractStop{stopNever, never}.err()
+			}
+		}
 		missing := stageGaps(portal, et, it, after, contract, stageID)
 		isOther := m.otherChecker(ctx, portal, []int{et})
 		for _, code := range otherNamesMissing(et, after, isOther) {
@@ -402,8 +408,8 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 			passed = append(passed, over...)
 		}
-		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
-		// in Korea illegally). A manager can still decide to.
+		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed when the parents stayed
+		// illegally in the past). A manager can still decide to.
 		if persona.Role == RoleStaff && len(guardsBroken(entryRule(portal, et, stageID, str(it["stageId"])), after)) > 0 {
 			return nil, httpx.NewError(http.StatusForbidden, "not_eligible", "Bitrix24 would not move this student to that stage. Ask your manager.")
 		}

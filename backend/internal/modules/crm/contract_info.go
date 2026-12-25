@@ -41,6 +41,7 @@ type contractField struct {
 	Format     string
 	Optional   []int    // pipelines whose contract doesn't print it: the student may leave it out, staff aren't asked
 	Risk       []string // answers a contract needs a manager's yes for (option ids, contractRisks)
+	Never      []string // answers that rule the student out, whoever asks (neverRegistered)
 }
 
 // Register and passport numbers use the admissions keys, so the form keeps them sealed (sealed_answers.go).
@@ -58,8 +59,8 @@ var contractFields = []contractField{
 	{Key: "parentPhone2", Label: "Эцэг эх, асран хамгаалагчийн утас 2", Cats: []int{5, 7}, Format: "phone"},
 	{Key: "parentFacebook", Label: "Эцэг эх, асран хамгаалагчийн Facebook", Cats: []int{5, 7}},
 	{Key: "visaApplied", Label: "Солонгосын виз мэдүүлж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779887855", Risk: []string{"2633"}},
-	{Key: "parentsIllegal", Label: "Эцэг эх Солонгост хууль бусаар оршин сууж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779949846", Risk: []string{"157", "161"}},
-	{Key: "parentsG1", Label: "Эцэг эх Солонгосын G1 виз хүсэж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1792212830688", Risk: []string{"2637"}},
+	{Key: "parentsIllegal", Label: "Эцэг эх Солонгост хууль бусаар оршин сууж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1779949846", Risk: []string{"157"}, Never: []string{"161"}},
+	{Key: "parentsG1", Label: "Эцэг эх Солонгосын G1 виз хүсэж байсан эсэх", Cats: []int{5, 7}, Code: "UF_CRM_1792212830688", Never: []string{"2637"}},
 	{Key: "langCentre", Label: "Сурч байгаа/байсан сургалтын төв", Cats: []int{5, 7}, Code: "UF_CRM_1779950008"},
 }
 

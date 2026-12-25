@@ -76,7 +76,9 @@ func TestAgencyPrices(t *testing.T) {
 	if res := e.do(t, "PATCH", path, admin, map[string]any{"amount": -1}); res.Code != 400 {
 		t.Fatalf("below zero: %d", res.Code)
 	}
-	t.Cleanup(func() { e.do(t, "PATCH", path, admin, map[string]any{"name": before[1713].Name, "amount": before[1713].Amount}) })
+	t.Cleanup(func() {
+		e.do(t, "PATCH", path, admin, map[string]any{"name": before[1713].Name, "amount": before[1713].Amount})
+	})
 	if res := e.do(t, "PATCH", path, admin, map[string]any{"name": "Академийн суралцагч - 825,000₮", "amount": 800000}); res.Code != 200 {
 		t.Fatalf("an admin: %d %s", res.Code, res.Body)
 	}
