@@ -208,7 +208,13 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return res, err
 	}
 	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		return CloseSignedTodos(ctx, tx, id, stageID, time.Now(), actualFrom(ctx).Email)
+		// Compare with staff_todos.created_at on the same database clock. External
+		// CRM events still use their original move time to protect newer signatures.
+		var moved time.Time
+		if err := tx.QueryRow(ctx, "select now()").Scan(&moved); err != nil {
+			return err
+		}
+		return CloseSignedTodos(ctx, tx, id, stageID, moved, actualFrom(ctx).Email)
 	}); err != nil {
 		logWarn(ctx, "crm: signed-contract to-do not closed", err) // the move is made; Bitrix24's event closes it
 	}

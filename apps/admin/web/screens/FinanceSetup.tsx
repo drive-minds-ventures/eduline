@@ -41,19 +41,25 @@ export function PeopleTab({ me }: { me: FinMe }) {
   const [adding, setAdding] = useState(false);
   const s = useSave();
   const [showOld, setShowOld] = useState(false);
-  const list = (emps.data || []).filter((e) => showOld || e.active);
+  const { lang } = useT();
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const list = (emps.data || []).filter(e => (showOld || e.active) &&
+    [e.name, e.position].join(' ').toLowerCase().includes(needle));
+  const lookup = f.pName + ' · ' + f.pPosition;
   return (
     <div className="stack">
       <div className="row-actions">
         <BranchPicker me={me} branch={branch} setBranch={setBranch} />
-        <label className="check small"><input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />{f.pActive} ✕</label>
+        <input type="search" aria-label={lookup} placeholder={lookup} value={search} onChange={e => setSearch(e.target.value)} />
+        <label className="check small"><input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />{{ mn: 'Идэвхгүй ажилтныг харуулах', en: 'Include inactive', ko: '비활성 직원 포함' }[lang]}</label>
         <span className="grow" />
         {books && <button className="btn" disabled={s.busy} onClick={() => s.run(async () => { const r = await api.post<{ added: number }>(`${F}/employees/import-staff`, {}); return r; })}><Users size={16} />{f.importStaff}</button>}
         {books && <button className="btn btn-primary" onClick={() => setAdding(true)}><UserPlus size={16} />{f.addPerson}</button>}
       </div>
       {!!s.err && <ErrorBox error={s.err} />}
       <Card flush>
-        {emps.isLoading ? <div className="card-note"><Skeleton lines={4} /></div> : list.length === 0 ? <EmptyState title={f.noPeople} /> : (
+        {emps.error ? <ErrorBox error={emps.error} /> : emps.isLoading ? <div className="card-note"><Skeleton lines={4} /></div> : list.length === 0 ? <EmptyState title={needle ? f.rows + ' · 0' : f.noPeople} /> : (
           <table className="table table-click">
             <thead><tr><th>{f.pName}</th><th>{f.pPosition}</th><th className="num">{f.wage}</th><th>{f.plan}</th></tr></thead>
             <tbody>

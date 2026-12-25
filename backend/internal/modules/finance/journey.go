@@ -298,6 +298,9 @@ func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitr
 		return err
 	}
 	if res.RowsAffected() == 1 {
+		if err := scheduleReminder(ctx, tx, id); err != nil {
+			return err
+		}
 		// Only the winning insert sends a notification, including on a retry after it was read.
 		if _, err := tx.Exec(ctx, `insert into app.notifications(account_id,source,title,body,data,push_status)
     values ($1,'admin','Төлбөрийн нэхэмжлэх',$2,jsonb_build_object('route','/payments','invoiceId',$3::text),'skipped')`,

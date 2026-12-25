@@ -1,18 +1,20 @@
 // Тайлан: pick a report, a period (and in Advanced, a team and source), look at the totals, download Excel.
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileSpreadsheet } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { api, qs } from '../api';
-import { Callout, Card, ErrorBox, Segmented, Skeleton, useMode } from '../components/ui';
+import { Callout, Card, ErrorBox, Skeleton, useMode } from '../components/ui';
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
-import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
+import { F, PAY_METHODS, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
 import { TEAMS } from '../../shared/teams';
+import { cfoBranches } from '../cfo';
+import { StudentPayments, reportLabels, reportMoney } from './CfoReport';
 import { CashReport } from './FinancePayments';
 import { MonthCloses } from './FinanceCloses';
 
-type Kind = 'ie' | 'cash' | 'pl' | 'payroll' | 'budget' | 'bonus';
-type Period = 'this' | 'last' | 'quarter' | 'year' | 'custom';
+type Kind = 'overview' | 'students' | 'ie' | 'cash' | 'pl' | 'payroll' | 'budget' | 'bonus';
+type Period = 'month' | 'this' | 'last' | 'quarter' | 'year' | 'custom';
 
 function rangeOf(p: Period, from: string, to: string): [string, string] {
   const m = monthOf();
@@ -30,43 +32,58 @@ export function ReportsTab({ me }: { me: FinMe }) {
   const f = useFin();
   const { lang } = useT();
   const advanced = useMode().mode === 'advanced';
-  const [kind, setKind] = useState<Kind>('ie');
-  const [period, setPeriod] = useState<Period>('last');
+  const [kind, setKind] = useState<Kind>('overview');
+  const [period, setPeriod] = useState<Period>('this');
+  const [month, setMonth] = useState(monthOf());
   const [cFrom, setCFrom] = useState(monthStart(addMonths(monthOf(), -1)));
   const [cTo, setCTo] = useState(monthEnd(monthOf()));
   const [branch, setBranch] = useState(me.branches.length === 1 ? me.branches[0] : '');
-  const [team, setTeam] = useState('');
-  const [source, setSource] = useState('');
-  const [from, to] = rangeOf(period, cFrom, cTo);
+  const [method, setMethod] = useState('');
+  const [selectedTeam, setTeam] = useState('');
+  const team = advanced ? selectedTeam : '';
+  const [selectedSource, setSource] = useState('');
+  const source = advanced ? selectedSource : '';
+  const [from, to] = period === 'month' ? (month ? [monthStart(month), monthEnd(month)] : ['', '']) : rangeOf(period, cFrom, cTo);
+  const valid = from && to && from <= to;
+  const labels = reportLabels[lang];
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
   const kinds: { k: Kind; title: string; hint: string }[] = [
-    { k: 'ie', title: f.rep.ie, hint: f.rep.ieHint }, { k: 'cash', title: f.rep.cash, hint: f.rep.cashHint }, { k: 'pl', title: f.rep.pl, hint: f.rep.plHint },
-    { k: 'payroll', title: f.rep.payroll, hint: f.rep.payrollHint }, { k: 'budget', title: f.rep.budget, hint: f.rep.budgetHint },
+    { k: 'overview', title: labels.overview, hint: labels.overview },
+    { k: 'ie', title: labels.ie, hint: f.rep.ieHint }, { k: 'cash', title: labels.cash, hint: f.rep.cashHint }, { k: 'pl', title: labels.pl, hint: f.rep.plHint },
+    { k: 'payroll', title: f.tabs.payroll, hint: f.rep.payrollHint }, { k: 'budget', title: f.tabs.budget, hint: f.rep.budgetHint },
     { k: 'bonus', title: f.rep.bonus, hint: f.rep.bonusHint },
   ];
-  const subtitle = `${from} – ${to}${branch ? ` · ${f.branch[branch]}` : ''}${team ? ` · ${teamName(team)}` : ''}`;
+  const allowed = useMemo(() => cfoBranches(me), [me]);
+  const scope = useMemo(() => allowed.filter(b => !branch || branch === b), [branch, allowed]);
+  if (allowed.length) kinds.splice(2, 0, { k: 'students', title: labels.students, hint: labels.students });
+  const subtitle = [from + ' – ' + to, branch && f.branch[branch],
+    team && (kind === 'ie' || kind === 'pl' || kind === 'bonus') && teamName(team)].filter(Boolean).join(' · ');
 
   return (
     <div className="stack-lg">
-      <div>
-        <p className="form-label">{f.reportPick}</p>
-        <div className="fin-tiles">
-          {kinds.map((x) => (
-            <button key={x.k} className={`fin-tile ${kind === x.k ? 'on' : ''}`} onClick={() => setKind(x.k)} aria-pressed={kind === x.k}>
-              <FileSpreadsheet size={20} /><b>{x.title}</b><small>{x.hint}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="row-actions">
-        <Segmented value={period} onChange={setPeriod} options={[
-          { value: 'this', label: f.pThisMonth }, { value: 'last', label: f.pLastMonth }, { value: 'quarter', label: f.pQuarter }, { value: 'year', label: f.pYear }, { value: 'custom', label: f.pCustom },
-        ]} />
-        {period === 'custom' && <><input type="date" value={cFrom} onChange={(e) => setCFrom(e.target.value)} aria-label={f.period} /><input type="date" value={cTo} onChange={(e) => setCTo(e.target.value)} aria-label={f.period} /></>}
-        {me.branches.length > 1 && (
-          <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label={f.colBranch}>
-            <option value="">{f.allBranches}</option>{me.branches.map((b) => <option key={b} value={b}>{f.branch[b]}</option>)}</select>
-        )}
+      <div className="report-filters finance-toolbar">
+        <select className="report-picker" aria-label={f.reportPick} value={kind} onChange={e => setKind(e.target.value as Kind)}>
+          {kinds.map(x => <option key={x.k} value={x.k} title={x.hint}>{x.title}</option>)}
+        </select>
+        <select aria-label={f.period} value={period} onChange={e => setPeriod(e.target.value as Period)}>
+          <option value="month">{{mn:'Сар сонгох…',en:'Choose month…',ko:'월 선택…'}[lang]}</option><option value="this">{f.pThisMonth}</option>
+          <option value="last">{f.pLastMonth}</option><option value="quarter">{f.pQuarter}</option>
+          <option value="year">{f.pYear}</option><option value="custom">{f.pCustom}</option>
+        </select>
+        {period === 'month' && <input type="month" aria-label={f.month} value={month} onChange={e => setMonth(e.target.value)} />}
+        {period === 'custom' && <>
+          <input type="date" value={cFrom} onChange={e => setCFrom(e.target.value)} aria-label={labels.from} />
+          <input type="date" value={cTo} onChange={e => setCTo(e.target.value)} aria-label={labels.to} />
+        </>}
+        <select value={branch} onChange={e => setBranch(e.target.value)} aria-label={f.colBranch} disabled={me.branches.length === 1}>
+          {me.branches.length > 1 && <option value="">{f.allBranches}</option>}
+          {me.branches.map(b => <option key={b} value={b}>{f.branch[b]}</option>)}
+        </select>
+        {kind === 'cash' &&
+          <select aria-label={f.payMethod} value={method} onChange={e => setMethod(e.target.value)}>
+            <option value="">{f.payMethod} · {f.filterAll}</option>
+            {PAY_METHODS.filter(Boolean).map(m => <option key={m} value={m}>{f.pm[m]}</option>)}
+          </select>}
         {advanced && (kind === 'ie' || kind === 'pl' || kind === 'bonus') && (
           <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label={f.fTeam}>
             <option value="">{f.allTeams}</option>{TEAMS.filter((t) => t.workspace === 'consultant').map((t) => <option key={t.id} value={t.id}>{t.name[lang]}</option>)}</select>
@@ -76,13 +93,19 @@ export function ReportsTab({ me }: { me: FinMe }) {
             <option value="">{f.colSource}: {f.filterAll}</option>{Object.entries(f.source).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         )}
       </div>
-      {(kind === 'ie' || kind === 'pl') && <IncomeExpense kind={kind} from={from} to={to} branch={branch} team={team} source={source} subtitle={subtitle} />}
-      {kind === 'cash' && <CashReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
-      {kind === 'payroll' && <PayrollReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
-      {kind === 'budget' && <BudgetReport from={from} to={to} branch={branch} subtitle={subtitle} />}
-      {kind === 'bonus' && <ContractsReport from={from} to={to} branch={branch} team={team} subtitle={subtitle} />}
-      {kind === 'pl' && <Callout tone="info">{f.balanceNote}</Callout>}
-      <MonthCloses />
+      {!valid ? <Callout tone="warning">{labels.invalid}</Callout> : <>
+        {kind === 'overview' && <IncomeExpense kind="overview" from={from} to={to} branch={branch} team="" source="" subtitle={subtitle} />}
+        {(kind === 'overview' || kind === 'students') && (scope.length > 0
+          ? <StudentPayments key={kind} onDetails={kind === 'overview' ? () => setKind('students') : undefined} branches={scope} enabled={!!me.invoicesEnabled} from={from} to={to} />
+          : kind === 'students' && <Callout>{labels.restricted}</Callout>)}
+        {(kind === 'ie' || kind === 'pl') && <IncomeExpense kind={kind} from={from} to={to} branch={branch} team={team} source={source} subtitle={subtitle} />}
+        {kind === 'cash' && <CashReport method={method} me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
+        {kind === 'payroll' && <PayrollReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
+        {kind === 'budget' && <BudgetReport from={from} to={to} branch={branch} subtitle={subtitle} />}
+        {kind === 'bonus' && <ContractsReport from={from} to={to} branch={branch} team={team} subtitle={subtitle} />}
+        {kind === 'pl' && <Callout tone="info">{f.balanceNote}</Callout>}
+      </>}
+      <details className="report-close"><summary>{f.closeTitle}</summary><MonthCloses /></details>
     </div>
   );
 }
@@ -97,15 +120,18 @@ function DownloadBar({ count, onDownload }: { count: number; onDownload: () => v
   );
 }
 
-function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kind: 'ie' | 'pl'; from: string; to: string; branch: string; team: string; source: string; subtitle: string }) {
+function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kind: 'overview' | 'ie' | 'pl'; from: string; to: string; branch: string; team: string; source: string; subtitle: string }) {
   const f = useFin();
+  const { lang } = useT();
   const q = useQuery({
     queryKey: ['fin', 'ie', from, to, branch, team],
     queryFn: () => api.get<{ rows: ReportRow[]; summary: Summary[] }>(`${F}/reports/income-expense?${qs({ from, to, branch, team })}`),
   });
-  const rows = useMemo(() => (q.data?.rows || []).filter((r) => !source || r.source === source), [q.data, source]);
+  const rows = useMemo(() => kind === 'overview' ? [] :
+    (q.data?.rows || []).filter(r => !source || r.source === source), [kind, q.data, source]);
   // Summary by month × direction × category × currency (the cash summary).
   const pl = useMemo(() => {
+    if (kind !== 'pl') return [];
     const by = new Map<string, { month: string; direction: string; category: string; currency: string; amount: number }>();
     for (const r of rows) {
       const k = `${r.date.slice(0, 7)}|${r.direction}|${r.category}|${r.currency}`;
@@ -114,7 +140,7 @@ function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kin
       by.set(k, x);
     }
     return [...by.values()].sort((a, b) => a.month.localeCompare(b.month) || b.direction.localeCompare(a.direction) || a.category.localeCompare(b.category));
-  }, [rows]);
+  }, [kind, rows]);
   const totals = useMemo(() => {
     const by: Record<string, { income: number; expense: number }> = {};
     for (const r of rows) { by[r.currency] ||= { income: 0, expense: 0 }; by[r.currency][r.direction] += r.amount; }
@@ -122,6 +148,34 @@ function IncomeExpense({ kind, from, to, branch, team, source, subtitle }: { kin
   }, [rows]);
   if (q.isLoading) return <Skeleton lines={4} />;
   if (q.error) return <ErrorBox error={q.error} />;
+  if (kind === 'overview') {
+    const summary = q.data?.summary ?? [];
+    return <section className="stack">
+      <div className="row-actions">
+        <strong>{reportLabels[lang].ie}</strong><span className="grow" />
+        <button className="btn btn-sm" disabled={!summary.length} onClick={() =>
+          saveXlsx('overview-' + from + '-' + to, f.rep.ie, subtitle, [
+            [f.colCurrency, f.income, f.expense, f.net],
+            ...summary.map(s => [s.currency, s.income, s.expense, s.net]),
+          ])}><Download size={16}/>{f.download}</button>
+      </div>
+      {!summary.length ? <p className="report-empty">{{mn:'Энэ хугацаанд орлого, зарлага бүртгэгдээгүй байна.', en:'No income or expenses recorded for this period.',ko:'이 기간에 등록된 수입 및 지출이 없습니다.'}[lang]}</p> : <Card flush>
+        <div className="table-wrap">
+          <table className="table finance-summary">
+            <thead><tr><th>{f.colCurrency}</th><th className="num">{f.income}</th>
+              <th className="num">{f.expense}</th><th className="num">{f.net}</th></tr></thead>
+            <tbody>{summary.map(s => <tr key={s.currency}>
+              <th scope="row">{s.currency}</th>
+              <td className="num">{reportMoney(s.income, s.currency)}</td>
+              <td className="num">{reportMoney(s.expense, s.currency)}</td>
+              <td className={s.net < 0 ? 'num fin-neg' : 'num'}><strong>{reportMoney(s.net, s.currency)}</strong></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </Card>}
+      <details className="report-note"><summary>{{mn:'Орлогыг хэрхэн тооцдог вэ?',en:'How is income calculated?',ko:'수입 계산 기준'}[lang]}</summary>{reportLabels[lang].basis}</details>
+    </section>;
+  }
   const dir = (d: string) => (d === 'income' ? f.income : f.expense);
   const download = () => {
     if (kind === 'ie') {

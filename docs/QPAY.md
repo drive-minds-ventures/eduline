@@ -2,7 +2,7 @@
 
 See [journey fees](JOURNEY_FEES.md) for automatic demo invoices, progression and external fees. Sending the fee step from the linked student card creates an invoice and an in-app notification. There is no separate payment request action.
 
-Manual MNT bank transfers use TRANSFER_BANK, TRANSFER_BENEFICIARY and TRANSFER_ACCOUNT in live mode. Configure all three only after accounting verifies the receiving account. Mock mode always uses demo details. Students can switch a pending mock MNT journey invoice between QR and bank transfer. Switching invalidates its old QR. Accounting matches the invoice to the statement and enters the transaction ID, amount and deposit date. A standalone manual receipt updates cash only.
+Manual MNT bank transfers use TRANSFER_BANK, TRANSFER_BENEFICIARY and TRANSFER_ACCOUNT in live mode. Configure all three only after accounting verifies the receiving account. Mock mode always uses demo details. Students can switch a pending mock MNT journey invoice between QR and bank transfer. Switching invalidates its old QR. In Хуулгатай тулгах, check the student and full amount against the bank statement. Enter the bank transaction ID and correct the deposit date if it differs from today in the branch’s time zone. Орлого батлах shows the amount that will be booked. Leave mismatched deposits unconfirmed. A standalone manual receipt updates cash only.
 
 Every unpaid invoice in the responsible accountant's branch offers Хуулгатай тулгах, including invoices originally sent with a QR. Use it only for a direct bank deposit verified on the statement. For a live or sandbox QR, the API requires an explicit empty payment check before accepting the deposit. Both paths lock the same invoice. The first settlement records the ledger entry and closes the local checkout. This does not cancel an external QR at the provider. Reconcile any second real transfer separately.
 
@@ -34,7 +34,7 @@ In Хийх зүйл, open Нэхэмжлэх to inspect outstanding invoices an
 
 The seven-day deadline exercises mock overdue filtering only. No late fee is applied. The DEMO reference is a simulated receipt and cannot be used as a tax receipt. A cash void removes it from collected totals without reopening the checkout. Escalate corrections to accounting. A changed CRM amount makes the previous checkout stale. Use a new demo deal to test another price.
 
-For tuition or dormitory proof, submit a synthetic PDF, JPG or PNG up to 10 MB from Төлбөр. A Seoul accountant can inspect the file through a five-minute link and approve or return it. The student's payment history shows the review status. These external transfers never book Eduline income.
+The student payments screen keeps earlier tuition and dormitory receipts visible for review. New bank confirmations require no file upload. Older clients can still submit school receipts through the existing API. A Seoul accountant can inspect the file through a five-minute link and approve or return it. The student's payment history shows the review status. These external transfers never book Eduline income.
 
 ## Local test
 

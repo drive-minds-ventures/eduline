@@ -1,0 +1,151 @@
+.page.fin { gap: 16px; container: finance / inline-size; }
+.finance-header, .finance-header span, .finance-nav, .finance-nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.finance-header { color: var(--text-3); }
+.finance-header h1 { margin: 0; font-size: 22px; letter-spacing: -.03em; color: var(--brand); }
+.finance-header span { font-weight: 550; font-size: 15px; }
+.finance-header select { display: none; }
+.finance-nav {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 5px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.finance-nav a {
+  flex: 1 0 auto;
+  justify-content: center;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 580;
+  padding: 10px;
+  border-radius: 9px;
+  text-decoration: none;
+}
+.finance-nav a:hover { background: var(--surface-3); }
+.finance-nav a[aria-current] { background: var(--brand); color: white; }
+.finance-home { display: grid; grid-template-columns: 2fr minmax(250px, 1fr); gap: 16px; align-items: start; }
+.fin .fin-quick { display: grid; gap: 8px; }
+.fin .fin-quick .btn { justify-content: flex-start; padding: 12px; height: auto; }
+.fin .fin-todo { gap: 0; }
+.fin .fin-todo-item {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 12px 4px;
+  font-size: 14px;
+}
+.fin .fin-todo-item + button { border-top: 1px solid var(--border); }
+.fin .fin-todo-item:hover { background: var(--hover); }
+.fin .tone-warning .fin-todo-icon { color: var(--warning); background: var(--warning-50); }
+.fin .finance-toolbar, .fin > .stack > .row-actions:first-child {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.fin .row-actions > :is(select, input) { width: auto; max-width: 100%; min-width: 0; }
+.fin .row-actions > input[type=search] { flex: 1 1 185px; }
+.fin .report-filters .report-picker { color: var(--brand); background-color: var(--brand-50); border-color: var(--brand-100); font-weight: 650; }
+.fin :is(.stack, .stack-lg, .row-actions, .card, .stats, .stat, .table-wrap) { min-width: 0; }
+.fin .stack-lg { gap: 18px; }
+.fin .stack { gap: 12px; }
+.fin .stack > strong, .fin .row-actions > strong, .fin .card-head h2 { font-size: 16px; color: var(--brand); }
+.fin p.muted { margin: 0; font-size: 13px; line-height: 1.55; }
+.fin .card-flush { overflow-x: auto; }
+.fin .table :is(td, th) { font-size: 13px; padding: 12px 16px; }
+.fin .table thead th { color: var(--text-2); font-weight: 600; background: var(--surface-2); font-size: 12px; }
+.fin .table .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.fin .table tbody td.num { font-size: 14px; }
+.fin .table tbody tr:hover { background: var(--hover); }
+.fin .finance-summary tbody th { text-align: left; color: var(--text-2); }
+.fin .finance-summary tr > :last-child { background: var(--brand-50); color: var(--brand); }
+.fin .finance-summary td.fin-neg strong { color: var(--danger); }
+.fin .stats.stats-3, .fin .fin-stepper {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 1px;
+  border: 1px solid var(--border);
+  background: var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.fin .stats .stat, .fin .fin-stepper li { padding: 14px 16px; border: 0; border-radius: 0; min-height: 0; box-shadow: none; }
+.fin .fin-stepper li.on { background: var(--brand-50); box-shadow: inset 0 -3px var(--brand); }
+.fin .stats .stat-label { font-size: 13px; color: var(--text-2); }
+.fin .stats .stat-value { font-size: 17px; font-weight: 620; line-height: 1.5; overflow-wrap: anywhere; }
+.fin .stats .stat-hint { display: block; font-size: 12px; }
+.fin .invoice-identity { overflow-wrap: anywhere; min-width: 195px; max-width: 300px; }
+.fin .table .small { font-size: 12px; margin-top: 3px; }
+.finance-paid, .finance-open {
+  display: inline-flex;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 620;
+  padding: 4px 9px;
+  border-radius: 16px;
+  background: var(--success-50);
+  color: #11633f;
+}
+.finance-open { color: var(--warning); background: var(--warning-50); }
+.finance-match summary { cursor: pointer; white-space: nowrap; color: var(--brand); font-weight: 600; padding: 8px 0; }
+.finance-match summary:hover { text-decoration: underline; }
+.finance-match[open] { min-width: 230px; }
+@container finance (max-width: 740px) {
+  .finance-nav, .finance-header span { display: none; }
+  .finance-header select { display: block; flex: 1; min-width: 0; font-weight: 600; }
+  .finance-home { grid-template-columns: minmax(0, 1fr); }
+  .fin .report-filters .report-picker { flex-basis: 100%; }
+  .fin .report-filters > :is(select, input) { flex: 1 1 130px; }
+  .fin .table :is(td, th) { padding: 10px; }
+  .fin .row-actions > .grow:empty { display: none; }
+  .fin .stats.stats-3, .fin .fin-stepper { grid-template-columns: 1fr; }
+  .fin .stats .stat { padding: 10px 14px; }
+  .fin .stats .stat-value { font-size: 15px; }
+}
+
+/* Preserve the column headers for assistive technology in the narrow layout. */
+@container finance (max-width: 650px) {
+  .fin .finance-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fin .finance-records, .fin .finance-records tbody, .fin .finance-records tr {
+    display: block;
+    min-width: 0;
+  }
+  .fin .finance-records tbody td {
+    display: block;
+    max-width: none;
+    white-space: normal;
+    text-align: right;
+    overflow-wrap: anywhere;
+    padding: 5px 12px;
+    border: 0;
+  }
+  .fin .finance-records tbody td:first-child {
+    text-align: left;
+    padding-block: 10px;
+    color: var(--brand);
+    background: var(--brand-50);
+  }
+  .fin .finance-records td[data-label] { display: flow-root; }
+  .fin .finance-records td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    font-size: 12px;
+    color: var(--text-3);
+    margin-right: 8px;
+    max-width: 42%;
+    text-align: left;
+  }
+  .fin .finance-records td:last-child { padding-bottom: 12px; }
+  .fin .finance-match[open] { text-align: left; clear: both; min-width: 0; }
+}

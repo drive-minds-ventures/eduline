@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BankReceipt, QPayList } from '@eduline/api';
 import { api } from '../api';
-import { F, fmt, saveXlsx, type FinAccess } from '../finance';
+import { F, branchToday, fmt, saveXlsx, type FinAccess } from '../finance';
 import { useFin } from '../financeText';
 import { useT } from '../i18n';
 import { Card, EmptyState, ErrorBox, Skeleton, Callout } from '../components/ui';
@@ -141,36 +141,43 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
       </div>
       <Card flush>
         {!invoices.length ? <EmptyState /> : <div className="table-wrap fin-scroll">
-          <table className="table">
-            <thead><tr><th>{t('Нэхэмжлэх', 'Invoice', '청구서')}</th><th>{f.colDesc}</th><th>{f.colAmount}</th><th>{t('Төлөв','Status','상태')}</th><th>{f.payRef}</th></tr></thead>
+          <table className="table finance-records">
+            <thead><tr><th>{t('Нэхэмжлэх', 'Invoice', '청구서')}</th><th>{f.colDesc}</th><th className="num">{f.colAmount}</th><th>{t('Төлөв','Status','상태')}</th><th>{f.payRef}</th></tr></thead>
             <tbody>{invoices.map(i => <tr key={i.id}>
-              <td>{i.reference}<div className="muted small">{i.email}{i.dealId ? ' · CRM #' + i.dealId : ''}</div><div className="muted small">{new Date(i.createdAt).toLocaleDateString()}</div></td><td>{i.description}<div className="muted small">{isBank(i) ? bank : 'QPay'}</div></td>
-              <td>{fmt(i.amount, i.currency)}</td>
-              <td>{i.voided ? voidText : i.paidAt ? <><strong>✓ {f.status.paid}</strong><div className="muted small">{new Date(i.paidAt).toLocaleString()}</div>{i.progressPending && <div>
+              <td className="invoice-identity"><strong>{i.email || i.reference}</strong><div className="muted small">{i.email && i.reference}{i.dealId ? ' · CRM #' + i.dealId : ''}</div><div className="muted small">{new Date(i.createdAt).toLocaleDateString()}</div></td><td data-label={f.colDesc}>{i.description}<div className="muted small">{isBank(i) ? bank : 'QPay'}</div></td>
+              <td data-label={f.colAmount} className="num">{fmt(i.amount, i.currency)}</td>
+              <td data-label={f.colStatus}>{i.voided ? voidText : i.paidAt ? <><strong className="finance-paid">✓ {f.status.paid}</strong><div className="muted small">{new Date(i.paidAt).toLocaleString()}</div>{i.progressPending && <div>
                 {t('Үе шат шинэчлэгдээгүй', 'Stage update pending', '단계 업데이트 대기')}
                 {canMatch(i.currency) && <button type="button" disabled={retry.isPending} onClick={() => retry.mutate(i.id)}>{t('Дахин оролдох', 'Retry', '재시도')}</button>}
-              </div>}</> : <><strong>{status(i)}</strong><div>{i.dueOn}</div></>}</td>
-              <td>{mode === 'bank' && !i.paidAt && i.dealId && canMatch(i.currency) &&
+              </div>}</> : <><strong className="finance-open">{status(i)}</strong><div className="muted small">{i.dueOn}</div></>}</td>
+              <td data-label={f.payRef}>{mode === 'bank' && !i.paidAt && i.dealId && canMatch(i.currency) &&
                 <button type="button" className="btn btn-sm" disabled={reissue.isPending} onClick={() => {
                   if (window.confirm(i.reference + '\n' + t('Нэхэмжлэхийг цуцлах уу? Төлбөр төлөх шаардлагатай хэвээр бол шинэ нэхэмжлэх үүснэ.', 'Cancel this invoice? A replacement will be issued if the fee is still due.', '청구서를 취소할까요? 미납 시 재발행됩니다.'))) reissue.mutate(i.id);
                 }}>{t('Цуцалж шинэчлэх', 'Cancel and refresh', '취소 후 갱신')}</button>}
                 {i.contractPending ? t('Гэрээ баталгаажихыг хүлээж байна', 'Awaiting contract confirmation', '계약 확인 대기') : !i.paidAt && canMatch(i.currency) ? (
-                <details>
+                <details className="finance-match">
                   <summary>{t('Хуулгатай тулгах', 'Match statement', '입금 확인')}</summary>
                   <form className="stack" onSubmit={e => {
                     e.preventDefault();
                     const fields = new FormData(e.currentTarget);
                     confirm.mutate({ id: i.id, receipt: {
-                      transaction: String(fields.get('transaction')), amount: Number(fields.get('amount')),
+                      transaction: String(fields.get('transaction')).trim(), amount: i.amount,
                       paidOn: String(fields.get('paidOn')),
                     } });
                   }}>
-                    <span>{i.transfer && <>{i.transfer.bank} · {i.transfer.account} · </>}{i.reference}</span>
-                    {!i.transfer && <small>{t('Зөвхөн дансанд орсон шилжүүлгийг батална уу. QPay төлбөр автоматаар баталгаажна.', 'Confirm only a direct bank deposit. QPay payments are automatic.', '직접 입금만 확인하세요. QPay 결제는 자동 처리됩니다.')}</small>}
-                    <label>{f.payRef}<input required name="transaction" pattern="[A-Za-z0-9_\-]{1,48}" /></label>
-                    <label>{f.colAmount} {i.currency}<input required name="amount" type="number" min={i.amount} max={i.amount} /></label>
-                    <label>{t('Орсон огноо', 'Deposit date', '입금일')}<input required type="date" name="paidOn" /></label>
-                    <button className="btn btn-primary" disabled={confirm.isPending}>{t('Орлого батлах', 'Confirm deposit', '입금 확정')}</button>
+                    <small className="muted">{i.transfer ? i.transfer.bank + ' · ' + i.transfer.account : t('Зөвхөн банкны шилжүүлэг', 'Bank transfers only', '계좌 이체만 해당')}</small>
+                    <label>{t('Банкны гүйлгээний дугаар', 'Bank transaction ID', '은행 거래 번호')}
+                      <input required name="transaction" autoComplete="off" maxLength={48} pattern="[A-Za-z0-9_\-]{1,48}" />
+                    </label>
+                    <label>{t('Орсон огноо', 'Deposit date', '입금일')}
+                      <input required type="date" name="paidOn"
+                        min={branchToday(i.currency === 'KRW' ? 'kr' : 'mn', new Date(i.createdAt))}
+                        max={branchToday(i.currency === 'KRW' ? 'kr' : 'mn')}
+                        defaultValue={branchToday(i.currency === 'KRW' ? 'kr' : 'mn')} />
+                    </label>
+                    <button className="btn btn-primary" disabled={confirm.isPending}>
+                      {fmt(i.amount, i.currency)} · {t('Орлого батлах', 'Confirm deposit', '입금 확정')}
+                    </button>
                   </form>
                 </details>
               ) : i.paymentId || '—'}{i.ledgerId && <div className="muted small">{f.rep.cash} #{i.ledgerId} · {i.bookedOn}</div>}{i.mockReceipt && <small>{i.mockReceipt}</small>}</td>

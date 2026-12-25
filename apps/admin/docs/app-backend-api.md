@@ -142,6 +142,14 @@ Everything lives in our own Postgres (`backend/migrations/00012_finance.sql`), n
 read is the contract sync. Every approval, payment, rule change and payroll calculation goes to `app.audit_log` with
 the person who did it.
 
+- **Санхүү → Тайлан** opens on Ерөнхий тойм. It shows income and expenses by the existing report rules,
+  including contract income on the signing date. Payment method filters only apply to cash and student payments.
+  Student payment details show directors and admins both branches and accountants
+  their assigned branches. The report uses the booking day from `/finance/payments` for incoming fees and
+  outgoing refunds. It skips voids and groups each branch and currency separately. When invoicing is enabled,
+  `/finance/qpay` supplies the student email by ledger ID and currently unpaid invoices issued in the selected
+  period, using the branch time zone. This balance changes as students pay. Manual entries may only have a
+  CRM deal number. Excel applies the same filters and keeps unpaid amounts in a separate column.
 - **Pay rules and bonus plans are versioned by month.** Saving one adds a version from a month on; old versions are
   never edited, so a past month always recomputes the same. A version can't start in a month whose payroll is
   approved (409 `month_locked`).
@@ -288,3 +296,11 @@ any typed message or attachment in the composer.
 Санхүү → Нэхэмжлэх reads GET `/admin/v1/finance/qpay`. Mock journey invoices originate on the linked CRM card. Branch accounting reconciles bank transfers through POST `/admin/v1/finance/qpay/{id}/bank`. The student reads `/v1/payments`. See [mock payments](../../../docs/QPAY.md) for QR checkout, external receipts and cash reporting.
 
 In bank mode, POST `/admin/v1/finance/qpay/{id}/reissue` retires an unpaid journey invoice and queues a student fee refresh. Only the responsible branch can request this. A successful response confirms the queue request. The new invoice appears only if the CRM still shows a fee due.
+
+### Student invoice reminders
+
+New invoices schedule one reminder 168 hours after creation, including invoices issued through a journey.
+The worker checks the current payment mode and skips paid or retired invoices and deleted accounts.
+The student receives an inbox notice linked to `/payments` and a push is queued. Bank transfers awaiting
+manual reconciliation may still appear unpaid, so the message asks students to check their status and
+avoid paying twice. Existing invoices are not backfilled.

@@ -7,6 +7,7 @@ import { Ban, Plus } from 'lucide-react';
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useToast } from '../components/ui';
 import { useFin } from '../financeText';
+import { cashByMethod } from '../cfo';
 import { F, PAY_METHODS, branchCurrency, branchToday, fmt, saveXlsx, type Branch, type PayMethod, type FinMe, type Payment, type PaymentTotal } from '../finance';
 
 function useRun() {
@@ -22,7 +23,7 @@ function useRun() {
   return { busy, err, run };
 }
 
-export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from: string; to: string; branch: string; subtitle: string }) {
+export function CashReport({ method, me, from, to, branch, subtitle }: { method: string; me: FinMe; from: string; to: string; branch: string; subtitle: string }) {
   const f = useFin();
   const [voided, setVoided] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -36,7 +37,8 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
   });
   if (q.isLoading) return <Skeleton lines={4} />;
   if (q.error) return <ErrorBox error={q.error} />;
-  const rows = q.data?.rows || [];
+  const rows = (q.data?.rows || []).filter(p => !method || p.method === method);
+  const totals = method ? cashByMethod(rows) : q.data?.totals || [];
   const names = q.data?.names || {};
   const who = (id: string | null) => (id ? names[id] || '' : '');
   const signed = (p: Payment) => (p.direction === 'out' ? -p.amount : p.amount);
@@ -49,7 +51,7 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
     <div className="stack">
       <p className="muted">{f.cashSub}</p>
       <div className="stats stats-3">
-        {(q.data?.totals || []).map((t) => (
+        {totals.map((t) => (
           <div key={t.currency} className="stat"><div className="stat-top"><span className="stat-label">{f.payNet} · {t.currency}</span></div>
             <div className={`stat-value ${t.net < 0 ? 'fin-neg' : ''}`}>{fmt(t.net, t.currency)}</div>
             <div className="stat-hint">{f.payIn} {fmt(t.in, t.currency)} · {f.payOut} {fmt(t.out, t.currency)}</div></div>

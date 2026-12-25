@@ -116,8 +116,16 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 	if len(ids) == 0 {
 		ids = []int64{j.NotificationID}
 	}
-	rows, err := m.d.DB.Query(ctx, `select n.id, n.title, n.body, n.data, array(select token from app.devices d where d.account_id = n.account_id)
-		from app.notifications n where n.id = any($1) and n.push_status = 'pending' order by n.id`, ids)
+	// A queued invoice push may have waited through a settlement or cancellation.
+	// Return no device tokens in that case so the normal skipped path records it.
+	rows, err := m.d.DB.Query(ctx, `select n.id, n.title, n.body, n.data,
+ case when n.data->>'event' = 'invoice.week' and not exists (
+ select 1 from app.qpay_invoices i join app.accounts a on a.id=i.student_id
+ where i.student_id=n.account_id and i.id::text=n.data->>'invoiceId'
+ and i.mode=$2 and a.deleted_at is null and i.paid_at is null and i.ledger_id is null
+ and (to_jsonb(i)->>'retired_at') is null
+ ) then array[]::text[] else array(select token from app.devices d where d.account_id = n.account_id) end
+		from app.notifications n where n.id = any($1) and n.push_status = 'pending' order by n.id`, ids, m.d.Config.QPay.Mode)
 	if err != nil {
 		return err
 	}

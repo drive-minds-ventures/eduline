@@ -7,10 +7,8 @@ import { useApplicationStatus } from '@/features/application/status';
 import { useApplications } from '@/features/applications/applications';
 import { goBack } from '@/features/navigation';
 import { api } from '@/lib/api';
-import { appendFile } from '@/lib/formFile';
-import { pickFrom } from '@/lib/pickFile';
 import { useSession } from '@/state/session';
-import { Button, Card, Screen, ScreenHeader, Tag, Text, TextField } from '@/ui';
+import { Button, Card, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';
 
@@ -29,7 +27,6 @@ function Invoices() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState('');
-  const [amount, setAmount] = useState('');
   const [notice, setNotice] = useState('');
   const revision = useRef(0);
   const load = useCallback(async (readOnly = false) => {
@@ -75,32 +72,6 @@ function Invoices() {
       await load();
     } catch {
       setNotice('Төлбөрийн хэлбэр солигдсонгүй. Дахин шалгана уу.');
-    } finally { setBusy(false); }
-  };
-  const upload = async (purpose: 'tuition' | 'dorm') => {
-    setBusy(true);
-    setNotice('');
-    try {
-      const file = await pickFrom(['image/png', 'image/jpeg', 'application/pdf']);
-      if (!file) return;
-      if (typeof file === 'string') {
-        setNotice(file);
-        return;
-      }
-      if (file.size && file.size > 10 * 1024 * 1024) {
-        setNotice('Баримтын хэмжээ 10 МБ-аас их байна.');
-        return;
-      }
-      const form = new FormData();
-      form.append('purpose', purpose);
-      form.append('amount', amount);
-      await appendFile(form, 'file', file);
-      await api('/v1/payments/proofs', { method: 'POST', body: form });
-      setAmount('');
-      setNotice('Баримтыг нягтлан бодогчид илгээлээ.');
-      await load();
-    } catch {
-      setNotice('Баримт илгээгдсэнгүй. PDF, JPG, PNG файл сонгоно уу.');
     } finally { setBusy(false); }
   };
   const refresh = async () => {
@@ -183,12 +154,8 @@ function Invoices() {
           )}
         </Card>
       ))}
-      {(list?.mode === 'mock' || list?.mode === 'bank') && <Card style={{ gap: 12 }}>
-        <Text variant="h4">Сургуульд шилжүүлсэн төлбөр</Text>
-        <Text>{list.mode === 'mock' ? 'Зөвхөн туршилтын баримт' : 'Шилжүүлгийн баримт'} · PDF, JPG, PNG · 10 МБ хүртэл</Text>
-        <TextField label="Шилжүүлсэн дүн (₩)" keyboardType="number-pad" value={amount} maxLength={12} onChangeText={setAmount} />
-        {(['tuition', 'dorm'] as const).map(kind => <Button key={kind} variant="outline" disabled={busy || !/^[1-9][0-9]{0,11}$/.test(amount)}
-          label={kind === 'tuition' ? 'Сургалтын баримт илгээх' : 'Дотуур байрны баримт илгээх'} onPress={() => void upload(kind)} />)}
+      {!!list?.proofs?.length && <Card style={{ gap: 12 }}>
+        <Text variant="h4">Өмнө илгээсэн баримтууд</Text>
         {list.proofs?.map(p => <View key={p.id}>
           <Text>{p.purpose === 'dorm' ? 'Дотуур байр' : 'Сургалт'} · {p.amount.toLocaleString()} ₩</Text>
           <Text color="textMuted">{new Date(p.createdAt).toLocaleDateString()} · {p.status === 'approved' ? 'Баталгаажсан' : p.status === 'rejected' ? 'Буцаасан' : 'Шалгаж байна'}</Text>

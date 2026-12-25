@@ -177,6 +177,9 @@ func (m *Module) issue(w http.ResponseWriter, r *http.Request) error {
 		if result.RowsAffected() == 0 {
 			return httpx.NewError(409, "duplicate_reference", "invoice already exists")
 		}
+		if err := scheduleReminder(ctx, tx, id); err != nil {
+			return err
+		}
 		if in.Method == "bank" {
 			if _, err = tx.Exec(ctx, `insert into app.notifications(account_id,source,title,body,data,push_status)
  values($1,'admin','Төлбөрийн нэхэмжлэх',$2,jsonb_build_object('route','/payments','invoiceId',$3::text),'skipped')`, student, in.Description, id); err != nil {

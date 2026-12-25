@@ -316,3 +316,107 @@ func TestMockReconciliation(t *testing.T) {
 		t.Fatal(err, count)
 	}
 }
+
+func TestWeekReminder(t *testing.T) {
+	ctx := context.Background()
+	e := testutil.Open(t, func(c *config.Config) {
+		c.QPay.Mode = "mock"
+		c.QPay.Transfer = &config.Transfer{Bank: "Demo", Beneficiary: "Demo", Account: "DEMO-ONLY"}
+	})
+	staff := seed(t, e, auth.RoleConsultant, "accountant", "acc_mn")
+	student, email := e.SeedStudent(t, "Week", "Test")
+	for _, method := range []string{"bank", "qpay"} {
+		id := call(t, e, staff, "POST", "/qpay", map[string]any{"email": email, "amount": 5000, "description": "Fee", "reference": method + student, "method": method}, 201)["id"].(string)
+		var n int
+		if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs j join app.qpay_invoices i on j.payload=to_jsonb(i.id::text)
+ where i.id=$1 and j.kind='finance.invoice.remind' and j.run_at=i.created_at+interval '168 hours'`, id).Scan(&n); err != nil || n != 1 {
+			t.Fatal("schedule", n, err)
+		}
+		run := func(want int) {
+			t.Helper()
+			e.Exec(t, `update app.jobs set run_at='2000-01-01',done_at=null where kind='finance.invoice.remind' and payload=to_jsonb($1::text)`, id)
+			if ok, err := e.Deps.Jobs.RunOnce(ctx); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			if err := e.Pool.QueryRow(ctx, `select count(*) from app.notifications n join app.jobs j on j.kind='push.send' and j.payload->>'notificationId'=n.id::text
+ where n.account_id=$1 and n.data->>'invoiceId'=$2 and n.data->>'event'='invoice.week' and n.data->>'route'='/payments'`, student, id).Scan(&n); err != nil || n != want {
+				t.Fatal("reminders", n, want, err)
+			}
+		}
+		run(0)
+		if method == "qpay" {
+			if r := e.Do(t, "POST", "/v1/payments/"+id+"/simulate", e.Token(t, student), nil); r.Code != 200 {
+				t.Fatal(r.Code)
+			}
+		}
+		e.Exec(t, `update app.qpay_invoices set created_at=now()-interval '168 hours' where id=$1`, id)
+		if method == "bank" {
+			for _, mode := range []string{"off", "bank"} {
+				e.Deps.Config.QPay.Mode = mode
+				run(0)
+			}
+			e.Deps.Config.QPay.Mode = "mock"
+			e.Exec(t, `update app.accounts set deleted_at=now() where id=$1`, student)
+			run(0)
+			e.Exec(t, `update app.accounts set deleted_at=null where id=$1`, student)
+			run(1)
+			run(1)
+			// A bank receipt can clear while a push is waiting for its worker.
+			e.Exec(t, `insert into app.devices(token,account_id,platform) values($1,$2,'ios')`, "test-"+student, student)
+			call(t, e, staff, "POST", "/qpay/"+id+"/bank", map[string]any{"transaction": student, "amount": 5000, "paidOn": time.Now().UTC().Add(8 * time.Hour).Format(time.DateOnly)}, 200)
+			e.Exec(t, `update app.jobs j set run_at='1999-01-01' from app.notifications n where j.kind='push.send' and j.payload->>'notificationId'=n.id::text and n.data->>'invoiceId'=$1 and n.data->>'event'='invoice.week'`, id)
+			if ok, err := e.Deps.Jobs.RunOnce(ctx); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			var status string
+			if err := e.Pool.QueryRow(ctx, `select push_status from app.notifications where data->>'invoiceId'=$1 and data->>'event'='invoice.week'`, id).Scan(&status); err != nil || status != "skipped" {
+				t.Fatal("late push", status, err)
+			}
+		} else {
+			run(0)
+		}
+	}
+}
+
+func TestPaymentRacingWeekReminder(t *testing.T) {
+	e := testutil.Open(t, func(c *config.Config) { c.QPay.Mode = "mock" })
+	staff := seed(t, e, auth.RoleConsultant, "accountant", "acc_mn")
+	student, email := e.SeedStudent(t, "Payment", "Race")
+	token := e.Token(t, student)
+	id := call(t, e, staff, "POST", "/qpay", map[string]any{"email": email, "amount": 5000, "description": "Fee", "reference": student}, 201)["id"].(string)
+	e.Exec(t, `update app.qpay_invoices set created_at=now()-interval '8 days' where id=$1`, id)
+	// Duplicate delivery can overlap the student's settlement.
+	e.Exec(t, `update app.jobs set run_at='1997-01-01' where kind='finance.invoice.remind' and payload=to_jsonb($1::text)`, id)
+	e.Exec(t, `insert into app.jobs(kind,payload,run_at) values('finance.invoice.remind',to_jsonb($1::text),'1997-01-01')`, id)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	start := make(chan struct{})
+	result := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			ok, err := e.Deps.Jobs.RunOnce(ctx)
+			if !ok && err == nil {
+				err = fmt.Errorf("reminder worker idle")
+			}
+			result <- err
+		}()
+	}
+	close(start)
+	r := e.Do(t, "POST", "/v1/payments/"+id+"/simulate", token, nil)
+	for range 2 {
+		if err := <-result; err != nil {
+			t.Error(err)
+		}
+	}
+	if r.Code != 200 {
+		t.Fatal(r.Code)
+	}
+	var paid bool
+	var reminders int
+	if err := e.Pool.QueryRow(ctx, `select i.paid_at is not null and i.ledger_id is not null,
+ (select count(*) from app.notifications where account_id=i.student_id and data->>'event'='invoice.week' and data->>'invoiceId'=i.id::text)
+ from app.qpay_invoices i where i.id=$1`, id).Scan(&paid, &reminders); err != nil || !paid || reminders > 1 {
+		t.Fatal(paid, reminders, err)
+	}
+}

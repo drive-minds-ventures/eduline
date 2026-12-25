@@ -5,11 +5,11 @@
 //   - the director: everything, read, and payroll approval
 // Simple mode shows the few tabs people use every day; Advanced adds contracts and the hand-kept ledger.
 import { useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ClipboardCheck, FileSpreadsheet, HandCoins, Plus, Wallet, XCircle } from 'lucide-react';
+import { BookOpen, ChartColumn, ChevronRight, FileSignature, ListChecks, Receipt, Settings, Users, CheckCircle2, ClipboardCheck, FileSpreadsheet, HandCoins, Plus, Wallet, XCircle } from 'lucide-react';
 import { api, qs } from '../api';
-import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
+import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin, catLabel } from '../financeText';
 import { F, branchToday, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
 import { useT } from '../i18n';
@@ -18,6 +18,11 @@ import { PayrollTab } from './FinancePayroll';
 import { PeopleTab, ContractsTab, LedgerTab, SettingsTab } from './FinanceSetup';
 import { QPayTab } from './QPayTab';
 import { ReportsTab } from './FinanceReports';
+
+import './Finance.css';
+
+const icons = { todo: ListChecks, budget: ClipboardCheck, payroll: Wallet, reports: ChartColumn,
+  qpay: Receipt, people: Users, contracts: FileSignature, ledger: BookOpen, settings: Settings };
 
 type Tab = 'qpay' | 'todo' | 'budget' | 'payroll' | 'reports' | 'people' | 'contracts' | 'ledger' | 'settings';
 
@@ -38,15 +43,30 @@ export function tabsFor(me: FinMe, advanced: boolean): Tab[] {
 export function FinanceScreen() {
   const f = useFin();
   const me = useFinMe();
+  const location = useLocation();
+  const navigate = useNavigate();
   const advanced = useMode().mode === 'advanced';
   if (me.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (me.error || !me.data) return <div className="page"><ErrorBox error={me.error} /></div>;
   const tabs = tabsFor(me.data, advanced);
+  const current = tabs.find(t => location.pathname.endsWith('/' + t)) ?? 'todo';
+  const label = (t: Tab) => t === 'qpay' ? f.invoiceTitle : f.tabs[t];
+  const Icon = icons[current];
   return (
     <div className="page fin">
-      <PageHeader title={f.title} subtitle={f.sub} />
-      <nav className="tabs tabs-nav" aria-label={f.title}>
-        {tabs.map((t) => <NavLink key={t} to={`/finance/${t}`}>{t === 'qpay' ? f.invoiceTitle : f.tabs[t]}</NavLink>)}
+      <header className="finance-header">
+        <h1>{f.title}</h1>
+        <ChevronRight size={16} aria-hidden />
+        <span><Icon size={18} aria-hidden />{label(current)}</span>
+        <select aria-label={f.title} value={current} onChange={e => navigate('/finance/' + e.target.value)}>
+          {tabs.map(t => <option key={t} value={t}>{label(t)}</option>)}
+        </select>
+      </header>
+      <nav className="finance-nav" aria-label={f.title}>
+        {tabs.map(t => {
+          const ItemIcon = icons[t];
+          return <NavLink key={t} to={`/finance/${t}`}><ItemIcon size={16} aria-hidden />{label(t)}</NavLink>;
+        })}
       </nav>
       {me.data.access.readOnly && <Callout tone="info">{f.readOnly}</Callout>}
       <Routes>
@@ -77,7 +97,10 @@ function TodoTab({ me }: { me: FinMe }) {
   const books = a.admin || a.accountant.length > 0;
   const n = inbox.data;
   const items: { key: string; text: string; icon: ReactNode; to: string; tone: 'warning' | 'brand' | 'info' }[] = [];
-  if (books && (n?.unpaidInvoices || n?.pendingProofs)) items.push({ key: 'invoices', text: f.invoiceTitle + ' · ' + (n.unpaidInvoices || 0) + ' / ' + f.proofTitle + ' · ' + (n.pendingProofs || 0), to: '/finance/qpay', icon: <Wallet />, tone: 'warning' });
+  if (books && me.invoicesEnabled) {
+    if (n?.unpaidInvoices) items.push({ key: 'invoices', text: f.unpaidInvoices + ' · ' + n.unpaidInvoices, to: '/finance/qpay', icon: <Receipt size={20} />, tone: 'warning' });
+    if (n?.pendingProofs) items.push({ key: 'proofs', text: f.proofTitle + ' · ' + n.pendingProofs, to: '/finance/qpay', icon: <ClipboardCheck size={20} />, tone: 'warning' });
+  }
   if (n?.toApprove) items.push({ key: 'a', text: f.toApprove(n.toApprove), icon: <ClipboardCheck size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.toPay && books) items.push({ key: 'p', text: f.toPay(n.toPay), icon: <HandCoins size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.payrollToApprove) items.push({ key: 'r', text: f.payrollToApprove(n.payrollToApprove), icon: <Wallet size={20} />, to: '/finance/payroll', tone: 'warning' });
@@ -87,24 +110,26 @@ function TodoTab({ me }: { me: FinMe }) {
       {a.admin && !me.approversSet && (
         <Callout tone="warning" title={f.approversMissing} action={<button className="btn btn-sm" onClick={() => nav('/finance/settings')}>{f.tabs.settings}</button>}>{f.approversMissingHint}</Callout>
       )}
-      <Card title={f.todoTitle}>
-        {inbox.isLoading ? <Skeleton lines={2} /> : items.length === 0 ? <p className="muted">{f.todoNone}</p> : (
-          <div className="fin-todo">
-            {items.map((x) => (
-              <button key={x.key} className={`fin-todo-item tone-${x.tone}`} onClick={() => nav(x.to)}>
-                <span className="fin-todo-icon">{x.icon}</span><span>{x.text}</span><span className="btn btn-sm">{f.open}</span>
-              </button>
-            ))}
+      <div className="finance-home">
+        <Card title={f.todoTitle}>
+          {inbox.error ? <ErrorBox error={inbox.error} /> : inbox.isLoading ? <Skeleton lines={2} /> : items.length === 0 ? <p className="muted">{f.todoNone}</p> : (
+            <div className="fin-todo">
+              {items.map((x) => (
+                <button key={x.key} className={`fin-todo-item tone-${x.tone}`} onClick={() => nav(x.to)}>
+                  <span className="fin-todo-icon">{x.icon}</span><span>{x.text}</span><ChevronRight size={17} aria-hidden />
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+        {(me.canRequestBudget || me.branches.length > 0) && <Card title={f.quick}>
+          <div className="fin-quick">
+            {me.canRequestBudget && <button className="btn btn-primary" onClick={() => setAsking(true)}><Plus size={18} />{f.askBudget}</button>}
+            {books && <button className="btn" onClick={() => nav('/finance/payroll')}><Wallet size={18} />{f.runPayroll}</button>}
+            {me.branches.length > 0 && <button className="btn" onClick={() => nav('/finance/reports')}><FileSpreadsheet size={18} />{f.getReport}</button>}
           </div>
-        )}
-      </Card>
-      <Card title={f.quick}>
-        <div className="fin-quick">
-          {me.canRequestBudget && <button className="btn btn-lg btn-primary" onClick={() => setAsking(true)}><Plus size={18} />{f.askBudget}</button>}
-          {books && <button className="btn btn-lg" onClick={() => nav('/finance/payroll')}><Wallet size={18} />{f.runPayroll}</button>}
-          {me.branches.length > 0 && <button className="btn btn-lg" onClick={() => nav('/finance/reports')}><FileSpreadsheet size={18} />{f.getReport}</button>}
-        </div>
-      </Card>
+        </Card>}
+      </div>
       {asking && <AskBudget me={me} onClose={() => setAsking(false)} />}
     </div>
   );
@@ -131,7 +156,7 @@ function BudgetTab({ me }: { me: FinMe }) {
   return (
     <div className="stack">
       <div className="row-actions">
-        <Segmented value={view} onChange={setView} options={[
+        <Segmented value={view} onChange={next => { setView(next); setStatus(''); }} options={[
           ...(sees ? [{ value: 'needs' as View, label: f.filterNeedsMe }] : []),
           { value: 'mine' as View, label: f.filterMine },
           ...(sees ? [{ value: 'all' as View, label: f.filterAll }] : []),
