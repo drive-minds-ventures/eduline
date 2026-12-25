@@ -21,8 +21,14 @@ type classAuditSnapshot struct {
 	StartsOn       *string        `json:"startsOn"`
 	Schedule       map[string]any `json:"schedule"`
 	Seats          *int           `json:"seats"`
+	MonthlyFee     *int           `json:"monthlyFee"`
 	Status         string         `json:"status"`
 }
+
+// validFee: a class's monthly fee in tögrög. The upper limit catches a slip of the finger before a contract names it.
+func validFee(v int) bool { return v >= 1_000 && v <= 100_000_000 }
+
+var errMonthlyFee = httpx.BadRequest("monthlyFee must be between 1000 and 100000000")
 
 func (m *Module) adminListTeachers(w http.ResponseWriter, r *http.Request) error {
 	rows, err := m.d.DB.Query(r.Context(), `
@@ -56,7 +62,7 @@ const adminClassSelect = `
 	       (select count(*) from app.enrollments e
 	        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
 	       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name,
-	       c.title, c.level_code,
+	       c.title, c.level_code, cc.monthly_fee,
 	       (select count(*) from app.class_sessions cs
 	        where cs.class_id = cc.id and cs.status <> 'cancelled') as session_count,
 	       (select count(*) from app.class_sessions cs
@@ -86,7 +92,7 @@ func scanAdminClassRow(ctx context.Context, r rowScanner, p auth.Principal) (Adm
 		&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
 		&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken,
 		&cl.Status, &cl.CurriculumVersion, &cl.TeacherID, &cl.TeacherName,
-		&cl.CourseTitle, &cl.LevelCode, &cl.SessionCount, &cl.UpcomingSessionCount,
+		&cl.CourseTitle, &cl.LevelCode, &cl.MonthlyFee, &cl.SessionCount, &cl.UpcomingSessionCount,
 		&cl.PendingCount, &cl.UnmarkedSessionCount, &cl.IsMine, &ownsClass,
 	)
 	if cl.Schedule == nil {
@@ -188,6 +194,7 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 		StartsOn       *string        `json:"startsOn"`
 		Schedule       map[string]any `json:"schedule"`
 		Seats          *int           `json:"seats"`
+		MonthlyFee     *int           `json:"monthlyFee"`
 		Status         string         `json:"status"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
@@ -205,6 +212,9 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 	}
 	if in.Seats != nil && *in.Seats < 1 {
 		return httpx.BadRequest("seats must be at least 1")
+	}
+	if in.MonthlyFee != nil && !validFee(*in.MonthlyFee) {
+		return errMonthlyFee
 	}
 	schedTypeID, err := parseOptionalUUID(in.ScheduleTypeID, "scheduleTypeId")
 	if err != nil {
@@ -245,10 +255,10 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 
 	var classID string
 	err = tx.QueryRow(r.Context(), `
-		insert into app.course_classes (course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status, curriculum_version)
-		values ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8, $9)
+		insert into app.course_classes (course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status, curriculum_version, monthly_fee)
+		values ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8, $9, $10)
 		returning id`,
-		courseID, schedTypeID, teacherID, in.Name, startsOn, string(schedJSON), in.Seats, in.Status, curriculumVersion).Scan(&classID)
+		courseID, schedTypeID, teacherID, in.Name, startsOn, string(schedJSON), in.Seats, in.Status, curriculumVersion, in.MonthlyFee).Scan(&classID)
 	if err != nil {
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("scheduleTypeId or teacherId does not exist")
@@ -263,6 +273,7 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 		"startsOn":          startsOn,
 		"schedule":          in.Schedule,
 		"seats":             in.Seats,
+		"monthlyFee":        in.MonthlyFee,
 		"status":            in.Status,
 		"curriculumVersion": curriculumVersion,
 	}); err != nil {
@@ -292,6 +303,7 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		StartsOn       *string        `json:"startsOn"`
 		Schedule       map[string]any `json:"schedule"`
 		Seats          *int           `json:"seats"`
+		MonthlyFee     *int           `json:"monthlyFee"`
 		Status         *string        `json:"status"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
@@ -307,11 +319,11 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 	var courseID string
 	var cur classAuditSnapshot
 	err = tx.QueryRow(r.Context(), `
-		select cc.course_id, cc.name, cc.schedule_type_id, cc.teacher_id, to_char(cc.starts_on, 'YYYY-MM-DD'), cc.schedule, cc.seats, cc.status
+		select cc.course_id, cc.name, cc.schedule_type_id, cc.teacher_id, to_char(cc.starts_on, 'YYYY-MM-DD'), cc.schedule, cc.seats, cc.monthly_fee, cc.status
 		from app.course_classes cc
 		join app.courses c on c.id = cc.course_id and c.deleted_at is null
 		where cc.id = $1 and cc.deleted_at is null for update of cc`, classID).
-		Scan(&courseID, &cur.Name, &cur.ScheduleTypeID, &cur.TeacherID, &cur.StartsOn, &cur.Schedule, &cur.Seats, &cur.Status)
+		Scan(&courseID, &cur.Name, &cur.ScheduleTypeID, &cur.TeacherID, &cur.StartsOn, &cur.Schedule, &cur.Seats, &cur.MonthlyFee, &cur.Status)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -362,6 +374,12 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		}
 		cur.Seats = in.Seats
 	}
+	if in.MonthlyFee != nil {
+		if !validFee(*in.MonthlyFee) {
+			return errMonthlyFee
+		}
+		cur.MonthlyFee = in.MonthlyFee
+	}
 	if in.Status != nil {
 		if !validClassStatus(*in.Status) {
 			return httpx.BadRequest("invalid class status")
@@ -377,9 +395,9 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 	_, err = tx.Exec(r.Context(), `
 		update app.course_classes
 		set name = $2, schedule_type_id = $3, teacher_id = $4, starts_on = $5::date,
-		    schedule = $6::jsonb, seats = $7, status = $8
+		    schedule = $6::jsonb, seats = $7, status = $8, monthly_fee = $9
 		where id = $1 and deleted_at is null`,
-		classID, cur.Name, cur.ScheduleTypeID, cur.TeacherID, cur.StartsOn, string(schedJSON), cur.Seats, cur.Status)
+		classID, cur.Name, cur.ScheduleTypeID, cur.TeacherID, cur.StartsOn, string(schedJSON), cur.Seats, cur.Status, cur.MonthlyFee)
 	if err != nil {
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("scheduleTypeId or teacherId does not exist")

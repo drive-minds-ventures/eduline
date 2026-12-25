@@ -4896,6 +4896,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description The app can ask for the class contract's missing details (needs: training_details). Without it a student with missing details gets the draft text */
+                    details?: "1";
                     classId?: string;
                     scope?: "training" | "deal";
                 };
@@ -4924,6 +4926,60 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract/training-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give the register number and a parent's phone the class contract prints, before signing it */
+        put: {
+            parameters: {
+                query?: {
+                    classId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TrainingContractDetails"];
+                };
+            };
+            responses: {
+                /** @description Saved. Read the contract again */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_signed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_ready (no class) or invalid_answer (the message is the wrong field's label) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -4973,7 +5029,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited) */
+                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) guardian_required (under 18 and no parent or guardian invited) or training_details_required (the class contract needs the register number and a parent's phone) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -16176,6 +16232,8 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         seats?: number;
+                        /** @description The monthly fee in tögrög */
+                        monthlyFee?: number;
                         /** @enum {string} */
                         status?: "open" | "full" | "in_progress" | "completed" | "cancelled";
                     };
@@ -16276,6 +16334,8 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         seats?: number;
+                        /** @description The monthly fee in tögrög */
+                        monthlyFee?: number;
                         /** @enum {string} */
                         status?: "open" | "full" | "in_progress" | "completed" | "cancelled";
                     };
@@ -22317,10 +22377,11 @@ export interface components {
             /** @description A guardian's co-signature on the signed copy */
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
             /**
-             * @description What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing
+             * @description What the student must do before they can sign. birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting · training_details: the class contract needs trainingDetails (PUT /v1/contract/training-details); sent only with ?details=1. Left out when nothing is missing
              * @enum {string}
              */
-            needs?: "birth_date" | "guardian";
+            needs?: "birth_date" | "guardian" | "training_details";
+            trainingDetails?: components["schemas"]["TrainingContractDetails"];
             /** @description The text to sign, or the signed snapshot */
             contract: components["schemas"]["Contract"] | null;
             signature: {
@@ -22336,6 +22397,13 @@ export interface components {
             confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
         };
+        /** @description What a class contract prints that the student gives. In ContractState it is what we know so far (an empty string: not known), only while the contract can still be signed */
+        TrainingContractDetails: {
+            /** @description The register number: two Cyrillic letters and 8 digits */
+            registrationNo: string;
+            /** @description A parent's or guardian's phone, the contract's emergency contact */
+            parentPhone: string;
+        };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
         ContractPayment: {
             bankName: string;
@@ -22350,7 +22418,7 @@ export interface components {
              * @description The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet
              */
             reportedAt?: string;
-            /** @description Left out when the server does not know it (a training class) */
+            /** @description Left out when the server does not know it (a training class without a monthly fee). For a class: the first month */
             amount?: number;
         };
         GuardianSignature: {
@@ -23906,6 +23974,8 @@ export interface components {
         AdminTrainingClass: components["schemas"]["TrainingClass"] & {
             courseTitle: string;
             levelCode: string | null;
+            /** @description The monthly fee in tögrög, printed on the training contract. null: not set yet, so the students of this class sign the draft text */
+            monthlyFee: number | null;
             sessionCount: number;
             upcomingSessionCount: number;
             pendingCount: number;

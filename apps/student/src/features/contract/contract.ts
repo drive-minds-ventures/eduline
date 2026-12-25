@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { create } from 'zustand';
 
-import type { ContractSignInput, ContractState } from '@eduline/api';
+import type { ContractSignInput, ContractState, TrainingContractDetails } from '@eduline/api';
 
 import type { User } from '@/data/types';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
@@ -12,6 +12,9 @@ import { api, ApiError } from '@/lib/api';
 export { resolveContractScope, type ContractScope, type ContractState };
 
 const NOT_READY: ContractState = { status: 'not_ready', guardianRequired: false, contract: null, signature: null, guardianSignature: null };
+
+/** Tells the server this build can ask for a class contract's missing details (needs: training_details). */
+const ASKS_DETAILS = ['details=1'];
 
 type ContractTarget = { userId: string; classId?: string; scope: ContractScope };
 
@@ -28,8 +31,8 @@ export function contractScopeKey(userId: string, classId?: string, scope?: Contr
   return `${userId}:${scope ?? ''}:${classId ?? ''}`;
 }
 
-function contractPath(base: string, classId?: string, scope?: ContractScope) {
-  const params: string[] = [];
+function contractPath(base: string, classId?: string, scope?: ContractScope, more: string[] = []) {
+  const params = [...more];
   if (classId) params.push(`classId=${encodeURIComponent(classId)}`);
   if (scope) params.push(`scope=${encodeURIComponent(scope)}`);
   return params.length ? `${base}?${params.join('&')}` : base;
@@ -55,7 +58,7 @@ export const useContract = create<State>((set, get) => ({
     const target: ContractTarget = { userId, classId, scope: resolvedScope };
     set(same ? { loading: true } : { target, scopeKey, data: null, error: false, loading: true });
     try {
-      const data = await api<ContractState>(contractPath('/v1/contract', classId, resolvedScope));
+      const data = await api<ContractState>(contractPath('/v1/contract', classId, resolvedScope, ASKS_DETAILS));
       if (get().scopeKey === scopeKey) set({ data, error: false, loading: false });
     } catch (e) {
       if (get().scopeKey !== scopeKey) return;
@@ -103,9 +106,12 @@ export async function signContract(input: ContractSignInput, classId?: string, s
     reportFailure(e);
     if (e instanceof ApiError) {
       const code = e.code;
-      if (code === 'contract_changed') {
+      if (code === 'contract_changed' || code === 'training_details_required') {
         const target = useContract.getState().target;
         if (target) void useContract.getState().load(target.userId, target.classId, target.scope);
+        if (code === 'training_details_required') {
+          return { ok: false, message: 'Эхлээд гэрээний хуудсанд регистрийн дугаар, эцэг эхийн утсаа оруулна уу.' };
+        }
         return { ok: false, message: 'Гэрээ шинэчлэгдсэн байна. Дахин уншаад гарын үсгээ зурна уу.' };
       }
       if (code === 'already_signed') return { ok: false, message: 'Та гэрээгээ аль хэдийн баталгаажуулсан байна.' };
@@ -113,6 +119,21 @@ export async function signContract(input: ContractSignInput, classId?: string, s
       if (e.status === 400) return { ok: false, message: 'Нэрээ бүтэн бичиж, гарын үсгээ зурна уу.' };
     }
     return { ok: false, message: 'Илгээж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' };
+  }
+}
+
+/** PUT /v1/contract/training-details. Returns what went wrong, or null. The caller then loads the contract again. */
+export async function saveTrainingDetails(input: TrainingContractDetails, classId?: string): Promise<string | null> {
+  try {
+    await api(contractPath('/v1/contract/training-details', classId), { method: 'PUT', body: input });
+    return null;
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.code === 'invalid_answer') return 'Регистрийн дугаар, утсаа шалгаад дахин оруулна уу.';
+      if (e.code === 'already_signed') return 'Та гэрээгээ аль хэдийн баталгаажуулсан байна.';
+    }
+    console.warn('[contract] details not saved', e instanceof Error ? e.message : e);
+    return 'Хадгалж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
   }
 }
 
