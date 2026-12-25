@@ -11187,9 +11187,45 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** The deal's schools for the change-school form: locked once an online application is submitted, and what is paid */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolSwap"];
+                    };
+                };
+                /** @description bad_stage: no contract yet */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
-        /** Change schools after the contract: dropped schools close (only before their online application), new ones get applications; back to 3 so 4.1 makes a new contract */
+        /** Change schools before any online application is submitted: the dropped ones close, the new ones take their slots, and the deal goes back to 3 for a new contract. What is paid counts towards it */
         post: {
             parameters: {
                 query?: never;
@@ -11201,18 +11237,33 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CrmReason"];
+                    "application/json": {
+                        /** @description The dropped schools by slot */
+                        slots?: number[];
+                        /** @description The dropped schools by their own card */
+                        items?: number[];
+                        /** @description Slot number to the school that comes instead (an option of that slot's list) */
+                        schools?: {
+                            [key: string]: string;
+                        };
+                        reason?: string;
+                        /** @description Only work out the money */
+                        preview?: boolean;
+                    };
                 };
             };
             responses: {
-                /** @description Done */
+                /** @description Done, or with preview only fee, paid and difference (above 0 the student pays it, below 0 they get it back) */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            ok: boolean;
+                            ok?: boolean;
+                            fee: number;
+                            paid: number;
+                            difference: number;
                             moved?: number[];
                             failed?: number[];
                         };
@@ -11225,7 +11276,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description too_late, with items */
+                /** @description deal_locked: an online application is submitted */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11247,7 +11298,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/crm/flow/deal/{id}/reapply": {
+    "/admin/v1/crm/flow/deal/{id}/new-contract": {
         parameters: {
             query?: never;
             header?: never;
@@ -11258,7 +11309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every application ended with no school: apply again with new schools from 3 */
+        /** Every application ended with no school and the student applies again: a separate deal at 3 with its own contract and fee; the first one stays as it is */
         post: {
             parameters: {
                 query?: never;
@@ -11270,7 +11321,9 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CrmReason"];
+                    "application/json": {
+                        reason?: string;
+                    };
                 };
             };
             responses: {
@@ -11282,9 +11335,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             ok: boolean;
-                            moved?: number[];
-                            failed?: number[];
-                            slots?: number[];
+                            /** @description The new deal */
+                            id: number;
                         };
                     };
                 };
@@ -11302,7 +11354,14 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description writes_off */
+                /** @description not_finished, or already_open with the id of the deal opened before */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description writes_off, copy_not_ready */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -14850,6 +14909,8 @@ export interface paths {
                 query?: {
                     classId?: string;
                     scope?: "training" | "deal";
+                    /** @description The contract of this one of their deals; without it the deal they are on now */
+                    dealId?: number;
                 };
                 header?: never;
                 path: {
@@ -14900,6 +14961,8 @@ export interface paths {
                 query?: {
                     classId?: string;
                     scope?: "training" | "deal";
+                    /** @description The contract of this one of their deals; without it the deal they are on now */
+                    dealId?: number;
                 };
                 header?: never;
                 path: {
@@ -26017,6 +26080,22 @@ export interface components {
                 after?: unknown;
             }[];
         };
+        SchoolSwap: {
+            schools: {
+                /** @description 1-5, 0 when only the school's own card is left */
+                slot: number;
+                /** @description 0 before the school has a card */
+                itemId: number;
+                name: string;
+                /** @description Its online application is submitted */
+                sent: boolean;
+            }[];
+            locked: boolean;
+            /** @description The contract's, in KRW */
+            fee: number;
+            /** @description Of it so far */
+            paid: number;
+        };
         CrmReason: {
             reason?: string;
             /** @enum {string} */
@@ -26026,8 +26105,6 @@ export interface components {
             fields?: {
                 [key: string]: unknown;
             };
-            /** @description the applications to drop or add */
-            items?: number[];
         };
         /** @description A student group (academy, language, higher) with its active packages. */
         GroupWithPackages: {

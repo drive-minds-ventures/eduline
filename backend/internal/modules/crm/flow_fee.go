@@ -177,12 +177,17 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	if !CanConfirmFeeOn(persona, ref) {
 		return errFeeConfirm
 	}
+	states, err := FeeStates(ctx, m.d.DB, []int64{id})
+	if err != nil {
+		return err
+	}
+	credit := states[id].Credit
 	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 		var linked bool
 		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Entity'='2' and journey->>'Deal'=$1)`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode).Scan(&linked); err != nil {
 			return err
 		}
-		if linked {
+		if linked && credit == 0 { // with a credit the invoice was the earlier contract's
 			return httpx.NewError(409, "invoice_exists", "Санхүү → Нэхэмжлэх хэсэгт орлогыг баталгаажуулна уу.")
 		}
 	}
@@ -207,13 +212,15 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return errWritesOff
 	}
 	portal := m.portalNow(ctx, false).Portal
-	states, err := FeeStates(ctx, m.d.DB, []int64{id})
-	if err != nil {
-		return err
-	}
 	at, korea := feeStages[ref.CategoryID], ref.CategoryID == krCat()
-	if credit := states[id].Credit; credit > 0 && in.Amount == nil {
-		pay.amount = max(0, pay.amount-credit) // a changed contract: the rest was paid under the one before
+	// A changed contract: the rest was paid under the one before, or was more than the new one costs and goes back.
+	total, _ := strconv.ParseFloat(jsString(it["opportunity"]), 64)
+	refund := max(0, credit-total)
+	if credit > 0 && in.Amount == nil {
+		pay.amount = max(0, pay.amount-credit)
+	}
+	if refund > 0 && pay.amount > 0 {
+		return httpx.BadRequest("this student gets money back: there is nothing to receive")
 	}
 	var fee map[string]any
 	if korea {
@@ -249,16 +256,19 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Seoul's money goes in the finance module's payments, which the cash report reads (none for a free fee). Mongolia's
 	// accountants record theirs under Finance → Payments, as for every confirmed fee there.
-	if korea && pay.amount > 0 {
+	if korea && pay.amount+refund > 0 {
 		if _, err := m.d.DB.Exec(ctx, `
 		insert into app.fin_payments (branch, direction, kind, amount, currency, paid_on, method, reference, description, bitrix_deal_id, created_by)
-		values ('kr', 'in', 'fee', $1, $2, app.fin_open_day('kr', $3::date), $4, $5, $6, $7, nullif($8, '')::uuid)`,
-			pay.amount, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID); err != nil {
+		values ('kr', case when $9 then 'out' else 'in' end, case when $9 then 'refund' else 'fee' end, $1, $2, app.fin_open_day('kr', $3::date), $4, $5, $6, $7, nullif($8, '')::uuid)`,
+			pay.amount+refund, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID, refund > 0); err != nil {
 			return httpx.NewError(http.StatusInternalServerError, "payment_not_recorded",
 				"The fee is confirmed in Bitrix24, but the payment wasn't recorded. Add it under Finance → Payments.")
 		}
 	}
 	after := "төлсөн " + date
+	if refund > 0 {
+		after = fmt.Sprintf("зөрүү буцаасан %s (%.0f)", date, refund)
+	}
 	if emailSent != nil && !*emailSent {
 		after += " (и-мэйл явсангүй)"
 	}

@@ -66,6 +66,7 @@ type writeOpts struct {
 	fromStage   string // the stage the person saw when they moved the record; "" = not said. Elsewhere by now: 409, nothing changes
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
 	force       bool   // a manager goes past a check that would refuse (missing fields, contract stops), with a reason; logged
+	swap        bool   // the "change school" action, which works out the money itself: it passes checkSchoolLock
 }
 
 // overrides: whether a manager's written reason lets this change past a check. The checks are there to catch mistakes, not
@@ -316,6 +317,12 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		feeChange = true
 	}
 
+	schoolsPassed := ""
+	if isSeoulDeal(et, ref.CategoryID) && !o.swap {
+		if schoolsPassed, err = m.checkSchoolLock(ctx, portal, persona, it, input, stageID, o); err != nil {
+			return nil, err
+		}
+	}
 	lateDiscount := false
 	if v, ok := input[fDiscount]; ok && et == 2 && discountText(v) != discountText(it[fDiscount]) {
 		if lateDiscount, err = m.checkDiscount(ctx, portal, persona, it, v, o); err != nil {
@@ -333,6 +340,9 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	fields, bad := toItemFields(portal, persona, et, input)
 	defs := portal.Fields[strconv.Itoa(et)]
 	passed := []string{} // the checks a manager went past, for the change log
+	if schoolsPassed != "" {
+		passed = append(passed, schoolsPassed)
+	}
 	if lateDiscount {
 		passed = append(passed, "Гэрээ хийсний дараа хөнгөлөлтийг засав")
 	}

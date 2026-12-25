@@ -128,7 +128,7 @@ func (m *Module) putTrainingDetails(w http.ResponseWriter, r *http.Request) erro
 	if classID == nil {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 	}
-	if done, err := m.live(ctx, id, classID); err != nil {
+	if done, err := m.live(ctx, id, classID, nil); err != nil {
 		return err
 	} else if done != nil {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")

@@ -233,7 +233,7 @@ func (m *Module) tellUnpaid(ctx context.Context, tx pgx.Tx, deal item, category 
 // settleFee: the money is in. The unpaid mark and everything waiting for it end.
 func (m *Module) settleFee(ctx context.Context, deal int64, day, by, email string) error {
 	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `update app.crm_extras set value = value || jsonb_build_object('deferred', false, 'paidAt', $2::text, 'paidBy', $3::text),
+		tag, err := tx.Exec(ctx, `update app.crm_extras set value = (value - 'credit') || jsonb_build_object('deferred', false, 'paidAt', $2::text, 'paidBy', $3::text),
 			updated_by = $3, updated_at = now() where entity_type_id = 2 and item_id = $1 and key = 'fee'`, deal, day, by)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err

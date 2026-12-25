@@ -412,13 +412,39 @@ func scanSigned(row pgx.Row) (*signed, error) {
 	return &s, nil
 }
 
-func (m *Module) live(ctx context.Context, studentID string, classID *string) (*signed, error) {
+// live is the student's signed contract: a class's, or that of the deal they are on now. A student who applies again has
+// one per deal; forDeal nil is any of them, the newest first.
+func (m *Module) live(ctx context.Context, studentID string, classID *string, forDeal *int64) (*signed, error) {
 	const cols = `select id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
 		from app.student_contracts `
 	if classID == nil {
-		return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id is null and voided_at is null`, studentID))
+		return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id is null and voided_at is null
+			and ($2::bigint is null or bitrix_deal_id is null or bitrix_deal_id = $2) order by signed_at desc limit 1`, studentID, forDeal))
 	}
 	return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id = $2 and voided_at is null`, studentID, *classID))
+}
+
+// current is the signed contract to show: that of the deal the student is on now, else the newest of an earlier deal.
+func (m *Module) current(ctx context.Context, s student, classID *string) (done *signed, earlier bool, err error) {
+	if done, err = m.live(ctx, s.id, classID, s.dealID); err != nil || done != nil || classID != nil || s.dealID == nil {
+		return done, false, err
+	}
+	done, err = m.live(ctx, s.id, nil, nil)
+	return done, done != nil, err
+}
+
+// askedDeal: ?dealId= on the staff routes, for the contract of one of the student's deals; without it the deal they are
+// on now.
+func askedDeal(r *http.Request, now *int64) (*int64, error) {
+	v := r.URL.Query().Get("dealId")
+	if v == "" {
+		return now, nil
+	}
+	id, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return nil, httpx.BadRequest("dealId")
+	}
+	return &id, nil
 }
 
 func (m *Module) liveByHash(ctx context.Context, studentID, hash string) (*signed, error) {
@@ -462,9 +488,14 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 		return out, "", nil
 	}
 
-	done, err := m.live(r.Context(), p.AccountID, classID)
+	done, earlier, err := m.current(r.Context(), s, classID)
 	if err != nil {
 		return out, "", err
+	}
+	if earlier { // they applied again: the first deal's contract shows until the new one is there to sign
+		if next, _, err := m.offer(r.Context(), s, classID, isTraining, false); err == nil && next != nil {
+			done = nil
+		}
 	}
 	if done != nil {
 		out.Contract = m.signedOut(p.AccountID, done)
@@ -475,7 +506,9 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 		}
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 		out.Status = signedStatus(out.GuardianRequired, out.GuardianSignature != nil)
-		if out.Status == "signed" {
+		if out.Status == "signed" && earlier {
+			out.Confirmed = true
+		} else if out.Status == "signed" {
 			var pay *paymentOut
 			if pay, out.Confirmed, err = m.payment(r.Context(), s, classID, done.ID); err != nil {
 				return out, "", err
@@ -590,7 +623,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if !available || (isTraining && classID == nil) {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 	}
-	if done, err := m.live(r.Context(), p.AccountID, classID); err != nil {
+	if done, err := m.live(r.Context(), p.AccountID, classID, s.dealID); err != nil {
 		return err
 	} else if done != nil {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")
@@ -721,7 +754,10 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	if !available || (isTraining && classID == nil) {
 		return httpx.ErrNotFound
 	}
-	done, err := m.live(r.Context(), studentID, classID)
+	if st.dealID, err = askedDeal(r, st.dealID); err != nil {
+		return err
+	}
+	done, _, err := m.current(r.Context(), st, classID)
 	if err != nil {
 		return err
 	}
@@ -791,6 +827,16 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	if !available || (isTraining && classID == nil) {
 		return httpx.ErrNotFound
 	}
+	if st.dealID, err = askedDeal(r, st.dealID); err != nil {
+		return err
+	}
+	done, _, err := m.current(r.Context(), st, classID)
+	if err != nil {
+		return err
+	}
+	if done == nil {
+		return httpx.ErrNotFound
+	}
 	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		if classID != nil && m.training != nil {
 			if err := m.training.LockForSigning(r.Context(), tx, studentID, *classID, false); err != nil {
@@ -800,7 +846,7 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 		var id string
 		if classID == nil {
 			err = tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
-				where student_id = $1 and training_class_id is null and voided_at is null returning id`, studentID, p.AccountID).Scan(&id)
+				where student_id = $1 and id = $3 and training_class_id is null and voided_at is null returning id`, studentID, p.AccountID, done.ID).Scan(&id)
 		} else {
 			err = tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
 				where student_id = $1 and training_class_id = $3 and voided_at is null returning id`, studentID, p.AccountID, *classID).Scan(&id)

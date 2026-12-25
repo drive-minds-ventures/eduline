@@ -28,7 +28,7 @@ export function SignedInApp({ r }: { r: { entityTypeId: number; id: number; stag
   const open = async () => {
     const w = window.open('', '_blank');
     try {
-      const { signedDocumentUrl: url } = await api.get<{ signedDocumentUrl: string | null }>(`/api/app/students/${c.studentId}/contract?scope=deal`);
+      const { signedDocumentUrl: url } = await api.get<{ signedDocumentUrl: string | null }>(`/api/app/students/${c.studentId}/contract?scope=deal&dealId=${r.id}`);
       if (!url) throw new Error(a.building);
       if (w) { w.opener = null; w.location.href = url; } else window.location.assign(url);
     } catch (e) {

@@ -3158,3 +3158,18 @@ label.tc-person:hover { background: var(--hover); }
 .discount-band > .muted { flex-basis: 100%; }
 .discount-closed { display: grid; gap: 2px; }
 .row-gap { display: flex; flex-wrap: wrap; gap: 8px; }
+.swap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.swap-list li { border: 1px solid var(--border); border-radius: var(--r-lg); }
+.swap-list li.on { border-color: var(--brand); }
+.swap-list li > .form-row { padding: 0 14px 12px 44px; }
+.swap-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: none; font: inherit; color: var(--text); text-align: left; }
+button.swap-row { cursor: pointer; }
+.swap-row > .badge { margin-left: auto; }
+.swap-money { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface-2); }
+.swap-money > div { display: flex; justify-content: space-between; gap: 12px; }
+.swap-money dd { margin: 0; font-variant-numeric: tabular-nums; }
+.swap-money dt { color: var(--text-2); }
+.swap-money .swap-sum, .swap-money .swap-sum dt { font-weight: 700; color: var(--text); }
+.swap-money > p { margin: 0; }
+.swap-row .check-box { margin-top: 0; }
+.swap-list li.on .check-box { background: var(--brand); border-color: var(--brand); }

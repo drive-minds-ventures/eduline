@@ -469,7 +469,7 @@ func (m *Module) cardChoice(ctx context.Context, r *http.Request, c *choicesCard
 var choiceBlockedErr = map[string]error{
 	choicesNoDeal:        httpx.NewError(http.StatusConflict, choicesNoDeal, "This student has no degree deal (C7 or C9) to write the university to."),
 	choicesReadOnly:      errCantEdit,
-	choicesContractStage: httpx.NewError(http.StatusConflict, choicesContractStage, "The deal is at 4.1 Гэрээ байгуулах or later: its contract is made from the school slots. Change the schools on the deal instead."),
+	choicesContractStage: httpx.NewError(http.StatusConflict, choicesContractStage, "The deal is at 4.1 Гэрээ байгуулах or later: its contract is made from the school slots. Use Сургууль солих on the card instead."),
 	choicesWritesOff:     errWritesOff,
 }
 

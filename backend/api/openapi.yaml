@@ -715,6 +715,23 @@ components:
         ok: { type: boolean }
         via: { type: string, enum: [person, webhook], description: "person = the person's own Bitrix24 token, so Bitrix24 shows their name" }
         changes: { type: array, items: { type: object, required: [code, label], properties: { code: { type: string }, label: { type: string }, before: {}, after: {} } } }
+    SchoolSwap:
+      type: object
+      required: [schools, locked, fee, paid]
+      properties:
+        schools:
+          type: array
+          items:
+            type: object
+            required: [slot, itemId, name, sent]
+            properties:
+              slot: { type: integer, description: "1-5, 0 when only the school's own card is left" }
+              itemId: { type: integer, description: 0 before the school has a card }
+              name: { type: string }
+              sent: { type: boolean, description: Its online application is submitted }
+        locked: { type: boolean }
+        fee: { type: number, description: "The contract's, in KRW" }
+        paid: { type: number, description: Of it so far }
     CrmReason:
       type: object
       properties:
@@ -722,7 +739,6 @@ components:
         outcome: { type: string, enum: [later] }
         date: { type: string, format: date }
         fields: { type: object, additionalProperties: true }
-        items: { type: array, items: { type: integer }, description: the applications to drop or add }
     GroupWithPackages:
       type: object
       description: A student group (academy, language, higher) with its active packages.
@@ -6836,26 +6852,58 @@ paths:
         '503': { description: writes_off }
   /admin/v1/crm/flow/deal/{id}/swap:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
-    post:
-      summary: "Change schools after the contract: dropped schools close (only before their online application), new ones get applications; back to 3 so 4.1 makes a new contract"
+    get:
+      summary: "The deal's schools for the change-school form: locked once an online application is submitted, and what is paid"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
       responses:
-        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
-        '409': { description: "too_late, with items" }
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolSwap' } } } }
+        '400': { description: "bad_stage: no contract yet" }
+        '403': { description: forbidden }
+    post:
+      summary: "Change schools before any online application is submitted: the dropped ones close, the new ones take their slots, and the deal goes back to 3 for a new contract. What is paid counts towards it"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slots: { type: array, items: { type: integer }, description: The dropped schools by slot }
+                items: { type: array, items: { type: integer }, description: The dropped schools by their own card }
+                schools: { type: object, additionalProperties: { type: string }, description: "Slot number to the school that comes instead (an option of that slot's list)" }
+                reason: { type: string, maxLength: 1000 }
+                preview: { type: boolean, description: Only work out the money }
+      responses:
+        '200':
+          description: "Done, or with preview only fee, paid and difference (above 0 the student pays it, below 0 they get it back)"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fee, paid, difference]
+                properties:
+                  ok: { type: boolean }
+                  fee: { type: number }
+                  paid: { type: number }
+                  difference: { type: number }
+                  moved: { type: array, items: { type: integer } }
+                  failed: { type: array, items: { type: integer } }
+        '409': { description: "deal_locked: an online application is submitted" }
         '403': { description: forbidden }
         '503': { description: writes_off }
-  /admin/v1/crm/flow/deal/{id}/reapply:
+  /admin/v1/crm/flow/deal/{id}/new-contract:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:
-      summary: "Every application ended with no school: apply again with new schools from 3"
+      summary: "Every application ended with no school and the student applies again: a separate deal at 3 with its own contract and fee; the first one stays as it is"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 1000 } } } } } }
       responses:
-        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } }, slots: { type: array, items: { type: integer } } } } } } }
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: integer, description: The new deal } } } } } }
         '400': { description: bad_stage }
         '403': { description: forbidden }
-        '503': { description: writes_off }
+        '409': { description: "not_finished, or already_open with the id of the deal opened before" }
+        '503': { description: "writes_off, copy_not_ready" }
   /admin/v1/crm/flow/deal/{id}/decline-offers:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
     post:
@@ -7685,6 +7733,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
+        - { name: dealId, in: query, required: false, schema: { type: integer }, description: 'The contract of this one of their deals; without it the deal they are on now' }
       responses:
         '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
         '404': { description: Not signed }
@@ -7696,6 +7745,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
+        - { name: dealId, in: query, required: false, schema: { type: integer }, description: 'The contract of this one of their deals; without it the deal they are on now' }
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/announcements:
     get:

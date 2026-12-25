@@ -29,6 +29,8 @@ import { SP, type Team } from '../../shared/teams';
 import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
 import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
+import { feeLeft } from '../components/ChangeSchool';
+import { useSwapText } from '../swapText';
 import { FeeBadge, NotFoundButton, UnpaidList } from '../components/FeeStatus';
 import { useFeeText } from '../feeText';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
@@ -558,6 +560,7 @@ function KtHomeHint() {
 export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
   const ux = useUX();
+  const sw = useSwapText();
   const simple = useMode().mode === 'simple';
   const portal = usePortal().data;
   const users = useUsers().data;
@@ -629,6 +632,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const mixedOwners = new Set(rows.map((r) => r.assignedById)).size > 1;
 
   const amountOf2 = (r: Row) => { const [n, cur] = amountOf(r); return n ? (cur ? `${n}|${cur}` : n) : undefined; };
+  // A changed contract (components/ChangeSchool.tsx): what was paid before counts, or partly goes back
+  const creditOf = (r: Row) => (r.fee?.credit ? feeLeft(amountOf(r)[0], r.fee.credit) : null);
   const feeOf = (r: Row) => {
     const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
     const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
@@ -637,6 +642,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const paySummary = (r: Row) => (
     <dl className="sheet-facts">
       <div><dt>{ux.sheetAmount}</dt><dd className="tnum">{money(amountOf2(r))}</dd></div>
+      {creditOf(r) && <div><dt>{creditOf(r)!.back ? sw.giveBack : sw.left}</dt><dd className="tnum">{money(`${creditOf(r)!.back || creditOf(r)!.due}|${amountOf(r)[1]}`)}</dd></div>}
       {feeOf(r) && <div><dt>{ux.sheetFee}</dt><dd>{feeOf(r)}</dd></div>}
       <div><dt>{t.stage}</dt><dd>{stageInfo(portal, r.stageId).name}</dd></div>
     </dl>
@@ -648,6 +654,8 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
       const fee = feeCode ? fieldDef(portal, r.entityTypeId, feeCode)?.items?.find((x) => x.id === String(r.values?.[feeCode]))?.value : discount ? `−${discount}%` : '';
       if (!amount) return <span className="reason reason-warn">{t.noAmount}</span>;
+      const c = creditOf(r);
+      if (c) return <div className="aside-stack"><b className="tnum">{money(`${c.back || c.due}|${amountOf(r)[1]}`)}</b><span className="muted small">{c.back ? sw.giveBack : sw.left}</span></div>;
       return <div className="aside-stack"><b className="tnum">{money(amount)}</b>{fee && <span className="muted small">{fee}</span>}</div>;
     }
     if (ws === 'documents') {
@@ -713,7 +721,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       : undefined;
     if (ws === 'payments') {
       // The accountant sees the amount and fee type before confirming: the robots e-mail the student right after
-      const check = <StepMove r={r} stageId={next.id} submit={submit} tone={r.fee?.saidAt ? undefined : 'soft'} label={ux.check} confirmLabel={isRefund(r) ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
+      const check = <StepMove r={r} stageId={next.id} submit={submit} tone={r.fee?.saidAt ? undefined : 'soft'} label={ux.check} confirmLabel={isRefund(r) || creditOf(r)?.back ? ux.sheetRefundedYes : ux.sheetPaidYes} summary={paySummary(r)} />;
       return r.fee?.saidAt ? <div className="row-actions"><NotFoundButton id={r.id} />{check}</div> : check;
     }
     return <StepMove r={r} stageId={next.id} submit={submit} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
