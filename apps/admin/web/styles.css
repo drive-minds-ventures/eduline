@@ -3142,3 +3142,26 @@ label.tc-person:hover { background: var(--hover); }
 .change-card header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .change-diff { margin: 0; display: grid; gap: 6px; }
 .change-diff dd { margin: 0; overflow-wrap: anywhere; }
+/* Money rules and the refund's amount (rules/money.tsx, RefundPanel.tsx) */
+.money-case { border: 1px solid var(--border); border-radius: var(--r); }
+.money-case > .stack { padding: 4px 14px 14px; }
+.money-case-head, .money-pick { display: grid; gap: 2px; width: 100%; padding: 10px 14px; border: 0; border-radius: var(--r); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.money-case-head:hover, .money-pick:hover { background: var(--hover); }
+.money-cases { display: grid; gap: 6px; }
+.money-pick { border: 1px solid var(--border); }
+.money-pick.on { border-color: var(--brand); background: var(--surface-2); }
+.money-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r); }
+.money-steps { max-width: 520px; }
+.money-steps td { padding: 6px 0; }
+.money-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+/* The academy's payments and teachers (TrainingPayments.tsx, TrainingTeachers.tsx) */
+.pay-list { list-style: none; margin: 0; padding: 0; }
+.pay-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.pay-row:first-child { border-top: 0; }
+.pay-who { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.fin-hours th { white-space: normal; padding: 8px 6px; }
+.fin-hours td { padding: 6px; }
+.fin-hours input { width: 78px; padding-inline: 8px; }
+.money-pct { margin-left: 8px; }
+.money-parts .fin-part { align-content: start; }
+.money-steps td:last-child { white-space: nowrap; }

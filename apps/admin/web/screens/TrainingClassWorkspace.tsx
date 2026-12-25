@@ -15,6 +15,8 @@ import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { CLASS_TONE, ClassModal } from './TrainingClasses';
+import { useClassPay } from '../classPayText';
+import { ClassPayments } from './TrainingPayments';
 import { ClassPeople } from './TrainingClassRoster';
 import { ClassSessionsAndAttendance } from './TrainingClassSessions';
 import {
@@ -64,6 +66,7 @@ export function TrainingClassDrawer({
 }) {
   const a = useAppT();
   const tr = useTrainingT();
+  const pay = useClassPay();
   const { lang } = useT();
   const toast = useToast();
   const errText = useTrainingError();
@@ -72,7 +75,7 @@ export function TrainingClassDrawer({
 
   const advanced = useMode().mode === 'advanced';
   const { startStudentFocus } = useOpenTraining();
-  const [tab, setTab] = useState<'roster' | 'sessions'>(initialSessionId || !canManage ? 'sessions' : 'roster');
+  const [tab, setTab] = useState<'roster' | 'sessions' | 'payments'>(initialSessionId || !canManage ? 'sessions' : 'roster');
   const [tabPicked, setTabPicked] = useState(false);
   const [editing, setEditing] = useState(false);
   const [openCurriculum, setOpenCurriculum] = useState(false);
@@ -355,6 +358,7 @@ export function TrainingClassDrawer({
               options={[
                 { value: 'sessions', label: `${attendanceOpen ? tr.tabSessions : tr.tabScheduleOnly} (${detail.sessionCount})${unsavedCount > 0 ? ' *' : ''}` },
                 { value: 'roster', label: `${a.tabPeople} (${detail.seatsTaken})` },
+                { value: 'payments', label: pay.tab },
               ]}
             />
 
@@ -362,7 +366,6 @@ export function TrainingClassDrawer({
             <div hidden={tab !== 'roster'}>
               <ClassPeople
                 detail={detail}
-                canManageClass={canManageClass}
                 readOnly={locked}
                 readyForGrading={readyForGrading}
                 onOpenStudent={onOpenStudent}
@@ -381,6 +384,8 @@ export function TrainingClassDrawer({
                 closePanelRef={tab === 'sessions' ? closePanelRef : undefined}
               />
             </div>
+
+            {tab === 'payments' && <ClassPayments classId={detail.id} onOpenStudent={onOpenStudent} />}
 
             {/* Folded reference info matching RecordView's .refzone */}
             <section className="refzone">

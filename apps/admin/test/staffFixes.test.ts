@@ -86,7 +86,7 @@ describe('the staff form', () => {
 
 describe('no budget approver', () => {
   const html = (o: object, approversSet = false) => renderToStaticMarkup(h(I18nProvider, null, h(MemoryRouter, null,
-    h(ApproversWarning, { me: { access: { admin: false, director: false, manager: false, ...o }, canRequestBudget: false, approversSet } as unknown as FinMe }))));
+    h(ApproversWarning, { me: { access: { admin: false, director: false, manager: false, ...o }, canRequestBudget: false, approversSet, budgetApprovers: { mn: { ids: [], names: [], from: '' } } } as unknown as FinMe }))));
   it('warns managers, directors and admins, and nobody once it is set', () => {
     for (const who of [{ manager: true }, { director: true }, { admin: true }]) expect(html(who)).toContain('тохируулаагүй');
     expect(html({ manager: true })).not.toContain('<button');

@@ -2,17 +2,22 @@
 // the contracts bonuses count (from Bitrix24), the hand-kept income and expenses, and (admins) who approves what.
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Plus, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react';
+import { Ban, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
 import {
-  F, branchToday, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, mnDeductions, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
+  F, branchToday, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
   type BonusPart, type BonusPlan, type Branch, type ContractRow, type Currency, type Employee, type FinMe, type FinSettings,
   type LedgerRow, type PayRule, type PlanVersion, type RuleVersion,
 } from '../finance';
 import { TEAMS } from '../../shared/teams';
+import { useOrgSetting, useOrgSettings } from '../rules';
+import { useMoney } from '../moneyText';
+import { ratesFor, type TaxRates } from '../rules/money';
+import { RuleButton } from '../components/RuleButton';
+import { AwaySwitch } from '../components/RefundPanel';
 import { BranchPicker, MonthPicker } from './FinancePayroll';
 
 const CONSULTANT_TEAMS = TEAMS.filter((t) => t.workspace === 'consultant' && t.id !== 'cc');
@@ -32,6 +37,15 @@ function useSave() {
 
 /* ───────────── People ───────────── */
 
+/** "2,000,000 ₮ сард" for a monthly salary, "11,000 ₩ цагт" for an hourly wage, both when they have both. */
+function usePayText() {
+  const w = useMoney();
+  return (r: PayRule) => [
+    r.monthlyBase > 0 && w.perMonth(fmt(r.monthlyBase, r.currency)),
+    (r.hourlyWage > 0 || !r.monthlyBase) && w.perHour(fmt(r.hourlyWage, r.currency)),
+  ].filter(Boolean).join(' + ');
+}
+
 export function PeopleTab({ me }: { me: FinMe }) {
   const f = useFin();
   const books = me.access.admin || me.access.accountant.length > 0;
@@ -41,6 +55,7 @@ export function PeopleTab({ me }: { me: FinMe }) {
   const [adding, setAdding] = useState(false);
   const s = useSave();
   const [showOld, setShowOld] = useState(false);
+  const payText = usePayText();
   const list = (emps.data || []).filter((e) => showOld || e.active);
   return (
     <div className="stack">
@@ -55,13 +70,13 @@ export function PeopleTab({ me }: { me: FinMe }) {
       <Card flush>
         {emps.isLoading ? <div className="card-note"><Skeleton lines={4} /></div> : list.length === 0 ? <EmptyState title={f.noPeople} /> : (
           <table className="table table-click">
-            <thead><tr><th>{f.pName}</th><th>{f.pPosition}</th><th className="num">{f.wage}</th><th>{f.plan}</th></tr></thead>
+            <thead><tr><th>{f.pName}</th><th>{f.pPosition}</th><th className="num">{f.ruleTab}</th><th>{f.plan}</th></tr></thead>
             <tbody>
               {list.map((e) => (
                 <tr key={e.id} onClick={() => setOpen(e)} className={e.active ? '' : 'muted'}>
                   <td><button type="button" className="link-btn" onClick={(ev) => { ev.stopPropagation(); setOpen(e); }}><b>{e.name}</b></button>{!e.active && <Badge>{f.pActive} ✕</Badge>}</td>
                   <td>{e.position}</td>
-                  <td className="num">{e.rule ? fmt(e.rule.rule.hourlyWage, e.rule.rule.currency) : <span className="muted">{f.notSet}</span>}</td>
+                  <td className="num">{e.rule ? payText(e.rule.rule) : <span className="muted">{f.notSet}</span>}</td>
                   <td>{e.plan ? <PlanSummary plan={e.plan.plan} /> : <span className="muted">{f.notSet}</span>}</td>
                 </tr>
               ))}
@@ -111,6 +126,7 @@ function PersonModal({ me, emp, onClose }: { me: FinMe; emp: Employee; onClose: 
   const f = useFin();
   const advanced = useMode().mode === 'advanced';
   const books = me.access.admin || me.access.accountant.includes(emp.branch);
+  const payText = usePayText();
   const [tab, setTab] = useState<PTab>('rule');
   const q = useQuery({
     queryKey: ['fin', 'rules', emp.id],
@@ -132,7 +148,7 @@ function PersonModal({ me, emp, onClose }: { me: FinMe; emp: Employee; onClose: 
               <table className="table">
                 <thead><tr><th>{f.from}</th><th /><th>{f.by}</th><th>{f.note}</th></tr></thead>
                 <tbody>
-                  {[...q.data!.payRules.map((v) => ({ ...v, kind: f.ruleTab, text: `${fmt(v.rule.hourlyWage, v.rule.currency)} / h` })),
+                  {[...q.data!.payRules.map((v) => ({ ...v, kind: f.ruleTab, text: payText(v.rule) })),
                     ...q.data!.bonusPlans.map((v) => ({ ...v, kind: f.planTab, text: v.plan.parts.map((p) => p.tiers.map((t) => fmt(t.amount)).join('→')).join(' · ') }))]
                     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
                     .map((v) => <tr key={v.kind + v.id}><td>{v.effectiveMonth}</td><td><b>{v.kind}</b> {v.text}</td><td>{q.data!.names[v.createdBy] || ''} <span className="muted small">{v.createdAt.slice(0, 10)}</span></td><td>{v.note}</td></tr>)}
@@ -157,11 +173,19 @@ function EffectiveMonth({ value, onChange }: { value: string; onChange: (m: stri
 
 const num = (v: string) => (v === '' ? 0 : Number(v));
 
-function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVersion; readOnly: boolean }) {
+function RuleForm(p: { emp: Employee; current?: RuleVersion; readOnly: boolean }) {
+  // A new rule starts with the rates from the settings, so wait for them.
+  return useOrgSettings().isLoading ? <Skeleton lines={4} /> : <RuleFields {...p} />;
+}
+
+function RuleFields({ emp, current, readOnly }: { emp: Employee; current?: RuleVersion; readOnly: boolean }) {
   const f = useFin();
+  const w = useMoney();
+  const rates = useOrgSetting<TaxRates | null>('bonus.tax_rates', null);
+  const companyRate = useOrgSetting('bonus.overtime_rate', 1.5);
   const advanced = useMode().mode === 'advanced';
   const s = useSave();
-  const [rule, setRule] = useState<PayRule>(current?.rule || blankRule(branchCurrency(emp.branch)));
+  const [rule, setRule] = useState<PayRule>(current?.rule || blankRule(branchCurrency(emp.branch), ratesFor(rates, emp.branch, monthOf()) || []));
   const [month, setMonth] = useState(monthOf());
   const [note, setNote] = useState('');
   // A tax-free part or a cap changes someone's pay, so it shows in the simple view too once it is set.
@@ -177,16 +201,16 @@ function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVer
       {current && <p className="muted small">{f.from} {current.effectiveMonth}</p>}
       <div className="form-grid">
         {field('hourlyWage', `${f.rHourly} (${rule.currency})`)}
-        {field('overtimeMultiplier', f.rOtMult, f.rOtHint, '0.1')}
-        {field('latePerMinute', f.rLateMin)}
-        {advanced && field('latePerTime', f.rLateTime)}
-        {advanced && field('absencePerDay', f.rAbsent)}
-        {advanced && field('monthlyBase', f.rMonthly)}
+        {field('monthlyBase', `${f.rMonthly} (${rule.currency})`)}
+        <label className="form-row"><span className="form-label">{f.rOtMult}</span>
+          <input type="number" min={0} max={5} step="0.1" disabled={readOnly} placeholder={String(companyRate)} value={rule.overtimeMultiplier || ''} onChange={(e) => setRule({ ...rule, overtimeMultiplier: num(e.target.value) })} />
+          <span className="muted small">{w.companyRate(companyRate)}</span></label>
         {advanced && <label className="form-row"><span className="form-label">{f.fCurrency}</span>
           <select disabled={readOnly} value={rule.currency} onChange={(e) => setRule({ ...rule, currency: e.target.value as Currency })}><option>MNT</option><option>KRW</option><option>USD</option></select></label>}
       </div>
-      <div className="form-row"><span className="form-label">{f.rDeductions}</span>
-        <table className="table fin-mini">
+      <p className="muted small">{w.noFine}</p>
+      <div className="form-row"><span className="form-label">{f.rDeductions}{rates && !rates[emp.branch].confirmed && <> <Badge tone="warning" title={w.unconfirmedHint}>{w.unconfirmed}</Badge></>}</span>
+        <table className="table fin-mini" hidden={!rule.deductions.length}>
           <thead><tr><th>{f.dName}</th><th className="num">{f.dPct}</th><th>{f.dBase}</th>{showFree && <th className="num">{f.dFree}</th>}{showCap && <th className="num">{f.dCap}</th>}<th /></tr></thead>
           <tbody>
             {rule.deductions.map((d, i) => {
@@ -204,7 +228,7 @@ function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVer
             })}
           </tbody>
         </table>
-        {!readOnly && <div className="row-actions">{rule.currency === 'MNT' && <button className="btn btn-sm" onClick={() => setRule({ ...rule, deductions: mnDeductions(month) })}>{f.useMnRates(month)}</button>}<button className="btn btn-sm btn-ghost" onClick={() => setRule({ ...rule, deductions: [...rule.deductions, { name: '', pct: 0, base: 'gross', cap: 0, free: 0 }] })}><Plus size={14} />{f.addDeduction}</button></div>}
+        {!readOnly && <div className="row-actions">{!!ratesFor(rates, emp.branch, month)?.length && <button className="btn btn-sm" onClick={() => setRule({ ...rule, deductions: ratesFor(rates, emp.branch, month)! })}>{f.useMnRates(month)}</button>}<button className="btn btn-sm btn-ghost" onClick={() => setRule({ ...rule, deductions: [...rule.deductions, { name: '', pct: 0, base: 'gross', cap: 0, free: 0 }] })}><Plus size={14} />{f.addDeduction}</button><RuleButton setting="bonus.tax_rates" /></div>}
       </div>
       {!readOnly && (
         <>
@@ -389,6 +413,7 @@ const branchDay = (c: ContractRow, at: string) => branchToday(c.branch as Branch
 
 export function ContractsTab({ me }: { me: FinMe }) {
   const f = useFin();
+  const w = useMoney();
   const { lang } = useT();
   const toast = useToast();
   const books = me.access.admin || me.access.accountant.length > 0;
@@ -408,7 +433,7 @@ export function ContractsTab({ me }: { me: FinMe }) {
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
   return (
     <div className="stack">
-      <p className="muted">{f.contractsSub}</p>
+      <div className="row-actions"><p className="muted">{f.contractsSub}</p><span className="grow" /><RuleButton setting="bonus.rules" /></div>
       <div className="row-actions">
         {!text && <MonthPicker month={month} setMonth={setMonth} />}
         <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label={f.fTeam}>
@@ -431,7 +456,7 @@ export function ContractsTab({ me }: { me: FinMe }) {
             <tbody>
               {q.data!.contracts.map((c) => (
                 <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded || c.feePending ? 'muted' : ''}>
-                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}{!c.cancelledAt && <BonusBadge c={c} />}</td>
+                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}{(!c.cancelledAt || c.bonusLostAt) ? <BonusBadge c={c} /> : !c.bonusOnCancel && !c.excluded && <Badge tone="neutral">{w.keptOnCancel}</Badge>}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
                   <td>{branchDay(c, c.signedAt)}</td>
@@ -452,7 +477,9 @@ export function ContractsTab({ me }: { me: FinMe }) {
 /** When the bonus isn't simply the signing month's: waiting for the visa, earned with it, or taken back. */
 function BonusBadge({ c }: { c: ContractRow }) {
   const f = useFin();
+  const w = useMoney();
   if (c.bonusLostAt) return <Badge tone={c.bonusKept ? 'neutral' : 'danger'} title={f.cBonusLostHint(c.bonusLostReason)}>{c.bonusKept ? f.cBonusKept : f.cBonusLost(branchDay(c, c.bonusLostAt))}</Badge>;
+  if (c.bonusBasis === 'paid') return <Badge tone={c.bonusAt ? 'success' : 'neutral'}>{c.bonusAt ? w.bonusPaid(branchDay(c, c.bonusAt)) : w.bonusWaitsPaid}</Badge>;
   if (c.bonusBasis !== 'visa') return null;
   return <Badge tone={c.bonusAt ? 'success' : 'neutral'} title={f.cBonusVisaHint}>{c.bonusAt ? f.cBonusVisa(branchDay(c, c.bonusAt)) : f.cBonusWaits}</Badge>;
 }
@@ -589,22 +616,31 @@ function AddLedger({ me, onClose }: { me: FinMe; onClose: () => void }) {
 
 /* ───────────── Settings (admins) ───────────── */
 
-export function SettingsTab() {
+export function SettingsTab({ me }: { me: FinMe }) {
   const f = useFin();
+  const w = useMoney();
   const s = useSave();
   const people = usePeople();
   const q = useQuery({ queryKey: ['fin', 'settings'], queryFn: () => api.get<{ settings: FinSettings }>(`${F}/settings`).then((r) => r.settings) });
   const [x, setX] = useState<FinSettings | null>(null);
   const v = x || q.data;
   if (q.isLoading || !v) return <Skeleton lines={4} />;
-  const pick = (kind: 'budget' | 'payroll', b: Branch) => (
-    <label className="form-row" key={kind + b}><span className="form-label">{kind === 'budget' ? f.sBudget : f.sPayroll} · {f.branch[b]}</span>
-      <select multiple size={4} value={v.approvers[kind][b]} onChange={(e) => setX({ ...v, approvers: { ...v.approvers, [kind]: { ...v.approvers[kind], [b]: [...e.target.selectedOptions].map((o) => o.value) } } })}>
-        {(people.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
-      {kind === 'payroll' && <span className="muted small">{f.sPayrollHint}</span>}
-    </label>
-  );
+  const pick = (kind: 'budget' | 'payroll', b: Branch) => {
+    const ids = v.approvers[kind][b] || [];
+    const set = (list: string[]) => setX({ ...v, approvers: { ...v.approvers, [kind]: { ...v.approvers[kind], [b]: list } } });
+    const label = `${kind === 'budget' ? f.sBudget : f.sPayroll} · ${f.branch[b]}`;
+    const name = (id: string) => people.data?.find((p) => p.id === id)?.name || '…';
+    return (
+      <div className="form-row" key={kind + b}><span className="form-label">{label}</span>
+        {ids.map((id) => <div key={id} className="money-person"><b>{name(id)}</b><button type="button" className="icon-btn" aria-label={`${w.remove}: ${name(id)}`} onClick={() => set(ids.filter((x) => x !== id))}><X size={15} /></button></div>)}
+        <select value="" aria-label={`${label}: ${w.addPerson}`} onChange={(e) => set([...ids, e.target.value])}>
+          <option value="">{w.addPerson}</option>
+          {(people.data || []).filter((p) => !ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {!ids.length && <span className="muted small">{kind === 'budget' ? w.budgetEmpty : f.sPayrollHint}</span>}
+      </div>
+    );
+  };
   const cats = (k: 'budgetCategories' | 'incomeCategories' | 'expenseCategories', label: string) => (
     <label className="form-row"><span className="form-label">{label}</span>
       <input value={v[k].join(', ')} onChange={(e) => setX({ ...v, [k]: e.target.value.split(',').map((c) => c.trim()).filter(Boolean) })} />
@@ -612,15 +648,23 @@ export function SettingsTab() {
   );
   return (
     <div className="stack">
+      <Card title={w.budgetByTitle} actions={<RuleButton setting="refunds.approvers" />}>
+        <div className="stack">
+          {(['mn', 'kr'] as Branch[]).map((b) => {
+            const a = me.budgetApprovers[b];
+            return <div key={b}><b>{w.budgetBy(f.branch[b], a?.names.join(', ') || '-')}</b> <Badge tone={a?.from === 'settings' || a?.from === 'rules' ? 'neutral' : 'warning'}>{w.budgetFrom[a?.from ?? '']}</Badge></div>;
+          })}
+          <AwaySwitch />
+        </div>
+      </Card>
       <Card title={f.sApprovers}>
-        <div className="form-grid">{(['mn', 'kr'] as Branch[]).flatMap((b) => [pick('budget', b), pick('payroll', b)])}</div>
+        <div className="form-grid">{(['mn', 'kr'] as Branch[]).map((b) => <div key={b} className="stack">{pick('budget', b)}{pick('payroll', b)}</div>)}</div>
       </Card>
       <Card title={f.sCategories}>
         <div className="stack">{cats('budgetCategories', f.sBudgetCats)}{cats('incomeCategories', f.sIncomeCats)}{cats('expenseCategories', f.sExpenseCats)}<p className="muted small">{f.sCatsHint}</p></div>
       </Card>
       {!!s.err && <ErrorBox error={s.err} />}
       <div className="row-actions"><button className="btn btn-primary" disabled={s.busy || !x} onClick={async () => { if (await s.run(() => api.put(`${F}/settings`, v))) setX(null); }}>{f.save}</button></div>
-      <Callout tone="info">{f.approversMissingHint}</Callout>
     </div>
   );
 }

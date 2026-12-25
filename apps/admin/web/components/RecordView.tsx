@@ -27,6 +27,7 @@ import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
 import { RegistrationInfo } from './RegistrationInfo';
+import { RefundPanel } from './RefundPanel';
 import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -196,6 +197,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
       <SignedInApp r={r} />
+      {r.entityTypeId === SP.REFUND && <RefundPanel id={r.id} />}
       {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />

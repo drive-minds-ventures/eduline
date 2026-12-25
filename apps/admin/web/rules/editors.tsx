@@ -2,6 +2,7 @@
 // form in its dialog. Numbers, switches, texts and choices need none (screens/Rules.tsx).
 import type { ReactNode } from 'react';
 import type { OrgSetting } from '@eduline/api';
+import { MONEY_EDITORS } from './money';
 
 export interface RuleEditor {
   /** The value in a line or two, for the list and the "now / new" question. */
@@ -11,7 +12,7 @@ export interface RuleEditor {
   wide?: boolean;
 }
 
-export const RULE_EDITORS: Record<string, RuleEditor> = {};
+export const RULE_EDITORS: Record<string, RuleEditor> = { ...MONEY_EDITORS };
 
 /** How a kind of suggested change reads in Approvals; without one, before and after are listed key by key. */
 export const CHANGE_VIEWS: Record<string, (props: { before: unknown; after: unknown; target: string }) => ReactNode> = {};
