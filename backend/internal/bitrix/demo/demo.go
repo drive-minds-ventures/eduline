@@ -1125,6 +1125,9 @@ const (
 
 var contractTemplate = map[string]string{"5": "55", "7": "61", "9": "53"}
 
+// contractTitle: the document's title is its template's name and number, as the portal's own are.
+var contractTitle = map[string]string{"5": "Хэлний бэлтгэлийн гэрээ", "7": "Үндсэн ангийн гэрээ", "9": "Сөүл салбарын гэрээ"}
+
 var contractStage = regexp.MustCompile(`^C(5:(PREPARATION|PREPAYMENT_INVOICE|WON)|7:(PREPAYMENT_INVOICE|EXECUTING|WON)|9:(EXECUTING|PREPAYMENT_INVOICE|WON))$`)
 
 func (p *Portal) contract(dealID int64) map[string]any {
@@ -1134,10 +1137,10 @@ func (p *Portal) contract(dealID int64) map[string]any {
 		return nil
 	}
 	id := strconv.FormatInt(contractIDs+dealID, 10)
-	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": "Гэрээ " + jsStr(d["title"]),
+	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": fmt.Sprintf("%s 2026/%d", contractTitle[jsStr(d["categoryId"])], dealID%1000+200),
 		"entityId": strconv.FormatInt(dealID, 10), "number": fmt.Sprintf("2026/%d", dealID%1000+200), "createTime": "2026-01-01T00:00:00+08:00",
 		// Newer than the simpler PDFs this portal served before, so a database that kept one reads the contract again.
-		"updateTime": "2026-12-24T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
+		"updateTime": "2026-12-25T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
 }
 
 // contractPDF is the document's PDF: the company's own contract (contractdoc/templates), filled in from the deal and

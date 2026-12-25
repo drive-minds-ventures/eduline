@@ -66,7 +66,7 @@ func (m *Module) notifyGuardians(ctx context.Context, tx pgx.Tx, studentID, firs
 	return nil
 }
 
-// notifyChild: a guardian co-signed, so the child's contract is complete.
+// notifyChild: a guardian co-signed, so every signature is there. The contract itself takes effect with the payment.
 func (m *Module) notifyChild(ctx context.Context, tx pgx.Tx, studentID, relation string, classID *string) error {
 	if m.notify == nil {
 		return nil
@@ -75,6 +75,6 @@ func (m *Module) notifyChild(ctx context.Context, tx pgx.Tx, studentID, relation
 	if who == "" {
 		who = "Асран хамгаалагч тань"
 	}
-	return m.notify.NotifyTx(ctx, tx, studentID, "app", "Гэрээ бүрэн баталгаажлаа",
+	return m.notify.NotifyTx(ctx, tx, studentID, "app", "Гэрээний гарын үсэг бүрдлээ",
 		who+" гэрээнд гарын үсэг зурлаа.", map[string]any{"route": withClass("/contract", classID)})
 }

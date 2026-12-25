@@ -44,7 +44,8 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 | | D2 Seoul (C9) | D2 Mongolia (C7) | D4 (C5) | Academy (C3) |
 |---|---|---|---|---|
 | Surname, first name, phone | ✓ | ✓ | ✓ | ✓ |
-| E-mail, Facebook | ✓ | ✓ | ✓ | |
+| E-mail | ✓ | ✓ | ✓ | |
+| Facebook | asked, may be left empty | ✓ | ✓ | |
 | Register number | | ✓ | ✓ | ✓ |
 | Passport number | ✓ | | | |
 | Address | | ✓ | ✓ | |
@@ -55,7 +56,8 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 | Class type and class, level, schedule, branch, teacher, start date (staff) | | | | ✓ |
 
 - **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
-  their next stage. Nothing reaches the contract until a consultant approves it.
+  their next stage. Nothing reaches the contract until a consultant approves it. A form the student never sent goes away
+  once the contract is made (Сургалт: signed); one they sent stays readable.
   What they already wrote in another form (register number, parents' phones, address, passport number) is filled in for
   them, in both directions. The consultant gets a to-do when a form arrives.
 - **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there. The card shows each value as the
@@ -82,8 +84,16 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
   it; without any, the admins. One of them doing it is enough. A student's form tells staff the same way.
 - **When:** as the student signs. Under 18, once the parent has signed too; until then the card says it waits for them.
 - **Until:** the deal leaves the contract stage, someone ticks it off, or the signature is voided.
-- The deal's card shows that it was signed, when, and what comes next. In D2 Seoul (C9) that is still the student's
-  confirmation with the link in the e-mail: the app's signature doesn't set `Гэрээ баталгаажсан эсэх`.
+- The deal's card shows that it was signed, when, and what comes next. `Гэрээ нээх` opens the signed PDF there, at this
+  stage and every later one. A line warns staff when the name the student typed isn't the one on the contract (the app
+  warns the student before they sign, and lets them).
+- **D2 Seoul (C9):** the signature is the confirmation. Once everyone has signed, the app sets
+  `Гэрээ баталгаажсан эсэх` = Тийм and its time, and trigger 149 moves the deal to 4.2. The link in the e-mail stays for
+  students who don't use the app; either one is enough. For a contract signed in the app before this rule, staff press
+  `Баталгаажсан гэж тэмдэглэх` on the card. Code: `backend/internal/modules/crm/confirm_signed.go`.
+- **Signed isn't in force.** By its own clauses a contract takes effect when Eduline confirms the payment, so the app says
+  `Гарын үсэг зурсан` until then and `Баталгаажсан` after. Under 18, D2 Монгол and D4 contracts want the payment from the
+  parent's account, and the app says so.
 - Training centre contracts don't make a to-do: their own page lists them. Code: `backend/internal/modules/crm/staff_todos.go`.
 
 ### What staff hear of a student's actions in the app

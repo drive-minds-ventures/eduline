@@ -31,7 +31,7 @@ import { useTask, isWaitStage } from '../taskText';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
-import { SignedInApp } from './SignedInApp';
+import { SignedInApp, type AppContract } from './SignedInApp';
 import {
   KR, KR_SPA, F, CONSULT_SECTION, CONTRACT_FIELDS, dealPhase, enumId, stepsFor, currentStep, schoolKey, cleanPrefs, DEFAULT_PREFS,
   MOVABLE, SKIPPABLE, EXAM, KR_STEPS, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem, appDocLine,
@@ -46,6 +46,7 @@ import { nice } from '../../shared/text';
 
 // ---------------------------------------------------------------- data
 interface Extras {
+  appContract?: AppContract;
   exam?: { fromStage?: string };
   materials?: Record<string, boolean>;
   admissions?: Record<string, string> & { _by?: string; _at?: string };
@@ -195,7 +196,6 @@ function ConsultCard({ r, phase, ex }: { r: Rec; phase: ReturnType<typeof dealPh
     };
     action = (
       <div className="sflow-status sflow-status-wait">
-        <SignedInApp r={r} />
         <div className="sflow-status-line"><PhoneForwarded size={18} />
           <div><b>{date ? ft.laterOn(date) : ft.laterNoDate}</b>{reason && <p className="muted small">{ft.laterReason(reason)}</p>}</div></div>
         {r.canEdit && (
@@ -322,6 +322,9 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const amount = Number(r.values[F.AMOUNT]) || 0;
   const canConfirmFee = mayConfirmFee(me.persona, r);
   const email = r.contact?.emails[0];
+  // Signed in the app counts as confirmed (backend: crm/confirm_signed.go); the stage follows on its own a little later.
+  const signedInApp = ex?.appContract?.status === 'signed';
+  const waitingLine = !signedInApp && !confirmed;
   const link = String(r.values[F.CONFIRM_LINK] || '');
   const file = String(r.values[F.CONTRACT_FILE] || '');
   const fmtMoney = (n: number) => `₩${n.toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US')}`;
@@ -350,9 +353,16 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
     );
   } else if (phase === 'waitStudent') {
     action = (
-      <div className="sflow-status sflow-status-wait">
-        <div className="sflow-status-line"><Clock size={18} /><div><b>{ft.waitStudent}</b><p className="muted small">{ft.waitStudentHint}</p></div></div>
+      <div className={`sflow-status ${ex?.appContract ? '' : waitingLine ? 'sflow-status-wait' : 'sflow-status-fee'}`}>
+        {waitingLine && !ex?.appContract && <div className="sflow-status-line"><Clock size={18} /><div><b>{ft.waitStudent}</b><p className="muted small">{ft.waitStudentHint}</p></div></div>}
+        {confirmed && !ex?.appContract && <div className="sflow-status-line"><CircleCheck size={18} className="text-success" /><b>{confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</b></div>}
+        <SignedInApp r={r} />
         <div className="sflow-links">
+          {signedInApp && !confirmed && r.canEdit && ( // signed before a signature counted, or our note to Bitrix24 is late
+            <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api.patch(`/api/record/2/${r.id}`, {
+              fields: { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() },
+            }), ft.confirmed)}><Check size={14} /> {ft.markConfirmed}</button>
+          )}
           {link && <><a className="btn btn-sm" href={link} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} /> {ft.confirmLink}</a>
             <button className="btn btn-sm btn-ghost" onClick={() => copy(link)}><Copy size={14} /> {ft.copyLink}</button></>}
           {file && <a className="btn btn-sm" href={file} target="_blank" rel="noreferrer noopener"><FileCheck2 size={14} /> {ft.contractFile}</a>}
@@ -384,13 +394,14 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       </Callout>
     ) : null;
   }
-  const status = phase === 'waitStudent' ? <Badge tone="warning"><Clock size={12} /> {ft.waitStudent}</Badge>
+  const status = phase === 'waitStudent' ? (waitingLine ? <Badge tone="warning"><Clock size={12} /> {ft.waitStudent}</Badge> : <Badge tone="success"><Check size={12} /> {ft.confirmed}</Badge>)
     : phase === 'waitFee' ? <Badge tone="warning"><Wallet size={12} /> {ft.waitFee}</Badge>
       : phase === 'done' ? (ex?.fee?.deferred ? <Badge tone="danger">{ft.unpaid}</Badge> : <Badge tone="success"><Check size={12} /> {confirmed && confirmedAt ? ft.confirmedOn(confirmedAt) : ft.confirmed}</Badge>)
         : undefined;
   return (
     <>
-      <StageCard n={2} title={ft.contractCard} state={state} status={status} open={open} onToggle={() => setOpen(!open)} action={action}>
+      <StageCard n={2} title={ft.contractCard} state={state} status={status} open={open} onToggle={() => setOpen(!open)}
+        action={phase === 'waitStudent' || !ex?.appContract ? action : <>{action}<SignedInApp r={r} /></>}>
         {layout.slots.size > 0 && <Choices r={r} slots={layout.slots} intake={layout.intake} />}
         <FieldRows r={r} codes={extra} />
         {phase !== 'contract' && phase !== 'start' && phase !== 'consult' && (

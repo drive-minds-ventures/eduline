@@ -2,8 +2,7 @@
 // Bitrix24 stage 4.1 ГЭРЭЭ). A demo or test student's is set by template.go; a signature keeps a snapshot of what was
 // signed, the typed name and the drawn signature (app.student_contracts). Owner: Bel.
 //
-// Bitrix24: read only. The deal's contract fields (UF_CRM_1795160647816 …621745 …668496 …679776) are owned by
-// eduline-forms (dictionary §9), so signing here writes none of them; see the TODO in sign().
+// Bitrix24: read only here. What a signature changes on the deal is written by the crm module (crm/confirm_signed.go).
 package contracts
 
 import (
@@ -99,8 +98,10 @@ type contractOut struct {
 	Sections []Section `json:"sections"`
 	// DocumentURL: the contract is the document Bitrix24 generated (a PDF behind this public page) and Sections
 	// is empty. The app opens it; Hash is the PDF's.
-	DocumentURL string    `json:"documentUrl,omitempty"`
-	fill        *wordFill // ownContract's
+	DocumentURL string `json:"documentUrl,omitempty"`
+	// PartyName: the student's name as the contract prints it, so the app can warn when they type another one.
+	PartyName string    `json:"partyName,omitempty"`
+	fill      *wordFill // ownContract's
 }
 
 type signatureOut struct {
@@ -125,6 +126,8 @@ type stateOut struct {
 	// SignedDocumentURL: the signed copy as one PDF (the contract, a signature page, an audit page), once built
 	// (final.go). Like documentUrl, a path on this API that works for an hour.
 	SignedDocumentURL string `json:"signedDocumentUrl,omitempty"`
+	// Confirmed: signed, and Eduline has confirmed the payment, which is when the contract takes effect.
+	Confirmed bool `json:"confirmed,omitempty"`
 	// Payment: where to transfer the fee, once everyone has signed and until staff confirm it (payment.go).
 	InvoiceRef string      `json:"invoiceRef,omitempty"`
 	Payment    *paymentOut `json:"payment,omitempty"`
@@ -295,7 +298,7 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 			return ownContract(TrainingTemplateVersion, party, m.now())
 		}
 		doc := renderTraining(party, terms, m.now())
-		return &contractOut{Version: TrainingDraftVersion, Draft: true, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+		return &contractOut{Version: TrainingDraftVersion, Draft: true, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, PartyName: party.knownName()}, nil, nil
 	}
 	if !m.d.Bitrix.Configured() && m.d.Config.IsProd() && s.demoStep == nil {
 		return nil, nil, nil // a real student never gets made-up values
@@ -316,7 +319,8 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 	if doc == nil {
 		return nil, nil, nil
 	}
-	return &contractOut{Version: doc.version(), Hash: doc.Hash, Title: doc.Title, Sections: []Section{}, DocumentURL: m.docLink(s.id, doc.Hash)}, doc, nil
+	return &contractOut{Version: doc.version(), Hash: doc.Hash, Title: doc.Title, Sections: []Section{}, DocumentURL: m.docLink(s.id, doc.Hash),
+		PartyName: m.contactName(ctx, *s.contactID)}, doc, nil
 }
 
 // testStudent: one whose contract may have made-up values in it. Never a real student's.
@@ -330,7 +334,20 @@ func ownContract(version string, p Party, now time.Time) (*contractOut, *bitrixD
 	if err != nil {
 		return nil, nil, err
 	}
-	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, fill: fill}, nil, nil
+	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, PartyName: p.knownName(), fill: fill}, nil, nil
+}
+
+// contactName is the name a deal's contract prints: its contact's. "" when it can't be read: the app then warns of nothing.
+func (m *Module) contactName(ctx context.Context, id int64) string {
+	var c struct {
+		LastName string `json:"LAST_NAME"`
+		Name     string `json:"NAME"`
+	}
+	if err := m.crm.Read(ctx, "crm.contact.get", map[string]any{"id": id}, &c); err != nil {
+		slog.WarnContext(ctx, "contract: the name on it not read", "err", err)
+		return ""
+	}
+	return strings.Join(strings.Fields(c.LastName+" "+c.Name), " ")
 }
 
 type signed struct {
@@ -438,6 +455,10 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 		out.Status = signedStatus(out.GuardianRequired, out.GuardianSignature != nil)
 		if out.Status == "signed" {
+			var pay *paymentOut
+			if pay, out.Confirmed, err = m.payment(r.Context(), s, classID, done.ID); err != nil {
+				return out, "", err
+			}
 			if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 				err = m.d.DB.QueryRow(r.Context(), `select coalesce((select reference from app.qpay_invoices
  where mode=$4 and student_id=$1 and journey->>'Entity'='2' and
@@ -447,9 +468,7 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 					return out, done.ID, err
 				}
 			}
-			if out.Payment, err = m.payment(r.Context(), s, classID, done.ID); err != nil {
-				return out, "", err
-			}
+			out.Payment = pay
 		}
 		return out, done.ID, nil
 	}
@@ -635,8 +654,8 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if doc != nil {
 		m.keepPDF(r.Context(), p.AccountID, id, doc)
 	}
-	// Staff hear of it from their to-do (signedTodo). Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан): the e-mailed
-	// link owns it (crm/confirm.go) and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
+	// Staff hear of it from their to-do (signedTodo). In Seoul (C9) it also counts as the confirmation the e-mailed link asks
+	// for, so the deal goes on to 4.2 (crm/confirm_signed.go).
 	guardianRequired := minor(s.party.BirthDate, signedAt)
 	return httpx.OK(w, stateOut{
 		Status:           signedStatus(guardianRequired, false),

@@ -117,7 +117,9 @@ const mn = {
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
   // The deal's contract, signed in the app (SignedInApp.tsx)
   signed: { done: 'Гэрээ аппаар зурагдсан', student: 'Сурагч гэрээгээ зурсан', next: 'Шалгаад дараагийн шат руу шилжүүлнэ үү.',
-    parentNext: 'Сурагч 18 нас хүрээгүй тул эцэг эхийн гарын үсэг хүлээж байна.', confirmNext: 'И-мэйлээр ирсэн холбоосоор баталгаажуулмагц дараагийн шат руу шилжинэ.' },
+    parentNext: 'Сурагч 18 нас хүрээгүй тул эцэг эхийн гарын үсэг хүлээж байна.', confirmNext: 'Энэ нь гэрээг баталгаажуулсанд тооцогдоно. Хураамж төлөх шат руу өөрөө шилжинэ.',
+    openPdf: 'Гэрээ нээх', building: 'Гарын үсэгтэй гэрээний PDF бэлтгэгдэж байна. Нэг минутын дараа дахин оролдоно уу.',
+    otherName: (typed: string, contract: string) => `Сурагч «${typed}» гэж бичсэн, гэрээнд «${contract}» гэж байна. Бичиг баримттай нь тулгана уу.` },
   // Desktop alerts for new student messages (useChatAlerts.ts)
   alerts: {
     menu: 'Мэдэгдэл', title: (name: string) => `${name} бичлээ`, attachment: 'Хавсралт илгээсэн',
@@ -303,7 +305,9 @@ const en: AppDict = {
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
   signed: { done: 'Contract signed in the app', student: 'The student signed the contract', next: 'Check it and move to the next stage.',
-    parentNext: 'The student is under 18, so it waits for a parent’s signature.', confirmNext: 'It moves to the next stage when the student confirms with the link in the e-mail.' },
+    parentNext: 'The student is under 18, so it waits for a parent’s signature.', confirmNext: 'This counts as confirming the contract. It moves to the fee stage by itself.',
+    openPdf: 'Open the contract', building: 'The signed PDF is still being made. Try again in a minute.',
+    otherName: (typed: string, contract: string) => `The student typed “${typed}”, but the contract says “${contract}”. Check it against their documents.` },
   alerts: {
     menu: 'Alerts', title: (name: string) => `${name} wrote`, attachment: 'Sent an attachment',
     ask: 'Get an alert on this computer when a student writes in chat, signs the contract or sends a form? Works while the dashboard is open.',
@@ -424,7 +428,9 @@ const ko: AppDict = {
     '/documents': '서류', '/news': '뉴스', '/training': '교육 센터', '/profile': '프로필', '/partners/kt': 'KT 휴대폰',
   },
   signed: { done: '앱에서 계약서 서명 완료', student: '학생이 계약서에 서명했습니다', next: '확인 후 다음 단계로 옮겨 주세요.',
-    parentNext: '학생이 만 18세 미만이라 보호자 서명을 기다리고 있습니다.', confirmNext: '학생이 이메일 링크로 확인하면 다음 단계로 넘어갑니다.' },
+    parentNext: '학생이 만 18세 미만이라 보호자 서명을 기다리고 있습니다.', confirmNext: '계약 확인으로 처리됩니다. 수수료 단계로 자동으로 넘어갑니다.',
+    openPdf: '계약서 열기', building: '서명된 PDF를 만드는 중입니다. 잠시 후 다시 시도해 주세요.',
+    otherName: (typed: string, contract: string) => `학생이 입력한 이름은 “${typed}”, 계약서의 이름은 “${contract}”입니다. 서류와 대조해 주세요.` },
   alerts: {
     menu: '알림', title: (name: string) => `${name} 님의 메시지`, attachment: '첨부 파일을 보냈습니다',
     ask: '학생이 채팅을 보내거나 계약서에 서명하거나 양식을 제출하면 이 컴퓨터에서 알림을 받을까요? 대시보드가 열려 있을 때 작동합니다.',
