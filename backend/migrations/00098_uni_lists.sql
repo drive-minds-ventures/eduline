@@ -35,6 +35,7 @@ create table app.uni_answers (
   subject    text not null,
   field      text not null,
   value      text not null check (value <> ''),
+  over       boolean not null default false, -- a manager's correction: it goes before what the student's card says
   updated_by uuid references app.accounts (id) on delete set null,
   updated_at timestamptz not null default now(),
   primary key (subject, field)

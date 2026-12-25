@@ -201,7 +201,7 @@ builds the rows from the D2 teams' university applications in Bitrix24, one per 
 
 - **What the student's card says is locked here**, except for managers: their correction (`uni_answers.over`) goes before
   the card, also for the bonus, until they clear it; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
-  kept in our Postgres (`app.uni_answers`, migration 00091), never sent to Bitrix24.
+  kept in our Postgres (`app.uni_answers`, migration 00098), never sent to Bitrix24.
 - **Students who aren't in Bitrix24** (Vietnam, Myanmar) are kept in `app.uni_students` and `app.uni_applications`.
   Only the dashboard shows them: no app account, no Bitrix24 card. Their passport number is encrypted
   (`CRM_TOKEN_KEY`; without it a number can't be saved). Their contracts are added in Санхүү by hand.

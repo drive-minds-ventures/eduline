@@ -22,10 +22,6 @@ create table app.crm_sheet_rules (
   updated_at timestamptz not null default now()
 );
 
--- A manager's correction of an answer the student's card gives (university lists): it goes before the card's.
-alter table app.uni_answers add column over boolean not null default false;
-
 -- +goose Down
-alter table app.uni_answers drop column over;
 drop table app.crm_sheet_rules;
 drop table app.crm_sheet_prices;
