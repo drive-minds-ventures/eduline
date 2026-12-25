@@ -19,6 +19,7 @@ import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
 import { SP, teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
+import { SCHOOL_LIMIT } from '../../shared/krflow';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
 import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
@@ -1357,7 +1358,9 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
   const suggestions = useSuggestions(defs);
   const typeOf = (c?: string) => (c ? fieldDef(portal, r.entityTypeId, c)?.type : undefined);
   const filled = (n: number) => Object.values(slots.get(n) || {}).some((c) => !isEmpty(r.values[c!], typeOf(c)));
-  const all = [...slots.keys()].sort((a, b) => a - b);
+  // The contract covers so many schools; one written past it before still shows
+  const limit = (r.entityTypeId === 2 && SCHOOL_LIMIT[r.categoryId]) || slots.size;
+  const all = [...slots.keys()].filter((n) => n <= limit || filled(n)).sort((a, b) => a - b);
   const [extra, setExtra] = useState<number[]>([]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, unknown>>({});

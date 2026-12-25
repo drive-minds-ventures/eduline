@@ -61,3 +61,28 @@ func TestDiscountNeedsTheTeamsSwitch(t *testing.T) {
 	set(consultant, "", 200) // taken away again
 
 }
+
+// The Mongolia contract covers three universities: a fourth takes a manager with a reason.
+func TestMongoliaDealTakesThreeSchools(t *testing.T) {
+	e := openStops(t, 7, "C7:UC_5TDJ46", "C7:PREPAYMENT_INVOICE")
+	_, _, manager := e.staff(t, auth.RoleEditor, "manager", "d2mn")
+	put := func(want int, body map[string]any) string {
+		t.Helper()
+		w := e.do(t, "PATCH", e.record, manager, body)
+		if w.Code != want {
+			t.Fatalf("%v: %d %s", body, w.Code, w.Body)
+		}
+		if want == 200 {
+			return ""
+		}
+		return decode[struct{ Error struct{ Code string } }](t, w, want).Error.Code
+	}
+	three := map[string]any{slotSchools[0]: "149", slotSchools[1]: "263", slotSchools[2]: "149", slotSchools[3]: "", slotSchools[4]: ""}
+	put(200, map[string]any{"fields": three})
+	four := map[string]any{slotSchools[3]: "263"}
+	if got := put(409, map[string]any{"fields": four}); got != "too_many_schools" {
+		t.Fatal(got)
+	}
+	put(200, map[string]any{"fields": four, "force": true, "reason": "Захирал зөвшөөрсөн"})
+	put(200, map[string]any{"fields": map[string]any{slotSchools[0]: "263"}}) // changing one of them stays possible
+}

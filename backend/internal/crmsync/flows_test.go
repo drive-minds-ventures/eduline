@@ -194,6 +194,7 @@ func TestAppliesAgainUnderASeparateDeal(t *testing.T) {
 	s.run(t)
 	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
 	student, _ := s.SeedStudent(t, "Дахин", "Бүртгүүлэх")
+	s.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id = $1`, contact) // another test's
 	s.Exec(t, `update app.students set group_id = 'higher', apply_from = 'kr', bitrix_contact_id = $2, bitrix_deal_id = $3 where account_id = $1`, student, contact, s.id)
 	t.Cleanup(func() {
 		s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where account_id = $1`, student)

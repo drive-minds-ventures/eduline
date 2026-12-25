@@ -323,6 +323,14 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			return nil, err
 		}
 	}
+	schoolsOver := false
+	if et == 2 && tooManySchools(ref.CategoryID, it, input) {
+		if !o.overrides(persona) {
+			return nil, overridable(persona, httpx.NewError(http.StatusConflict, "too_many_schools",
+				fmt.Sprintf("Энэ гэрээгээр %d хүртэлх сургуульд бүртгүүлнэ.", schoolLimit(ref.CategoryID))))
+		}
+		schoolsOver = true
+	}
 	lateDiscount := false
 	if v, ok := input[fDiscount]; ok && et == 2 && discountText(v) != discountText(it[fDiscount]) {
 		if lateDiscount, err = m.checkDiscount(ctx, portal, persona, it, v, o); err != nil {
@@ -340,6 +348,9 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	fields, bad := toItemFields(portal, persona, et, input)
 	defs := portal.Fields[strconv.Itoa(et)]
 	passed := []string{} // the checks a manager went past, for the change log
+	if schoolsOver {
+		passed = append(passed, "Гэрээнд заасан тооноос олон сургууль")
+	}
 	if schoolsPassed != "" {
 		passed = append(passed, schoolsPassed)
 	}

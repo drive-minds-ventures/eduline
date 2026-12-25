@@ -17,7 +17,7 @@ import { scopesFor, canRead, canEdit, sensitiveGroupsFor, ktAccess, type Persona
 import { SENSITIVE_CODES, PATTERNS, FILES_TO_BITRIX, sensitiveGroup } from '../shared/sensitive';
 import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NAME, OTHER_OPTION, isOtherOption } from '../shared/fieldmeta';
 import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
-import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
+import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, SCHOOL_LIMIT, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
 import { ADMISSIONS } from '../shared/admissions';
 import { requiredAt, nextStage, SIDE_STAGES, NO_NEXT_STAGES, CONTRACT_FIELDS } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
@@ -56,7 +56,7 @@ function rules() {
     schoolOnly: { rules: SCHOOL_ONLY, mainSchoolField: MAIN_SCHOOL_FIELD },
     milestones: MILESTONES,
     kr: {
-      deal: KR, spa: KR_SPA, item: ITEM, steps: KR_STEPS, movable: MOVABLE, skippable: SKIPPABLE, defaultOrder: DEFAULT_PREFS.order,
+      schoolLimit: SCHOOL_LIMIT, deal: KR, spa: KR_SPA, item: ITEM, steps: KR_STEPS, movable: MOVABLE, skippable: SKIPPABLE, defaultOrder: DEFAULT_PREFS.order,
       schoolField: SCHOOL_FIELD, otherName: OTHER_NAME, recontactDate: F.RECONTACT_DATE, recontactReason: F.RECONTACT_REASON,
       feeDate: F.FEE_DATE, slots: DEAL_SLOTS, onlineDone: ONLINE_DONE, mnDropped: MN_DROPPED, mnDone: MN_DONE,
     },

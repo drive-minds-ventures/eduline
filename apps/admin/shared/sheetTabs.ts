@@ -247,7 +247,7 @@ const d2mn: SheetTab[] = [
   tab({ id: 'mn-t-all', icon: 'clipboard-list', name: NAME_ALL, dataset: '2', closed: true, month: 'SIGNED', strike: ['C7:UC_V03C74', 'C7:UC_1AJE9D', 'C7:LOSE'],
     filters: [CONTRACT], sort: newest, columns: ['SIGNED', D.schools[0], D.program, 'PHONE', 'ASSIGNED', 'STAGE'],
     bands: [
-      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED', 'CONTRACT_NO', D.mnFee] }, bandSchools,
+      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED', 'CONTRACT_NO', D.mnFee] }, { ...bandSchools, more: schoolCols(3) },
       { id: 'study', name: N.study, color: K.study, keys: [D.program, ENTRY, D.topik, D.gpa, D.mnCentre], more: [D.ielts, D.year, D.season] },
       { id: 'contact', name: N.contact, color: K.contact, keys: ['PHONE', PARENT_PHONE, D.source] },
       { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', 'STAGE', 'COMMENTS'] },
