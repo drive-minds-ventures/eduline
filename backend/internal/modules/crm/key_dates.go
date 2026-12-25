@@ -31,6 +31,7 @@ type keyDate struct {
 	Days     int     `json:"days"` // from today; negative = late
 	Deadline bool    `json:"deadline"`
 	School   *string `json:"school"` // whose date it is, when the record names a university
+	paid     bool    // the receipt of this payment is in: shown, but nobody is reminded (reminders.go)
 }
 
 // datedItem is one of the student's records, already through bitrix.Filter.
@@ -40,6 +41,7 @@ type datedItem struct {
 	stageID string
 	values  map[string]any
 	school  *string
+	paid    map[string]bool // date fields whose payment has its receipt
 }
 
 // GET /v1/key-dates → {dates}: the student's upcoming dates, soonest first, and deadlines up to 14 days late.
@@ -53,7 +55,15 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 
 // KeyDates is what GET /v1/key-dates answers for the student. Guardians read their child's (modules/guardians).
 func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any, error) {
-	none := map[string]any{"dates": []keyDate{}}
+	dates, err := m.keyDates(ctx, studentID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"dates": dates}, nil
+}
+
+func (m *Module) keyDates(ctx context.Context, studentID string) ([]keyDate, error) {
+	none := []keyDate{}
 	var contactID, dealID *int64
 	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id from app.students where account_id = $1`, studentID).
 		Scan(&contactID, &dealID)
@@ -81,6 +91,7 @@ func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any
 		}
 		sel := append([]string{"id", "stageId", "contactId"}, cs...)
 		if et != 2 {
+			sel = append(sel, receiptFields(et)...)
 			for code, other := range rules.Schools.OtherName[strconv.Itoa(et)] {
 				sel = append(sel, code, other)
 			}
@@ -111,7 +122,11 @@ func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any
 			if et != 2 { // the deal's date (class start) is not one school's
 				school = m.itemSchoolName(ctx, p, et, it)
 			}
-			items = append(items, datedItem{et: et, id: num(it["id"]), stageID: str(it["stageId"]), school: school, values: bitrix.Filter(entity, it, bitrix.AudienceStudent)})
+			paid, err := m.paidDates(ctx, studentID, et, num(it["id"]), it)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, datedItem{paid: paid, et: et, id: num(it["id"]), stageID: str(it["stageId"]), school: school, values: bitrix.Filter(entity, it, bitrix.AudienceStudent)})
 		}
 	}
 	var applications []itemKey
@@ -130,7 +145,7 @@ func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any
 		dates = append(dates, registrationKeyDates(p, it.stageID, it.school, regs[itemKey{it.et, it.id}], now)...)
 	}
 	sortKeyDates(dates)
-	return map[string]any{"dates": dates}, nil
+	return dates, nil
 }
 
 var dateValue = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?`)
@@ -199,7 +214,7 @@ func collectKeyDates(p *Portal, fields []dateField, items []datedItem, now time.
 			}
 			seen[key] = true
 			label := strings.TrimRight(strings.TrimSpace(def.Label), " :")
-			out = append(out, keyDate{Kind: f.Kind, Label: label, Date: day.Format(time.DateOnly), Time: at, Days: days, Deadline: f.Deadline, School: it.school})
+			out = append(out, keyDate{Kind: f.Kind, Label: label, Date: day.Format(time.DateOnly), Time: at, Days: days, Deadline: f.Deadline, School: it.school, paid: it.paid[f.Code]})
 		}
 	}
 	sortKeyDates(out)

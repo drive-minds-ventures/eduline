@@ -281,6 +281,9 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if done {
 		return nil
 	}
+	if held, err := m.holdResultEmail(ctx, j, e.Stage); err != nil || held {
+		return err
+	}
 	res, err := m.copy.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"})
 	if err != nil {
 		return err

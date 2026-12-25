@@ -95,6 +95,8 @@ type Record struct {
 	CanEdit       bool                `json:"canEdit"`
 	// SyncedAt: when our copy last read this record from Bitrix24; nil when the card came from Bitrix24 itself.
 	SyncedAt *time.Time `json:"syncedAt"`
+	// ResultWaits: refused, and the student hasn't been told by a person yet (result_talks.go).
+	ResultWaits bool `json:"resultWaits"`
 	// BitrixID: Bitrix24's number for the record, for "Open in Bitrix24". It differs from Id for a record made in our
 	// app (CRM_OWN_IDS), and is nil while Bitrix24 hasn't made it yet.
 	BitrixID *int64   `json:"bitrixId"`
@@ -454,6 +456,9 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if rec.Activity, err = m.contactActivity(r.Context(), rec.contact); err != nil {
+		return err
+	}
+	if rec.ResultWaits, err = m.resultWaits(r.Context(), et, id, rec.StageID, str(rec.MovedTime)); err != nil {
 		return err
 	}
 	if m.copy.Copied(r.Context(), [][2]int{{et, rec.CategoryID}}) {

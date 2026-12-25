@@ -68,6 +68,7 @@ type App struct {
 	TeamChat *teamchat.Module
 	Finance  *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
 	Journey  *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
+	CRM      *crm.Module     // tests run its sweeps by hand (SendReminders)
 	KT       *kt.Module      // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
 }
 
@@ -75,8 +76,8 @@ type App struct {
 func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
 	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
-	jour := journey.New(d, notif, mirror)
 	activity := crm.NewActivity(d, mirror)
+	jour := journey.New(d, notif, mirror, activity)
 	acc := accounts.New(d, mirror, activity)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
@@ -218,7 +219,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, TeamChat: teamChat}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, CRM: crmMod, TeamChat: teamChat}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).

@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -69,6 +70,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/guardian/children/{studentID}/status", httpx.H(m.childRead(m.status.Status)))
 		r.Get("/guardian/children/{studentID}/applications", httpx.H(m.childRead(m.apps.Applications)))
 		r.Get("/guardian/children/{studentID}/key-dates", httpx.H(m.childRead(m.apps.KeyDates)))
+		r.Get("/guardian/children/{studentID}/payments", httpx.H(m.childRead(m.childPayments)))
 	})
 }
 
@@ -105,6 +107,13 @@ func (m *Module) CheckContractWall(ctx context.Context, studentID string) error 
 		return httpx.NewError(http.StatusConflict, "guardian_required", "")
 	}
 	return nil
+}
+
+// childPayments: the child's invoices. What a step after the contract costs is on the applications (payment). Chats are
+// not for parents, so there is no route for them.
+func (m *Module) childPayments(ctx context.Context, studentID string) (map[string]any, error) {
+	list, err := finance.ChildInvoices(ctx, m.d.DB, m.d.Config.QPay.Mode, studentID)
+	return map[string]any{"invoices": list}, err
 }
 
 // childRead answers with what read gives for the child in the path, to a guardian linked to them.

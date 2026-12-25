@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 )
 
 // Every stage of the portal the app can hear about is either told to the student or silent, on purpose. When this
@@ -16,13 +18,13 @@ func TestWhichStagesPush(t *testing.T) {
 		C5:NEW C5:UC_QRD8L1 C5:UC_ACIQ3T C5:UC_EZBU1X C5:LOSE C5:UC_41CK1S C5:UC_LE4YAI
 		C7:NEW C7:UC_CRYD6T C7:UC_5TDJ46 C7:LOSE C7:UC_V03C74 C7:UC_1AJE9D
 		C9:NEW C9:UC_GUHVWY C9:UC_2V8BP4 C9:LOSE C9:UC_3PNRTD
-		DT1042_19:NEW DT1042_19:PREPARATION DT1042_19:UC_JJ0W19 DT1042_19:UC_IVPHZN DT1042_19:UC_0CK6X6 DT1042_19:FAIL
+		DT1042_19:NEW DT1042_19:PREPARATION DT1042_19:UC_JJ0W19 DT1042_19:UC_IVPHZN DT1042_19:FAIL
 		DT1042_21:UC_41LF8J DT1042_21:CLIENT DT1042_21:UC_8LXOR3
 		DT1042_41:CLIENT DT1042_41:FAIL
 		DT1042_43:NEW DT1042_43:UC_B2PLD6 DT1042_43:UC_NO8FO5 DT1042_43:UC_75D61X DT1042_43:UC_F7CJBG
 		DT1042_43:UC_HV72R8 DT1042_43:UC_5XGBMF DT1042_43:UC_ZRMNIE DT1042_43:UC_95DQXS DT1042_43:FAIL DT1042_43:UC_11GMBR DT1042_43:SUCCESS
 		DT1042_47:NEW DT1042_47:SUCCESS DT1042_47:FAIL
-		DT1046_25:NEW DT1046_25:UC_67QD00 DT1046_25:UC_BKCXGD DT1046_25:UC_3V444Z DT1046_25:UC_4RXEOX
+		DT1046_25:NEW DT1046_25:UC_BKCXGD DT1046_25:UC_3V444Z DT1046_25:UC_4RXEOX
 		DT1046_37:NEW DT1046_37:SUCCESS DT1046_37:FAIL
 		DT1050_27:PREPARATION DT1050_27:UC_OW1CBD DT1050_27:UC_OLUV5K DT1050_27:UC_9RTVKX
 		DT1050_33:UC_XU3GY2 DT1050_33:FAIL`)
@@ -48,7 +50,7 @@ func TestWhichStagesPush(t *testing.T) {
 				continue
 			}
 		case "1038": // Сургалт: the dashboard's classes tell the student (modules/training/notify.go)
-			if _, _, _, shown := spaPush(id); shown {
+			if _, _, _, shown := spaPush(crm.Steps{}, id); shown {
 				t.Errorf("%s (%s) reaches the student", id, name)
 			}
 			continue
@@ -59,7 +61,7 @@ func TestWhichStagesPush(t *testing.T) {
 		known[id] = true
 		_, pushes := dealPushes[id]
 		if et != "2" {
-			_, _, quiet, shown := spaPush(id)
+			_, _, quiet, shown := spaPush(crm.Steps{}, id)
 			pushes = shown && !quiet
 		}
 		if want := !slices.Contains(silent, id); pushes != want {

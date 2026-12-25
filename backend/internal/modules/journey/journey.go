@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -31,11 +32,17 @@ type Notifier interface {
 type Module struct {
 	d      *deps.Deps
 	notify Notifier
+	talks  Results
 	crm    bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 }
 
-func New(d *deps.Deps, n Notifier, crm bitrix.Reader) *Module {
-	return &Module{d: d, notify: n, crm: crm}
+// Results is crm.Activity: a refusal is told by a person (crm/result_talks.go).
+type Results interface {
+	ResultStage(ctx context.Context, et int, id int64, stageID string, moved *time.Time) (opened bool, err error)
+}
+
+func New(d *deps.Deps, n Notifier, crm bitrix.Reader, talks Results) *Module {
+	return &Module{d: d, notify: n, crm: crm, talks: talks}
 }
 
 func (m *Module) Routes(r chi.Router) {

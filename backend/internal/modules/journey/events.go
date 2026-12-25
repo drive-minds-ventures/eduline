@@ -14,6 +14,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/alerts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
@@ -55,8 +56,8 @@ const (
 
 // spaPush: the push for a smart-process stage. shown=false for stages the student doesn't see; quiet=true for the
 // ones they see but aren't told about (crm.SPAStep.Quiet).
-func spaPush(stageID string) (title, body string, quiet, shown bool) {
-	place, ok := crm.SPAStepOf(stageID)
+func spaPush(steps crm.Steps, stageID string) (title, body string, quiet, shown bool) {
+	place, ok := steps.Of(stageID)
 	if !ok {
 		return "", "", false, false
 	}
@@ -74,8 +75,8 @@ func spaPush(stageID string) (title, body string, quiet, shown bool) {
 
 // opensPhase: a record at this stage starts a later phase (visa, payment) with something for the student to do. A
 // robot makes such a record when the phase before it ends, so being made is the news: there is no move to tell of.
-func opensPhase(stageID string) bool {
-	place, ok := crm.SPAStepOf(stageID)
+func opensPhase(steps crm.Steps, stageID string) bool {
+	place, ok := steps.Of(stageID)
 	return ok && place.Milestone > 0 && place.Index == 0 && place.WaitingOn == crm.WaitYou
 }
 
@@ -186,11 +187,24 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		deal, told = dealPushes[as]
 	}
 	title, body, route, quiet := deal.title, deal.body, deal.route, !told
+	moved, created := bxTime(it["movedTime"]), bxTime(it["createdTime"])
+	var steps crm.Steps
+	talk := false
 	if et != 2 {
+		if steps, err = crm.StepsNow(ctx, m.d.DB); err != nil {
+			return err
+		}
 		route = "/journey"
 		var shown bool
-		if title, body, quiet, shown = spaPush(stage); !shown {
+		if title, body, quiet, shown = spaPush(steps, stage); !shown {
 			return nil
+		}
+		// For every student, with the app or without: the to-do and the e-mail are theirs too.
+		if _, err = m.talks.ResultStage(ctx, et, ownID, stage, moved); err != nil {
+			return err
+		}
+		if talk = crm.NeedsTalk(stage); talk {
+			title, body, route = crm.TalkTitle, crm.TalkBody, "/chat"
 		}
 	}
 	itemContact, err := m.ownID(ctx, 3, num(it["contactId"]))
@@ -202,7 +216,6 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 			return err
 		}
 	}
-	moved, created := bxTime(it["movedTime"]), bxTime(it["createdTime"])
 	evAt := eventTime(ev.TS)
 
 	tx, err := m.d.DB.Begin(ctx)
@@ -230,7 +243,7 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 	case first:
 		notify = ev.Event != "ONCRMDEALADD" && moved != nil && created != nil &&
 			moved.Sub(*created) > createdGrace && evAt.Sub(*moved) <= freshMove
-		if et != 2 && opensPhase(stage) && created != nil && evAt.Sub(*created) <= freshMove {
+		if et != 2 && opensPhase(steps, stage) && created != nil && evAt.Sub(*created) <= freshMove {
 			notify = true // whichever of its first events comes first
 		}
 	case savedStage == stage:
@@ -284,7 +297,20 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 			if s.groupID != "" {
 				data["group"] = s.groupID
 			}
-			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", title, body, data); err != nil {
+			meta := alerts.Meta{About: &alerts.Record{ET: et, ID: ev.ID, Stage: stage}}
+			if talk {
+				meta.Kind = alerts.Consultant
+				// Two schools' answers on one day are one talk.
+				var told bool
+				if err := tx.QueryRow(ctx, `select exists (select 1 from app.notifications where account_id = $1 and title = $2
+					and read_at is null and created_at > now() - interval '1 day')`, s.accountID, title).Scan(&told); err != nil {
+					return err
+				}
+				if told {
+					continue
+				}
+			}
+			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", title, body, alerts.With(data, meta)); err != nil {
 				return err
 			}
 		}

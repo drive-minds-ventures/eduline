@@ -83,13 +83,14 @@ func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) err
 	return httpx.OK(w, res)
 }
 
-// Applications is what GET /v1/applications answers for the student. Guardians read their child's (modules/guardians).
+// Applications is what GET /v1/applications answers for the student. Guardians read their child's (modules/guardians),
+// payments included: what is due, by when and to which account.
 func (m *Module) Applications(ctx context.Context, studentID string) (map[string]any, error) {
 	return m.applications(ctx, studentID, false)
 }
 
-// applications: payments adds how to pay each "pay" step, for the student only.
-func (m *Module) applications(ctx context.Context, studentID string, payments bool) (map[string]any, error) {
+// applications: notices are written to the student ("your phone bill…"), so only they get them.
+func (m *Module) applications(ctx context.Context, studentID string, notices bool) (map[string]any, error) {
 	var contactID, dealID *int64
 	var demo bool
 	var group, applyFrom *string
@@ -108,11 +109,7 @@ func (m *Module) applications(ctx context.Context, studentID string, payments bo
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
-	if !payments {
-		for i := range found.items {
-			found.items[i].payment = nil
-		}
-	} else if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
+	if err := m.finishPayments(ctx, studentID, dealID, found); err != nil {
 		return nil, err
 	}
 	tracks := buildTracks(found.items)
@@ -120,7 +117,7 @@ func (m *Module) applications(ctx context.Context, studentID string, payments bo
 		return nil, err
 	}
 	res := map[string]any{"linked": true, "tracks": tracks}
-	if payments && len(found.notices) > 0 {
+	if notices && len(found.notices) > 0 {
 		res["notices"] = found.notices
 	}
 	return res, nil
@@ -169,6 +166,10 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 		dealSchool = m.itemSchoolName(ctx, p, 2, deals[0])
 		out.dealMade = str(deals[0]["createdTime"])
 	}
+	steps, err := StepsNow(ctx, m.d.DB)
+	if err != nil {
+		return out, err
+	}
 	for _, proc := range SPAProcesses {
 		key := strconv.Itoa(proc.EntityTypeID)
 		if msg := res.Errors[key]; msg != "" {
@@ -183,7 +184,7 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			if numberFeeStages[stage] && len(out.notices) == 0 {
 				out.notices = append(out.notices, numberFeeNotice)
 			}
-			place, ok := SPAStepOf(stage)
+			place, ok := steps.Of(stage)
 			if !ok {
 				continue
 			}
@@ -199,6 +200,15 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			out.items = append(out.items, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
 				movedAt: str(it["movedTime"]), school: school, place: place, payment: payment,
 				interviewAt: str(first(it[f1046InterviewAt]))})
+		}
+	}
+	waits, err := m.talksPending(ctx, out.items)
+	if err != nil {
+		return out, err
+	}
+	for i := range out.items {
+		if it := &out.items[i]; waits[itemKey{it.et, it.id}] {
+			it.place, it.movedAt, it.payment = held(it.stage), "", nil // result_talks.go
 		}
 	}
 	return out, nil

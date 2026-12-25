@@ -223,6 +223,8 @@ func TestItemEmailsSentHere(t *testing.T) {
 	}
 	decode[map[string]any](t, res, 200)
 	e.runJobs(t)
+	e.talkFirst(t, admin, id, contact, func() int { return len(box.to("item.mail@example.com")) })
+	e.runJobs(t)
 	got := box.to("item.mail@example.com")
 	if len(got) != 1 || got[0].Subject != "СУРГУУЛИЙН ХАРИУ ГАРЛАА" || strings.Contains(got[0].HTML, "{=") {
 		t.Fatalf("1046 e-mail: %+v", got)

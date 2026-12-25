@@ -90,6 +90,11 @@ func Open(t *testing.T, opts ...Option) *Env {
 			t.Fatal(err)
 		}
 	}
+	if cfg.BitrixDemo {
+		if _, err := pool.Exec(ctx, `delete from app.result_talks`); err != nil { // same numbers again, as above
+			t.Fatal(err)
+		}
+	}
 	d := &deps.Deps{
 		Config: cfg,
 		DB:     pool,
@@ -105,6 +110,12 @@ func Open(t *testing.T, opts ...Option) *Env {
 	// The one-off move of old answers into the sealed tables, booked at every start with a key: a test of something
 	// else would run it in place of the job it waits for.
 	if _, err := pool.Exec(ctx, `delete from app.jobs where kind = 'crm.seal_backlog' and done_at is null`); err != nil {
+		t.Fatal(err)
+	}
+	// Alerts go out at any hour, so no test depends on the time it runs at (platform/alerts; its own tests set hours).
+	if _, err := pool.Exec(ctx, `insert into app.org_settings (key, value) values ('messages.hours',
+		'{"mn":{"days":[1,2,3,4,5,6,7],"from":"00:00","to":"24:00"},"kr":{"days":[1,2,3,4,5,6,7],"from":"00:00","to":"24:00"}}')
+		on conflict (key) do update set value = excluded.value`); err != nil {
 		t.Fatal(err)
 	}
 	return &Env{App: app, Deps: d, Pool: pool, Verifier: v, Router: app.Router}

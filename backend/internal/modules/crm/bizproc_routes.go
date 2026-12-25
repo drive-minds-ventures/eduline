@@ -284,6 +284,11 @@ func (m *Module) todoDone(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if et, id, ok := talkOf(source); ok { // ticked off: the student has been told (result_talks.go)
+			if _, err := m.talked(ctx, tx, et, id, who); err != nil {
+				return err
+			}
+		}
 		if ownSource(source) { // the same to-do went to several managers: one of them is enough
 			if err := todoDoneBySource(ctx, tx, source, who.Email); err != nil {
 				return err
