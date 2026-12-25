@@ -316,8 +316,19 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 			}
 		}
 		// The contract's details, also when a move skips past the contract stage (contract_info.go).
-		if entersContract(portal, et, it, stageID) {
-			for _, code := range missingFor(portal, et, after, contractStages[ref.CategoryID]) {
+		contract := ""
+		if et == 2 {
+			if contract, err = m.contractStageOf(ctx, portal, ref.CategoryID); err != nil {
+				return nil, err
+			}
+		}
+		if entersContract(portal, et, it, contract, stageID) {
+			needs := missingFor(portal, et, after, contract)
+			if def := contractStages[ref.CategoryID]; contract != def {
+				// A stage picked in Settings → Stages needs what the contract always needs (rules.ContractFields is by stage).
+				needs = append(needs, missingOf(portal, et, after, rules.ContractFields[def])...)
+			}
+			for _, code := range needs {
 				if !slices.Contains(missing, code) {
 					missing = append(missing, code)
 				}
@@ -331,7 +342,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		if len(missing) > 0 {
 			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
 		}
-		if entersContract(portal, et, it, stageID) {
+		if entersContract(portal, et, it, contract, stageID) {
 			if riskReason, err = m.checkContractStops(ctx, portal, after, persona, o.reason); err != nil {
 				return nil, err
 			}

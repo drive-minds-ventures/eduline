@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // A Seoul (C9) contract signed in the app is confirmed: the student read it, agreed and signed, which is what the button
@@ -46,8 +48,11 @@ func (m *Module) confirmSigned(ctx context.Context, payload json.RawMessage) err
 	if err != nil {
 		return err
 	}
-	if deal == nil || str(deal["stageId"]) != confirmStage || num(deal[fConfirmStatus]) == confirmYes {
+	if deal == nil || num(deal[fConfirmStatus]) == confirmYes {
 		return nil
+	}
+	if at, err := stagemap.IsContract(ctx, m.d.DB, str(deal["stageId"])); err != nil || !at || int(num(deal["categoryId"])) != bitrix.PipelineDegreeKR {
+		return err
 	}
 	who := "Оюутан"
 	if parent {

@@ -15,6 +15,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 /* ───────────── Bitrix events → cache + notifications ───────────── */
@@ -33,7 +34,7 @@ var (
 
 // dealPushes: the deal stages a student hears about. Every other deal stage is staff's own sorting (new, "can be
 // registered", call back later, moved to another programme, lost): the stage is saved, but nothing is sent. A stage
-// added in Bitrix24 is silent until it is listed here.
+// added in Bitrix24 is silent until it is listed here, or picked as a consultation or contract stage in the dashboard.
 var dealPushes = map[string]dealPush{
 	// A consultant took the student on: the app now shows their name.
 	"C5:UC_8O3XVR": pushAdvice, "C7:PREPARATION": pushAdvice, "C9:PREPARATION": pushAdvice,
@@ -176,6 +177,14 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		return nil
 	}
 	deal, told := dealPushes[stage]
+	if et == 2 && !told {
+		// A stage that took the place of the consultation or contract one tells the student the same.
+		as, err := stagemap.StandsFor(ctx, m.d.DB, stage)
+		if err != nil {
+			return err
+		}
+		deal, told = dealPushes[as]
+	}
 	title, body, route, quiet := deal.title, deal.body, deal.route, !told
 	if et != 2 {
 		route = "/journey"

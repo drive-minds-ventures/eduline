@@ -113,4 +113,19 @@ func TestSeoulSignatureConfirms(t *testing.T) {
 	if n := run(); n != 1 || value(status) != "2757" {
 		t.Fatalf("declined once, then signed the next contract: %d jobs, %q", n, value(status))
 	}
+	void()
+
+	// Another stage was picked as the contract one (Settings → Stages): a signature at it counts, one at the old stage doesn't.
+	t.Cleanup(func() { e.Exec(t, `delete from app.stage_maps`) })
+	for _, c := range []struct{ picked, want string }{{"C9:PREPAYMENT_INVOICE", ""}, {"C9:EXECUTING", "2757"}} {
+		e.Exec(t, `insert into app.stage_maps (category_id, consult_stage, contract_stage, updated_by) values (9, 'C9:PREPARATION', 'C9:EXECUTING', 'x@example.com')
+			on conflict (category_id) do update set contract_stage = excluded.contract_stage`)
+		decode[map[string]any](t, e.do(t, "PATCH", e.record, e.admin, map[string]any{"fields": map[string]any{status: ""}}), 200)
+		e.signPath(t, "/v1/contract", "/v1/contract/sign", e.student)
+		e.Exec(t, `update app.stage_maps set contract_stage = $1 where category_id = 9`, c.picked)
+		if n := run(); n != 1 || value(status) != c.want {
+			t.Fatalf("contract stage %s: %d jobs, %q, want %q", c.picked, n, value(status), c.want)
+		}
+		void()
+	}
 }

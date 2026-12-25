@@ -11406,6 +11406,100 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/crm/stage-maps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which Bitrix24 stage means what in the app, for each deal pipeline (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One map per pipeline */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StageMap"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/stage-maps/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: 5 | 7 | 9;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a pipeline's stage map; every student of the pipeline sees it on their next look (dashboard admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: 5 | 7 | 9;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StageMapInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StageMap"];
+                    };
+                };
+                /** @description bad_stage: not an open stage of the pipeline, or a contract stage before the consultation one */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/views": {
         parameters: {
             query?: never;
@@ -17661,7 +17755,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Not built yet: the 5 steps of the student's group and the current one, from stage_maps */
+        /** Not built yet: the 5 steps of the student's group and the current one */
         get: {
             parameters: {
                 query?: never;
@@ -17766,68 +17860,6 @@ export interface paths {
         };
         trace?: never;
     };
-    "/admin/v1/groups/{groupID}/stage-map": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupID: string;
-            };
-            cookie?: never;
-        };
-        /** Not built yet: the group's Bitrix24 stage → journey step map */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    groupID: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        /** Not built yet: save the group's stage map (editor) */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    groupID: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/packages": {
         parameters: {
             query?: never;
@@ -17913,7 +17945,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** The stages of one Bitrix24 deal pipeline (for the stage-map editor) */
+        /** The stages of one Bitrix24 deal pipeline */
         get: {
             parameters: {
                 query?: never;
@@ -23248,6 +23280,35 @@ export interface components {
             updatedBy: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description Which stage of a deal pipeline means what in the app. ...InUse is the stage the app goes by: the default one when the chosen one is gone from Bitrix24, empty when that is gone too. */
+        StageMap: {
+            /** @enum {integer} */
+            categoryId: 5 | 7 | 9;
+            name: string;
+            stages: {
+                /** @example C7:PREPARATION */
+                id: string;
+                name: string;
+                /** @enum {string} */
+                semantics: "process" | "success" | "failure";
+                /** @description App students whose deal is there now; null when our copy of the CRM is off */
+                students: number | null;
+            }[];
+            /** @description Reaching it tells the student a consultant took them on; waitingForConsultant is true before it */
+            consultStage: string;
+            consultInUse: string;
+            /** @description From here on the contract opens in the app */
+            contractStage: string;
+            contractInUse: string;
+            /** @description null: never changed, the defaults apply */
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        StageMapInput: {
+            consultStage: string;
+            contractStage: string;
         };
         Automation: {
             /** @description CRM_RULES: empty (the engine is off), test or all */

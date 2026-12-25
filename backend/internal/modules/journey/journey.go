@@ -19,6 +19,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/stagemap"
 )
 
 // Notifier is implemented by modules/notifications (kept as an interface to avoid an import cycle).
@@ -38,14 +39,12 @@ func New(d *deps.Deps, n Notifier, crm bitrix.Reader) *Module {
 }
 
 func (m *Module) Routes(r chi.Router) {
-	r.Get("/journey", httpx.NotImplemented("Bel")) // 5 steps for the student's group + current step from stage_maps
+	r.Get("/journey", httpx.NotImplemented("Bel")) // 5 steps for the student's group + current step
 	r.Get("/application-status", httpx.H(m.getStatus))
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	r.Get("/groups/{groupID}/stage-map", httpx.NotImplemented("Bel"))
-	r.With(auth.RequireStaff(auth.RoleEditor)).Put("/groups/{groupID}/stage-map", httpx.NotImplemented("Bel"))
-	r.Get("/bitrix/pipelines/{categoryID}/stages", httpx.H(m.adminStages)) // helper for the stage-map editor
+	r.Get("/bitrix/pipelines/{categoryID}/stages", httpx.H(m.adminStages))
 }
 
 func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(jobs.KindBitrixEvent, m.onBitrixEvent) }
@@ -105,6 +104,10 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 			current = s
 		}
 	}
+	stages, err := stagemap.For(ctx, m.d.DB, category, stagemap.In(all))
+	if err != nil {
+		return nil, err
+	}
 	road, index := bitrix.Road(all, current.ID)
 	path := make([]map[string]string, len(road))
 	for i, s := range road {
@@ -117,7 +120,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 	dealOut := bitrix.Filter(bitrix.EntityDeal, deal, bitrix.AudienceStudent)
 	// Before the consultation stage nobody is working on the deal yet: the app asks the student to contact a
 	// consultant instead of showing the stage, and there is no consultant to show.
-	waiting := bitrix.BeforeConsultation(category, road, index)
+	waiting := bitrix.BeforeConsultation(stages.Consult, road, index)
 	var consultant map[string]any
 	if !waiting {
 		consultant = m.consultant(ctx, deal)
@@ -130,7 +133,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 		"updatedAt":            dealOut["updatedTime"],
 		"consultant":           consultant,
 		"waitingForConsultant": waiting,
-		"contractOpen":         bitrix.ContractOpen(category, all, current.ID),
+		"contractOpen":         bitrix.ContractOpen(stages.Contract, all, current.ID),
 	}
 	if step := paymentStep(stageID, deal); step != "" {
 		out["paymentStep"] = step

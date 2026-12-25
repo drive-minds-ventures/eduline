@@ -29,14 +29,14 @@ func TestBeforeConsultation(t *testing.T) {
 	}
 	for _, c := range cases {
 		road, index := Road(c7, c.stage)
-		if got := BeforeConsultation(PipelineDegreeMN, road, index); got != c.want {
+		if got := BeforeConsultation(DefaultConsultStage[PipelineDegreeMN], road, index); got != c.want {
 			t.Errorf("%s: BeforeConsultation = %v, want %v", c.stage, got, c.want)
 		}
 	}
 	// A pipeline without a consultation stage never shows the "contact a consultant" card.
 	road, index := Road(c7, "C7:NEW")
-	if BeforeConsultation(PipelineCustomerCenter, road, index) {
-		t.Error("pipeline without ConsultStage: want false")
+	if BeforeConsultation(DefaultConsultStage[PipelineCustomerCenter], road, index) {
+		t.Error("pipeline without a consultation stage: want false")
 	}
 }
 
@@ -61,11 +61,11 @@ func TestContractOpen(t *testing.T) {
 		"C7:NEW": false, "C7:UC_5TDJ46": false, "C7:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C7:WON": true,
 		"C7:LOSE": false, "C7:UNKNOWN": false,
 	} {
-		if got := ContractOpen(PipelineDegreeMN, c7, stage); got != want {
+		if got := ContractOpen(DefaultContractStage[PipelineDegreeMN], c7, stage); got != want {
 			t.Errorf("%s: want %v, got %v", stage, want, got)
 		}
 	}
-	if ContractOpen(PipelineCourse, []Stage{{ID: "C3:WON", Semantics: "success"}}, "C3:WON") {
+	if ContractOpen(DefaultContractStage[PipelineCourse], []Stage{{ID: "C3:WON", Semantics: "success"}}, "C3:WON") {
 		t.Error("academy has no contract stage")
 	}
 }
