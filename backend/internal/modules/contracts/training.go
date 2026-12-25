@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 
@@ -19,7 +20,7 @@ import (
 // registerPlace is template 63's place for the register number.
 const registerPlace = "ContactUfCrm1779882720"
 
-// notGiven stands where a detail is still missing while the student reads the contract. It can't be signed like that.
+// notGiven stands where a detail is still missing. An app that can ask for it can't sign the contract like that.
 const notGiven = "………………"
 
 type trainingDetailsOut struct {
@@ -31,7 +32,25 @@ type trainingDetailsOut struct {
 // missingDetails: a class contract that can't be signed yet.
 func (c *contractOut) missingDetails() bool { return c.details != nil && !c.details.complete }
 
-// trainingContract is the class's contract. nil when details are missing and the student's app can't ask for them.
+// classFee is what the class's contract says: the class's monthly fee, else what the student's training centre deal
+// owes; less the deal's discount. 0 when nobody has set a price yet.
+func (m *Module) classFee(ctx context.Context, s student, monthly int) (int, error) {
+	deal, err := m.trainingDeal(ctx, s)
+	if err != nil {
+		return 0, err
+	}
+	if monthly > 0 || deal == nil {
+		return int(math.Round(float64(monthly) * (100 - crm.DealDiscount(deal)) / 100)), nil
+	}
+	amount, currency, err := m.dealFee(ctx, deal)
+	if currency != "" && currency != "MNT" {
+		return 0, err
+	}
+	return int(math.Round(amount)), err
+}
+
+// trainingContract is the class's contract. nil while the class has no price: the contract names it, so there is
+// nothing to sign yet, and the class list shows staff that the price is missing.
 func (m *Module) trainingContract(ctx context.Context, s student, party Party) (*contractOut, error) {
 	var got crm.TrainingDetails
 	if m.staff != nil {
@@ -40,11 +59,16 @@ func (m *Module) trainingContract(ctx context.Context, s student, party Party) (
 			return nil, err
 		}
 	}
-	if !got.Complete() && !s.asksDetails {
-		return nil, nil
-	}
 	today := m.now().In(ulaanbaatar)
 	terms := *party.Training
+	free := false
+	if fee, err := m.classFee(ctx, s, terms.MonthlyFee); err != nil {
+		return nil, err
+	} else if free = fee == 0 && terms.MonthlyFee > 0; fee == 0 && !free {
+		return nil, nil
+	} else {
+		terms.MonthlyFee = fee
+	}
 	if terms.StartsOn == nil { // clause 2.1 says from when the contract is valid
 		terms.StartsOn = &today
 	}
@@ -62,12 +86,20 @@ func (m *Module) trainingContract(ctx context.Context, s student, party Party) (
 		"ContactPhone":        got.Phone,
 		"ContactPhoneAnother": got.Phone2,
 	}
+	if free { // a 100% discount
+		party.Known["OpportunityAccount"] = "0"
+	}
 	doc, fill, err := renderReal(party, today)
 	if err != nil {
 		return nil, err
 	}
-	return &contractOut{Version: TrainingTemplateVersion, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, PartyName: party.knownName(), fill: fill,
-		details: &trainingDetailsOut{RegistrationNo: got.RegistrationNo, ParentPhone: got.ParentPhone, complete: got.Complete()}, fee: &terms.MonthlyFee}, nil
+	version := TrainingTemplateVersion
+	details := &trainingDetailsOut{RegistrationNo: got.RegistrationNo, ParentPhone: got.ParentPhone, complete: got.Complete()}
+	if !got.Complete() && !s.asksDetails {
+		version, details = TrainingBlanksVersion, nil
+	}
+	return &contractOut{Version: version, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, PartyName: party.knownName(), fill: fill,
+		details: details, fee: &terms.MonthlyFee}, nil
 }
 
 // PUT /v1/contract/training-details?classId= {registrationNo, parentPhone}: the two details the class contract needs,

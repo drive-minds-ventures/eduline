@@ -310,17 +310,15 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 		}
 		party := s.party
 		party.Training = terms
-		// A class with a fee has the company's contract with nothing made up in it, on the demo portal too.
-		if s.demoStep == nil && terms.MonthlyFee > 0 {
-			c, err := m.trainingContract(ctx, s, party)
-			if err != nil || c != nil {
-				return c, nil, err
-			}
-		} else if m.testStudent(s) {
+		if s.demoStep != nil {
 			return ownContract(TrainingTemplateVersion, party, m.now())
 		}
-		doc := renderTraining(party, terms, m.now())
-		return &contractOut{Version: TrainingDraftVersion, Draft: true, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections, PartyName: party.knownName()}, nil, nil
+		// The company's contract with nothing made up in it, on the demo portal too.
+		c, err := m.trainingContract(ctx, s, party)
+		if err == nil && c == nil && m.testStudent(s) {
+			return ownContract(TrainingTemplateVersion, party, m.now())
+		}
+		return c, nil, err
 	}
 	if !m.d.Bitrix.Configured() && m.d.Config.IsProd() && s.demoStep == nil {
 		return nil, nil, nil // a real student never gets made-up values

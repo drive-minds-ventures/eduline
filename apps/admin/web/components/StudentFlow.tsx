@@ -6,6 +6,7 @@
 // Bitrix24 stays the source of truth: every button is a stage move or a field change through the API, and robots
 // still send the e-mails. What Bitrix24 has no field for (exam step, extra documents, admissions details, an unpaid
 // fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
+import { DiscountBand } from './Discount';
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
 import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
@@ -354,6 +355,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         {ex?.replan?.kind && ex.replan.kind !== 'cancel' && (
           <Callout tone="info" icon={<Shuffle size={18} />} title={`${ft.replanned[ex.replan.kind]} · ${ex.replan.at || ''}`}>{ex.replan.reason || ft.appliedAgain}</Callout>
         )}
+        <DiscountBand r={r} />
         <ContractInfo id={r.id} state={info} />
         <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => { setAskedAt(r.stageId); setAsk('send'); }}><Send size={16} /> {ft.sendContract}</button>
         <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
@@ -415,7 +417,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       <StageCard n={2} title={ft.contractCard} state={state} status={status} open={open} onToggle={() => setOpen(!open)}
         action={phase === 'waitStudent' || !ex?.appContract ? action : <>{action}<SignedInApp r={r} /></>}>
         {layout.slots.size > 0 && <Choices r={r} slots={layout.slots} intake={layout.intake} />}
-        <FieldRows r={r} codes={extra} />
+        <FieldRows r={r} codes={extra.filter((c) => c !== F.DISCOUNT || phase !== 'contract')} />
         {phase !== 'contract' && phase !== 'start' && phase !== 'consult' && (
           <FieldRows r={r} codes={[F.CONFIRM_STATUS, F.CONFIRMED_AT, F.FEE_DATE].filter((c) => c in r.values && !isEmpty(r.values[c], typeOf(c)))} />
         )}

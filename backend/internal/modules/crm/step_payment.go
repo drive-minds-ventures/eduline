@@ -196,12 +196,8 @@ func (m *Module) finishPayments(ctx context.Context, studentID string, dealID *i
 	return nil
 }
 
-// DealFee is the price table's fee for a deal (app.contract_prices), 0 when the deal doesn't say which price or has a
-// discount the table doesn't know.
+// DealFee is the price table's fee for a deal (app.contract_prices), 0 when the deal doesn't say which price.
 func DealFee(ctx context.Context, q *pgxpool.Pool, category int, deal map[string]any) (amount float64, currency string, err error) {
-	if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); d > 0 {
-		return 0, "", nil
-	}
 	fee, err := feeOf(ctx, q, category, deal)
 	if err != nil {
 		return 0, "", err

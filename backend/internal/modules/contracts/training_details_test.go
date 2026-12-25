@@ -79,9 +79,9 @@ func TestTrainingContractDetails(t *testing.T) {
 	}
 	student, tok := enrolled("Тэмүүлэн", "Бат")
 
-	// No fee on the class yet: the draft, and nothing is asked.
-	if c := get(tok, "?details=1"); c.Contract.Version != contracts.TrainingDraftVersion || c.Needs != "" {
-		t.Fatalf("class without a fee: %s needs %q", c.Contract.Version, c.Needs)
+	// No fee on the class yet: the contract names it, so there is none to sign.
+	if res := e.Do(t, "GET", "/v1/contract?details=1", tok, nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"status":"not_ready"`) {
+		t.Fatalf("class without a fee: %d %s", res.Code, res.Body)
 	}
 	for _, bad := range []int{0, 330, -5} {
 		if res := e.Do(t, "PATCH", "/admin/v1/training/classes/"+f.class1AID, f.editorTok, map[string]any{"monthlyFee": bad}); res.Code != http.StatusBadRequest {
@@ -95,9 +95,16 @@ func TestTrainingContractDetails(t *testing.T) {
 		t.Fatalf("the class doesn't say its fee: %s", res.Body)
 	}
 
-	// An app from before this can't ask: the draft again, and it can be signed.
-	if c := get(tok, ""); c.Contract.Version != contracts.TrainingDraftVersion || c.Needs != "" || c.TrainingDetails != nil {
+	// An app from before this can't ask: the same contract with dotted lines, and it can be signed.
+	if c := get(tok, ""); c.Contract.Version != contracts.TrainingBlanksVersion || c.Contract.Draft || c.Needs != "" || c.TrainingDetails != nil ||
+		!strings.Contains(c.text(), "Регистрийн дугаар : ………") || !strings.Contains(c.text(), "330,000") || !strings.Contains(c.text(), "Чингэлтэй дүүрэг, 1-р хороо Дельта төв 2 давхар") {
 		t.Fatalf("older app: %+v", c)
+	}
+	old, oldTok := enrolled("Хуучин", "Апп")
+	if c := get(oldTok, ""); true {
+		if res := e.Do(t, "POST", "/v1/contract/sign", oldTok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+			t.Fatalf("older app signs %s: %d %s", old, res.Code, res.Body)
+		}
 	}
 
 	c := get(tok, "?details=1")

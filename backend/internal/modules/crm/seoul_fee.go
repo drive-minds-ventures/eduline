@@ -73,7 +73,7 @@ func loadSeoulRules(ctx context.Context, q interface {
 //   - a school chosen twice pays once.
 func seoulFees(deal item, rules []priceRule, set seoulRules) []feeRow {
 	program := jsString(first(deal[fProgram]))
-	discount, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64)
+	discount := DealDiscount(deal)
 	seen := map[string]bool{}
 	free, full := 0, 0
 	var out []feeRow

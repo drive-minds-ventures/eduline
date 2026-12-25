@@ -316,6 +316,13 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 		feeChange = true
 	}
 
+	lateDiscount := false
+	if v, ok := input[fDiscount]; ok && et == 2 && discountText(v) != discountText(it[fDiscount]) {
+		if lateDiscount, err = m.checkDiscount(ctx, portal, persona, it, v, o); err != nil {
+			return nil, err
+		}
+	}
+
 	// A school site's login and password stay here, sealed: from here on the change only holds the note Bitrix24 gets
 	// in their place (kept.go).
 	logins, input, err := m.takeLogins(portal, et, id, input)
@@ -326,6 +333,9 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 	fields, bad := toItemFields(portal, persona, et, input)
 	defs := portal.Fields[strconv.Itoa(et)]
 	passed := []string{} // the checks a manager went past, for the change log
+	if lateDiscount {
+		passed = append(passed, "Гэрээ хийсний дараа хөнгөлөлтийг засав")
+	}
 	// The contract confirmation is the student's own answer, so nobody types it in by accident: outside demo mode and
 	// [ТЕСТ] students only a manager corrects it, saying why. Robots act on these fields like on the student's answer.
 	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {

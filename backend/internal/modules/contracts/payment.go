@@ -51,7 +51,7 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 		if err != nil || !due {
 			return nil, err == nil, err
 		}
-		if dealID, made, err = m.trainingFee(ctx, s, category, out); err != nil {
+		if dealID, made, err = m.trainingFee(ctx, s, out); err != nil {
 			return nil, false, err
 		}
 	} else if m.d.Bitrix.Configured() && !s.demoDraft() {
@@ -100,6 +100,9 @@ func (m *Module) payment(ctx context.Context, s student, classID *string, contra
 	if err != nil {
 		return out, false, err
 	}
+	if fee != nil && *fee == 0 { // a 100% discount: nothing to transfer
+		return nil, true, nil
+	}
 	if out.Reference, err = paynote.Name(ctx, m.d.DB, s.id); err != nil {
 		return nil, false, err
 	}
@@ -134,31 +137,50 @@ func currencyOf(deal map[string]any) string {
 // trainingFee fills in what the student's training centre deal says they owe: its amount, else the price of its class
 // type. It returns the deal and when it was made, for the contract's number; nil when there is none to read, and the
 // amount is then left out.
-func (m *Module) trainingFee(ctx context.Context, s student, category int, out *paymentOut) (*int64, string, error) {
-	if !m.d.Bitrix.Configured() || s.contactID == nil {
+func (m *Module) trainingFee(ctx context.Context, s student, out *paymentOut) (*int64, string, error) {
+	deal, err := m.trainingDeal(ctx, s)
+	if err != nil {
+		slog.ErrorContext(ctx, "contract: training payment", "student", s.id, "err", err)
 		return nil, "", nil
+	}
+	if deal == nil {
+		return nil, "", nil
+	}
+	if out.Amount, out.Currency, err = m.dealFee(ctx, deal); err != nil {
+		return nil, "", err
+	}
+	id, _ := strconv.ParseInt(fmt.Sprint(deal["id"]), 10, 64)
+	made, _ := deal["createdTime"].(string)
+	return &id, made, nil
+}
+
+// dealFee is a training centre deal's amount, else the price of its class type.
+func (m *Module) dealFee(ctx context.Context, deal map[string]any) (float64, string, error) {
+	if amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64); amount > 0 {
+		return amount, currencyOf(deal), nil
+	}
+	return crm.DealFee(ctx, m.d.DB, bitrix.DealPipeline("academy", ""), deal)
+}
+
+// trainingDeal is the student's training centre deal, nil when they have none.
+func (m *Module) trainingDeal(ctx context.Context, s student) (map[string]any, error) {
+	if !m.d.Bitrix.Configured() || s.contactID == nil {
+		return nil, nil
 	}
 	var id *int64
 	if err := m.d.DB.QueryRow(ctx, `select coalesce(
 		(select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active' limit 1),
 		(select bitrix_deal_id from app.students where account_id = $1 and group_id = 'academy'))`, s.id).Scan(&id); err != nil || id == nil {
-		return nil, "", err
+		return nil, err
 	}
 	deal, err := bitrix.ReadDeal(ctx, m.crm, *id)
 	if err != nil {
-		slog.ErrorContext(ctx, "contract: training payment", "deal", *id, "err", err)
-		return nil, "", nil
+		return nil, fmt.Errorf("training deal %d: %w", *id, err)
 	}
-	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) || fmt.Sprint(deal["categoryId"]) != strconv.Itoa(category) {
-		return nil, "", nil
+	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) || fmt.Sprint(deal["categoryId"]) != strconv.Itoa(bitrix.DealPipeline("academy", "")) {
+		return nil, nil
 	}
-	if amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64); amount > 0 {
-		out.Amount, out.Currency = amount, currencyOf(deal)
-	} else if out.Amount, out.Currency, err = crm.DealFee(ctx, m.d.DB, category, deal); err != nil {
-		return nil, "", err
-	}
-	made, _ := deal["createdTime"].(string)
-	return id, made, nil
+	return deal, nil
 }
 
 // POST /v1/contract/payment-reported?classId=&scope=: the student says they made the transfer. The consultant hears

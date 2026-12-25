@@ -236,6 +236,7 @@ func TestContractFollowsDealStage(t *testing.T) {
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
 	e.Exec(t, `delete from app.contract_bitrix_documents where deal_id = 530`) // the test database outlives a run
+	e.Exec(t, `delete from app.crm_extras where entity_type_id = 2 and item_id = 530`)
 	doc := func(id, template, public, pdfURL string) map[string]any {
 		return map[string]any{"id": id, "templateId": template, "title": "Сөүл салбарын гэрээ " + id, "updateTime": "t1",
 			"publicUrl": public, "pdfUrlMachine": pdfURL}

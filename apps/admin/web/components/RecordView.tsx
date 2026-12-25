@@ -27,6 +27,8 @@ import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard, useExtras } from './StudentFlow';
 import { FEE_STAGES, FeePanel } from './FeeStatus';
+import { DiscountBand, DiscountClosed } from './Discount';
+import { DISCOUNT, useDiscountDoor } from '../discount';
 import { RegistrationInfo } from './RegistrationInfo';
 import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, NO_NEXT_STAGES, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
@@ -194,7 +196,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
   const feeAt = r.entityTypeId === 2 && r.categoryId !== 9 ? FEE_STAGES[r.categoryId] : undefined;
   const fee = useExtras(2, feeAt && (r.stageId === feeAt.fee || r.stageId === feeAt.won) ? r.id : undefined).data?.fee;
-  const feePanel = <FeePanel r={r} me={me} fee={fee} />;
+  const feePanel = <><FeePanel r={r} me={me} fee={fee} />{r.canEdit && <DiscountBand r={r} />}</>;
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
@@ -969,6 +971,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(undefined);
   const me = useMe().data;
+  const discountDoor = useDiscountDoor(r.categoryId);
   // The Seoul contract amount: Bitrix24 works it out; only accounting or a manager overrides it, with a reason.
   const [pending, setPending] = useState<{ v: unknown } | null>(null);
   const [reason, setReason] = useState('');
@@ -979,6 +982,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   if (feeField && r.canEdit && (!me || !canChangeFee(me.persona))) {
     return <span title={t.feeLocked}><FieldValue def={def} value={value} /> <Lock size={12} className="muted" aria-label={t.feeLocked} /></span>;
   }
+  if (r.entityTypeId === 2 && code === DISCOUNT && r.canEdit && !discountDoor.may) return <DiscountClosed r={r} />;
   if (!r.canEdit || !editable(def)) return <FieldValue def={def} value={value} />;
   if (pending) {
     const close = () => { setPending(null); setReason(''); };

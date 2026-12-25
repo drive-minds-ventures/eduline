@@ -12,6 +12,7 @@ import { usePriceList } from '../sheetLines';
 import { universityKey } from '../university';
 import { isOtherOption } from '../../shared/fieldmeta';
 import { SettingLines } from '../components/SettingLines';
+import { useDiscountText } from '../discountText';
 import { Skeleton, ErrorBox, EmptyState, Modal, useToast, Card, Callout } from '../components/ui';
 
 type Cat = 3 | 5 | 7 | 9;
@@ -35,6 +36,7 @@ export function PricesScreen() {
     const shown = s ? all.filter((r) => r.schoolName.toLowerCase().includes(s)) : all;
     return [...shown].sort((a, b) => (a.schoolName || a.feeTypeName).localeCompare(b.schoolName || b.feeTypeName) || a.programName.localeCompare(b.programName));
   }, [q.data, find]);
+  const d = useDiscountText();
   const currency = q.data?.currency || (cat === 9 ? 'KRW' : 'MNT');
 
   return (
@@ -48,6 +50,7 @@ export function PricesScreen() {
       {cat === 9 ? <Card title={p.rulesTitle}><p className="muted small">{p.halfNote}</p>
         <SettingLines keys={['fees.kr.missing_price', 'fees.kr.free_step', 'fees.kr.full_price', 'fees.kr.full_again', 'fees.kr.cancelled']} /></Card>
         : cat === 3 && <Callout>{p.academyNote}</Callout>}
+      <Card title={d.title}><SettingLines keys={[`fees.discount.${cat === 9 ? 'd2kr' : cat === 7 ? 'd2mn' : cat === 5 ? 'd4mn' : 'surgalt'}`]} hints /></Card>
       {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} /> : (
         <Card
           title={cat === 9 ? p.schoolPrices : cat === 3 ? p.classType : p.regFee}

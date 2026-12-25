@@ -171,8 +171,8 @@ var feeTypeField = map[int]string{3: fClassType, 5: fFeeTypeD4, 7: fFeeTypeMN}
 
 // feeFor is robots 261, 349 and 413's fee, from the price table.
 //   - C3: one row for the deal's class type (robot 555: the class's fee for a month).
-//   - C5, C7: one row for the deal's fee type. C5's paid row takes the deal's discount %, and the deal gets robot
-//     261's "fee added" flag.
+//   - C5, C7: one row for the deal's fee type. C5's deal gets robot 261's "fee added" flag.
+//   - C3, C5, C7: a paid row takes the deal's own discount % (discounts.go) when it is larger than the price's.
 //   - C9: one row per chosen school (seoulFees). The deal's discount % applies to every row. The KR fee type follows
 //     from the result.
 func feeFor(cat int, deal item, rules []priceRule, seoul seoulRules) contractFee {
@@ -184,9 +184,8 @@ func feeFor(cat int, deal item, rules []priceRule, seoul seoulRules) contractFee
 		for _, r := range rules {
 			if r.FeeType != nil && strconv.Itoa(int(*r.FeeType)) == t {
 				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount}
-				// Robot 261 takes the deal's own discount % (Урамшуулал) for the paid fee.
-				if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); cat == 5 && r.Price > 0 && d > 0 {
-					row.Discount = d
+				if r.Price > 0 {
+					row.Discount = max(row.Discount, DealDiscount(deal))
 				}
 				fee.Rows = append(fee.Rows, row)
 				break
@@ -197,7 +196,7 @@ func feeFor(cat int, deal item, rules []priceRule, seoul seoulRules) contractFee
 		}
 	case 9:
 		fee.Currency = "KRW"
-		discount, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64)
+		discount := DealDiscount(deal)
 		fee.Rows = seoulFees(deal, rules, seoul)
 		total := 0.0
 		for _, r := range fee.Rows {
