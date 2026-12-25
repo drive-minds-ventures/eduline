@@ -118,13 +118,16 @@ func TestRobotsMatchThePortal(t *testing.T) {
 					t.Errorf("%s%v", at, err)
 				}
 			}
-			run(item{})
-			asked := check.asked
-			check.asked = map[string][]int{}
-			for code, values := range asked {
-				for _, v := range values {
-					option(p.EntityTypeID, code, strconv.Itoa(v))
-					run(item{code: strconv.Itoa(v)})
+			for _, school := range sampleSchools {
+				check.school = school
+				run(item{})
+				asked := check.asked
+				check.asked = map[string][]int{}
+				for code, values := range asked {
+					for _, v := range values {
+						option(p.EntityTypeID, code, strconv.Itoa(v))
+						run(item{code: strconv.Itoa(v)})
+					}
 				}
 			}
 		}

@@ -34,6 +34,14 @@ func TestCodePipelineD4School(t *testing.T) {
 			"assignedById": 5, "UF_CRM_9_1787655637": school, "UF_CRM_9_1787546688": "669", "UF_CRM_9_1788071172": "453",
 			"UF_CRM_9_1788697631068": "1823"})
 	}
+	// Sungshin's visa type and first dates, as staff type them on the school's page.
+	info := get[string](t, s.env, `select id::text from app.school_info where 611 = any(bitrix_ids)`)
+	s.Exec(t, `insert into app.school_info_sections (info_id, team, section, value) values ($1, 'd4mn', 'visa', '{"types": {"*": "group"}}')
+		on conflict (info_id, team, section) do update set value = excluded.value`, info)
+	s.Exec(t, `update app.school_info_sections set value = jsonb_set(value, '{rounds,1,dates}', '{"classes": "2026-12-07"}') where info_id = $1 and section = 'rounds'`, info)
+	t.Cleanup(func() {
+		s.Exec(t, `delete from app.school_info_sections where info_id = $1 and team = 'd4mn' and section = 'visa'`, info)
+	})
 	sungshin, other := student("611"), student("631")
 	s.run(t)
 	s.rules(t)
@@ -75,11 +83,18 @@ func TestCodePipelineD4School(t *testing.T) {
 	for k, want := range map[string]string{
 		"UF_CRM_9_1788073911":    "1719", // Цаас
 		"UF_CRM_9_1789392827330": "SUNGSHIN-D4-2026-12-R2",
+		"UF_CRM_9_1789662424167": "1987", // the school's visa type, without anyone choosing it
 		"stageId":                "DT1042_19:UC_RSS1BZ",
 	} {
 		if got := field(sungshin, k); got != want {
 			t.Errorf("Sungshin %s = %q, want %q", k, got, want)
 		}
+	}
+	if got := field(sungshin, "UF_CRM_9_1789396756712"); !strings.HasPrefix(got, "2026-12-07") {
+		t.Errorf("classes start %q, want 2026-12-07 from the school's page", got)
+	}
+	if got := field(other, "UF_CRM_9_1789662424167"); got != "" {
+		t.Errorf("a school without a visa type gave %q", got)
 	}
 	if got := field(sungshin, "UF_CRM_9_1789392201838"); !strings.HasPrefix(got, "2026-10-01") {
 		t.Errorf("documents deadline %q, want 2026-10-01 from the school's row", got)

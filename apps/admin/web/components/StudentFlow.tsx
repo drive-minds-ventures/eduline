@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check, ChevronDown, ChevronRight, ArrowRight, MessageSquareText, CircleCheck, Clock, Copy, ExternalLink, FileCheck2, ClipboardList,
-  GripVertical, ArrowLeft, Eye, EyeOff, ListOrdered, X, Plus, Lock, TriangleAlert, Wallet, Send, Play, ThumbsUp, ThumbsDown, PhoneForwarded,
+  ArrowLeft, ListOrdered, X, Plus, Lock, TriangleAlert, Wallet, Send, Play, ThumbsUp, ThumbsDown, PhoneForwarded,
   FlaskConical, Undo2, RotateCcw, Shuffle, Ban, CalendarClock, PackageCheck, Split, Paperclip, Smartphone, Upload, FolderOpen,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
@@ -38,13 +38,15 @@ import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
 import { SignedInApp, type AppContract } from './SignedInApp';
 import {
-  KR, KR_SPA, F, CONSULT_SECTION, CONTRACT_FIELDS, dealPhase, enumId, stepsFor, currentStep, schoolKey, cleanPrefs, DEFAULT_PREFS,
-  MOVABLE, SKIPPABLE, EXAM, KR_STEPS, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem, appDocLine,
+  KR, KR_SPA, F, CONSULT_SECTION, CONTRACT_FIELDS, dealPhase, enumId, stepsFor, currentStep, schoolKey, DEFAULT_PREFS,
+  EXAM, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem, appDocLine,
   ITEM, ONLINE_DONE, MN_DOCS_SENT, beforeSubmit, isOpen27, needsDecision,
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
 import { DeferDialog, FEE_STAGES, FeeBadge, FeeSaid } from './FeeStatus';
+import { SchoolPartEditor } from './SchoolInfoParts';
+import { useSchoolInfoT } from '../schoolInfoText';
 import { RegistrationInfo, dateTimeInput } from './RegistrationInfo';
 import { canConfirmFeeOn as mayConfirmFee, isManager, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
@@ -62,12 +64,13 @@ interface Extras {
   replan?: { kind?: 'swap' | 'cancel' | 'reapply'; reason?: string; at?: string; from?: number };
   next?: { deal: number; at?: string }; // the separate deal this student applied again under
 }
-interface SchoolPrefs { steps: StepPrefs; custom: boolean; materials: CustomMaterial[]; by: string | null; at: string | null }
+interface SchoolPrefs { steps: StepPrefs; custom: boolean; infoId: string | null; materials: CustomMaterial[]; by: string | null; at: string | null }
 
 export const useExtras = (et: number, id: number | undefined) =>
   useQuery({ queryKey: ['extras', et, id], enabled: !!id, queryFn: () => api.get<Extras>(`/api/flow/extras/${et}/${id}`) });
-const useSchool = (key: string | null) =>
-  useQuery({ queryKey: ['school', key], enabled: !!key, staleTime: 5 * 60_000, queryFn: () => api.get<SchoolPrefs>(`/api/flow/school/${encodeURIComponent(key!)}`) });
+/** The school's steps for the student's programme. */
+const useSchool = (key: string | null, program: string) =>
+  useQuery({ queryKey: ['school', key, program], enabled: !!key, staleTime: 5 * 60_000, queryFn: () => api.get<SchoolPrefs>(`/api/flow/school/${encodeURIComponent(key!)}?program=${encodeURIComponent(program)}`) });
 
 function useInvalidate() {
   const qc = useQueryClient();
@@ -685,7 +688,10 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const isKr = rec.categoryId === KR_SPA.KR;
   const ex = useExtras(KR_SPA.ET, rec.id).data;
   const key = isKr ? schoolKey(rec.values) : null;
-  const school = useSchool(key).data;
+  const programCode = 'UF_CRM_13_1788612651';
+  const program = ([] as unknown[]).concat(rec.values[programCode] ?? [])[0];
+  const school = useSchool(key, program ? String(program) : '').data;
+  const si = useSchoolInfoT();
   const prefs = school?.steps || DEFAULT_PREFS;
   const pipe = portal ? pipelineOf(portal, KR_SPA.ET, rec.categoryId) : undefined;
   const steps: FlowStep[] = isKr
@@ -699,7 +705,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const [askedAt, setAskedAt] = useState(rec.stageId); // the stage when the step was picked; the card may reload under the question
   const setTarget = (s: FlowStep | null) => { setAskedAt(rec.stageId); setTargetStep(s); };
   const [busy, setBusy] = useState(false);
-  const [reorder, setReorder] = useState(false);
+  const [editSteps, setEditSteps] = useState(false);
   const [modal, setModal] = useState<null | 'materials' | 'admissions'>(null);
   const task = useTask();
   // Simple view on a stacked card: the school, whose turn it is, the task and one button; nothing else
@@ -730,7 +736,6 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const schoolDef = fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD);
   const otherName = String(rec.values[OTHER_NAME] || '');
   const majorCode = 'UF_CRM_13_1789723148';
-  const programCode = 'UF_CRM_13_1788612651';
 
   return (
     <article className={`uni ${failed ? 'uni-closed' : ''} ${onToggle ? `uni-foldable unistack-${mood}` : ''} ${unfolded ? '' : 'uni-folded'}`}>
@@ -769,13 +774,13 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
         </div>
       </header>}
 
-      {!reorder && rec.canEdit && next && !failed && (
+      {rec.canEdit && next && !failed && (
         <div className="uni-task">
           {!plain && <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>}
           <h3>{(next.stage && task(next.stage)) || next.label}</h3>
         </div>
       )}
-      {plain ? null : reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
+      {plain ? null : (
         <ol className={`caps ${onToggle ? 'caps-quiet' : ''}`} aria-label={ft.spaSection}>
           {steps.map((s, i) => {
             const st = failed ? 'todo' : i < here ? 'done' : i === here ? 'now' : 'todo';
@@ -790,20 +795,19 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
         </ol>
       )}
 
-      {isKr && !reorder && <RegistrationInfo r={rec} />}
-      {!reorder && (
-        <footer className="uni-foot">
+      {isKr && <RegistrationInfo r={rec} />}
+      <footer className="uni-foot">
           {rec.canEdit && next && !failed && (
             <button className={`btn btn-primary ${onToggle ? 'btn-lg nextstep-cta' : ''}`} disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
           )}
           {!next && !failed && here >= 0 && <Badge tone="success"><CircleCheck size={12} /> {ft.finished}</Badge>}
           {isKr && rec.canEdit && key && !plain && (
-            <button className="btn btn-sm btn-ghost uni-reorder" onClick={() => setReorder(true)} title={ft.reorderHint}>
+            <button className="btn btn-sm btn-ghost uni-reorder" disabled={!school} onClick={() => (school!.infoId ? setEditSteps(true) : toast(si.notListed, 'error'))} title={si.openPicker}>
               <ListOrdered size={15} /> {ft.reorder}{school?.custom && <span className="muted small"> · {ft.savedForSchool}</span>}
             </button>
           )}
-        </footer>
-      )}
+      </footer>
+      {editSteps && school?.infoId && <SchoolPartEditor id={school.infoId} part="d2" section="steps" onClose={() => setEditSteps(false)} />}
 
       {target && (
         <Confirm title={ft.moveHere(target.label)} okLabel={t.confirmShort} busy={busy} onCancel={() => setTarget(null)} onOk={() => go(target)}>
@@ -814,65 +818,6 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
       {modal === 'admissions' && <AdmissionsModal rec={rec} me={me} siblings={siblings} ex={ex} onClose={() => setModal(null)} />}
       </>}
     </article>
-  );
-}
-
-// ---------------------------------------------------------------- step order per university
-function Reorder({ schoolKey: key, prefs, onDone }: { schoolKey: string; prefs: StepPrefs; onDone: () => void }) {
-  const ft = useFT();
-  const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [order, setOrder] = useState(prefs.order);
-  const [skip, setSkip] = useState(prefs.skip);
-  const [busy, setBusy] = useState(false);
-  const drag = useRef<string | null>(null);
-  const moveTo = (k: string, to: number) => {
-    const rest = order.filter((x) => x !== k);
-    rest.splice(Math.max(0, Math.min(rest.length, to)), 0, k);
-    setOrder(rest);
-  };
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api.put(`/api/flow/school/${encodeURIComponent(key)}`, { steps: cleanPrefs({ order, skip }) });
-      qc.invalidateQueries({ queryKey: ['school', key] }); toast(ft.orderSaved); onDone();
-    } catch (e) { toast(errText(e), 'error'); }
-    setBusy(false);
-  };
-  const fixed = KR_STEPS.filter((s) => !MOVABLE.includes(s.key));
-  return (
-    <div className="reorder">
-      <p className="muted small">{ft.reorderHint}</p>
-      <ol className="caps caps-edit">
-        {fixed.slice(0, 2).map((s) => <li key={s.key} className="cap cap-fixed"><span>{ft.steps[s.key]}</span></li>)}
-        {order.map((k, i) => {
-          const off = skip.includes(k);
-          return (
-            <li key={k} className={`cap cap-move ${off ? 'cap-off' : ''}`} draggable
-              onDragStart={(e) => { drag.current = k; e.dataTransfer.effectAllowed = 'move'; }}
-              onDragOver={(e) => { e.preventDefault(); }}
-              onDrop={(e) => { e.preventDefault(); if (drag.current && drag.current !== k) moveTo(drag.current, i); drag.current = null; }}>
-              <GripVertical size={14} className="cap-grip" aria-hidden />
-              <span className="cap-label">{ft.steps[k]}</span>
-              <span className="cap-tools">
-                <button className="icon-btn icon-btn-xs" disabled={i === 0} onClick={() => moveTo(k, i - 1)} title={ft.earlier} aria-label={`${ft.steps[k]}: ${ft.earlier}`}><ArrowLeft size={13} /></button>
-                <button className="icon-btn icon-btn-xs" disabled={i === order.length - 1} onClick={() => moveTo(k, i + 1)} title={ft.later} aria-label={`${ft.steps[k]}: ${ft.later}`}><ArrowRight size={13} /></button>
-                {SKIPPABLE.includes(k) && (
-                  <button className="icon-btn icon-btn-xs" onClick={() => setSkip(off ? skip.filter((x) => x !== k) : [...skip, k])} aria-pressed={off}
-                    title={ft.skipStep} aria-label={`${ft.steps[k]}: ${ft.skipStep}`}>{off ? <EyeOff size={13} /> : <Eye size={13} />}</button>
-                )}
-              </span>
-            </li>
-          );
-        })}
-        {fixed.slice(2).map((s) => <li key={s.key} className="cap cap-fixed"><span>{ft.steps[s.key]}</span></li>)}
-      </ol>
-      <div className="row-actions">
-        <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}><Check size={14} /> {ft.saveOrder}</button>
-        <button className="btn btn-sm" onClick={onDone}>{t.cancel}</button>
-      </div>
-    </div>
   );
 }
 

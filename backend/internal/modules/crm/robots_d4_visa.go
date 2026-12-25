@@ -64,6 +64,15 @@ var d4Visa = codePipeline{EntityTypeID: 1042, CategoryID: 21, Name: "2. VISA", S
 	// 2.1. ВИЗИЙН МАТЕРИАЛ БҮРДҮҮЛЭЛТ: for an invitation (paper) visa the property e-mail, once per student; then the
 	// documents e-mail of the visa class.
 	{Stage: "DT1042_21:NEW", Template: 477, Run: func(x *robot) error {
+		if err := d4DefaultVisa(x); err != nil {
+			return err
+		}
+		if x.Empty(f1042VisaClass) {
+			// Without it no documents e-mail goes out, so someone has to say which visa it is.
+			return x.Todo("no-visa-class", "{=Document:TITLE} ({=Document:UF_CRM_9_1787655637 > printable}): визний ангилал тодорхойгүй тул "+
+				"визийн материалын имэйл яваагүй. Картад \"Визний ангилал\"-ыг сонгоод материалаа сурагчид хэлнэ үү. Сургуулийн "+
+				"ангиллыг Сургуулиуд хэсэгт нэг удаа оруулбал дараагийн сурагчдад автоматаар тавигдана.", 1)
+		}
 		if x.Is(f1042VisaClass, visaInvite) && notYet(x, f1042PropertyMail) {
 			if err := x.Email("property-email", "1042-477-0"); err != nil {
 				return err

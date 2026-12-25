@@ -12,6 +12,7 @@ import (
 	"context"
 	_ "embed"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,13 +95,15 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	filesMod := files.New(d)
 	teamChat := teamchat.New(d)
 
+	schoolsMod := schools.New(d, crmMod)
+
 	mods := []module{
 		authMod,
 		accountsAdapter{acc},
 		guard,
 		grp,
 		jour,
-		schools.New(d),
+		schoolsMod,
 		contentMod,
 		notif,
 		chatMod,
@@ -116,9 +119,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		filesMod,             // the staff dashboard's file system, under /admin/v1/files
 		teamChat,             // the staff's own chat, under /admin/v1/team-chat
 		tasks.New(d, crmMod), // the staff's own task board, under /admin/v1/tasks
-		settings.New(d, map[string]changereq.Kind{
-			// kind of a suggested change → how it is made, e.g. "school.steps": crmMod.SchoolStepsChange()
-		}), // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
+		settings.New(d, changeKinds(schoolsMod.InfoChanges())), // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
 		dev, // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
@@ -310,4 +311,13 @@ func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement stri
 func (b documentBoxes) Outstanding(ctx context.Context, studentID string) (int, error) {
 	box, err := b.m.Box(ctx, studentID)
 	return box.PapersMissing(), err
+}
+
+// changeKinds joins the kinds of suggested change of the modules that have some.
+func changeKinds(owners ...map[string]changereq.Kind) map[string]changereq.Kind {
+	out := map[string]changereq.Kind{}
+	for _, o := range owners {
+		maps.Copy(out, o)
+	}
+	return out
 }

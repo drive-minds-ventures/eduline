@@ -10,15 +10,19 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d   *deps.Deps
+	crm *crm.Module // Bitrix24's D4 rounds, the Seoul team's saved steps
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+func New(d *deps.Deps, c *crm.Module) *Module { return &Module{d: d, crm: c} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/schools", httpx.H(m.list))
@@ -35,9 +39,18 @@ func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/schools/{id}/pages/{pageID}", httpx.H(m.adminGetPage))
 	r.Get("/schools/{id}/requirements/{degree}", httpx.H(m.adminGetRequirements))
 	r.Get("/schools/{id}/history", httpx.H(m.adminHistory))
+	r.Get("/school-info", httpx.H(m.infoList))
+	r.Get("/school-info/{id}", httpx.H(m.infoGet))
+	r.Group(func(r chi.Router) { // who changes what: infoEdit
+		r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+		r.Post("/school-info", httpx.H(m.infoCreate))
+		r.Put("/school-info/{id}/{part}/{section}", httpx.H(m.infoPut))
+	})
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
 		r.Post("/schools", httpx.H(m.adminCreate))
+		r.Post("/schools/import/preview", httpx.H(m.importPreview))
+		r.Post("/schools/import", httpx.H(m.importApply))
 		r.Patch("/schools/{id}", httpx.H(m.adminPatch))
 		r.Post("/schools/{id}/pages", httpx.H(m.adminAddPage))
 		r.Put("/schools/{id}/pages/{pageID}", httpx.H(m.adminPutPage))

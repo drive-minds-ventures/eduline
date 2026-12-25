@@ -72,6 +72,9 @@ type spaItem struct {
 	payment *stepPayment
 	// interviewAt: Bitrix24's own interview date (D2 Mongolia).
 	interviewAt string
+	// for the two applications a student may have at one school (twice.go)
+	applying applying
+	major    string
 }
 
 // GET /v1/applications → {linked, tracks}
@@ -152,6 +155,9 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {
 			sel = append(sel, code, other)
 		}
+		for _, code := range spaMajors[p.EntityTypeID] {
+			sel = append(sel, code)
+		}
 		cmds[strconv.Itoa(p.EntityTypeID)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": p.EntityTypeID,
 			"filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
@@ -215,7 +221,8 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			if school == nil && proc.EntityTypeID == 1042 {
 				school = dealSchool
 			}
-			out.items = append(out.items, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
+			ap, major := applyingOf(proc.EntityTypeID, it)
+			out.items = append(out.items, spaItem{applying: ap, major: major, et: proc.EntityTypeID, id: num(it["id"]), stage: stage,
 				movedAt: str(it["movedTime"]), school: school, place: place, payment: stepPaymentOf(stage, num(it["id"]), it),
 				interviewAt: str(first(it[f1046InterviewAt]))})
 			if carries {
@@ -268,7 +275,7 @@ func buildTracks(items []spaItem) []appTrack {
 		for _, ms := range proc.Milestones {
 			t.Milestones = append(t.Milestones, appMilestone{Key: ms.Key, Title: ms.Title})
 		}
-		// One application per school.
+		// One application per school; two when the student applied there twice, named by their majors.
 		var order []string
 		bySchool := map[string][]spaItem{}
 		for _, it := range mine {
@@ -282,7 +289,25 @@ func buildTracks(items []spaItem) []appTrack {
 			bySchool[k] = append(bySchool[k], it)
 		}
 		for _, k := range order {
-			t.Applications = append(t.Applications, toApplication(bySchool[k]))
+			lines := splitTwice(bySchool[k], func(it spaItem) applying { return it.applying },
+				func(it spaItem) bool {
+					return strings.HasPrefix(it.stage, "DT1046_25:") || strings.HasPrefix(it.stage, "DT1050_27:")
+				},
+				func(it spaItem) bool { return strings.HasSuffix(it.stage, ":SUCCESS") })
+			for n, line := range lines {
+				a := toApplication(line)
+				if len(lines) > 1 && a.School != nil {
+					which := strconv.Itoa(n + 1)
+					for _, it := range line {
+						if it.major != "" {
+							which = it.major
+						}
+					}
+					name := *a.School + " · " + which
+					a.School = &name
+				}
+				t.Applications = append(t.Applications, a)
+			}
 		}
 		// Still on its way first, then by school name.
 		slices.SortStableFunc(t.Applications, func(a, b application) int {

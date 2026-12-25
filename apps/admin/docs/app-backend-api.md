@@ -89,6 +89,8 @@ filters before pagination.
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?, details?}` · `POST` a new one | ✅ (photos: Cyber) |
 | Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Refund amounts (1080) | `GET·PUT /admin/v1/crm/refunds/{id}` · `POST …/work-out` (nothing is saved) | ✅ |
+| Сургууль: bringing in a file | `POST /admin/v1/schools/import/preview` `{schools}` → `{changes, problems}` · `POST /admin/v1/schools/import` `{schools, apply: [{key, seen}]}` → `{saved}` (editor). The file is the export's own shape; what it leaves out stays. `edited` on a change says who edited that part here by hand | ✅ |
+| Сургуулийн мэдээлэл (`/schools`) | `GET·POST /admin/v1/school-info` · `GET /admin/v1/school-info/{id}` · `PUT /admin/v1/school-info/{id}/{part}/{section}` `{value, seen, note}` → `{applied, requestId}`. A consultant's change becomes a change request (`school.info`, `school.info.admin`) | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 | Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 | Сурагч шилжүүлэх, хүсэх (student handovers) | `/admin/v1/crm/handovers…`, every route and shape in `openapi.yaml`; rules below | ✅ |

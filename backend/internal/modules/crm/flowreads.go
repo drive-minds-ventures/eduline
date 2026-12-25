@@ -17,6 +17,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/schoolinfo"
 )
 
 const d1Time = "2006-01-02 15:04:05" // the Worker's (D1) time format, which the web app parses
@@ -87,14 +88,16 @@ func (m *Module) extras(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, out)
 }
 
-// GET /admin/v1/crm/flow/school/{key}: a university's step order and extra materials.
+// GET /admin/v1/crm/flow/school/{key}?program=717: a university's steps for the programme (from its page,
+// app.school_info; infoId is that page), and its extra materials.
 func (m *Module) schoolPrefs(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
 	key := cut(chi.URLParam(r, "key"), 120)
-	var steps, materials []byte
+	var materials []byte
 	var by *string
 	var at *time.Time
-	err := m.d.DB.QueryRow(r.Context(), `select steps, materials, updated_by, updated_at from app.crm_school_prefs where school_key = $1`, key).
-		Scan(&steps, &materials, &by, &at)
+	err := m.d.DB.QueryRow(ctx, `select materials, updated_by, updated_at from app.crm_school_prefs where school_key = $1`, key).
+		Scan(&materials, &by, &at)
 	if err != nil && !db.IsNoRows(err) {
 		return err
 	}
@@ -107,7 +110,23 @@ func (m *Module) schoolPrefs(w http.ResponseWriter, r *http.Request) error {
 		s := at.UTC().Format(d1Time)
 		atStr = &s
 	}
-	return httpx.OK(w, map[string]any{"steps": cleanPrefs(steps), "custom": len(steps) > 0 && string(steps) != "null", "materials": mats, "by": by, "at": atStr})
+	portal := m.portalNow(ctx, false).Portal
+	program, _ := strconv.Atoi(r.URL.Query().Get("program"))
+	id := key + "|" + programDegree[program]
+	prefs, err := m.stepPrefs(ctx, portal, []string{id})
+	if err != nil {
+		return err
+	}
+	all, err := schoolinfo.Load(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
+	var infoID *string
+	if s := m.schoolOfKey(ctx, portal, all, key); s != nil {
+		infoID = &s.ID
+	}
+	custom := !slices.Equal(prefs[id].Order, schoolinfo.DefaultOrder) || len(prefs[id].Skip) > 0
+	return httpx.OK(w, map[string]any{"steps": prefs[id], "custom": custom, "infoId": infoID, "materials": mats, "by": by, "at": atStr})
 }
 
 // followRow is a Seoul deal on the home screen's follow-up lists.

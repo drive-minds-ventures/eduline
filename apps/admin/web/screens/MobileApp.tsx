@@ -7,7 +7,7 @@ import { Link, NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, Download,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, Download, FileUp,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
@@ -25,6 +25,8 @@ import { blanksIn } from './postTemplates';
 import { StudentGuardians } from './appGuardians';
 import { AddSchool } from './appSchools';
 import { SchoolEditor } from './SchoolEditor';
+import { SchoolImport } from './SchoolImport';
+import { useSchoolInfoT } from '../schoolInfoText';
 import { ImportCard, PublishConfirm, PublishOptions, startChoice, validAt, type PublishChoice } from './postExtras';
 import type {
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
@@ -1002,8 +1004,10 @@ function Schools() {
   const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
   const [kind, setKind] = useState<'' | 'degree' | 'language'>('');
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const nav = useNavigate();
   const st = useSchoolT();
+  const si = useSchoolInfoT();
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
@@ -1024,7 +1028,10 @@ function Schools() {
         <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
         {list.data?.full && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {a.schoolEdit.add}</button>}
         {list.data?.full && <a className="btn" href="/admin/v1/schools/export" download title={st.exportHint}><Download size={16} /> {st.export}</a>}
+        {list.data?.full && <button className="btn" onClick={() => setImporting(true)}><FileUp size={16} /> {si.imp.button}</button>}
+        {list.data?.full && <Link className="btn btn-ghost" to="/schools">{si.nav}</Link>}
       </div>
+      {importing && <SchoolImport onClose={() => setImporting(false)} />}
       {adding && <AddSchool onClose={() => setAdding(false)} onCreated={(id) => nav(`/app/schools/${id}`)} />}
       {list.data && <Chips value={kind} onChange={setKind} options={[
         { value: '', label: a.x.all, count: every.length }, { value: 'degree', label: a.x.degreeSchools, count: every.length - langN },

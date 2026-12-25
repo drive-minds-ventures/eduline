@@ -288,3 +288,7 @@ export type SchoolPageProgram = Schemas['SchoolPageProgram'];
 export type SchoolRequirements = Schemas['SchoolRequirements'];
 export type SchoolRequirement = Schemas['SchoolRequirement'];
 export type SchoolChange = Schemas['SchoolChange'];
+export type SchoolInfoRow = Schemas['SchoolInfoRow'];
+export type SchoolInfo = Schemas['SchoolInfo'];
+export type SchoolInfoSection = Schemas['SchoolInfoSection'];
+export type SchoolImportChange = Schemas['SchoolImportChange'];

@@ -1556,7 +1556,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .caps { display: flex; flex-wrap: wrap; gap: 6px 0; margin: 0; padding: 0; list-style: none; }
 .cap { display: flex; align-items: center; }
 .cap + .cap::before { content: ''; width: 14px; height: 2px; background: var(--border-strong); margin: 0 2px; }
-.cap > button, .cap:not(.cap-move) > span { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-3); color: var(--text-3); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; }
+.cap > button, .cap > span { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-3); color: var(--text-3); font: inherit; font-size: 13px; font-weight: 560; white-space: nowrap; }
 .cap > button { cursor: pointer; }
 .cap > button:hover:not(:disabled) { border-color: var(--success); color: var(--success); }
 .cap > button:disabled { cursor: default; }
@@ -1565,15 +1565,6 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .cap-now > button { background: var(--success); border-color: var(--success); color: #fff; box-shadow: 0 0 0 4px var(--success-50); }
 .cap-virtual > button { border-style: dashed; }
 .cap-now.cap-virtual > button { border-style: solid; }
-.reorder { display: grid; gap: 10px; padding: 12px; border-radius: var(--r); background: var(--brand-50); border: 1px dashed var(--brand-100); }
-.caps-edit .cap-fixed > span { opacity: .7; }
-.cap-move { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px 0 8px; border-radius: 99px; border: 1px solid var(--brand); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 580; cursor: grab; }
-.caps-edit .cap-move::before { display: none; }
-.caps-edit .cap-move { margin: 0 4px; }
-.cap-off { opacity: .55; border-style: dashed; }
-.cap-off .cap-label { text-decoration: line-through; }
-.cap-grip { color: var(--text-3); }
-.cap-tools { display: inline-flex; }
 
 /* ---------- materials and admissions screens */
 .mat-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -1615,9 +1606,9 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
   .mat-add { flex-direction: column; }
 }
 @media (max-width: 720px) {
-  .caps:not(.caps-edit) { flex-direction: column; align-items: flex-start; }
-  .caps:not(.caps-edit) .cap { flex-direction: column; align-items: flex-start; }
-  .caps:not(.caps-edit) .cap + .cap::before { width: 2px; height: 8px; margin: 0 0 0 16px; }
+  .caps { flex-direction: column; align-items: flex-start; }
+  .caps .cap { flex-direction: column; align-items: flex-start; }
+  .caps .cap + .cap::before { width: 2px; height: 8px; margin: 0 0 0 16px; }
 }
 @media (max-width: 720px) {
   .modal-xl { height: auto; max-height: calc(100vh - 24px); }
@@ -3199,3 +3190,22 @@ button.swap-row { cursor: pointer; }
 .money-pct { margin-left: 8px; }
 .money-parts .fin-part { align-content: start; }
 .money-steps td:last-child { white-space: nowrap; }
+/* Сургуулийн мэдээлэл (screens/SchoolInfo.tsx) and bringing in school data (screens/SchoolImport.tsx) */
+.si-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.si-part { margin: 6px 0 0; font-size: 15px; }
+.si-seoul { margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--surface-2); }
+.si-request { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--surface-2); font-size: 13.5px; }
+.si-pending { background: var(--warning-50); }
+.si-rest > summary { cursor: pointer; padding: 6px 0; color: var(--text-2); }
+.si-group { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; min-width: 0; }
+.si-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 420px; }
+.si-order li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r); }
+.si-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.si-round { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); }
+.si-round header { display: flex; justify-content: space-between; align-items: center; }
+.si-round details[open] > .form-grid { margin-top: 10px; }
+.si-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.si-imports { list-style: none; margin: 0; padding: 0; }
+.si-imports > li { padding: 10px 0; border-top: 1px solid var(--border); }
+.si-imports ul { margin: 6px 0 0; padding-left: 44px; }
+.si-one { margin: 0; font-weight: 500; overflow-wrap: anywhere; }

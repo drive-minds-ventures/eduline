@@ -695,5 +695,8 @@ func logChange(ctx context.Context, tx pgx.Tx, action, target string, before, af
 	if undo != 0 {
 		data["undo"] = undo
 	}
+	if ctx.Value(importing{}) != nil {
+		data["import"] = true
+	}
 	return audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, action, target, data)
 }

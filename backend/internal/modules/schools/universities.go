@@ -5,12 +5,14 @@ package schools
 // published schools go out.
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -26,11 +28,46 @@ func (m *Module) universities(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	show, err := m.showsAgencyFee(r.Context())
+	if err != nil {
+		return err
+	}
+	if !show {
+		if list, err = withoutAgencyFee(list); err != nil {
+			return err
+		}
+	}
 	out := map[string]any{"universities": list, "updated": nil}
 	if updated != nil {
 		out["updated"] = updated.UTC().Format(time.DateOnly)
 	}
 	return httpx.OK(w, out)
+}
+
+// showsAgencyFee: may the person see Eduline's fee on the university pages? Only someone who applies through the Seoul
+// office does; students from Mongolia see nothing about it (the owner, Dec 2026), and neither does anyone whose
+// programme we don't know yet. A guardian goes by the students they are linked to.
+func (m *Module) showsAgencyFee(ctx context.Context) (bool, error) {
+	var show bool
+	err := m.d.DB.QueryRow(ctx, `with mine as (
+			select $1::uuid as id union select student_id from app.guardian_links where guardian_id = $1 and status = 'active')
+		select coalesce(bool_and(s.apply_from = 'kr' and (s.group_id = 'higher' or exists (
+			select 1 from app.student_programs p where p.student_id = s.account_id and p.group_id = 'higher' and p.status = 'active'))), false)
+		from mine join app.students s on s.account_id = mine.id`, auth.MustFrom(ctx).AccountID).Scan(&show)
+	return show, err
+}
+
+// withoutAgencyFee sends the fee as null, which every app build shows as "-". Never 0 or a missing number: 0 reads as
+// "free" (apps/student features/universities/logic.ts, agencyLabel).
+func withoutAgencyFee(list json.RawMessage) (json.RawMessage, error) {
+	var pages []map[string]json.RawMessage
+	if err := json.Unmarshal(list, &pages); err != nil {
+		return nil, err
+	}
+	for _, p := range pages {
+		p["agencyFee"] = json.RawMessage("null")
+	}
+	return json.Marshal(pages)
 }
 
 // GET /v1/universities/{id}: one page: overview, programmes, tuition, scholarships, dorms.

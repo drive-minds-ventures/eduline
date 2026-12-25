@@ -78,7 +78,13 @@ type wonItem struct {
 // planWonItems lists the items robot 355 (C7) or 415 (C9) would make for this deal now, in the robot's order.
 func (m *Module) planWonItems(ctx context.Context, p *Portal, deal item, stageID string, contact map[string]any) []wonItem {
 	if courseWon(stageID) {
-		return courseWonItems(deal, stageID, contact)
+		items := courseWonItems(deal, stageID, contact)
+		for _, w := range items {
+			if w.et == spD4 {
+				m.defaultD4Visa(ctx, p, w.fields)
+			}
+		}
+		return items
 	}
 	get := func(code string) any { return deal[code] }
 	printable := func(code string) string { return m.printable(ctx, p, code, deal[code]) }

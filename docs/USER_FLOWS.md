@@ -251,6 +251,15 @@ consultant may approve their own student's refund. The accountant of that side p
   isn't asked for it (`crm/registration.go`). At an interview or exam step without a date, the card says the consultant will add it.
 - **Visa refused or stayed illegally** is asked once: in the contract form (D4, D2 Монгол), or in "Виз, өмнөх түүх" for
   D2 Солонгос, whose contract form doesn't ask.
+- **What is known about each school** (postal address, visa type, interview, links, order of steps, D4 rounds) is in
+  `app.school_info`, edited in the dashboard under Сургуулийн мэдээлэл (`/schools`); the robots, to-dos and e-mails read it
+  through `internal/schoolinfo`. Nothing about a school is fixed in the code any more except Soongsil's property stage
+  (`crm/schoolonly.go`). Managers edit, consultants suggest, and a D4 school's visa type and interview need an admin.
+  A known D4 visa type is set on new students, so their papers e-mail goes out by itself.
+- **Mediation fee.** Only a student who applies through the Seoul office (and their parents) sees it on the university
+  pages. For everyone else, and while the programme isn't known, the server sends null and the app shows "-".
+- **One school twice.** A student may apply to a school in two rounds or for two majors: the University lists and the
+  student's Үйл явц show two applications, told apart by round or major (`crm/twice.go`).
 - **Сургалт students** get the contract form only, not the forms for schools and visas.
 
 ### Which moves send a push

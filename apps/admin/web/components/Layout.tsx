@@ -44,6 +44,7 @@ import { useTaskT } from '../tasksText';
 import { useTeamChatLive, useTeamChatUnread } from '../teamChat';
 import { useTeamChatT } from '../teamChatText';
 import { useUni } from '../uniText';
+import { useSchoolInfoT } from '../schoolInfoText';
 import { seesUni } from '../uni';
 import { TourHost, tourCtx } from './Tour';
 
@@ -89,6 +90,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const teamChatUnread = useTeamChatUnread(ownView);
   const ux = useUX();
   const uni = useUni();
+  const schoolInfo = useSchoolInfoT();
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
@@ -241,6 +243,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 )}
                 {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
                 {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
+                {!seesUni(me) && me.persona.teams.includes('d4mn') && <NavLink to="/schools" title={schoolInfo.nav}><School size={18} />{schoolInfo.navShort}</NavLink>}
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}

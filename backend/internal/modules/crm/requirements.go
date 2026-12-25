@@ -5,10 +5,7 @@ package crm
 // 00026 seeded them once from the team's workbooks and the student app's university pages; from then on the
 // database is the source and staff keep it up to date.
 
-import (
-	"strings"
-	"unicode"
-)
+import "github.com/drive-minds-ventures/eduline/backend/internal/schoolinfo"
 
 // Degrees with a requirements list: bachelor's and master's.
 var reqDegrees = []string{"ba", "ma"}
@@ -28,18 +25,7 @@ type reqLine struct {
 // normSchool squeezes a school name for matching: lower case, letters and digits only, without the words that
 // every name has ("University", "of", "campus", 대학교). "KYUNGHEE (SEOUL) UNIVERSITY" and "Kyung Hee (Seoul)" both
 // become "kyungheeseoul". app.schools.match_names holds every squeezed name a school goes by.
-func normSchool(s string) string {
-	var b strings.Builder
-	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		switch w {
-		case "university", "univ", "of", "the", "campus":
-			continue
-		}
-		w = strings.TrimSuffix(w, "대학교")
-		b.WriteString(w)
-	}
-	return b.String()
-}
+func normSchool(s string) string { return schoolinfo.Squeeze(s) }
 
 // NormalizeSchoolName squeezes a school name for canonical matching against app.schools.match_names.
 func NormalizeSchoolName(s string) string { return normSchool(s) }
