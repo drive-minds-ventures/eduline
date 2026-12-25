@@ -165,11 +165,11 @@ func TestInboxFiltersBeforePagination(t *testing.T) {
 		return page.NextCursor, page.Items
 	}
 	cursor, first := readPage("")
-	if cursor == "" || len(first) != 1 || first[0].StudentName != prefix+" Newer" {
+	if cursor == "" || len(first) != 1 || first[0].StudentName != "Newer "+prefix {
 		t.Fatalf("first page: %+v %q", first, cursor)
 	}
 	next, second := readPage(cursor)
-	if next != "" || len(second) != 1 || second[0].StudentName != prefix+" Older" {
+	if next != "" || len(second) != 1 || second[0].StudentName != "Older "+prefix {
 		t.Fatalf("second page: %+v %q", second, next)
 	}
 }

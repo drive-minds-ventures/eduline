@@ -125,6 +125,20 @@ export function shortDate(iso?: string | null, lang = 'mn') {
   return d.toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'short', day: 'numeric' });
 }
 
+/** "12/24 19:55": shortDate with the time. Not Intl's Mongolian, which many browsers write as "M12 24". */
+export function shortDateTime(iso?: string | null, lang = 'mn') {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return shortDate(iso, lang);
+  return `${shortDate(iso, lang)} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** "12/24, Лхагва": shortDate with the weekday. */
+export function shortDay(iso: string, lang = 'mn') {
+  const d = new Date(iso);
+  if (lang === 'mn') return `${shortDate(iso, lang)}, ${MN_DAYS[d.getDay()]}`;
+  return d.toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'short', day: 'numeric', weekday: 'short' });
+}
+
 /** Formats an ISO timestamp for an HTML datetime-local input in the browser's local timezone. */
 export function toLocalInput(iso?: string | null) {
   if (!iso) return '';

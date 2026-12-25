@@ -84,7 +84,7 @@ func TestBookingFlow(t *testing.T) {
 	}
 	rec = env.Do(t, "GET", "/admin/v1/calendar/events", staffTok, nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &cal)
-	if len(cal.Events) != 1 || cal.Events[0].Student == nil || cal.Events[0].Student.Name != "Alice Owner" {
+	if len(cal.Events) != 1 || cal.Events[0].Student == nil || cal.Events[0].Student.Name != "Owner Alice" {
 		t.Fatalf("consultant's calendar: %s", rec.Body)
 	}
 	if rec := env.Do(t, "POST", "/admin/v1/calendar/events", staffTok, map[string]any{"kind": "busy", "startsAt": at, "endsAt": at.Add(time.Hour)}); rec.Code != http.StatusConflict {

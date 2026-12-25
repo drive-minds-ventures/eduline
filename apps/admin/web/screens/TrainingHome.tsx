@@ -97,7 +97,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     [students],
   );
   const pendingTotal = classes.reduce((sum, c) => sum + (c.status === 'cancelled' ? 0 : c.pendingCount), 0);
-  const activeClassesTotal = classes.filter((c) => c.status === 'in_progress' || c.status === 'open').length;
+  // The same number as the Classes page: classes open for registration are not running yet, and teachers count their own
+  const activeClassesTotal = classes.filter((c) => c.status === 'in_progress' && (canViewAll || c.isMine || !c.teacherId)).length;
 
   const capacityMap = useMemo(
     () => computeLevelCapacity(courses, classes, students),
