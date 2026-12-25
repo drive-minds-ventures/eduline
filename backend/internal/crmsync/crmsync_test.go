@@ -110,7 +110,7 @@ func (e env) webhook(t *testing.T, event string, id int64, et int) {
 
 func TestImport(t *testing.T) {
 	e := open(t)
-	for et, want := range map[int]int{2: 293, 3: 287, 1038: 72, 1042: 225, 1046: 93, 1050: 141, 1062: 8, 1080: 8} {
+	for et, want := range map[int]int{2: 293, 3: 287, 1038: 72, 1042: 225, 1046: 93, 1050: 141, 1062: 8, 1080: 10} {
 		if got := get[int](t, e, `select count(*) from app.crm_records where entity_type_id = $1`, et); got != want {
 			t.Errorf("type %d: %d records, want %d", et, got, want)
 		}

@@ -231,9 +231,6 @@ func (m *Module) sweepOne(ctx context.Context, tx pgx.Tx, rules periodRules, cla
 			values ($1, $2, $3, $4, $5, $6, $7, $8)`, classID, studentID, start, end, latest(start.AddDate(0, 0, -1), enrolled), fee, paidAt, how); err != nil {
 			return err
 		}
-		if p, _, err = last(); err != nil {
-			return err
-		}
 	} else if p.paid == nil && paidAt != nil {
 		// The first payment, confirmed on the enrollment itself (the contract's payment, or a member of staff).
 		if _, err := tx.Exec(ctx, `update app.training_periods p set paid_at = $2, paid_how = 'first' where id = $1

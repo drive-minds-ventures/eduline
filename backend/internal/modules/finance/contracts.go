@@ -610,7 +610,7 @@ func (m *Module) syncBonuses(ctx context.Context, actor string, res *SyncResult)
 			}
 			if now == nil {
 				if m.checkContractOpen(ctx, c.Branch, monthOf(*was, c.Branch)) != nil {
-					return nil // already paid (or taken back) in an approved payroll
+					return nil //nolint:nilerr // already paid (or taken back) in an approved payroll; a read error is tried again at the next sync
 				}
 				state += "_undone"
 			} else {
