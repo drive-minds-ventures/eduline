@@ -104,7 +104,7 @@ const OWN: Record<string, L> = {
   ...Object.fromEntries(OWN_FIELDS.map((f) => [f.code, f.name])), [ENTRY]: l('Шинэ / шилжих', 'New / transfer', '신입/편입'),
   ...Object.fromEntries(SLOTS.map((n) => [`OWN_ROUND_${n}`, l('Ээлж', 'Round', '차수')])),
   EXAM_FEES: l('Шалгалтын хураамж', 'Exam fees', '전형료'), TOTAL_DUE: l('Нийт', 'Total', '비용 합계'), RECEIVED: l('Нийт төлсөн', 'Received', '수령 합계'), OWED: l('Үлдэгдэл', 'Left to pay', '미수령액'),
-  OWN_ROUND: l('Ээлж', 'Round', '차수'), OWN_EXAM_FEE: l('Шалгалтын хураамж', 'Exam fee', '전형료'),
+  OWN_ROUND: l('Ээлж', 'Round', '차수'), OWN_EXAM_FEE: l('Шалгалтын хураамж', 'Exam fee', '전형료'), OWN_SCHOLAR: l('Тэтгэлэг %', 'Scholarship %', '장학금 %'),
   LINE: l('Хэддэх', 'Line', '접수 차수'), CANCELLED: l('Цуцалсан', 'Cancelled', '취소'),
 };
 const L_SCHOOL = l('Сургууль', 'University', '지원학교'), L_MAJOR = l('Мэргэжил', 'Major', '전공');
@@ -139,6 +139,13 @@ const examCols = SLOTS.map((n) => `OWN_EXAM_FEE_${n}`);
 const NAME_ALL = l('Бүх бүртгэл', 'All contracts', '전체 등록');
 const NAME_FEES = l('Төлбөр', 'Payments', '입금');
 const NAME_LOST = l('Цуцалсан', 'Cancelled', '계약 취소');
+/** Everyone handed over for translation: the same rows and the same five statuses as the documents team's own page. */
+const translateTab = (id: string, about: Band[], also: Cond[] = []): SheetTab => tab({ id, icon: 'languages', name: l('Орчуулга', 'Translation', '너밍'), dataset: '2', closed: true, month: 'SIGNED',
+  filters: [...also, { field: TRANSLATE, op: 'notEmpty' }], sort: newest, columns: [about[0].keys[0], 'ASSIGNED', TR_STATUS, TR_NOTE],
+  bands: [
+    { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED'] }, ...about,
+    { id: 'staff', name: N.staff, color: K.staff, keys: [TR_STATUS, TR_NOTE] },
+  ] });
 const NAME_SCHOOLS = l('Сургууль бүрээр', 'By university', '학교별 접수');
 const newest = { key: 'SIGNED', dir: -1 as const };
 
@@ -207,14 +214,10 @@ const d2kr: SheetTab[] = [
       { id: 'why', name: N.why, color: K.visa, keys: [CANCEL_WHY], more: [D.reason, D.again, 'COMMENTS'] },
     ] }),
   // 너밍
-  tab({ id: 'kr-t-translate', icon: 'languages', name: l('Орчуулга', 'Translation', '너밍'), dataset: '2', closed: true, month: 'SIGNED',
-    filters: [SHOWN, { field: TRANSLATE, op: 'notEmpty' }], sort: newest, columns: [D.schools[0], 'ASSIGNED', TR_STATUS, TR_NOTE],
-    bands: [
-      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED'] },
-      { ...bandSchools, keys: D.schools, more: [] },
-      { id: 'contact', name: N.contact, color: K.contact, keys: [D.program, 'ASSIGNED', PARENT_PHONE, AGENCY] },
-      { id: 'staff', name: N.staff, color: K.staff, keys: [TR_STATUS, TR_NOTE] },
-    ] }),
+  translateTab('kr-t-translate', [
+    { ...bandSchools, keys: D.schools, more: [] },
+    { id: 'contact', name: N.contact, color: K.contact, keys: [D.program, 'ASSIGNED', PARENT_PHONE, AGENCY] },
+  ], [SHOWN]),
   // 상담
   tab({ id: 'kr-t-talks', icon: 'message-circle', name: l('Зөвлөгөө', 'Consultations', '상담'), dataset: '2', closed: true, month: 'CREATED',
     filters: [SHOWN], sort: { key: 'CREATED', dir: -1 }, columns: ['CREATED', 'CONTRACT', 'PHONE', 'ASSIGNED'], labels: { ...DL, CREATED: L_SIGNED, CONTRACT: N.contract },
@@ -257,9 +260,12 @@ const d2mn: SheetTab[] = [
     bands: [
       { id: 'schools', name: N.schools, color: K.schools, keys: ['SCHOOL', 'OWN_ROUND', MN.program, 'MAJOR'] },
       { id: 'docs', name: N.docs, color: K.contact, keys: [MN.docs, MN.sent, MN.sentOn] },
-      { id: 'apply', name: N.apply, color: K.study, keys: ['OWN_EXAM_FEE', MN.online, MN.interview, MN.passed, MN.tuition] },
+      { id: 'apply', name: N.apply, color: K.study, keys: ['OWN_EXAM_FEE', MN.online, MN.interview, MN.passed, 'OWN_SCHOLAR', MN.tuition] },
       { id: 'staff', name: N.staff, color: K.staff, keys: ['STAGE', 'ASSIGNED', 'PHONE'] },
     ] }),
+  translateTab('mn-t-translate', [
+    { ...bandSchools, keys: D.schools.slice(0, 2), more: D.schools.slice(2) }, { id: 'contact', name: N.contact, color: K.contact, keys: [D.program, 'ASSIGNED', 'PHONE'] },
+  ]),
   tab({ id: 'mn-t-visa', icon: 'stamp', name: N.visa, dataset: '1046', closed: true, strike: ['DT1046_31:FAIL'],
     filters: [PIPE('1046:31')], sort: { key: 'STAGE', dir: 1 }, labels: mnLabels, columns: ['SCHOOL', 'STAGE', MN.visaDocs, MN.visaOk],
     bands: [
@@ -321,6 +327,9 @@ const d4mn: SheetTab[] = [
       { id: 'docs', name: N.contract, color: K.contract, keys: [D4.property, D4.dorm] },
       { id: 'staff', name: N.staff, color: K.staff, keys: ['STAGE', 'ASSIGNED', 'PHONE'] },
     ] }),
+  translateTab('d4-t-translate', [
+    { id: 'schools', name: N.schools, color: K.schools, keys: [D.d4School] }, { id: 'contact', name: N.contact, color: K.contact, keys: ['ASSIGNED', 'PHONE'] },
+  ]),
   tab({ id: 'd4-t-visa', icon: 'stamp', name: N.visa, dataset: '1042', closed: true, strike: ['DT1042_21:UC_8LXOR3', 'DT1042_21:FAIL'],
     filters: [PIPE('1042:21')], sort: { key: 'STAGE', dir: 1 }, labels: d4Labels, columns: [D4.school, 'STAGE', D4.visaDocs, D4.visaResult],
     bands: [

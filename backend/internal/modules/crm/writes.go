@@ -922,6 +922,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	if chosen {
 		m.afterChosen(ctx, portal, res.Item)
 	}
+	m.translationFollows(ctx, et, res.Item, in.StageID)
 	return httpx.OK(w, writeOut{OK: true, Changes: res.Changes, Via: res.Via})
 }
 

@@ -10454,6 +10454,1151 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/crm/journey/{et}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the dashboard keeps beside a student after the contract, for the card: the deal's own columns, services, the parcel to Seoul, D4 terms in Korea, and the registration fee's year */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 2, 1042, 1046 or 1050 */
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The student's journey */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentJourney"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/journey-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students to act on: a registration fee whose year is about to run out, and D4 attendance under the warning whose family nobody has told */
+        get: {
+            parameters: {
+                query: {
+                    team: "d2mn" | "d4mn";
+                    /** @description 1: only the person's own students */
+                    mine?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["JourneyAlert"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service money waiting for this person: amounts to confirm (accounting, by currency) and application fees to send to the university (directors and managers) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The two lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            confirm: components["schemas"]["StudentService"][];
+                            pay: components["schemas"]["StudentService"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a service beside the contract to a student's card. None of it counts as a contract fee */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StudentServiceInput"];
+                };
+            };
+            responses: {
+                /** @description The service */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentService"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description exists: this student has one already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/services/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a service; fields left out stay. The amount can't change once accounting confirmed it */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StudentServiceInput"];
+                };
+            };
+            responses: {
+                /** @description The service */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentService"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description confirmed or exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/services/{sid}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accounting saw the money, or takes that back with a reason. Nobody confirms their own student's */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        confirmed: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The service */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentService"];
+                    };
+                };
+                /** @description reason_required or no_amount */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description paid_out */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/services/{sid}/paid-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The university got its application fee on this date (directors and managers); an empty date takes it back */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        date: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The service */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentService"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/services/{sid}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        /** The receipt kept with a service (the people of the card, and who handles the money) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Keep a receipt with a service; a new one replaces it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The service */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentService"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/arrivals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students who asked for a pick-up, grouped by when they land, with the decision on each car */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The groups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            groups: {
+                                run: components["schemas"]["PickupRun"] | null;
+                                students: components["schemas"]["StudentService"][];
+                            }[];
+                            noFlight: components["schemas"]["StudentService"][];
+                            canDecide: boolean;
+                            /** @description How many students together are worth a car (a setting) */
+                            enough: number;
+                            /** @description Landings within this many hours are one group (a setting) */
+                            hours: number;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/arrivals/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A car goes for these students, or it doesn't, and who drives; with id the decision is changed */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id?: string;
+                        services: string[];
+                        going: boolean;
+                        driver?: string;
+                        driverPhone?: string;
+                        cost?: number | null;
+                        /** @enum {string} */
+                        currency?: "KRW" | "MNT";
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Decided */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            id: string;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/arrivals/runs/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take the decision back; the students wait again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students handed over for translation, by the five statuses the Seoul sheet uses, and (for the documents team) those gathering papers whom nobody handed over */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The two lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["TranslationRow"][];
+                            notGiven: components["schemas"]["TranslationRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/translations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set a deal's translation status or note; an empty status takes the student off the list. The student's 1050/33 card follows forward */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The deal */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "" | "met" | "waiting" | "doing" | "ready" | "sent";
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved; stagesMoved false: the Bitrix24 card has to be moved by hand */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            stagesMoved: boolean;
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/paper-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Papers ready to leave Ulaanbaatar and the parcels on their way to, or at, the Seoul office */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The papers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            open: components["schemas"]["PaperItem"][];
+                            batches: components["schemas"]["PaperBatch"][];
+                            canSend: boolean;
+                            canReceive: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Send these students' papers to the Seoul office in one parcel; their cards move on */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        items: {
+                            entityTypeId: number;
+                            itemId: number;
+                        }[];
+                        carrier?: string;
+                        tracking?: string;
+                        /** Format: date */
+                        sentOn?: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sent; notMoved: students whose Bitrix24 card has to be moved by hand */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            id: string;
+                            notMoved: string[];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description writes_off */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/paper-batches/{sid}/received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Seoul office has the parcel (Seoul only); an empty date takes it back while nothing was sent on */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        date: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/paper-batches/{sid}/forward": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One university's papers went on from Seoul (Seoul only); an empty date takes it back */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        school: string;
+                        date: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/terms/{id}/{term}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A D4 student's term in Korea as it should be (terms 1-4 also go to Bitrix24). Saying whether they passed moves the card to the next term */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    term: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        attendance?: number | null;
+                        passed?: boolean | null;
+                        grade?: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            bitrixSaved: boolean;
+                        };
+                    };
+                };
+                /** @description bad_value or bad_stage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/terms/{id}/{term}/contacted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The student and the family were told about the attendance; the warning goes until the figure changes */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    term: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/d4/{id}/to-d2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A D4 student in Korea goes on to a degree: the D2 Korea deal is made, once. A student who has one gets that one's id (existing) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The 1042 card */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The deal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            dealId: number;
+                            existing: boolean;
+                        };
+                    };
+                };
+                /** @description bad_stage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description writes_off */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/flow/extras/{et}/{id}": {
         parameters: {
             query?: never;
@@ -11342,10 +12487,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates */
+        /** Follow-ups: the contact-later list with dates and, for Seoul, confirmed students whose every application ended with no school (decisions) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 9 (Seoul, when left out), 7 (D2 Mongolia) or 5 (D4) */
+                    pipeline?: 5 | 7 | 9;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -24983,6 +26131,187 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StudentService: {
+            /** Format: uuid */
+            id: string;
+            entityTypeId: number;
+            itemId: number;
+            categoryId: number;
+            contactId: number;
+            /** @enum {string} */
+            kind: "course" | "flight" | "pickup" | "refund" | "visa_seoul" | "app_fee" | "other";
+            /** @enum {string} */
+            status: "wanted" | "doing" | "done" | "cancelled";
+            /** @description null also when this person may not see money */
+            amount: number | null;
+            /** @enum {string} */
+            currency: "KRW" | "MNT";
+            /** Format: date */
+            onDate: string | null;
+            note: string;
+            /** @description The kept file's name */
+            receipt: string | null;
+            /** Format: date-time */
+            confirmedAt: string | null;
+            confirmedBy: string;
+            /** Format: date */
+            paidOutOn: string | null;
+            paidOutBy: string;
+            flightNo: string;
+            /** Format: date-time */
+            arrivesAt: string | null;
+            airport: string;
+            /** @enum {string} */
+            area: "" | "seoul" | "gyeonggi" | "other";
+            runId: string | null;
+            /** @description A pick-up the D4 contract includes */
+            free: boolean;
+            student?: string;
+        };
+        StudentServiceInput: {
+            /** @description Only when adding */
+            entityTypeId?: number;
+            /** @description Only when adding */
+            itemId?: number;
+            /**
+             * @description Only when adding
+             * @enum {string}
+             */
+            kind?: "course" | "flight" | "pickup" | "refund" | "visa_seoul" | "app_fee" | "other";
+            /** @enum {string} */
+            status?: "wanted" | "doing" | "done" | "cancelled";
+            amount?: number;
+            clearAmount?: boolean;
+            /** @enum {string} */
+            currency?: "KRW" | "MNT";
+            onDate?: string;
+            note?: string;
+            flightNo?: string;
+            /** @description RFC 3339; empty clears it */
+            arrivesAt?: string;
+            airport?: string;
+            /** @enum {string} */
+            area?: "" | "seoul" | "gyeonggi" | "other";
+        };
+        PickupRun: {
+            /** Format: uuid */
+            id: string;
+            going: boolean;
+            driver: string;
+            driverPhone: string;
+            cost: number | null;
+            currency: string;
+            note: string;
+            decidedBy: string;
+            /** Format: date-time */
+            decidedAt: string;
+        };
+        TranslationRow: {
+            dealId: number;
+            categoryId: number;
+            student: string;
+            contactId: number;
+            assignedById: number | null;
+            status: string;
+            note: string;
+            /** Format: date-time */
+            since: string | null;
+            canEdit: boolean;
+        };
+        PaperItem: {
+            entityTypeId: number;
+            itemId: number;
+            contactId: number | null;
+            student: string;
+            school: string;
+            schoolKorean: string;
+            address: string;
+            phone: string;
+            /** Format: date */
+            forwardedOn: string | null;
+            forwardNote: string;
+            translation: string;
+            ready: boolean;
+        };
+        PaperBatch: {
+            /** Format: uuid */
+            id: string;
+            carrier: string;
+            tracking: string;
+            /** Format: date */
+            sentOn: string;
+            note: string;
+            sentBy: string;
+            /** Format: date */
+            receivedOn: string | null;
+            receivedBy: string;
+            items: components["schemas"]["PaperItem"][];
+        };
+        KoreaTerm: {
+            term: number;
+            attendance: number | null;
+            passed: boolean | null;
+            grade: string;
+            note: string;
+            /** @enum {string} */
+            level: "" | "warn" | "urgent" | "legal";
+            /** Format: date-time */
+            contactedAt: string | null;
+        };
+        JourneyAlert: {
+            /** @enum {string} */
+            kind: "fee_year" | "attendance";
+            entityTypeId: number;
+            id: number;
+            student: string;
+            contactId: number;
+            assignedById: number | null;
+            /** @description fee_year: below zero, it has run out */
+            daysLeft: number;
+            until: string;
+            term?: number;
+            attendance?: number;
+            /** @enum {string} */
+            level?: "warn" | "urgent" | "legal";
+            legal?: number;
+        };
+        StudentJourney: {
+            canEdit: boolean;
+            /** @description The currencies whose service money this person confirms */
+            canConfirm: string[];
+            ownStudent: boolean;
+            canPay: boolean;
+            canArrivals: boolean;
+            /** @description May see amounts */
+            money: boolean;
+            dealId: number;
+            own: {
+                [key: string]: string;
+            };
+            canEditDeal: boolean;
+            fee: {
+                contractOn: string;
+                until: string;
+                daysLeft: number;
+                warn: boolean;
+            } | null;
+            batch: {
+                sentOn: string;
+                carrier: string;
+                tracking: string;
+                receivedOn: string | null;
+                forwardedOn: string | null;
+            } | null;
+            services: components["schemas"]["StudentService"][];
+            terms: components["schemas"]["KoreaTerm"][];
+            limits: {
+                warn: number;
+                urgent: number;
+                legal: number;
+            } | null;
+            /** @description The student's D2 Korea deal, 0 when there is none */
+            degreeDeal: number;
+        };
         SheetPriceList: {
             prices: {
                 /** @description The university's name without spaces and signs */

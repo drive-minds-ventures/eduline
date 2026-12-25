@@ -323,7 +323,7 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 	if ref.CategoryID != bitrix.PipelineDegreeKR && len(checks) > 0 {
 		checks = map[string]bool{ownPayOK: true}
 	}
-	own := map[string]string{}
+	own, trWas := map[string]string{}, ""
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		// One writer per deal at a time, so a figure changed while the manager checks can't keep the check
 		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('crm-own'), hashtext($1))`, strconv.FormatInt(id, 10)); err != nil {
@@ -336,6 +336,11 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 		if all[id] != nil {
 			own = all[id]
 		}
+		// A translation status means the student was handed over (translations.go reads the two together).
+		if _, sent := next[ownTranslate]; next[ownTrStatus] != "" && !sent {
+			next[ownTranslate] = "Y"
+		}
+		trWas = own[ownTrStatus]
 		var changes []Change
 		set := func(code, v string) error {
 			if own[code] == v {
@@ -374,8 +379,9 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, et := range []int{2, spD4, spD2MN, spD2KR} {
-		m.Bump(et)
+	m.bumpOwn()
+	if own[ownTrStatus] != trWas && ref.CategoryID == bitrix.PipelineDegreeKR {
+		m.moveMongoliaCards(ctx, it, own[ownTrStatus])
 	}
 	return httpx.OK(w, map[string]any{"ok": true, "own": own})
 }

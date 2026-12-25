@@ -258,6 +258,8 @@ export interface Ctx { portal?: Portal; users?: User[]; options: Record<number, 
 export const writableCol = (c: Col, ctx: Pick<Ctx, 'manager'>) => editable(c.def) && (!c.parent || !!ctx.manager)
   && (c.parent ? c.key.startsWith('PARENT.UF_') : c.key === 'ASSIGNED' ? !!ctx.manager : !!WRITES_TO[c.key] || (isOwn(c.key) ? !ownField(c.key)?.manager || !!ctx.manager : c.key.startsWith('UF_') || !!c.contact || c.key === 'COMMENTS'));
 
+/** What Mongolia's teams follow after the contract (Seoul's register has none of it). */
+const AFTER_CONTRACT = /^OWN_(SCHOLAR_|ESSAY|EMBASSY|NOTARY|EXTRA)/;
 /** The columns that aren't fields of the record: worked out here, or kept by the teams on the student's deal. */
 export function teamColumns(d: Pick<Dataset, 'entityTypeId' | 'categoryIds'>): string[] {
   const d2 = d.categoryIds.some((c) => c === 7 || c === 9);
@@ -265,11 +267,11 @@ export function teamColumns(d: Pick<Dataset, 'entityTypeId' | 'categoryIds'>): s
     if (!d2 && !d.categoryIds.includes(5)) return []; // the training centre and Customer Center make no such contracts
     const kr = d.categoryIds.includes(9);
     // Seoul keeps a register of its own; Mongolia's teams write the student's rounds, exam fees and payments
-    const own = OWN_FIELDS.map((f) => f.code).filter((c) => kr || /^OWN_(PARENT_PHONE|PAY_)/.test(c) || (d2 && /^OWN_(ENTRY|ROUND|EXAM_FEE_[1-5])/.test(c)));
+    const own = OWN_FIELDS.map((f) => f.code).filter((c) => (kr ? !AFTER_CONTRACT.test(c) : /^OWN_(PARENT_PHONE|PAY_|TRANSLATE|TR_)/.test(c) || AFTER_CONTRACT.test(c) || (d2 && /^OWN_(ENTRY|ROUND|EXAM_FEE_[1-5])/.test(c))));
     if (kr) return ['LINE', 'SCHOOL', 'CANCELLED', 'SIGNED', 'CONTRACT_NO', 'CONTRACT', 'EXAM_FEES', 'TOTAL_DUE', 'RECEIVED', 'OWED', 'OWN_EXAM_FEE', 'OWN_ROUND', ...own.filter((c) => !Object.values(CORRECTS).includes(c) && !/^OWN_S\d_/.test(c))];
     return ['SIGNED', 'CONTRACT_NO', 'CONTRACT', ...(d2 ? ['EXAM_FEES'] : []), 'TOTAL_DUE', 'RECEIVED', 'OWED', ...own];
   }
-  if (d.entityTypeId === 1046 || d.entityTypeId === 1050) return ['SCHOOL', 'MAJOR', 'OWN_ROUND', 'OWN_EXAM_FEE', ENTRY, PARENT_PHONE];
+  if (d.entityTypeId === 1046 || d.entityTypeId === 1050) return ['SCHOOL', 'MAJOR', 'OWN_ROUND', 'OWN_EXAM_FEE', ...(d.entityTypeId === 1046 ? ['OWN_SCHOLAR'] : []), ENTRY, PARENT_PHONE];
   return d.entityTypeId === 1042 ? [PARENT_PHONE] : [];
 }
 

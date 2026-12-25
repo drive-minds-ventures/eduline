@@ -124,10 +124,21 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	p := personaFrom(ctx)
 	empty := map[string]any{"decisions": []any{}, "later": []any{}}
-	krCat := int(rules.KR.Deal["CAT"].(float64))
+	cat := krCat()
+	if v := r.URL.Query().Get("pipeline"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return httpx.BadRequest("pipeline must be a number")
+		}
+		cat = n
+	}
+	stages, ok := laterOf(cat)
+	if !ok {
+		return httpx.BadRequest("pipeline has no contact-later list")
+	}
 	var scope *Scope
 	for _, s := range ScopesFor(p) {
-		if s.EntityTypeID == -1 || (s.EntityTypeID == 2 && s.CategoryID == krCat) {
+		if s.EntityTypeID == -1 || (s.EntityTypeID == 2 && s.CategoryID == cat) {
 			scope = &s
 			break
 		}
@@ -168,7 +179,7 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// ЭРГЭН ХОЛБОГДОХ: the date and reason from the deal, or the dashboard's note for students moved there before the fields existed.
-	lat, err := m.listItems(ctx, 2, with(map[string]any{"categoryId": krCat, "stageId": rules.KR.Deal["LATER"]}), append(slices.Clone(baseSelect), extra...),
+	lat, err := m.listItems(ctx, 2, with(map[string]any{"categoryId": cat, "stageId": stages.later}), append(slices.Clone(baseSelect), extra...),
 		map[string]string{"movedTime": "DESC"}, 300)
 	if err != nil {
 		return bitrixUnavailable(err)
@@ -233,6 +244,17 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 		}
 		return strings.Compare(da, db)
 	})
+
+	if cat != krCat() { // only Seoul's schools answer one by one
+		all := make([]*Row, len(later))
+		for i, x := range later {
+			all[i] = &x.Row
+		}
+		if err := m.attachContacts(ctx, all, nil); err != nil {
+			return bitrixUnavailable(err)
+		}
+		return httpx.OK(w, map[string]any{"decisions": []any{}, "later": later})
+	}
 
 	// Needs a decision: confirmed deals whose Seoul applications all ended with no school chosen.
 	it := rules.KR.Item

@@ -383,7 +383,7 @@
         {
           "entityTypeId": 1046,
           "categoryId": 25,
-          "access": "edit",
+          "access": "read",
           "stages": [
             "DT1046_25:UC_DGBEVJ",
             "DT1046_25:UC_67QD00"
@@ -392,7 +392,7 @@
         {
           "entityTypeId": 1046,
           "categoryId": 31,
-          "access": "edit",
+          "access": "read",
           "stages": [
             "DT1046_31:NEW"
           ]
@@ -400,7 +400,7 @@
         {
           "entityTypeId": 1042,
           "categoryId": 19,
-          "access": "edit",
+          "access": "read",
           "stages": [
             "DT1042_19:UC_RSS1BZ"
           ]
@@ -408,7 +408,7 @@
         {
           "entityTypeId": 1042,
           "categoryId": 21,
-          "access": "edit",
+          "access": "read",
           "stages": [
             "DT1042_21:NEW"
           ]
@@ -1679,6 +1679,135 @@
           "name": "5-р ээлж"
         }
       ],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_SCHOLAR_1",
+      "type": "string",
+      "label": "1-р сургуулийн тэтгэлэг %",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_SCHOLAR_2",
+      "type": "string",
+      "label": "2-р сургуулийн тэтгэлэг %",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_SCHOLAR_3",
+      "type": "string",
+      "label": "3-р сургуулийн тэтгэлэг %",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_SCHOLAR_4",
+      "type": "string",
+      "label": "4-р сургуулийн тэтгэлэг %",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_SCHOLAR_5",
+      "type": "string",
+      "label": "5-р сургуулийн тэтгэлэг %",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_ESSAY",
+      "type": "enumeration",
+      "label": "Эссэ",
+      "options": [
+        {
+          "id": "writing",
+          "name": "Сурагч бичиж байна"
+        },
+        {
+          "id": "checking",
+          "name": "Бид засаж байна"
+        },
+        {
+          "id": "done",
+          "name": "Бэлэн"
+        }
+      ],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_EMBASSY",
+      "type": "enumeration",
+      "label": "Элчингийн анкет",
+      "options": [
+        {
+          "id": "filling",
+          "name": "Бөглөж байна"
+        },
+        {
+          "id": "checked",
+          "name": "Шалгасан"
+        },
+        {
+          "id": "given",
+          "name": "Өгсөн"
+        }
+      ],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_NOTARY",
+      "type": "enumeration",
+      "label": "Нотариат",
+      "options": [
+        {
+          "id": "needed",
+          "name": "Хийлгэх хэрэгтэй"
+        },
+        {
+          "id": "done",
+          "name": "Хийлгэсэн"
+        },
+        {
+          "id": "no",
+          "name": "Хэрэггүй"
+        }
+      ],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_EXTRA",
+      "type": "string",
+      "label": "Нэмэлт материал",
+      "options": [],
+      "manager": false,
+      "check": "",
+      "pay": false
+    },
+    {
+      "code": "OWN_EXTRA_OK",
+      "type": "boolean",
+      "label": "Нэмэлт материал ирсэн",
+      "options": [],
       "manager": false,
       "check": "",
       "pay": false

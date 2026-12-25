@@ -22,7 +22,7 @@ const TASKS: Record<string, Line> = {
   'DT1046_25:UC_DGBEVJ': DOCS,
   'DT1046_25:PREPARATION': ONLINE_INFO,
   'DT1046_25:UC_67QD00': ONLINE,
-  'DT1046_25:UC_D3WEKG': L('Материалыг сургууль руу шуудангаар илгээх', 'Post the documents to the school', '학교로 서류 우편 발송'),
+  'DT1046_25:UC_D3WEKG': L('Материалыг Сөүлийн салбар руу илгээх', 'Send the papers to the Seoul office', '서울 사무소로 서류 발송'),
   'DT1046_25:CLIENT': INTERVIEW,
   'DT1046_25:UC_EP0QW9': ANSWER,
   'DT1046_25:UC_1NFBPZ': ACCEPTED,
