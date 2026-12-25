@@ -60,6 +60,13 @@ type translationRow struct {
 	Note       string     `json:"note"`
 	Since      *time.Time `json:"since"`
 	CanEdit    bool       `json:"canEdit"`
+	// Opens is the card this person may open for the student: the deal, or one of the cards their papers are for.
+	Opens *recordKey `json:"opens"`
+}
+
+type recordKey struct {
+	EntityTypeID int   `json:"entityTypeId"`
+	ID           int64 `json:"id"`
 }
 
 // GET /admin/v1/crm/translations: the students handed over for translation, by status; and, for the documents team, those
@@ -100,6 +107,9 @@ func (m *Module) translations(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		x.CategoryID, x.ContactID, x.AssignedBy, x.CanEdit = ref.CategoryID, num(d["contactId"]), ref.AssignedByID, all || CanEdit(p, ref)
+		if CanRead(p, ref) {
+			x.Opens = &recordKey{2, x.DealID}
+		}
 		given = append(given, x)
 	}
 	waiting := []translationRow{}
@@ -121,7 +131,42 @@ func (m *Module) translations(w http.ResponseWriter, r *http.Request) error {
 			l[i].Student = names[l[i].ContactID]
 		}
 	}
+	if err := m.cardsToOpen(ctx, p, given); err != nil {
+		return err
+	}
 	return httpx.OK(w, map[string]any{"rows": given, "notGiven": waiting})
+}
+
+// cardsToOpen gives a card to those whose deal this person can't open (the documents team).
+func (m *Module) cardsToOpen(ctx context.Context, p Persona, list []translationRow) error {
+	want := map[int64][]int{}
+	var contacts []int64
+	for i, x := range list {
+		if x.Opens == nil && x.ContactID != 0 {
+			want[x.ContactID] = append(want[x.ContactID], i)
+			contacts = append(contacts, x.ContactID)
+		}
+	}
+	spaOf := map[int]int{5: spD4, 7: spD2MN, 9: spD2KR}
+	for i := 0; i < len(contacts); i += 50 {
+		for _, et := range []int{spD2KR, spD2MN, spD4} {
+			cards, err := m.listItems(ctx, et, map[string]any{"@contactId": contacts[i:min(i+50, len(contacts))]}, slices.Clone(baseSelect), nil, 1000)
+			if err != nil {
+				return bitrixUnavailable(err)
+			}
+			for _, c := range cards {
+				if !CanRead(p, refOf(et, c)) {
+					continue
+				}
+				for _, n := range want[num(c["contactId"])] {
+					if list[n].Opens == nil && spaOf[list[n].CategoryID] == et {
+						list[n].Opens = &recordKey{et, num(c["id"])}
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Module) notHandedOver(ctx context.Context, given []int64) ([]translationRow, error) {
@@ -147,7 +192,7 @@ func (m *Module) notHandedOver(ctx context.Context, given []int64) ([]translatio
 			continue
 		}
 		seen = append(seen, r.DealID)
-		x := translationRow{DealID: r.DealID, CategoryID: category[r.EntityTypeID], ContactID: *r.ContactID, AssignedBy: r.AssignedByID, CanEdit: true}
+		x := translationRow{DealID: r.DealID, CategoryID: category[r.EntityTypeID], ContactID: *r.ContactID, AssignedBy: r.AssignedByID, CanEdit: true, Opens: &recordKey{r.EntityTypeID, r.ID}}
 		if t, err := time.Parse(time.RFC3339, str(r.MovedTime)); err == nil {
 			x.Since = &t
 		}

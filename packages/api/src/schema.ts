@@ -26207,6 +26207,11 @@ export interface components {
             decidedAt: string;
         };
         TranslationRow: {
+            /** @description The card this person may open */
+            opens: {
+                entityTypeId: number;
+                id: number;
+            } | null;
             dealId: number;
             categoryId: number;
             student: string;

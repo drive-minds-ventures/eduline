@@ -85,8 +85,9 @@ components:
         decidedAt: { type: string, format: date-time }
     TranslationRow:
       type: object
-      required: [dealId, categoryId, student, contactId, assignedById, status, note, since, canEdit]
+      required: [dealId, categoryId, student, contactId, assignedById, status, note, since, canEdit, opens]
       properties:
+        opens: { type: [object, 'null'], description: The card this person may open, required: [entityTypeId, id], properties: { entityTypeId: { type: integer }, id: { type: integer } } }
         dealId: { type: integer }
         categoryId: { type: integer }
         student: { type: string }

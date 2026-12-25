@@ -66,6 +66,9 @@ type translationsOut struct {
 		Status  string
 		Student string
 		CanEdit bool `json:"canEdit"`
+		Opens   *struct {
+			EntityTypeID int `json:"entityTypeId"`
+		}
 	}
 }
 
@@ -94,6 +97,9 @@ func TestTranslationStatusAndStageAgree(t *testing.T) {
 		}
 		for _, x := range l.Rows {
 			if x.DealID == deal {
+				if x.Opens == nil || x.Opens.EntityTypeID != 1050 {
+					t.Fatalf("the documents team opens the card, not the deal: %+v", x.Opens)
+				}
 				return x.Status, waiting
 			}
 		}
