@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { PaymentCard } from '@/features/PaymentCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
-import { AfterContractJourney, afterContractCheer, milestoneProgress, useApplications } from '@/features/applications/applications';
+import { AfterContractJourney, afterContractCheer, trackProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
 import { openSupport } from '@/features/legal';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -44,8 +44,10 @@ export default function JourneyScreen() {
   const academyJourney = isAcademy && training.data ? deriveTrainingJourney(training.data, user) : null;
   const phase2 = !isAcademy && after.tracks.length > 0;
   const ring = phase2
-    ? milestoneProgress(after.tracks)
-    : { done: academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5), total: 5 };
+    ? trackProgress(after.tracks[0]) // the first track, as on Home
+    : academyJourney
+      ? { step: academyJourney.currentStep, done: academyJourney.doneCount, total: 5 }
+      : { step: Math.min(user.journeyStep, 5), done: Math.min(user.journeyStep - 1, 5), total: 5 };
   const cheer = phase2
     ? afterContractCheer(after.tracks)
     : academyJourney
@@ -84,7 +86,7 @@ export default function JourneyScreen() {
       ) : (
         <>
           <View style={styles.hero}>
-            <ProgressRing value={ring.done} total={ring.total} caption={phase2 ? 'шат' : undefined} />
+            <ProgressRing step={ring.step} done={ring.done} total={ring.total} caption={phase2 ? 'шат' : undefined} />
             <View style={{ flex: 1, gap: 4, maxWidth: 150, zIndex: 1 }}>
               <Text variant="h3" color={palette.white}>
                 {cheer.title}

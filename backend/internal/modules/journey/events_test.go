@@ -136,8 +136,8 @@ func (e stageEnv) student(t *testing.T, deal, contact int64) string {
 
 func (e stageEnv) pushes(t *testing.T, account string) int {
 	var n int
-	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and source = 'bitrix' and title = $2`,
-		account, journey.StageChangedTitle).Scan(&n); err != nil {
+	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and source = 'bitrix'`,
+		account).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -377,6 +377,21 @@ func TestStatusRemembersTheStageShown(t *testing.T) {
 
 // The stage saved when a student opens the app carries the deal's movedTime, so a read taken just before a move
 // but handled after the student opened the app is still seen as older: no push, and the newer stage stays.
+// The phone is on another card: until staff say whether it is the same person, the app can tell the student so.
+func TestStatusSaysDetailsAreChecked(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	e.Exec(t, `update app.students set bitrix_deal_id = null, bitrix_contact_id = null, match_contact_id = $2 where account_id = $1`, stu, contact)
+	if res, err := e.j.Status(context.Background(), stu); err != nil || res["linked"] != false || res["checkingDetails"] != true {
+		t.Fatalf("waiting for staff: %v, %v", res, err)
+	}
+	e.Exec(t, `update app.students set match_contact_id = null where account_id = $1`, stu)
+	if res, err := e.j.Status(context.Background(), stu); err != nil || res["checkingDetails"] != nil {
+		t.Fatalf("nothing to check: %v, %v", res, err)
+	}
+}
+
 func TestStatusSeedKeepsMovedTime(t *testing.T) {
 	e := openStages(t)
 	deal, contact := freshIDs()
@@ -461,6 +476,30 @@ func TestSPAStageChangePushes(t *testing.T) {
 		if got[body] != title {
 			t.Errorf("%q: title %q, want %q", body, got[body], title)
 		}
+	}
+
+	// A new school record says nothing. The visa record a robot makes asks for papers, so it is told, once.
+	appeared := func(item int64, stage string, at time.Time) {
+		t.Helper()
+		e.f.set(item, contact, stage, at, at)
+		for range 2 { // Bitrix24 may send an event twice
+			ev := bitrix.Event{Event: "ONCRMDYNAMICITEMADD", ID: item, EntityTypeID: 1046, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+			if err := e.j.OnBitrixEvent(context.Background(), ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	school, _ := freshIDs()
+	visa, _ := freshIDs()
+	old, _ := freshIDs()
+	appeared(school, "DT1046_25:UC_DGBEVJ", time.Now())
+	appeared(old, "DT1046_31:NEW", time.Now().Add(-time.Hour))
+	if n := e.pushes(t, stu); n != len(want) {
+		t.Fatalf("%d pushes after a new school record and an old visa record, want %d", n, len(want))
+	}
+	appeared(visa, "DT1046_31:NEW", time.Now())
+	if n := e.pushes(t, stu); n != len(want)+1 || pushes()["Визийн бичиг баримт бүрдүүлэх"] != journey.SPAYourTurnTitle {
+		t.Fatalf("%d pushes after the visa record was made: %v", n, pushes())
 	}
 
 	// Another contact's student hears nothing.

@@ -5,6 +5,7 @@ package crm
 // from the student's deal and the smart-process items on their contact, through bitrix.Filter.
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"slices"
@@ -41,16 +42,24 @@ type datedItem struct {
 
 // GET /v1/key-dates → {dates}: the student's upcoming dates, soonest first, and deadlines up to 14 days late.
 func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	none := map[string]any{"dates": []keyDate{}}
-	var contactID, dealID *int64
-	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id from app.students where account_id = $1`,
-		auth.MustFrom(ctx).AccountID).Scan(&contactID, &dealID)
-	if db.IsNoRows(err) || (err == nil && contactID == nil) || !m.d.Bitrix.Configured() {
-		return httpx.OK(w, none)
-	}
+	res, err := m.KeyDates(r.Context(), auth.MustFrom(r.Context()).AccountID)
 	if err != nil {
 		return err
+	}
+	return httpx.OK(w, res)
+}
+
+// KeyDates is what GET /v1/key-dates answers for the student. Guardians read their child's (modules/guardians).
+func (m *Module) KeyDates(ctx context.Context, studentID string) (map[string]any, error) {
+	none := map[string]any{"dates": []keyDate{}}
+	var contactID, dealID *int64
+	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id from app.students where account_id = $1`, studentID).
+		Scan(&contactID, &dealID)
+	if db.IsNoRows(err) || (err == nil && contactID == nil) || !m.d.Bitrix.Configured() {
+		return none, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	codes := map[int][]string{}
 	for _, f := range rules.Dates {
@@ -75,11 +84,11 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 			"select": sel, "useOriginalUfNames": "Y"}}
 	}
 	if len(cmds) == 0 {
-		return httpx.OK(w, none)
+		return none, nil
 	}
 	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
-		return bitrixUnavailable(err)
+		return nil, bitrixUnavailable(err)
 	}
 	p := m.portalNow(ctx, false).Portal
 	var items []datedItem
@@ -100,7 +109,7 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 			items = append(items, datedItem{et: et, stageID: str(it["stageId"]), school: school, values: bitrix.Filter(entity, it, bitrix.AudienceStudent)})
 		}
 	}
-	return httpx.OK(w, map[string]any{"dates": collectKeyDates(p, rules.Dates, items, time.Now().In(ulaanbaatar))})
+	return map[string]any{"dates": collectKeyDates(p, rules.Dates, items, time.Now().In(ulaanbaatar))}, nil
 }
 
 var dateValue = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?`)
@@ -111,6 +120,15 @@ func collectKeyDates(p *Portal, fields []dateField, items []datedItem, now time.
 	today, _ := time.Parse(time.DateOnly, now.Format(time.DateOnly))
 	out := []keyDate{}
 	seen := map[string]bool{}
+	// Robots copy a school's dates to its next record (visa, travel). The furthest record has the date staff keep up:
+	// the copies left behind on the earlier ones don't show beside it.
+	far := func(it datedItem) int {
+		place, _ := SPAStepOf(it.stageID)
+		return place.Milestone
+	}
+	items = slices.Clone(items)
+	slices.SortStableFunc(items, func(a, b datedItem) int { return far(b) - far(a) })
+	newest := map[string]int{}
 	for _, it := range items {
 		if s := p.StageOf(it.stageID); s != nil && s.Semantics == "failure" {
 			continue
@@ -121,6 +139,16 @@ func collectKeyDates(p *Portal, fields []dateField, items []datedItem, now time.
 				continue
 			}
 			v := it.values[f.Code]
+			if isEmpty(v, def.Type) {
+				continue
+			}
+			if it.school != nil {
+				k := f.Code + *it.school
+				if at, ok := newest[k]; ok && at > far(it) {
+					continue
+				}
+				newest[k] = far(it)
+			}
 			if list, ok := v.([]any); ok && len(list) > 0 {
 				v = list[0]
 			}

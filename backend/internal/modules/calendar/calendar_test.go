@@ -3,6 +3,7 @@ package calendar_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,6 +59,7 @@ func TestBookingFlow(t *testing.T) {
 	}
 
 	var mine struct {
+		CanBook  bool
 		Meetings []struct {
 			ID       string
 			StartsAt time.Time
@@ -65,10 +67,14 @@ func TestBookingFlow(t *testing.T) {
 	}
 	rec = env.Do(t, "GET", "/v1/meetings", aliceTok, nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &mine)
-	if len(mine.Meetings) != 1 || !mine.Meetings[0].StartsAt.Equal(at) {
+	if !mine.CanBook || len(mine.Meetings) != 1 || !mine.Meetings[0].StartsAt.Equal(at) {
 		t.Fatalf("alice's meetings: %s", rec.Body)
 	}
 	id := mine.Meetings[0].ID
+	loner, _ := env.SeedStudent(t, "No", "Consultant")
+	if rec := env.Do(t, "GET", "/v1/meetings", env.Token(t, loner), nil); !strings.Contains(rec.Body.String(), `"canBook":false`) {
+		t.Errorf("a student with nobody to book with: %s", rec.Body)
+	}
 	if rec := env.Do(t, "DELETE", "/v1/meetings/"+id, bobTok, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("bob cancels alice's meeting: got %d, want 404", rec.Code)
 	}

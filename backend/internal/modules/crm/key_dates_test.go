@@ -45,6 +45,14 @@ func TestKeyDates(t *testing.T) {
 	if len(two) != 2 || deref(two[0].School) != a || deref(two[1].School) != b {
 		t.Errorf("one interview day at two schools: %+v", two)
 	}
+	// The flight was moved on the visa record: the old day on the finished school record doesn't show too.
+	moved := collectKeyDates(Snapshot(), rules.Dates, []datedItem{
+		{et: spD4, stageID: "DT1042_19:SUCCESS", school: &a, values: map[string]any{"UF_CRM_9_1788082672": "2027-02-01T08:00:00+08:00"}},
+		{et: spD4, stageID: "DT1042_21:UC_PPYECO", school: &a, values: map[string]any{"UF_CRM_9_1788082672": "2027-02-05T08:00:00+08:00"}},
+	}, now)
+	if len(moved) != 1 || moved[0].Date != "2027-02-05" {
+		t.Errorf("a flight moved to another day: %+v", moved)
+	}
 	if !reflect.DeepEqual(have, want) {
 		t.Errorf("key dates:\n got %+v\nwant %+v", have, want)
 	}

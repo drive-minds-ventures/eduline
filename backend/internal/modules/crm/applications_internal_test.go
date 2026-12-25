@@ -42,6 +42,26 @@ func TestSPAStepsCoverThePortal(t *testing.T) {
 	}
 }
 
+// The dashboard says whose turn it is as the student's app does.
+func TestTurnsMatchTheApp(t *testing.T) {
+	for _, proc := range SPAProcesses {
+		for _, pipe := range Snapshot().Pipelines {
+			if pipe.EntityTypeID != proc.EntityTypeID {
+				continue
+			}
+			for _, s := range pipe.Stages {
+				place, _ := SPAStepOf(s.ID)
+				if got, want := slices.Contains(rules.Turns.Student, s.ID), place.WaitingOn == WaitYou; got != want {
+					t.Errorf("%s (%s): the dashboard waits for the student %v, the app says their turn %v", s.ID, s.Name, got, want)
+				}
+				if got, want := slices.Contains(rules.Turns.Answer, s.ID), place.WaitingOn == WaitThem; got != want {
+					t.Errorf("%s (%s): the dashboard waits for an answer %v, the app %v", s.ID, s.Name, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestBuildTracks(t *testing.T) {
 	s := func(v string) *string { return &v }
 	at := func(stage string) SPAPlace {
@@ -99,6 +119,18 @@ func TestBuildTracks(t *testing.T) {
 	tracks = buildTracks([]spaItem{it(1050, 1, "DT1050_33:UC_0E6F5U", "Ёнсэй", "2026-12-05"), it(1050, 2, "DT1050_27:FAIL", "Ёнсэй", "2026-12-04")})
 	if a := tracks[0].Applications[0]; deref(a.Outcome) != OutcomeRejected || a.WaitingOn != nil || len(a.Items) != 2 {
 		t.Errorf("rejected with papers open: %+v", a)
+	}
+
+	// Both records show while the school is applied to, each with its own turn.
+	tracks = buildTracks([]spaItem{it(1050, 1, "DT1050_33:UC_T0Q802", "Ёнсэй", "2026-12-05"), it(1050, 2, "DT1050_27:NEW", "Ёнсэй", "2026-12-04")})
+	if p := tracks[0].Applications[0].Parts; len(p) != 2 || p[0].Key != "1050:1" || deref(p[0].WaitingOn) != WaitUs ||
+		p[1].Key != "1050:2" || deref(p[1].WaitingOn) != WaitYou {
+		t.Errorf("side by side: %+v", p)
+	}
+	// The school said yes: that shows first, though papers are still open in Mongolia.
+	tracks = buildTracks([]spaItem{it(1050, 1, "DT1050_33:UC_0E6F5U", "Ёнсэй", "2026-12-05"), it(1050, 2, "DT1050_27:UC_ME3XE2", "Ёнсэй", "2026-12-04")})
+	if a := tracks[0].Applications[0]; deref(a.Outcome) != OutcomeAccepted || len(a.Items) != 2 || len(a.Parts) != 2 || deref(a.Parts[0].WaitingOn) != WaitYou || deref(a.Parts[1].Outcome) != OutcomeAccepted {
+		t.Errorf("accepted with papers open: %+v", a)
 	}
 
 	// Сургалт (1038) has no steps: the level comes from the dashboard's classes, never from Bitrix24.

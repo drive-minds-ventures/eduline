@@ -193,14 +193,14 @@ function TimelineCard({ step: s, last }: { step: TimelineStep; last: boolean }) 
   );
 }
 
-/* ───────────── ProgressRing: "2/5 алхам" donut on navy (M24) ───────────── */
+/* ───────────── ProgressRing: "2/5 алхам" donut: the number is the step the student is at, the ring what is done on navy (M24) ───────────── */
 
-export function ProgressRing({ value, total, size: d = 84, caption = 'алхам' }: { value: number; total: number; size?: number; caption?: string }) {
+export function ProgressRing({ step, done, total, size: d = 84, caption = 'алхам' }: { step: number; done: number; total: number; size?: number; caption?: string }) {
   const stroke = 9;
   const r = (d - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
-    <View style={{ width: d, height: d, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="image" accessibilityLabel={`${total} алхмаас ${value} дууссан`}>
+    <View style={{ width: d, height: d, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="image" accessibilityLabel={`${total} алхмаас ${step}-р алхам, ${done} дууссан`}>
       <Svg width={d} height={d} style={StyleSheet.absoluteFill}>
         <Circle cx={d / 2} cy={d / 2} r={r} stroke="rgba(255,255,255,0.18)" strokeWidth={stroke} fill="none" />
         <Circle
@@ -210,12 +210,12 @@ export function ProgressRing({ value, total, size: d = 84, caption = 'алхам
           stroke={palette.forest}
           strokeWidth={stroke}
           fill="none"
-          strokeDasharray={`${(c * value) / total} ${c}`}
+          strokeDasharray={`${(c * done) / total} ${c}`}
           transform={`rotate(-90 ${d / 2} ${d / 2})`}
         />
       </Svg>
       <Text variant="h2" color={palette.white} style={{ lineHeight: 24 }}>
-        {value}/{total}
+        {step}/{total}
       </Text>
       <Text variant="small" color="onPrimaryMuted" style={{ fontSize: 10, lineHeight: 12 }}>
         {caption}

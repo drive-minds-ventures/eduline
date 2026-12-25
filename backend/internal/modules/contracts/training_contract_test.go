@@ -196,8 +196,8 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	if me.Enrollments[0].EnrollmentStatus != "active" || me.Enrollments[0].PaidAt == nil {
 		t.Fatalf("expected auto-activation on markPaid: %+v", me.Enrollments[0])
 	}
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" || s.Payment != nil {
-		t.Fatalf("paid: want no transfer details, got %+v", s.Payment)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" || s.Payment != nil || !s.Confirmed {
+		t.Fatalf("paid: want it in force without transfer details, got %v %+v", s.Confirmed, s.Payment)
 	}
 
 	// 5. Same-level transfer keeps 1A signed PDF accessible.

@@ -39,6 +39,7 @@ type contractField struct {
 	Cats       []int
 	Code       string // a deal list field; "" is the contact's or the parents' (contractValuesOf)
 	Format     string
+	Optional   []int    // pipelines whose contract doesn't print it: the student may leave it out, staff aren't asked
 	Risk       []string // answers a contract needs a manager's yes for (option ids, contractRisks)
 }
 
@@ -51,7 +52,7 @@ var contractFields = []contractField{
 	{Key: "phone", Label: "Утас", Cats: []int{3, 5, 7, 9}, Format: "phone"},
 	{Key: "phone2", Label: "Утас 2", Cats: []int{3, 5, 7}, Format: "phone"},
 	{Key: "email", Label: "И-мэйл", Cats: []int{5, 7, 9}},
-	{Key: "facebook", Label: "Facebook", Cats: []int{5, 7, 9}},
+	{Key: "facebook", Label: "Facebook", Cats: []int{5, 7, 9}, Optional: []int{9}},
 	{Key: "address", Label: "Оршин суугаа хаяг", Cats: []int{5, 7}},
 	{Key: "parentPhone", Label: "Эцэг эх, асран хамгаалагчийн утас", Cats: []int{3, 5, 7}, Format: "phone"},
 	{Key: "parentPhone2", Label: "Эцэг эх, асран хамгаалагчийн утас 2", Cats: []int{5, 7}, Format: "phone"},
@@ -192,7 +193,7 @@ func (m *Module) contractMissing(ctx context.Context, p *Portal, deal item) ([]s
 	}
 	var out []string
 	for _, f := range contractFieldsOf(int(num(deal["categoryId"]))) {
-		if f.Code == "" && got[f.Key] == "" { // the deal's own fields are missingFor's
+		if f.Code == "" && got[f.Key] == "" && !slices.Contains(f.Optional, int(num(deal["categoryId"]))) { // the deal's own fields are missingFor's
 			out = append(out, f.Key)
 		}
 	}
@@ -465,13 +466,17 @@ type contractAsk struct {
 }
 
 // contractAsks: a "Гэрээний мэдээлэл" form for each of the student's deals that has no contract yet, or whose form they
-// already have. Without Bitrix24 there is none: the student's other forms still open.
+// already sent. One they never finished goes once the contract is made. A training contract is signed in the app while
+// its deal stays where it is, so the signature is what counts there. Without Bitrix24 there is none: the student's other forms still open.
 func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAsk, error) {
 	var contactID int64
 	var kept []string
+	var inTraining bool
 	if err := m.d.DB.QueryRow(ctx, `select coalesce(s.bitrix_contact_id, 0),
-		array(select form_key from app.advisor_forms where student_id = s.account_id and form_key like 'contract\_%')
-		from app.students s where s.account_id = $1`, student).Scan(&contactID, &kept); err != nil {
+		array(select form_key from app.advisor_forms where student_id = s.account_id and form_key like 'contract\_%'
+			and status in ('submitted', 'approved')),
+		exists (select 1 from app.student_contracts where student_id = s.account_id and training_class_id is not null and voided_at is null)
+		from app.students s where s.account_id = $1`, student).Scan(&contactID, &kept, &inTraining); err != nil {
 		return nil, err
 	}
 	if contactID == 0 {
@@ -509,7 +514,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 		}
 		seen[cat] = true
 		stage := pipe.stage(str(deal["stageId"]))
-		open := stage != nil && stage.Semantics == "process" && contractAhead(p, cat, stage.ID)
+		open := stage != nil && stage.Semantics == "process" && contractAhead(p, cat, stage.ID) && !(cat == 3 && inTraining)
 		if !open && !slices.Contains(kept, contractForms[cat]) {
 			continue
 		}
@@ -520,12 +525,12 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 		}
 		missing := false
 		for _, f := range contractFieldsOf(cat) {
-			q := formQuestion{Code: f.Key, Label: f.Label, Type: "string", Format: f.Format, Options: []string{}, Required: true}
+			q := formQuestion{Code: f.Key, Label: f.Label, Type: "string", Format: f.Format, Options: []string{}, Required: !slices.Contains(f.Optional, cat)}
 			if code := admissionsNever[f.Key]; code != "" && jsString(first(secrets[code])) != "" {
 				q.Required = false
 				q.Label += " (бүртгэлтэй, зөвхөн өөрчлөгдсөн бол бичнэ)"
 			} else if ask.filled[f.Key] == "" {
-				missing = true
+				missing = missing || q.Required
 				ask.anket[f.Key] = fromAnket(anket, f.Key)
 			}
 			if f.Code != "" {
@@ -632,7 +637,8 @@ func (m *Module) contractInfo(w http.ResponseWriter, r *http.Request) error {
 		CanOverride bool                `json:"canOverride"`
 	}{contractStages[ref.CategoryID], contractForms[ref.CategoryID], []contractInfoField{}, stops, IsManager(personaFrom(ctx))}
 	for _, f := range contractFieldsOf(ref.CategoryID) {
-		if f.Code == "" { // the deal's own fields are on the stage card already
+		// The deal's own fields are on the stage card already; one the contract doesn't print isn't staff's to fill in here.
+		if f.Code == "" && !slices.Contains(f.Optional, ref.CategoryID) {
 			x := contractInfoField{Key: f.Key, Label: f.Label, Options: []string{}, Filled: got[f.Key] != "", Locked: locked(f)}
 			if x.Hidden = x.Filled && (x.Locked || admissionsNever[f.Key] != ""); !x.Hidden {
 				x.Value = got[f.Key]
