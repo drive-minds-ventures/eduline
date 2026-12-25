@@ -1,5 +1,5 @@
-// Seoul (D2 Korea) follow-ups on the home page: students who need a decision (every school answered, none chosen)
-// and the contact-later list with the date to get back in touch. Both open the student's card, where the buttons are.
+// Follow-ups on a manager's home page: the contact-later list of each consultant team and, for Seoul (D2 Korea), students
+// who need a decision (every school answered, none chosen). The list comes with the date to get back in touch. Both open the student's card, where the buttons are.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, PhoneForwarded, Split } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { shortDate, type Row } from '../lib';
 import { todayForTeam } from '../../shared/milestones';
 import { Badge } from './ui';
+import { laterPipeline } from '../journey';
 import { useOpenRecord } from './RecordView';
 
 interface Followups {
@@ -21,8 +22,9 @@ export function KrFollowups({ teamId, viewKey }: { teamId: string; viewKey?: str
   const { t, lang } = useT();
   const open = useOpenRecord();
   const [all, setAll] = useState(false);
-  const q = useQuery({ queryKey: ['kr-followups', viewKey], enabled: teamId === 'd2kr', queryFn: () => api.get<Followups>('/api/flow/kr/followups'), refetchInterval: 300_000 });
-  if (teamId !== 'd2kr' || !q.data) return null;
+  const pipeline = laterPipeline(teamId);
+  const q = useQuery({ queryKey: ['kr-followups', pipeline, viewKey], enabled: !!pipeline, queryFn: () => api.get<Followups>(`/api/flow/kr/followups?pipeline=${pipeline}`), refetchInterval: 300_000 });
+  if (!pipeline || !q.data) return null;
   const { decisions, later } = q.data;
   const today = todayForTeam(teamId);
   // Due (today or earlier) and the coming week first; the rest folded

@@ -77,7 +77,7 @@ const mn = {
     today: 'Энд таны өнөөдөр хийх ажил байна. Дээрээсээ доош нь хий, эсвэл «Эхлэх» дарж нэг нэгээр нь нээ.',
     manager: 'Багийн байдал: дээд тоонууд, таны шийдвэр хэрэгтэй сурагчид, дараа нь зөвлөх бүрийн ачаалал.',
     payments: 'Төлбөрийн шатанд байгаа сурагчид. «Шалгах» дарж дүнг харж, төлсөн бол баталгаажуулна.',
-    documents: 'Материал хүлээж буй сурагчид. Сурагч дээр дарж материалын жагсаалтыг чагтална.',
+    documents: 'Дээрх таван төлвөөс нэгийг сонгоход тэр сурагчид гарна. Товч дарахад дараагийн төлөв рүү шилжинэ. Сөүлийн багийн хүснэгтэд мөн адил харагдана.',
     phones: 'Солонгос дугаар хүсэлтүүд. Дугаар, төлбөрийг оруулаад «Төлсөн» дарна.',
     schools: 'Сургуультай харилцах ажил. Сурагч дээр дарж хариу, нэхэмжлэх, ярилцлагын товыг оруулаад дараагийн шат руу шилжүүлнэ.',
     collateral: 'Монголд ирсэн сурагчдын барьцаа. Нотлох баримтыг шалгаад «Барьцаа чөлөөлсөн» дарна.',
@@ -97,8 +97,6 @@ const mn = {
   colTeam: 'Баг', colActive: 'Идэвхтэй сурагч', colContracts: 'Энэ 7 хоногт гэрээ', colFees: 'Төлбөр баталгаажсан', colLate: 'Хоцорсон',
   feesHint: 'Энэ 7 хоногт баталгаажсан, дүнтэй гэрээний нийлбэр',
   lateHint: 'Гэрээ хүртэлх шатандаа 7+ хоног хөдлөөгүй',
-  // queue teams
-  docsTitle: 'Орчуулга, материал', docsLead: 'Бүх багийн материалыг орчуулж, Солонгос руу илгээх. Сөүлд материал хүлээн авагч хүлээж авна.',
 };
 
 type UX = typeof mn;
@@ -172,7 +170,7 @@ const en: UX = {
     today: 'Your work for today. Go top to bottom, or press “Start” to open them one by one.',
     manager: 'Your team: the numbers on top, students who need your decision, then each consultant.',
     payments: 'Students at a payment step. “Check” shows the amount; confirm it once it is paid.',
-    documents: 'Students waiting for documents. Click a student to tick the document list.',
+    documents: "Pick one of the five statuses to see its students. The button moves a student to the next one. The Seoul team's sheet shows the same.",
     phones: 'Korean number requests. Enter the number and fee, then “Paid”.',
     schools: 'Work with the schools. Click a student to enter the result, invoice or interview date, then move them on.',
     collateral: "Collateral of students back in Mongolia. Check the proof, then press “Collateral released”.",
@@ -189,7 +187,6 @@ const en: UX = {
   colTeam: 'Team', colActive: 'Active students', colContracts: 'Contracts this week', colFees: 'Fees confirmed', colLate: 'Late',
   feesHint: 'Sum of contracts with an amount confirmed in the last 7 days',
   lateHint: 'No movement for 7+ days before the contract',
-  docsTitle: 'Translation and documents', docsLead: "Translate every team's documents and send them to Korea, where the Seoul document receiver takes them in.",
 };
 
 const ko: UX = {
@@ -205,7 +202,6 @@ const ko: UX = {
   byStageView: '단계별 묶기', studentCount: (n) => `${n}명`,
   scoreTest: '시험', scoreValue: '점수', scoreOther: '기타', scoreOtherHint: '시험과 점수를 입력', scoreAdd: '점수 추가', scoreRemove: '삭제',
   allStudents: '전체', beforeContract: '계약 전', afterContract: '계약 후', findName: '이름·전화번호로 찾기', colTeam: '팀', colActive: '진행 중 학생', colContracts: '이번 주 계약', colFees: '확인된 수수료', colLate: '지연',
-  docsTitle: '번역·서류',
 };
 
 const DICTS = { mn, en, ko };

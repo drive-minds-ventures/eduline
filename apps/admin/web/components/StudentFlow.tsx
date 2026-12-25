@@ -234,7 +234,7 @@ function ConsultCard({ r, phase, ex }: { r: Rec; phase: ReturnType<typeof dealPh
 const plusMonths = (n: number) => { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
 
 /** The date to get back in touch: three quick picks, or any date. */
-function RecontactDate({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function RecontactDate({ value, onChange, hint }: { value: string; onChange: (v: string) => void; hint?: string }) {
   const ft = useFT();
   return (
     <div className="form-row">
@@ -243,13 +243,15 @@ function RecontactDate({ value, onChange }: { value: string; onChange: (v: strin
         {[1, 3, 6].map((n) => <button key={n} type="button" className={`choice-btn ${value === plusMonths(n) ? 'on' : ''}`} onClick={() => onChange(plusMonths(n))}>{ft.inMonths(n)}</button>)}
         <input type="date" aria-label={ft.laterDate} value={value} min={today()} onChange={(e) => onChange(e.target.value)} />
       </div>
-      <span className="muted small">{ft.laterDateHint}</span>
+      <span className="muted small">{hint || ft.laterDateHint}</span>
     </div>
   );
 }
 
-function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, title }: {
+export function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, title, stage = KR.LATER, hint }: {
   r: Rec; onClose: () => void; onDone: () => void; initial?: { reason: string; date: string };
+  /** The pipeline's contact-later stage, and what happens on the date there. Seoul's when left out. */
+  stage?: string; hint?: string;
   /** The same form also cancels a contract "for now": /cancel with outcome "later". */
   path?: string; extra?: Record<string, unknown>; title?: string;
 }) {
@@ -262,7 +264,7 @@ function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, t
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const typeOf = (c: string) => fieldDef(portal, 2, c)?.type;
-  const req = (r.required[KR.LATER] || []).filter((c) => isEmpty(r.values[c], typeOf(c)));
+  const req = (r.required[stage] || []).filter((c) => isEmpty(r.values[c], typeOf(c)));
   const suggestions = useSuggestions(Object.fromEntries(req.map((c) => [c, fieldDef(portal, 2, c)])));
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
   const still = req.filter((c) => isEmpty(draft[c], typeOf(c)));
@@ -285,7 +287,7 @@ function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, t
         </div>
         <label className="form-row"><span className="form-label">{ft.reasonLabel}</span>
           <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></label>
-        <RecontactDate value={date} onChange={setDate} />
+        <RecontactDate value={date} onChange={setDate} hint={hint} />
         {req.length > 0 && (
           <div className="stack">
             <span className="muted small">{ft.alsoNeeded}</span>

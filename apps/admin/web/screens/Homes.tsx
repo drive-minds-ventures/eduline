@@ -15,12 +15,11 @@ import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
 import { teamRowsQuery } from '../university';
-import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage, ListNote, type ListState } from '../components/ui';
+import { Callout, Card, EmptyState, PageHeader, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage, ListNote, type ListState } from '../components/ui';
 import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
-import { entryRule } from '../../shared/process';
 import { todayForTeam } from '../../shared/milestones';
 import { KR } from '../../shared/krflow';
 import { pipelineOf, nextStage, NO_NEXT_STAGES, type Portal } from '../../shared/portal';
@@ -31,6 +30,9 @@ import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
 import { UpcomingFold } from './Calendar';
+import { laterPipeline, useAlerts, type Alert } from '../journey';
+import { useJT, type JourneyText } from '../journeyText';
+import { ServiceMoney } from '../components/ServiceMoney';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 
@@ -134,7 +136,10 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const open = useOpenRecord();
   const startFocus = useStartFocus();
   const q = useQuery({ queryKey: ['mywork', me.persona.bitrixUserId, me.persona.viewAs?.label], queryFn: () => api.get<MyWork>('/api/mywork'), refetchInterval: 120_000 });
-  const fu = useQuery({ queryKey: ['kr-followups', `${me.persona.bitrixUserId}:${me.persona.viewAs?.label || ''}`], enabled: team.id === 'd2kr', queryFn: () => api.get<Followups>('/api/flow/kr/followups'), refetchInterval: 300_000 });
+  const laterIn = laterPipeline(team.id);
+  const fu = useQuery({ queryKey: ['kr-followups', laterIn, `${me.persona.bitrixUserId}:${me.persona.viewAs?.label || ''}`], enabled: !!laterIn, queryFn: () => api.get<Followups>(`/api/flow/kr/followups?pipeline=${laterIn}`), refetchInterval: 300_000 });
+  const alerts = useAlerts(team.id, true, me.persona.viewAs?.label || '').data;
+  const jt = useJT();
   const rows = useMemo(() => (q.data?.rows || []).filter((r) => inTeam(team, r)), [q.data, team]);
   const students = useStudents(rows);
   const at = useAutomationText();
@@ -175,6 +180,8 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     fuKeys.add(studentKey(r));
     items.push({ key: `due:${r.key}`, name: nameOf(r), text: r.reason ? `${ux.doDue} · ${r.reason}` : ux.doDue, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, row: r, rank: 0, urgency: d });
   }
+  // Attendance near the legal limit, a registration fee about to run out: the same student's ordinary step waits for it
+  for (const a of alerts || []) items.push(alertItem(a, jt, open));
   // What robots asked of the person (Settings → Automation): due ones on the list, the rest folded below.
   for (const x of dueTodos) {
     const d = x.dueAt ? daysLate(x.dueAt.slice(0, 10)) : 0;
@@ -411,7 +418,7 @@ export function MyTasks() {
 
 // What robots asked of the person, on the home pages that have no "today" list of their own (Settings → Automation).
 // Nothing shows while there is none.
-function RobotTodos({ me }: { me: Me }) {
+export function RobotTodos({ me }: { me: Me }) {
   const at = useAutomationText();
   const qc = useQueryClient();
   const open = useOpenRecord();
@@ -426,6 +433,27 @@ function RobotTodos({ me }: { me: Me }) {
           open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
       </ul>
     </Card>
+  );
+}
+
+/** A student to look after, as a line of the today list. Attendance under the limit comes before everything. */
+function alertItem(a: Alert, jt: JourneyText, open: (r: { entityTypeId: number; id: number }) => void): Item {
+  const rec = { entityTypeId: a.entityTypeId, id: a.id };
+  const low = a.kind === 'attendance';
+  return { key: `alert:${a.kind}:${a.id}`, name: a.student, text: low ? jt.alertAttendance(a.term!, a.attendance!) : jt.alertFee(a.daysLeft), late: low ? a.level !== 'warn' : a.daysLeft <= 14,
+    when: low ? `${a.attendance}%` : a.daysLeft < 0 ? jt.over : jt.days(a.daysLeft), rec, open: () => open(rec), rank: low && a.level !== 'warn' ? -1 : 1, urgency: low ? 100 - a.attendance! : 60 - a.daysLeft };
+}
+
+/** The same students on the manager's page, for the whole team. */
+function TeamAlerts({ me, team }: { me: Me; team: Team }) {
+  const jt = useJT();
+  const open = useOpenRecord();
+  const list = useAlerts(team.id, false, me.persona.viewAs?.label || '').data || [];
+  if (!list.length) return null;
+  return (
+    <Fold title={`${jt.alerts} (${list.length})`} hint={jt.alertsHint} defaultOpen={list.length <= 5}>
+      <ul className="today-list today-list-plain">{list.map((a) => alertItem(a, jt, open)).map((x) => <TodayRow key={x.key} item={x} onOpen={() => {}} />)}</ul>
+    </Fold>
   );
 }
 
@@ -467,6 +495,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <ListNote lists={[q.data]} />
       <WeekStats rows={rows} loading={q.isLoading} />
+      <TeamAlerts me={me} team={team} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
       <Card title={t.consultants} count={people.length} flush>
         {q.isLoading ? <Skeleton lines={4} /> : (
@@ -518,7 +547,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
 }
 
 // =====================================================================================
-// Queue teams: payments, documents, KT phones, intake. "What's waiting for me, oldest first?"
+// Queue teams: payments, KT phones, intake. "What's waiting for me, oldest first?"
 // =====================================================================================
 const AMOUNT_FIELDS = ['UF_CRM_1787839771845'];
 const FEE_TYPE_FIELDS = ['UF_CRM_1789377157591', 'UF_CRM_1787840057199'];
@@ -533,12 +562,6 @@ const INTAKE_ROUTES = [
 
 /** "4. Нягтлан буцаах": the money goes back to the student, so nothing here was "paid" by them. */
 export const isRefund = (r: Pick<Row, 'entityTypeId'>) => r.entityTypeId === SP.REFUND;
-
-/** Checkbox fields in the card sections of a pipeline (the document checklist). */
-function checklistFields(portal: Portal | undefined, et: number, categoryId: number) {
-  const defs = portal?.fields[String(et)] || {};
-  return (portal?.cards[`${et}:${categoryId}`] || []).flatMap((s) => s.fields).filter((c) => defs[c]?.type === 'boolean');
-}
 
 /** The KT team's requests, bills and plans now live in the KT workspace; this points there from the old phones queue. */
 function KtHomeHint() {
@@ -564,13 +587,12 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const ws = team.workspace;
   const columns = useMemo(() => {
     if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD];
-    if (ws === 'documents') return [...new Set(team.scopes.flatMap((s) => checklistFields(portal, s.entityTypeId, s.categoryId)))].slice(0, 30);
     if (ws === 'intake') return [INQUIRY_TYPE, ...INQUIRY_TOPICS, 'COMMENTS'];
     return [];
-  }, [ws, team, portal]);
+  }, [ws]);
   // The list shows the longest wait first, so when it is too long to load whole those are the ones to load
   const query = qs({ team: team.id, columns: columns.join(','), mine, oldest: 1 });
-  const q = useQuery({ queryKey: ['records', query], enabled: ws !== 'documents' || !!portal, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: 60_000 });
   const rows = useMemo(() => [...(q.data?.rows || [])].sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)), [q.data]);
 
   const stages = useMemo(() => {
@@ -606,7 +628,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
 
   const META = {
     payments: { title: t.paymentsTitle, lead: t.paymentsLead, list: t.listPayments },
-    documents: { title: ux.docsTitle, lead: ux.docsLead, list: t.listDocuments },
+    documents: { title: '', lead: '', list: '' }, // has its own page (Documents.tsx)
     phones: { title: t.phonesTitle, lead: t.phonesLead, list: t.listPhones },
     intake: { title: t.intakeTitle, lead: t.intakeLead, list: t.listIntake },
     schools: { title: t.schoolsTitle, lead: t.schoolsLead, list: t.listSchools },
@@ -643,12 +665,6 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       const fee = feeCode ? fieldDef(portal, r.entityTypeId, feeCode)?.items?.find((x) => x.id === String(r.values?.[feeCode]))?.value : discount ? `−${discount}%` : '';
       if (!amount) return <span className="reason reason-warn">{t.noAmount}</span>;
       return <div className="aside-stack"><b className="tnum">{money(amount)}</b>{fee && <span className="muted small">{fee}</span>}</div>;
-    }
-    if (ws === 'documents') {
-      const list = checklistFields(portal, r.entityTypeId, r.categoryId);
-      if (list.length < 3) return null;
-      const done = list.filter((c) => r.values?.[c] === 'Y' || r.values?.[c] === true).length;
-      return <div className="aside-progress"><Progress value={done} total={list.length} tone={done === list.length ? 'success' : 'brand'} /><span className="small tnum">{done}/{list.length}</span></div>;
     }
     if (ws === 'intake' && mixedOwners) return <span className="muted small">{users?.find((u) => u.id === r.assignedById)?.name}</span>;
     return null;
@@ -692,13 +708,6 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     // "Анхаарах шаардлагатай": the person decides on the card, no stage is offered in one click
     if (!next && NO_NEXT_STAGES.has(r.stageId)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}>{ux.openCard}</button>;
     if (!next) return undefined;
-    if (ws === 'documents') {
-      // Only where a trigger says what "done" means, and once the document checklist is complete
-      if (!entryRule(portal, r.entityTypeId, next.id, r.stageId)) return undefined;
-      const list = checklistFields(portal, r.entityTypeId, r.categoryId);
-      if (list.length >= 3 && list.some((c) => r.values?.[c] !== 'Y' && r.values?.[c] !== true)) return undefined;
-      return <StepMove r={r} stageId={next.id} tone="soft" label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
-    }
     // No amount yet: confirming "paid" would be a guess, so the button opens the record to enter it
     if (ws === 'payments' && !amountOf2(r)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}><PenLine size={14} /> {t.enterAmount}</button>;
     // D2 Korea's fee: the fee date goes in through the fee route, which also clears a "continue unpaid" reminder
@@ -730,6 +739,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <MyTasks />
       <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
+      {(ws === 'payments' || ws === 'approvals') && <ServiceMoney />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
         {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}
