@@ -40,6 +40,7 @@ import {
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
+import { RegistrationInfo, dateTimeInput } from './RegistrationInfo';
 import { canConfirmFeeOn as mayConfirmFee, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
 import { isHiddenField } from '../../shared/fieldmeta';
@@ -808,6 +809,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
         </ol>
       )}
 
+      {isKr && !reorder && <RegistrationInfo r={rec} />}
       {!reorder && (
         <footer className="uni-foot">
           {rec.canEdit && next && !failed && (
@@ -1170,6 +1172,7 @@ function AdmissionsModal({ rec, me, siblings, ex, onClose }: { rec: Rec; me: Me;
         </select>
       );
     }
+    if (f.type === 'datetime') return <input type="datetime-local" {...common} value={dateTimeInput(common.value)} />;
     return <input type={f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'} {...common} />;
   };
   const filled = (s: (typeof sections)[number]) => s.fields.filter((f) => (val(f.key) || '').trim()).length;

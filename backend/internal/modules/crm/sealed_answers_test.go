@@ -58,6 +58,7 @@ func TestIdentityAnswersSealed(t *testing.T) {
 	// A student's form answers.
 	deal := e.find(t, admin, "entityTypeId=2&categoryId=9", func(r rowOut) bool { return r.ContactID != nil })
 	sid, _ := e.SeedStudent(t, "test", "Sealed")
+	e.SetStudentGroup(t, sid, "higher")
 	e.Exec(t, "update app.students set bitrix_contact_id=null where bitrix_contact_id=$1", *deal.ContactID)
 	e.Exec(t, "update app.students set bitrix_contact_id=$2 where account_id=$1", sid, *deal.ContactID)
 	stu := e.Token(t, sid)
