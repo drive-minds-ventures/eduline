@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -66,6 +67,9 @@ func Snapshot() *Portal {
 	}
 	return &p
 }
+
+// sharedSnapshot is the snapshot decoded once, for code that runs per record and only reads it. Never change it.
+var sharedSnapshot = sync.OnceValue(Snapshot)
 
 func (p *Portal) PipelineOf(et, cat int) *Pipeline {
 	for i := range p.Pipelines {

@@ -65,10 +65,15 @@ type Module struct {
 	dummyHash []byte
 }
 
-func New(d *deps.Deps, v *auth.Verifier, m mailer.Sender) *Module {
+// dummyHash is made once per process: bcrypt is slow on purpose, and every test builds the API again.
+var dummyHash = sync.OnceValue(func() []byte {
 	h, _ := bcrypt.GenerateFromPassword([]byte("not-a-real-password-1"), bcryptCost)
+	return h
+})
+
+func New(d *deps.Deps, v *auth.Verifier, m mailer.Sender) *Module {
 	return &Module{
-		d: d, verifier: v, mail: m, dummyHash: h,
+		d: d, verifier: v, mail: m, dummyHash: dummyHash(),
 		// A school's or office's Wi-Fi is one address for everyone on it: a class signing up together must fit.
 		limiter:  newIPLimiter(rate.Every(time.Second), 100),
 		sessions: newIPLimiter(rate.Every(100*time.Millisecond), 300),
