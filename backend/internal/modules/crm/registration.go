@@ -166,6 +166,12 @@ func (m *Module) addDetails(ctx context.Context, tracks []appTrack, items []spaI
 		for a := range tracks[t].Applications {
 			app := &tracks[t].Applications[a]
 			it := byKey[app.Key]
+			// D2 Солонгос: Mongolia's papers may be the record the card is about, but the application has the dates.
+			for _, k := range app.Items {
+				if x := byKey[k]; inRegistration(x.stage) && !inRegistration(it.stage) {
+					it = x
+				}
+			}
 			reg := regs[itemKey{it.et, it.id}]
 			if it.interviewAt != "" {
 				if reg == nil {

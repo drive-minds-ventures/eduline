@@ -151,6 +151,12 @@ export function formatDateTime(iso: string): string {
   return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${hm(d)}`;
 }
 
+/** A date without a time, "2026-12-10" → "12-р сарын 10". */
+export function formatDay(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return y && m && d ? `${m}-р сарын ${d}` : date;
+}
+
 /** "18:30–20:30". */
 export function formatSessionTimeRange(startsAt: string, endsAt: string): string {
   const s = new Date(startsAt);

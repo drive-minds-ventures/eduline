@@ -88,7 +88,7 @@ func (m *Module) adminGetTrainingStudent(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return err
 	}
-	out.Profile.FullName = strings.TrimSpace(first + " " + last)
+	out.Profile.FullName = strings.TrimSpace(last + " " + first)
 
 	latestAssessment, err := m.queryLatestAssessment(r.Context(), studentID)
 	if err != nil {

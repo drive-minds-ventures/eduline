@@ -17,7 +17,7 @@ func TestWhichStagesPush(t *testing.T) {
 		C7:NEW C7:UC_CRYD6T C7:UC_5TDJ46 C7:LOSE C7:UC_V03C74 C7:UC_1AJE9D
 		C9:NEW C9:UC_GUHVWY C9:UC_2V8BP4 C9:LOSE C9:UC_3PNRTD
 		DT1042_19:NEW DT1042_19:PREPARATION DT1042_19:UC_JJ0W19 DT1042_19:UC_IVPHZN DT1042_19:UC_0CK6X6 DT1042_19:FAIL
-		DT1042_21:UC_41LF8J DT1042_21:CLIENT DT1042_21:UC_PPYECO DT1042_21:UC_8LXOR3
+		DT1042_21:UC_41LF8J DT1042_21:CLIENT DT1042_21:UC_8LXOR3
 		DT1042_41:CLIENT DT1042_41:FAIL
 		DT1042_43:NEW DT1042_43:UC_B2PLD6 DT1042_43:UC_NO8FO5 DT1042_43:UC_75D61X DT1042_43:UC_F7CJBG
 		DT1042_43:UC_HV72R8 DT1042_43:UC_5XGBMF DT1042_43:UC_ZRMNIE DT1042_43:UC_95DQXS DT1042_43:FAIL DT1042_43:UC_11GMBR DT1042_43:SUCCESS
@@ -48,7 +48,7 @@ func TestWhichStagesPush(t *testing.T) {
 		switch et {
 		case "2":
 			if cat == "0" || cat == "1" { // Bitrix24's default pipeline and the call centre: no app programme
-				if dealPushes[id] {
+				if _, ok := dealPushes[id]; ok {
 					t.Errorf("%s (%s) pushes", id, name)
 				}
 				continue
@@ -58,7 +58,7 @@ func TestWhichStagesPush(t *testing.T) {
 			continue
 		}
 		known[id] = true
-		pushes := dealPushes[id]
+		_, pushes := dealPushes[id]
 		if et != "2" {
 			_, _, quiet, shown := spaPush(id)
 			pushes = shown && !quiet
@@ -72,7 +72,10 @@ func TestWhichStagesPush(t *testing.T) {
 			t.Errorf("%s is not a stage in stages.csv", id)
 		}
 	}
-	for id := range dealPushes {
+	for id, p := range dealPushes {
+		if p.title == "" || p.body == "" || p.route == "" {
+			t.Errorf("dealPushes %s doesn't say what happened or where to go: %+v", id, p)
+		}
 		if !known[id] {
 			t.Errorf("dealPushes has %s, which is not in stages.csv", id)
 		}

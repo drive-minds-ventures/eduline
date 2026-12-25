@@ -7,7 +7,8 @@ export type { Meeting };
 
 export type Slots = { consultant: { id: string; name: string } | null; slotMinutes: number; slots: string[] };
 
-export const useMyMeetings = () => useGet<{ meetings: Meeting[] }>('/v1/meetings');
+/** canBook is missing from a server older than this app: book as before. */
+export const useMyMeetings = () => useGet<{ meetings: Meeting[]; canBook?: boolean }>('/v1/meetings');
 
 export const WEEKDAYS = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
 export const WEEKDAYS_SHORT = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];

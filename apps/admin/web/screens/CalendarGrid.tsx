@@ -19,6 +19,7 @@ import { usePortal, type Row } from '../lib';
 import { Callout, ErrorBox, Modal, Segmented, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { fieldLabel, type CalItem } from './Calendar';
+import { mnMonth, mnTitle } from './calendarTitle';
 import { computeCalendarSlotMaxTime } from './trainingHelpers';
 
 const EV = '/admin/v1/calendar/events';
@@ -137,6 +138,7 @@ export default function CalendarGrid({
           const wd = a.view.type === 'dayGridMonth' ? c.weekdays[i] : MN_DAYS[i];
           return <span className="cal-dh">{wd ?? a.weekdayText}{a.view.type !== 'dayGridMonth' && <b>{a.dayNumberText}</b>}</span>;
         } : undefined}
+        titleFormat={lang !== 'mn' ? undefined : view === 'month' ? mnMonth : mnTitle}
         firstDay={1}
         headerToolbar={{ start: 'title', end: readOnly ? 'today prev,next' : 'hours today prev,next' }}
         buttons={{ today: { text: c.todayBtn }, hours: { text: week ? `${c.hours} · ${weekLabel(week)}` : c.hours, click: () => setHoursOpen(true) } }}

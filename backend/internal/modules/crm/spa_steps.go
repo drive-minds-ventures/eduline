@@ -36,6 +36,8 @@ type SPAStep struct {
 	// Quiet: the app shows the step, but moving there sends no push. For Eduline's own work, staff flags, and an end
 	// the student decided on. A push is for something to do, an answer, or news the student can't know otherwise.
 	Quiet bool
+	// News: a step under way that brings good news (the visa was granted): its push says so.
+	News bool
 }
 
 // SPAMilestone is one pipeline of a smart process. Steps are in the order students go through them; Ends are
@@ -76,6 +78,12 @@ func quiet(s SPAStep) SPAStep {
 	return s
 }
 
+// news marks a step that brings good news (SPAStep.News).
+func news(s SPAStep) SPAStep {
+	s.News = true
+	return s
+}
+
 const (
 	docs = "documents"
 	pay  = "pay"
@@ -111,7 +119,8 @@ var SPAProcesses = []SPAProcess{
 			st("CLIENT", quiet(us("Визийн материал бэлтгэж байна"))),
 			st("PREPARATION", you("Зуучлалын хөлс төлөх", pay)),
 			st("UC_DKSYXZ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
-			st("UC_PPYECO", quiet(us("Онгоцны тийз захиалж байна"))),
+			// The visa is out by then: Bitrix24's own e-mail at this stage says so (robots_d4_visa.go).
+			st("UC_PPYECO", news(us("Виз гарлаа, онгоцны тийз захиалж байна"))),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Виз гарлаа", OutcomeDone)),
 			st("FAIL", end("Виз гараагүй", OutcomeRejected)),
@@ -158,7 +167,7 @@ var SPAProcesses = []SPAProcess{
 		{Key: "visa", Title: "Виз", Categories: []int{31}, Steps: []spaStage{
 			st("NEW", you("Визийн бичиг баримт бүрдүүлэх", docs)),
 			st("UC_N7DNTQ", them("Виз мэдүүлсэн, хариу хүлээж байна")),
-			st("PREPARATION", you("Виз гарлаа: зуучлалын төлбөр төлөх", pay)),
+			st("PREPARATION", news(you("Виз гарлаа: зуучлалын төлбөр төлөх", pay))),
 			st("UC_1U747V", us("Онгоцны тийз, хилээр гарах зөвлөгөө")),
 		}, Ends: []spaStage{
 			st("SUCCESS", end("Виз гарлаа", OutcomeDone)),
@@ -169,9 +178,9 @@ var SPAProcesses = []SPAProcess{
 		// Mongolia's papers (33) and the application in Korea (27) run side by side, one of each per school.
 		{Key: "school", Title: "Сургууль", Categories: []int{27, 33}, Steps: []spaStage{
 			st("DT1050_33:NEW", you("Монголоос бичиг баримт бүрдүүлэх", docs)),
-			st("DT1050_33:UC_0E6F5U", you("Дутуу бичиг баримт байна", docs)),
-			st("DT1050_33:UC_T0Q802", us("Бичиг баримт бүрэн болсон")),
-			st("DT1050_33:UC_XU3GY2", quiet(us("Солонгос руу илгээхэд бэлэн"))),
+			st("DT1050_33:UC_0E6F5U", you("Монголоос ирэх бичиг баримт дутуу байна", docs)),
+			st("DT1050_33:UC_T0Q802", us("Монголын бичиг баримт бүрэн болсон")),
+			st("DT1050_33:UC_XU3GY2", quiet(us("Монголын бичиг баримт Солонгос руу илгээхэд бэлэн"))),
 			st("NEW", you("Бичиг баримт бүрдүүлэх", docs)),
 			st("UC_LCDFHV", you("Онлайн бүртгэлийн мэдээлэл өгөх", docs)),
 			st("PREPARATION", quiet(us("Сургуульд онлайн бүртгүүлж байна"))),
@@ -180,7 +189,7 @@ var SPAProcesses = []SPAProcess{
 			st("UC_658QFR", them("Сургуулийн хариу хүлээж байна")),
 			st("UC_ME3XE2", SPAStep{Label: "Сургуульд тэнцлээ", WaitingOn: WaitUs, Outcome: OutcomeAccepted}),
 		}, Ends: []spaStage{
-			st("DT1050_33:SUCCESS", end("Бичиг баримт Солонгос руу илгээсэн", OutcomeDone)),
+			st("DT1050_33:SUCCESS", end("Монголын бичиг баримтыг Солонгос руу илгээсэн", OutcomeDone)),
 			st("DT1050_33:FAIL", quiet(end("Явахаа больсон", OutcomeStopped))),
 			st("SUCCESS", end("Энэ сургуульд суралцана", OutcomeChosen)),
 			st("UC_OW1CBD", quiet(end("Өөр сургууль сонгосон", OutcomeNotChosen))),

@@ -83,7 +83,7 @@ func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) erro
 	}
 	rows, err := m.d.DB.Query(r.Context(), `
 		with visible as (
-		select c.id, c.student_id, trim(concat_ws(' ', s.first_name, s.last_name)) as student_name, c.program, s.bitrix_contact_id,
+		select c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)) as student_name, c.program, s.bitrix_contact_id,
 		       c.consultant_id, c.last_message_at,
 		       (select x.body from app.messages x where x.conversation_id = c.id order by x.id desc limit 1) as last_message,
 		       (select count(*) from app.messages x where x.conversation_id = c.id and x.sender_id = c.student_id

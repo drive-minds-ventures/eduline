@@ -10,8 +10,8 @@ import { formatDate, postMeta } from '@/features/news/components';
 import { dayLabel, hasNumber, isOpen, koreanNumber, monthLabel, toPay, unpaidBills, useKtHome, visitLabel, won } from '@/features/partners/kt';
 import { citiesOf } from '@/data/languageSchools';
 import type { User } from '@/data/types';
-import { trackStep, type ApplicationTrack } from '@/features/applications/applications';
-import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
+import { schoolsSettled, trackStep, type ApplicationTrack } from '@/features/applications/applications';
+import { afterContractActions, getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
 import { useTrainingCourses } from '@/features/training/api';
 import { deriveTrainingJourney } from '@/features/training/journey';
 import { UniversityMiniCard } from '@/features/universities/components';
@@ -58,8 +58,9 @@ export function JourneyCard({
   );
 }
 
-export function HomeQuickActions({ user }: { user: User }) {
-  const { quickActions } = getHomeCopy(user);
+export function HomeQuickActions({ user, tracks = [] }: { user: User; tracks?: ApplicationTrack[] }) {
+  // Once the schools are settled the shortcuts to pick one give way to what the student uses from here on.
+  const quickActions = schoolsSettled(tracks) ? afterContractActions : getHomeCopy(user).quickActions;
   return (
     <QuickActions>
       {quickActions.map((a) => (
@@ -144,7 +145,7 @@ function PromoBanner({
  * KT (students heading to or living in Korea) → M42. Follows the student's KT screen: a bill still to pay, the
  * open request, their number, else the plans. Hidden before an Eduline contract, as the design asks.
  */
-function KtBanner() {
+function KtBanner({ user, tracks }: { user: User; tracks: ApplicationTrack[] }) {
   const { data, error, reload } = useKtHome();
   useReloadOnFocus(reload);
   if (!data && !error) return null;
@@ -152,8 +153,12 @@ function KtBanner() {
   const bill = data ? (unpaidBills(data)[0] ?? null) : null; // the oldest: it is the most urgent
   if (data && !deal && !bill && data.request.reason === 'no_contract') return null;
 
+  // Living in Korea already: no "before you come". Our own students who arrived have had the offer, so it goes.
+  const arrived = tracks.some((t) => t.milestones[t.current]?.key === 'korea');
+  if (arrived && !deal && !bill) return null;
+
   let title = 'Солонгос дугаар, утас түрээс';
-  let body = 'Ирэхээсээ өмнө бэлдчихээрэй';
+  let body = arrived || user.applyFrom === 'kr' ? 'Багц, утасны сонголтуудыг үзээрэй' : 'Ирэхээсээ өмнө бэлдчихээрэй';
   if (bill) {
     title = `KT-ийн ${monthLabel(bill.billMonth)}ын төлбөр`;
     body = bill.overdue ? `${won(toPay(bill))} · хугацаа хэтэрсэн` : `${won(toPay(bill))}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
@@ -298,15 +303,27 @@ export function AcademySections({ user: _user, trainingMe: me }: { user: User; t
   );
 }
 
+/** Language and higher once the schools are settled: no more schools to pick. */
+function SettledSections({ user, tracks }: { user: User; tracks: ApplicationTrack[] }) {
+  return (
+    <>
+      <KtBanner user={user} tracks={tracks} />
+
+      <NewsRow />
+    </>
+  );
+}
+
 /* ───────────── Language school (M10) ───────────── */
 
-export function LanguageSections({ user }: { user: User }) {
+export function LanguageSections({ user, tracks = [] }: { user: User; tracks?: ApplicationTrack[] }) {
   const { data: all } = useLanguageSchools();
   const cities = citiesOf(all);
   const [picked, setCity] = useState<string | null>(null);
   const city = picked && cities.includes(picked) ? picked : (cities[0] ?? '');
   const schools = all.filter((s) => s.city === city);
 
+  if (schoolsSettled(tracks)) return <SettledSections user={user} tracks={tracks} />;
   return (
     <>
       <View style={{ gap: 12 }}>
@@ -343,7 +360,7 @@ export function LanguageSections({ user }: { user: User }) {
       </View>
 
 
-      <KtBanner />
+      <KtBanner user={user} tracks={tracks} />
 
       <NewsRow />
     </>
@@ -352,10 +369,11 @@ export function LanguageSections({ user }: { user: User }) {
 
 /* ───────────── Higher education (M11) ───────────── */
 
-export function HigherSections({ user }: { user: User }) {
+export function HigherSections({ user, tracks = [] }: { user: User; tracks?: ApplicationTrack[] }) {
   const { data: all } = useUniversities();
   const unis = homePicks(all, user);
   const deadlines = unis.map((u) => admission(u).nextDeadline).filter((d): d is string => !!d).sort();
+  if (schoolsSettled(tracks)) return <SettledSections user={user} tracks={tracks} />;
   return (
     <>
       <View style={styles.notice}>
@@ -377,7 +395,7 @@ export function HigherSections({ user }: { user: User }) {
         </Carousel>
       </View>
 
-      <KtBanner />
+      <KtBanner user={user} tracks={tracks} />
 
       <NewsRow />
     </>
