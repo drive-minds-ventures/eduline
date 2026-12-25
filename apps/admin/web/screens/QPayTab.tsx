@@ -16,6 +16,10 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
   const t = (mn: string, en: string, ko: string) => lang === 'en' ? en : lang === 'ko' ? ko : mn;
   const f = useFin();
   const qc = useQueryClient();
+  const reissue = useMutation({
+    mutationFn: (id: string) => api.post(path + '/' + id + '/reissue', {}),
+    onSuccess: () => { confirm.reset(); void qc.invalidateQueries({ queryKey: ['fin'] }); },
+  });
   const retry = useMutation({
     mutationFn: (id: string) => api.post(path + '/' + id + '/retry', {}),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['fin'] }); },
@@ -123,7 +127,7 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
           <button className="invoice-reset" onClick={reset}>{t('Бүгдийг арилгах', 'Clear all', '모두 지우기')}</button>
         </div>}
       </section>
-      {(retry.error || confirm.error || review.error || preview.error) && <ErrorBox error={retry.error || confirm.error || review.error || preview.error} />}
+      {(reissue.error || retry.error || confirm.error || review.error || preview.error) && <ErrorBox error={reissue.error || retry.error || confirm.error || review.error || preview.error} />}
       <div className="stats stats-3">
         {[invoices, pending, invoices.filter(i => i.paidAt && !i.voided)].map((rows, i) => (
           <div key={i} className="stat">
@@ -146,7 +150,11 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
                 {t('Үе шат шинэчлэгдээгүй', 'Stage update pending', '단계 업데이트 대기')}
                 {canMatch(i.currency) && <button type="button" disabled={retry.isPending} onClick={() => retry.mutate(i.id)}>{t('Дахин оролдох', 'Retry', '재시도')}</button>}
               </div>}</> : <><strong>{status(i)}</strong><div>{i.dueOn}</div></>}</td>
-              <td>{i.contractPending ? t('Гэрээ баталгаажихыг хүлээж байна', 'Awaiting contract confirmation', '계약 확인 대기') : !i.paidAt && canMatch(i.currency) ? (
+              <td>{mode === 'bank' && !i.paidAt && i.dealId && canMatch(i.currency) &&
+                <button type="button" className="btn btn-sm" disabled={reissue.isPending} onClick={() => {
+                  if (window.confirm(i.reference + '\n' + t('Нэхэмжлэхийг цуцлах уу? Төлбөр төлөх шаардлагатай хэвээр бол шинэ нэхэмжлэх үүснэ.', 'Cancel this invoice? A replacement will be issued if the fee is still due.', '청구서를 취소할까요? 미납 시 재발행됩니다.'))) reissue.mutate(i.id);
+                }}>{t('Цуцалж шинэчлэх', 'Cancel and refresh', '취소 후 갱신')}</button>}
+                {i.contractPending ? t('Гэрээ баталгаажихыг хүлээж байна', 'Awaiting contract confirmation', '계약 확인 대기') : !i.paidAt && canMatch(i.currency) ? (
                 <details>
                   <summary>{t('Хуулгатай тулгах', 'Match statement', '입금 확인')}</summary>
                   <form className="stack" onSubmit={e => {

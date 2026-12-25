@@ -98,7 +98,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 		return err
 	}
 	// Files first: if a delete fails the rows are still there, so the retry finds the keys again.
-	rows, err := m.d.DB.Query(ctx, `select object_key from app.student_documents where student_id = $1`, accountID)
+	rows, err := m.d.DB.Query(ctx, `select object_key from app.student_documents where student_id = $1 union select file_key from app.transfer_proofs where student_id=$1`, accountID)
 	if err != nil {
 		return err
 	}
@@ -115,6 +115,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 		for _, q := range []string{
 			// The conversation cascades to its messages and queues their attachment cleanup.
 			`delete from app.conversations where student_id = $1`,
+			`delete from app.transfer_proofs where student_id=$1`,
 			`delete from app.student_documents where student_id = $1`,
 			`delete from app.document_requests where student_id = $1`,
 			`delete from app.student_forms where student_id = $1`,

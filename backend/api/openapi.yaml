@@ -460,7 +460,7 @@ components:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
-        invoiceRef: { type: string, description: Linked mock checkout reference }
+        invoiceRef: { type: string, description: Linked invoice reference. Older clients can still use payment when present. }
         payment: { $ref: '#/components/schemas/ContractPayment' }
     ContractPayment:
       type: object
@@ -7067,6 +7067,16 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: Voided }
+  /admin/v1/finance/qpay/{id}/reissue:
+    post:
+      tags: [finance]
+      summary: Cancel an unpaid journey invoice and resync current fees
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Invoice retired and refresh queued }
+        '403': { description: Responsible branch accounting only }
+        '404': { description: No eligible invoice }
   /admin/v1/finance/qpay/{id}/retry:
     post:
       tags: [finance]
@@ -7188,6 +7198,16 @@ paths:
         '200': { description: Mock receipt recorded, content: { application/json: { schema: { type: object, properties: { paid: { type: boolean } } } } } }
         '404': { description: Unavailable }
   /webhooks/qpay/{key}:
+    get:
+      security: []
+      tags: [finance]
+      summary: Merchant V2 callback triggering server verification
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Verified }
+        '404': { description: Unknown callback }
+        '502': { description: Verification failed }
     post:
       security: []
       tags: [finance]

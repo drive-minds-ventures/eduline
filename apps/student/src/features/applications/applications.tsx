@@ -94,33 +94,35 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
   const pay = !forParent && a.action === 'pay' && !muted;
   // The online registration waits for the forms on the same page, whatever papers are missing.
   const forms = !forParent && a.action === 'documents' && a.waitingOn === 'you';
-  const toDocs = (missing > 0 || forms) && !muted && !pay;
+  const toDocs = (missing > 0 || forms) && !muted;
   return (
-    <Pressable
-      accessibilityRole={toDocs || pay ? 'button' : undefined}
-      disabled={!toDocs && !pay}
-      onPress={() => router.push(pay ? '/payments' : '/documents')}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
-      <View style={styles.rowHead}>
-        <Text variant="bodyLgStrong" color={muted ? 'textMuted' : 'primary'} style={{ flex: 1 }} numberOfLines={1}>
-          {title}
+    <View style={styles.row}>
+      <Pressable
+        style={{ gap: 6 }}
+        accessibilityRole={toDocs || pay ? 'button' : undefined}
+        disabled={!toDocs && !pay}
+        onPress={() => router.push(pay ? '/payments' : '/documents')}>
+        <View style={styles.rowHead}>
+          <Text variant="bodyLgStrong" color={muted ? 'textMuted' : 'primary'} style={{ flex: 1 }} numberOfLines={1}>
+            {title}
+          </Text>
+          <Tag label={tag.label} tone={tag.tone} size="sm" />
+        </View>
+        {!muted && a.stepTotal > 0 && <StepDots index={a.stepIndex} total={a.stepTotal} />}
+        <Text variant="caption" color="textMuted">
+          {a.step}
         </Text>
-        <Tag label={tag.label} tone={tag.tone} size="sm" />
-      </View>
-      {!muted && a.stepTotal > 0 && <StepDots index={a.stepIndex} total={a.stepTotal} />}
-      <Text variant="caption" color="textMuted">
-        {a.step}
-      </Text>
-      {pay && <Text variant="bodyLgStrong" color="primary">Төлбөр харах ›</Text>}
+        {pay && <Text variant="bodyLgStrong" color="primary">Төлбөр харах ›</Text>}
+      </Pressable>
       {toDocs && (
-        <View style={styles.docs}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/documents')} style={styles.docs}>
           <Icon icon={FileWarning} size={14} color={palette.amberText} />
           <Text variant="small" color={palette.amberText} style={{ flex: 1 }}>
             {missing > 0 ? `${missing} бичиг баримт илгээх ›` : 'Материал ба анкет нээх ›'}
           </Text>
-        </View>
+        </Pressable>
       )}
-    </Pressable>
+    </View>
   );
 }
 

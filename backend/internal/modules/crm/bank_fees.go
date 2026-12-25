@@ -39,7 +39,7 @@ func (m *Module) BankFees(ctx context.Context, deal, contact int64) ([]bitrix.Fe
 		}
 		sel := []string{"id", "contactId", "stageId", "UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588"}
 		if et == 1042 {
-			sel = []string{"id", "contactId", "stageId", "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068"}
+			sel = []string{"id", "contactId", "stageId", "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068", "UF_CRM_9_1789671498060"}
 		}
 		rows, err := m.contactItems(ctx, m.own(ctx, et), et, contact, deal, map[string]any{"stageId": stage}, sel, 100)
 		if err != nil || len(rows) >= 100 {
@@ -78,7 +78,7 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		return err
 	}
 	ctx = context.WithValue(ctx, ctxKey{}, who{actual: a, persona: persona})
-	it, _, err := m.ownItem(ctx, f.Entity, f.Item)
+	it, ref, err := m.ownItem(ctx, f.Entity, f.Item)
 	if err != nil {
 		return err
 	}
@@ -102,6 +102,10 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		}
 		return true
 	}
+	deferred := f.Entity == 2 && f.Category == 9 && f.Stage == "C9:WON" && f.Next == f.Stage
+	if deferred && (!CanRead(persona, ref) || !CanConfirmFeeOn(persona, ref)) {
+		return errFeeConfirm
+	}
 	if !complete(it) {
 		due, err := m.BankFees(ctx, f.Deal, f.Contact)
 		if err != nil {
@@ -114,7 +118,16 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		if stage == f.Stage {
 			stage = ""
 		}
-		if _, err = m.writeRecord(ctx, m.portalNow(ctx, false).Portal, f.Entity, f.Item, fields, stage, writeOpts{}); err != nil {
+		portal := m.portalNow(ctx, false).Portal
+		if deferred && !CanEdit(persona, ref) {
+			// Match feePaid: accounting may confirm the date without general deal edit rights.
+			if !m.d.Bitrix.WriteEnabled() {
+				return errWritesOff
+			}
+			if !m.systemUpdate(ctx, portal, 2, it, map[string]any{rules.KR.FeeDate: day}, "Хураамж төлсөн өдөр") {
+				return errors.New("deferred receipt update failed")
+			}
+		} else if _, err = m.writeRecord(ctx, portal, f.Entity, f.Item, fields, stage, writeOpts{}); err != nil {
 			return err
 		}
 		it, _, err = m.ownItem(ctx, f.Entity, f.Item)
@@ -133,7 +146,12 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		if truthyJS(ex["fee"]["deferred"]) {
 			next := stripMeta(ex["fee"])
 			next["deferred"], next["paidAt"], next["paidBy"] = false, day, a.Name
-			return m.putExtra(ctx, 2, f.Deal, "fee", next)
+			if err := m.putExtra(ctx, 2, f.Deal, "fee", next); err != nil {
+				return err
+			}
+			if deferred && !m.sendPaidEmail(ctx, it) {
+				m.timelineComment(ctx, 2, f.Deal, a.Name+": хураамж төлөгдсөн ("+day+"). «Төлбөр баталгаажлаа» и-мэйл автоматаар явсангүй. Гараар илгээнэ үү.", "")
+			}
 		}
 	}
 	return nil

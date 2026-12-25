@@ -18,6 +18,7 @@ import (
 )
 
 type state struct {
+	InvoiceRef       string
 	Needs            string  `json:"needs"`
 	Status           string  `json:"status"`
 	ClassID          *string `json:"classId"`
@@ -230,6 +231,7 @@ func TestContractFollowsDealStage(t *testing.T) {
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
 		c.BitrixCacheTTL = 0
+		c.QPay.Mode = "bank"
 		withAccount(c)
 	})
 	mem := storage.NewMemory()
@@ -363,6 +365,12 @@ func TestContractFollowsDealStage(t *testing.T) {
 	// The fee to transfer shows until staff confirm the deal, to the account in the deal's currency, and only when something is owed.
 	if s.Payment == nil || s.Payment.Amount != 385000 || s.Payment.AccountNumber != "5000000000" || !strings.Contains(s.Payment.Reference, "@") {
 		t.Fatalf("signed, unpaid: want the transfer details, got %+v", s.Payment)
+	}
+	e.Exec(t, `insert into app.qpay_invoices(id,mode,student_id,issued_by,reference,amount,description,provider_id,callback_key,qr,links,journey,transfer)
+ values(gen_random_uuid(),'bank',$1,$1,$2,385000,'Fee',$2,gen_random_uuid(),'','[]','{"Category":9,"Entity":2,"Deal":530,"Class":""}','{"bank":"Test"}')`, student, "AUTO-"+student)
+	legacy := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if legacy.InvoiceRef == "" || legacy.Payment == nil || legacy.Payment.AccountNumber != "5000000000" {
+		t.Fatal("missing legacy bank details or invoice reference")
 	}
 	// "I've paid" tells the consultant once, in the student's chat, and leaves the payment open for staff to confirm.
 	for range 2 {

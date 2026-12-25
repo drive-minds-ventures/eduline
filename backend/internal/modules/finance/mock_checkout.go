@@ -51,7 +51,7 @@ func (m *Module) MockCheckout() http.Handler {
 			Amount    int64
 			Paid      bool
 		}
-		err := m.d.DB.QueryRow(r.Context(), `select reference,amount,paid_at is not null from app.qpay_invoices where transfer is null and mode='mock' and callback_key=$1`, key).Scan(&invoice.Reference, &invoice.Amount, &invoice.Paid)
+		err := m.d.DB.QueryRow(r.Context(), `select reference,amount,paid_at is not null from app.qpay_invoices where retired_at is null and transfer is null and mode='mock' and callback_key=$1`, key).Scan(&invoice.Reference, &invoice.Amount, &invoice.Paid)
 		if err != nil {
 			http.NotFound(w, r)
 			return

@@ -71,7 +71,7 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
  case when not $3 and $2<>'' and paid_at is null and transfer is null then case when i.mode='mock' then callback_key::text else qr end else '' end,
  case when not $3 and $2<>'' and paid_at is null then links else '[]'::jsonb end
  from app.qpay_invoices i join app.accounts a on a.id=i.student_id left join lateral (select paid_on,voided_at from app.fin_payments where id=i.ledger_id) p on true
- where mode=$1 and (($2='' and ((i.currency='MNT' and $4) or (i.currency='KRW' and $5))) or i.student_id::text=$2)
+ where (retired_at is null or paid_at is not null) and mode=$1 and (($2='' and ((i.currency='MNT' and $4) or (i.currency='KRW' and $5))) or i.student_id::text=$2)
  order by (paid_at is null) desc,coalesce(paid_at,i.created_at) desc`, mode, owner, r.URL.Query().Get("summary") == "1", a.keepsBooks("mn") || a.Director, a.keepsBooks("kr") || a.Director)
 	if err != nil {
 		return err
@@ -233,7 +233,7 @@ func (m *Module) settle(r *http.Request, key, owner string) error {
 		var amount int64
 		var paid bool
 		err := tx.QueryRow(ctx, `select id::text,provider_id,issued_by::text,description,reference,amount,paid_at is not null
- from app.qpay_invoices where currency='MNT' and transfer is null and mode=$1 and (($3='' and callback_key::text=$2) or (student_id::text=$3 and id::text=$2)) for update`,
+ from app.qpay_invoices where retired_at is null and currency='MNT' and transfer is null and mode=$1 and (($3='' and callback_key::text=$2) or (student_id::text=$3 and id::text=$2)) for update`,
 			q.Mode, key, owner).Scan(&id, &providerID, &issuer, &description, &ref, &amount, &paid)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpx.ErrNotFound
@@ -264,7 +264,7 @@ func (m *Module) settle(r *http.Request, key, owner string) error {
 			}
 			description = "[" + strings.ToUpper(q.Mode) + "] " + description
 		}
-		deal, err := m.prepareProgress(ctx, tx, id, at)
+		deal, err := m.prepareProgress(ctx, tx, id, at, nil)
 		if err != nil {
 			return err
 		}
@@ -321,6 +321,19 @@ func (m *Module) bankReceipt(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	mode := m.d.Config.QPay.Mode
 	payment := "bank-" + in.Transaction
+	var snapshot feeSnapshot
+	if mode == "bank" {
+		var student string
+		err := m.d.DB.QueryRow(ctx, `select student_id::text from app.qpay_invoices where id::text=$1 and mode='bank' and retired_at is null and paid_at is null and journey is not null and ((currency='MNT' and $2) or (currency='KRW' and $3))`, id, a.keepsBooks("mn"), a.keepsBooks("kr")).Scan(&student)
+		if err == nil {
+			snapshot, err = m.bankSnapshot(ctx, student)
+			if err != nil {
+				return err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
 	conflict := httpx.NewError(409, "duplicate_deposit", "deposit already allocated")
 	err := m.inTx(ctx, func(tx pgx.Tx) error {
 		var description, ref, previous, currency, providerID string
@@ -328,8 +341,12 @@ func (m *Module) bankReceipt(w http.ResponseWriter, r *http.Request) error {
 		var amount int64
 		var created time.Time
 		var paid *time.Time
-		err := tx.QueryRow(ctx, `select currency,description,reference,amount,created_at,paid_at,coalesce(provider_payment,''),provider_id,transfer is null from app.qpay_invoices
- where mode=$1 and id::text=$2 for update`, mode, id).Scan(&currency, &description, &ref, &amount, &created, &paid, &previous, &providerID, &hasQR)
+		err := tx.QueryRow(ctx, `select currency,description,reference,amount,
+ coalesce((select orig.created_at from app.qpay_invoices orig
+ where i.journey is not null and orig.mode=i.mode and orig.student_id=i.student_id
+ and orig.reference=split_part(i.reference,'_',1) and orig.retired_at is not null),i.created_at),
+ paid_at,coalesce(provider_payment,''),provider_id,transfer is null from app.qpay_invoices i
+ where (retired_at is null or paid_at is not null) and mode=$1 and id::text=$2 for update`, mode, id).Scan(&currency, &description, &ref, &amount, &created, &paid, &previous, &providerID, &hasQR)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpx.ErrNotFound
 		}
@@ -370,7 +387,7 @@ func (m *Module) bankReceipt(w http.ResponseWriter, r *http.Request) error {
 		if mode != "live" && mode != "bank" {
 			description = "[" + strings.ToUpper(mode) + "] " + description
 		}
-		deal, err := m.prepareProgress(ctx, tx, id, at)
+		deal, err := m.prepareProgress(ctx, tx, id, at, snapshot)
 		if err != nil {
 			return err
 		}
@@ -435,7 +452,7 @@ func (m *Module) mockMethod(w http.ResponseWriter, r *http.Request) error {
 	err := m.inTx(r.Context(), func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `update app.qpay_invoices set transfer=case when $3 then $4::jsonb else null end,
  callback_key=case when (transfer is not null)=$3 then callback_key else gen_random_uuid() end
- where mode='mock' and student_id=$1 and id::text=$2 and currency='MNT' and journey is not null and paid_at is null`, student, id, in.Method == "bank", q.Transfer)
+ where retired_at is null and mode='mock' and student_id=$1 and id::text=$2 and currency='MNT' and journey is not null and paid_at is null`, student, id, in.Method == "bank", q.Transfer)
 		if err != nil {
 			return err
 		}

@@ -256,7 +256,7 @@ func (m *Module) changeRecord(ctx context.Context, portal *Portal, et int, id in
 				}
 				if et == 2 && (ref.CategoryID == 5 || ref.CategoryID == 7 || ref.CategoryID == 9) && (m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank") {
 					var unpaid bool
-					if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$3 and paid_at is null and journey->>'Entity'='2' and journey->>'Deal'=$1 and journey->>'Contact'=$2)`, strconv.FormatInt(id, 10), str(it["contactId"]), m.d.Config.QPay.Mode).Scan(&unpaid); err != nil {
+					if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where retired_at is null and mode=$3 and paid_at is null and journey->>'Entity'='2' and journey->>'Deal'=$1 and journey->>'Contact'=$2)`, strconv.FormatInt(id, 10), str(it["contactId"]), m.d.Config.QPay.Mode).Scan(&unpaid); err != nil {
 						return nil, err
 					}
 					if unpaid {

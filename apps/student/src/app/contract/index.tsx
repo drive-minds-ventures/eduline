@@ -206,7 +206,7 @@ export default function ContractScreen() {
       )}
 
       {signed && data.invoiceRef && <Button label="Төлбөр харах" onPress={() => router.push('/payments')} />}
-      {signed && data.payment && <PaymentCard payment={data.payment} onReport={() => reportPayment(classId, scope)} />}
+      {signed && !data.invoiceRef && data.payment && <PaymentCard payment={data.payment} onReport={() => reportPayment(classId, scope)} />}
       {signed && <SignedCopyButton url={data.signedDocumentUrl} />}
       <ContractBody contract={contract} onOpen={() => setOpened(true)} />
     </Screen>
