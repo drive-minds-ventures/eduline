@@ -3157,6 +3157,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/key-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's interviews, deadlines and flight, as the child sees them on /v1/key-dates (guardian, read-only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dates, soonest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dates: components["schemas"]["KeyDate"][];
+                        };
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/guardian/children/{studentID}/contract": {
         parameters: {
             query?: never;
@@ -3418,6 +3479,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             meetings: components["schemas"]["Meeting"][];
+                            /** @description There is a consultant with a calendar here to book. false before one is assigned, or when theirs is not in the dashboard */
+                            canBook: boolean;
                         };
                     };
                 };
@@ -9251,7 +9314,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at}: its contract signed in the app. Admissions fields the persona may not see are left out */
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at, and for a deal appContract {status: signed | pending_guardian, at, studentId, signerName, contractName}: its contract signed in the app (contractName only when the student typed another name than the contract prints). Admissions fields the persona may not see are left out */
         get: {
             parameters: {
                 query?: never;
@@ -21863,6 +21926,8 @@ export interface components {
             items: string[];
             movedAt: string | null;
             payment?: components["schemas"]["StepPayment"];
+            /** @description University from Korea, while applying: the school's two records side by side, the papers from Mongolia and the application. Left out when there is only one */
+            parts?: components["schemas"]["ApplicationPart"][];
         };
         /** @description How to pay a step whose action is pay. Left out for guardians, and where the fee has an invoice in the app */
         StepPayment: {
@@ -21892,6 +21957,22 @@ export interface components {
             key: string;
             title: string;
             text: string;
+        };
+        ApplicationPart: {
+            /**
+             * @description entityTypeId:id, also the document box group
+             * @example 1050:123
+             */
+            key: string;
+            /** @example Монголоос ирэх бичиг баримт */
+            title: string;
+            step: string;
+            /** @enum {string|null} */
+            waitingOn: "you" | "us" | "them" | null;
+            /** @enum {string|null} */
+            action: "documents" | "pay" | null;
+            /** @enum {string|null} */
+            outcome: "accepted" | "chosen" | "done" | "not_chosen" | "rejected" | "stopped" | null;
         };
         KeyDate: {
             /** @enum {string} */
@@ -22247,6 +22328,8 @@ export interface components {
             title: string;
             /** @description Empty for a Bitrix24 contract */
             sections: components["schemas"]["ContractSection"][];
+            /** @description The student's name as the contract prints it, to warn when they type another one; only on a contract to sign, and left out when it is not known */
+            partyName?: string;
             /** @description Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections */
             documentUrl?: string;
         };
@@ -22281,6 +22364,8 @@ export interface components {
             signedDocumentUrl?: string;
             /** @description Linked mock checkout reference */
             invoiceRef?: string;
+            /** @description True once Eduline has confirmed the payment (or closed the deal as БАТАЛГААЖСАН), which is when a signed contract takes effect. Left out until then */
+            confirmed?: boolean;
             payment?: components["schemas"]["ContractPayment"];
         };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
@@ -22612,6 +22697,8 @@ export interface components {
         ApplicationStatus: {
             /** @constant */
             linked: false;
+            /** @description The phone number is on another card: staff check first whether it is the same person, so there is no consultant yet */
+            checkingDetails?: boolean;
         } | {
             /** @constant */
             linked: true;
@@ -23704,6 +23791,8 @@ export interface components {
             hasDorm: boolean;
             /** @description shown in the app */
             published: boolean;
+            /** @description what staff haven't filled in for a language centre (openTerm, registration, tuition, hasDorm, dormFee, paymentNote); empty for other schools */
+            missing: string[];
         };
         /** @description A post as staff see it in the editor (every status). */
         AdminPost: {

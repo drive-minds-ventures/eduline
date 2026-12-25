@@ -16,6 +16,7 @@ import {
   useTrainingMe,
   useTrainingScheduleTypes,
 } from '@/features/training/api';
+import { formatDay } from '@/features/training/logic';
 import {
   AssessmentStatusCard,
   enrollmentStatusMeta,
@@ -546,7 +547,7 @@ export function TrainingCatalogView({
                           )}
                           {cl.startsOn && (
                             <Text variant="caption" color="textMuted">
-                              Эхлэх огноо: {cl.startsOn}
+                              Эхлэх огноо: {formatDay(cl.startsOn)}
                             </Text>
                           )}
                           {seatsLeft != null && (

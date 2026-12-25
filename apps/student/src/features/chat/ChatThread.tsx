@@ -16,11 +16,11 @@ import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } f
 
 import { goBack } from '@/features/navigation';
 import { ProgramSwitcher } from '@/features/ProgramSwitcher';
+import { formatDateTime } from '@/features/training/logic';
 
 import { KT_CHAT, getChatAttachmentURL, type ChatProgram } from './api';
 import { useChat } from './useChat';
 
-const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 // A full stop, comma or bracket after a link is the sentence's, not the link's.
 const urlPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -73,7 +73,7 @@ function ChatBubble({ message, mine, startsGroup, docs, forms, program }: { docs
     : action?.href === '/advisor-forms' || typeof action?.href === 'object' ? forms : undefined;
   const text = action?.text ?? message.body;
   const [linkError, setLinkError] = useState(false);
-  const time = dateTime.format(new Date(message.createdAt));
+  const time = formatDateTime(message.createdAt);
   const name = message.senderName?.trim() || (mine ? 'Та' : WORDS[program === KT_CHAT ? 'kt' : 'advisor'].who);
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
   return (

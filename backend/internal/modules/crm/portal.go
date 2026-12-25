@@ -65,7 +65,27 @@ func Snapshot() *Portal {
 	if err := json.Unmarshal(portalJSON, &p); err != nil {
 		panic(fmt.Sprintf("crm: data/portal.json: %v", err))
 	}
+	p.plainNames()
 	return &p
+}
+
+// plainLabels: fields whose name in Bitrix24 is an English word that doesn't say what to write.
+// "<entity type>/<code>": {Bitrix24's name, ours}.
+var plainLabels = map[string][2]string{
+	"1046/UF_CRM_11_1786349816": {"Comment", "Шуудангийн тухай тэмдэглэл"},
+	"1046/UF_CRM_11_1786435762": {"Сургуулийн урилга file", "Сургуулийн урилга (файл)"},
+	"1046/UF_CRM_11_1787555566": {"Visa-ийн илгээсэн материал", "Визийн илгээсэн материал"},
+}
+
+// plainNames puts our names on plainLabels' fields, unless the field was renamed in Bitrix24 since: then its new
+// name stays.
+func (p *Portal) plainNames() {
+	for key, name := range plainLabels {
+		et, code, _ := strings.Cut(key, "/")
+		if f := p.Fields[et][code]; f != nil && f.Label == name[0] {
+			f.Label = name[1]
+		}
+	}
 }
 
 // sharedSnapshot is the snapshot decoded once, for code that runs per record and only reads it. Never change it.

@@ -174,6 +174,7 @@ export type KeyDate = Schemas['KeyDate'];
 export type ApplicationTrack = Schemas['ApplicationTrack'];
 export type StepPayment = Schemas['StepPayment'];
 export type StudentNotice = Schemas['StudentNotice'];
+export type ApplicationPart = Schemas['ApplicationPart'];
 export type Application = Schemas['Application'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];

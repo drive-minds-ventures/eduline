@@ -1,13 +1,15 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { RotateCcw } from 'lucide-react-native';
+import { RotateCcw, TriangleAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { contractScopeKey, resolveContractScope, signContract, useContract } from '@/features/contract/contract';
+import { sameName } from '@/features/contract/name';
 import { SignaturePad, type Signature } from '@/features/contract/SignaturePad';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
-import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
+import { palette } from '@/theme';
+import { Button, InfoBanner, Screen, ScreenHeader, Text, TextField } from '@/ui';
 
 /**
  * Гарын үсэг — the student types their full name and draws a signature, then POST /v1/contract/sign with the
@@ -27,6 +29,9 @@ export default function ContractSignScreen() {
 
   const back = () => goBack('/contract');
   const nameOk = name.trim().length >= 3;
+  // Only a warning: the contract may be the one with the wrong name. Staff see the difference too.
+  const partyName = contract?.partyName;
+  const otherName = nameOk && !!partyName && !sameName(name, partyName);
 
   const submit = async () => {
     if (!contract || !signature || !nameOk) return;
@@ -68,6 +73,15 @@ export default function ContractSignScreen() {
           autoCapitalize="words"
           hint="Бичиг баримт дээрх шигээ бүтэн бичнэ үү."
         />
+        {otherName && (
+          <InfoBanner
+            icon={TriangleAlert}
+            kicker="Нэр зөрж байна"
+            body={`Гэрээнд «${partyName}» гэж бичигдсэн байна. Гэрээн дээрх нэр буруу бол гарын үсэг зурахаасаа өмнө зөвлөхдөө хэлнэ үү.`}
+            tint={palette.amberSoft}
+            fg={palette.amberText}
+          />
+        )}
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text variant="label">Гарын үсэг</Text>

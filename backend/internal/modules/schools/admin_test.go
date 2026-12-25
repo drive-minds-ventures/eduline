@@ -2,6 +2,7 @@ package schools_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -150,5 +151,43 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 	}
 	if rec := env.Do(t, "GET", "/admin/v1/schools/"+s.ID, vt, nil); rec.Code != 200 {
 		t.Fatalf("viewer read: %d", rec.Code)
+	}
+}
+
+// The list says what a language centre still lacks, so staff know which ones say "ask your consultant" in the app.
+func TestAdminListMissingLanguageDetails(t *testing.T) {
+	env := testutil.Open(t)
+	editor, _ := env.SeedStaff(t, auth.RoleEditor)
+	tok := env.Token(t, editor)
+	tag := uuid.NewString()[:8]
+	t.Cleanup(func() { env.Exec(t, `delete from app.schools where slug like $1`, "%-"+tag) })
+	add := func(name, kind string, dorm bool, details string) {
+		t.Helper()
+		env.Exec(t, `insert into app.schools (slug, name, city, kind, has_dorm, details) values ($1, $2, 'Seoul', $3, $4, $5)`,
+			name+"-"+tag, name+" "+tag, kind, dorm, details)
+	}
+	add("empty", "language_school", false, `{}`)
+	add("dorm", "language_school", true, `{"openTerm": "Хавар", "fees": {"registration": "1", "tuition": "2"}, "paymentNote": "x"}`)
+	add("full", "language_school", false, `{"openTerm": "Хавар", "fees": {"registration": "1", "tuition": "2"}, "paymentNote": "x", "noDorm": true}`)
+	add("uni", "university", false, `{}`)
+
+	rec := env.Do(t, "GET", "/admin/v1/schools?q="+tag, tok, nil)
+	var out struct {
+		Items []struct {
+			Name    string   `json:"name"`
+			Missing []string `json:"missing"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Items) != 4 {
+		t.Fatalf("%d %s (%v)", rec.Code, rec.Body.String(), err)
+	}
+	want := map[string]string{
+		"empty": "openTerm registration tuition hasDorm paymentNote", "dorm": "dormFee", "full": "", "uni": "",
+	}
+	for _, s := range out.Items {
+		name := strings.TrimSuffix(s.Name, " "+tag)
+		if got := strings.Join(s.Missing, " "); s.Missing == nil || got != want[name] {
+			t.Errorf("%s: missing %q, want %q", name, got, want[name])
+		}
 	}
 }

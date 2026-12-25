@@ -254,6 +254,10 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .callout-title { font-weight: 620; }
 .callout-text { color: inherit; opacity: .92; }
 .callout-action { flex-shrink: 0; align-self: center; }
+.signed-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.signed-name { display: flex; align-items: flex-start; gap: 6px; flex-basis: 100%; margin: 6px 0 0; }
+.signed-name > svg { flex-shrink: 0; margin-top: 3px; }
+.signed-line .signed-name { margin: 0; color: var(--warning); }
 .callout-info, .callout-brand { background: var(--brand-50); border-color: var(--brand-100); color: var(--brand-ink); }
 .callout-warning { background: var(--warning-50); border-color: var(--warning-200); color: #7a3306; }
 .callout-danger { background: var(--danger-50); border-color: var(--danger-200); color: #8a1622; }
@@ -2147,6 +2151,7 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
 .xrow-why { margin: 0; font-size: 13.5px; }
 .xtag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 7px; background: var(--surface-3); color: var(--text-2); font-size: 11.5px; font-weight: 600; }
 .xtag-ok { background: var(--success-50); color: var(--success); }
+.xrow-missing { flex-basis: 100%; color: var(--warning); font-size: 12px; }
 .xtag-warn { background: var(--warning-50); color: var(--warning); }
 .xkv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; font-size: 13.5px; }
 .xkv dt { color: var(--text-3); }

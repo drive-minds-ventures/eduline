@@ -107,6 +107,7 @@ export interface AppSchool {
   hasScholarship: boolean;
   hasDorm: boolean;
   published?: boolean;
+  missing?: string[];
 }
 
 export type AppConversation = StaffChatConversation;

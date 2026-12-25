@@ -28,14 +28,19 @@ function soon(d: KeyDate) {
 export function KeyDatesCard({ user }: { user: User }) {
   const { data, reload } = useGet<{ dates: KeyDate[] }>('/v1/key-dates');
   useReloadOnFocus(reload);
-  if (!user.account || !data?.dates.length) return null;
+  return <KeyDatesList dates={user.account ? (data?.dates ?? []) : []} />;
+}
+
+/** The card itself; parents see their child's (features/guardian). Hidden when there are no dates. */
+export function KeyDatesList({ dates }: { dates: KeyDate[] }) {
+  if (!dates.length) return null;
   return (
     <Card padding={14}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 }}>
         <IconTile icon={CalendarDays} size={44} radius={12} iconSize={20} />
         <Text variant="bodyLgStrong" color="primary">Чухал огноо</Text>
       </View>
-      {data.dates.slice(0, SHOWN).map((d) => {
+      {dates.slice(0, SHOWN).map((d) => {
         const urgent = d.days < 0 || (d.deadline && d.days <= 1);
         return (
           <View key={`${d.label}${d.date}${d.school}`} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8 }}>

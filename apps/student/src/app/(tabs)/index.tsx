@@ -2,6 +2,7 @@ import { useCallback, useReducer } from 'react';
 
 import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { PaymentCard } from '@/features/PaymentCard';
+import { CheckingDetailsCard } from '@/features/application/CheckingDetailsCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { EndedCards, NoticeCards, YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
@@ -53,6 +54,7 @@ export default function HomeScreen() {
       {!isAcademy && <YourTurnCard tracks={after.tracks} />}
       {!isAcademy && <NoticeCards notices={after.notices} />}
       {!isAcademy && <EndedCards tracks={after.tracks} />}
+      {!isAcademy && <CheckingDetailsCard user={user} />}
       <KeyDatesCard user={user} />
       {!isAcademy && <MeetingCard user={user} />}
       {isAcademy && training.error && !training.data ? (
@@ -65,8 +67,8 @@ export default function HomeScreen() {
       ) : (
         <JourneyCard user={user} trainingMe={training.data} loading={trainingPending} tracks={after.tracks} />
       )}
-      <HomeQuickActions user={user} />
-      <GroupSections user={user} trainingMe={training.data} />
+      <HomeQuickActions user={user} tracks={after.tracks} />
+      <GroupSections user={user} trainingMe={training.data} tracks={after.tracks} />
     </Screen>
   );
 }
