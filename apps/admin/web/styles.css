@@ -121,7 +121,7 @@ textarea { resize: vertical; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .segmented { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-3); border-radius: 9px; }
-.row-actions > .segmented { flex-wrap: wrap; max-width: 100%; } /* five periods in English are wider than a phone */
+.row-actions > .segmented, .record-body > .segmented { flex-wrap: wrap; max-width: 100%; } /* a phone is narrower than all the choices in one row */
 .segmented button { white-space: nowrap; font: inherit; font-weight: 560; border: 0; background: transparent; color: var(--text-2); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 .segmented button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .segmented-sm button { padding: 4px 10px; font-size: 13px; }
