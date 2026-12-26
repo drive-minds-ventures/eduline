@@ -360,7 +360,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 @keyframes fade { from { opacity: 0; } }
 @keyframes slide { from { transform: translateX(24px); opacity: .6; } }
 @keyframes rise { from { transform: translateY(8px) scale(.98); opacity: 0; } }
-.modal { display: flex; flex-direction: column; max-height: calc(100vh - 48px); width: 100%; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg); animation: rise .18s var(--ease); }
+.modal { display: flex; flex-direction: column; max-height: calc(100vh - 48px); width: 100%; min-width: 0; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg); animation: rise .18s var(--ease); }
 .modal-sm { max-width: 440px; } .modal-md { max-width: 560px; } .modal-lg { max-width: 860px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
 .modal-head h2 { font-size: 17px; }
@@ -3206,6 +3206,7 @@ button.swap-row { cursor: pointer; }
 .si-round details[open] > .form-grid { margin-top: 10px; }
 .si-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .si-imports { list-style: none; margin: 0; padding: 0; }
+.si-imports .check { flex-wrap: wrap; }
 .si-imports > li { padding: 10px 0; border-top: 1px solid var(--border); }
 .si-imports ul { margin: 6px 0 0; padding-left: 44px; }
 .si-one { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
