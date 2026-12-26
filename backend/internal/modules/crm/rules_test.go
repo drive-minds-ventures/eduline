@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -209,5 +210,13 @@ func TestEntryRulesMatchTypeScript(t *testing.T) {
 		if !reflect.DeepEqual(g, *w) {
 			t.Errorf("entryRule(%d, %s, %q):\n got %+v\nwant %+v", et, to, f, g, *w)
 		}
+	}
+}
+
+// A team the table hides everything from still says so: left out, the dashboard would fall back to the defaults.
+func TestPersonaSaysNoSensitiveGroups(t *testing.T) {
+	raw, err := json.Marshal(Persona{Sensitive: []string{}})
+	if err != nil || !strings.Contains(string(raw), `"sensitive":[]`) {
+		t.Fatalf("%s %v", raw, err)
 	}
 }
