@@ -3370,3 +3370,7 @@ button.swap-row { cursor: pointer; }
 /* Settings has more sections than fit on a line: they go on to a second one instead of out of sight */
 @media (min-width: 981px) { .tabs.tabs-nav { flex-wrap: wrap; overflow: visible; } }
 .rule-others > summary { padding: 10px 16px; color: var(--text-2); font-size: 13.5px; cursor: pointer; }
+
+/* The chat bubble in the bottom right corner */
+.chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 99px; background: var(--brand-600); color: #fff; box-shadow: 0 6px 20px rgba(var(--ink-rgb), .25); }
+.chat-fab .nav-count { position: absolute; top: -4px; right: -4px; }
