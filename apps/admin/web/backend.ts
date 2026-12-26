@@ -23,6 +23,7 @@ const APP_ADMIN: [RegExp, string][] = [
   [/^\/api\/finance\//, '/admin/v1/finance/'], // Санхүү: payroll, bonuses, budget requests, reports
   [/^\/api\/timeclock\//, '/admin/v1/timeclock/'], // Цаг бүртгэл: clock in and out
   [/^\/api\/(settings|change-requests)(\/|\?|$)/, '/admin/v1/$1$2'], // Тохиргоо → Дүрэм, Зөвшөөрөл
+  [/^\/api\/social\//, '/admin/v1/social/'], // Facebook and Instagram chats
   [/^\/api\/files(\/|\?|$)/, '/admin/v1/files$1'], // Internal file system (Cloud.mn S3 + Postgres)
   [/^\/api\//, '/admin/v1/crm/'],
 ];

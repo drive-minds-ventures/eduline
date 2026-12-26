@@ -123,6 +123,10 @@ type newStudentIn struct {
 	Separate     bool   `json:"separate"`  // not one of the matches: someone else with the same phone
 
 	deal map[string]any // more of the new deal's fields (the customer centre's first contact, customers.go)
+	// From a chat on a page (customers_social.go): the phone may not be known yet; known = ContactID is their card for
+	// sure, without a phone to find it by; made runs with the deal's own transaction.
+	noPhone, known bool
+	made           func(tx pgx.Tx, contactID, dealID int64) error
 }
 
 // studentMatch is a person who already has the phone or e-mail.
@@ -181,7 +185,10 @@ func (m *Module) addPerson(ctx context.Context, in newStudentIn, programmes []ne
 	if first == "" || len([]rune(first)) > newStudentName || len([]rune(last)) > newStudentName {
 		return 0, nil, errNewStudentName
 	}
-	phone, msg := normalizePhone(in.PhoneCountry, in.Phone)
+	phone, msg := formPhone{}, ""
+	if !in.noPhone {
+		phone, msg = normalizePhone(in.PhoneCountry, in.Phone)
+	}
 	if msg != "" {
 		return 0, nil, httpx.NewError(http.StatusBadRequest, "bad_phone", msg)
 	}
@@ -217,7 +224,7 @@ func (m *Module) addPerson(ctx context.Context, in newStudentIn, programmes []ne
 		}
 		switch {
 		case in.ContactID != 0:
-			if !slices.Contains(ids, in.ContactID) {
+			if !in.known && !slices.Contains(ids, in.ContactID) {
 				return errNewStudentMatch
 			}
 			open, err := m.formOpenDeal(ctx, m.portalNow(ctx, false).Portal, in.ContactID, in.CategoryID)
@@ -247,8 +254,10 @@ func (m *Module) makeStudent(ctx context.Context, in newStudentIn, first, last s
 	who := Unsent{Via: "webhook", Action: action, AccountID: actualFrom(ctx).AccountID}
 	contactID := in.ContactID
 	if contactID == 0 {
-		fields := map[string]any{"NAME": first, "ASSIGNED_BY_ID": in.AssignedByID, "SOURCE_DESCRIPTION": "Eduline dashboard",
-			"PHONE": []any{map[string]any{"VALUE": phone.E164, "VALUE_TYPE": "MOBILE"}}}
+		fields := map[string]any{"NAME": first, "ASSIGNED_BY_ID": in.AssignedByID, "SOURCE_DESCRIPTION": "Eduline dashboard"}
+		if phone.E164 != "" {
+			fields["PHONE"] = []any{map[string]any{"VALUE": phone.E164, "VALUE_TYPE": "MOBILE"}}
+		}
 		find := map[string]any{"NAME": first}
 		if last != "" {
 			fields["LAST_NAME"], find["LAST_NAME"] = last, last
@@ -275,12 +284,19 @@ func (m *Module) makeStudent(ctx context.Context, in newStudentIn, first, last s
 	c := who
 	c.ContactID, c.Log = contactID, LogData{Title: title, Via: who.Via}
 	id, err := m.copy.Create(ctx, 2, fields, map[string]any{"categoryId": in.CategoryID, "contactId": contactID, "title": title}, c,
-		func(tx pgx.Tx, id int64) error { return m.logTx(ctx, tx, action, 2, id, c.Log) })
+		func(tx pgx.Tx, id int64) error {
+			if in.made != nil {
+				if err := in.made(tx, contactID, id); err != nil {
+					return err
+				}
+			}
+			return m.logTx(ctx, tx, action, 2, id, c.Log)
+		})
 	if err != nil {
 		return 0, err
 	}
 	comment := ""
-	if in.ContactID != 0 {
+	if in.ContactID != 0 && (phone.E164 != "" || email != "") {
 		if err := m.addContactWays(ctx, who, contactID, title, phone, email); err != nil {
 			logWarn(ctx, "crm: new student: phone or e-mail not added to the contact", err)
 			comment = "Бүртгэхэд оруулсан утас/и-мэйлийг харилцагч дээр нэмж чадсангүй, гараар нэмнэ үү: " + strings.TrimSpace(phone.E164+" "+email)

@@ -10,6 +10,7 @@ package crm
 //   POST /admin/v1/crm/customers/{id}/take | release | side
 //   PUT  /admin/v1/crm/customers/{id}/answers     the first contact's answers, kept while talking
 //   POST /admin/v1/crm/customers/{id}/finish      wants a consultation: to a team and consultant; or only a question
+//   POST /admin/v1/crm/customers/{id}/link        a page's chat is of someone who is already a student (customers_social.go)
 //
 // The chats and calls are deals of Bitrix24's CUSTOMER CENTER pipeline, read live (our copy leaves them out). What
 // Bitrix24 has no field for (who picked someone up, the answers) is in app.customer_intakes. A chat becoming old
@@ -191,6 +192,7 @@ func (m *Module) customerRoutes(r chi.Router, write func(http.Handler) http.Hand
 		r.With(write).Post("/{id}/side", httpx.H(m.oneAtATime(m.moveCustomerSide)))
 		r.With(write).Put("/{id}/answers", httpx.H(m.oneAtATime(m.saveCustomerAnswers)))
 		r.With(write).Post("/{id}/finish", httpx.H(m.oneAtATime(m.finishCustomer)))
+		r.With(write).Post("/{id}/link", httpx.H(m.oneAtATime(m.linkCustomer)))
 	})
 }
 
@@ -204,7 +206,7 @@ type customerAnswers struct {
 }
 
 type customer struct {
-	ID            int64           `json:"id"` // the CUSTOMER CENTER deal
+	ID            int64           `json:"id"` // the CUSTOMER CENTER deal; below zero, a page's chat (customers_social.go)
 	Name          string          `json:"name"`
 	Phone         string          `json:"phone"`
 	Kind          string          `json:"kind"` // call | chat
@@ -219,6 +221,8 @@ type customer struct {
 	Mine          bool            `json:"mine"`
 	TakenAt       *time.Time      `json:"takenAt"`
 	Answers       customerAnswers `json:"answers"`
+	Social        *customerThread `json:"social"` // from a connected Facebook page or Instagram; null = from Bitrix24
+	Twin          bool            `json:"twin"`   // the same name is in the list from both
 
 	contactID int64
 	side      string
@@ -317,6 +321,21 @@ func itemTime(it item, keys ...string) time.Time {
 // customersNow is everyone open on a side; old says whose chat has been quiet for too long.
 func (m *Module) customersNow(ctx context.Context, side string, now time.Time) (fresh, old []*customer, res openCustomers, err error) {
 	res, err = m.openCustomerDeals(ctx)
+	people := []*customer{}
+	if worksSocial(personaFrom(ctx), side) {
+		direct, socialErr := m.socialCustomers(ctx, "")
+		if socialErr != nil {
+			return nil, nil, res, socialErr
+		}
+		if people = append(people, direct...); len(people) > 0 && err != nil { // Bitrix24 is down: the pages' people can still be answered
+			logWarn(ctx, "crm: customer centre: only the pages' chats are shown", err)
+			err, res.partial = nil, true
+		}
+	}
+	if err != nil {
+		return nil, nil, res, err
+	}
+	twin, err := m.bitrixTwins(ctx)
 	if err != nil {
 		return nil, nil, res, err
 	}
@@ -351,9 +370,15 @@ func (m *Module) customersNow(ctx context.Context, side string, now time.Time) (
 			continue
 		}
 		seen[c.ID] = true
-		if k, ok := known[c.ID]; ok {
+		k, ok := known[c.ID]
+		if ok {
 			c.merge(k, me)
+		} else if twin(str(it["sourceId"]), itemTime(it, "createdTime")) {
+			continue // their chat is here from the page itself
 		}
+		people = append(people, c)
+	}
+	for _, c := range people {
 		if c.side != side || c.hidden {
 			continue
 		}
@@ -369,7 +394,7 @@ func (m *Module) customersNow(ctx context.Context, side string, now time.Time) (
 			fresh = append(fresh, c)
 		}
 	}
-	return fresh, old, res, nil
+	return fresh, old, res, m.nameSocial(ctx, append(slices.Clone(fresh), old...))
 }
 
 func customerOf(it item, sources []ccSource) *customer {
@@ -417,7 +442,9 @@ func (c *customer) merge(k intakeRow, me string) {
 func (m *Module) nameCustomers(ctx context.Context, list []*customer) error {
 	rows := make([]*Row, len(list))
 	for i, c := range list {
-		rows[i] = &Row{ContactID: nullable(c.contactID)}
+		if rows[i] = (&Row{}); c.Social == nil {
+			rows[i].ContactID = nullable(c.contactID)
+		}
 	}
 	if err := m.attachContacts(ctx, rows, nil); err != nil {
 		return bitrixUnavailable(err)
@@ -448,6 +475,7 @@ func (m *Module) customers(w http.ResponseWriter, r *http.Request) error {
 	if err := m.nameCustomers(ctx, fresh); err != nil {
 		return err
 	}
+	markTwins(fresh)
 	slices.SortStableFunc(fresh, func(a, b *customer) int { return a.Since.Compare(b.Since) })
 	if fresh == nil {
 		fresh = []*customer{}
@@ -619,6 +647,9 @@ func (m *Module) customerDeal(r *http.Request) (item, *customer, error) {
 	if err != nil || id == 0 {
 		return nil, nil, httpx.BadRequest("id must be a number")
 	}
+	if id < 0 {
+		return m.socialCustomer(ctx, p, id)
+	}
 	it, ref, err := m.ownItem(ctx, 2, id)
 	if err != nil {
 		return nil, nil, err
@@ -659,6 +690,13 @@ func saveIntake(ctx context.Context, tx pgx.Tx, c *customer) error {
 	return err
 }
 
+func (c *customer) target() string {
+	if c.Social != nil {
+		return fmt.Sprintf("social:%d", c.Social.ID)
+	}
+	return fmt.Sprintf("crm:2:%d", c.ID)
+}
+
 func (m *Module) customerTx(ctx context.Context, c *customer, action string, data map[string]any, change func(tx pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		if err := saveIntake(ctx, tx, c); err != nil {
@@ -667,7 +705,7 @@ func (m *Module) customerTx(ctx context.Context, c *customer, action string, dat
 		if err := change(tx); err != nil {
 			return err
 		}
-		return audit.Log(ctx, tx, actualFrom(ctx).AccountID, "customer."+action, fmt.Sprintf("crm:2:%d", c.ID), data)
+		return audit.Log(ctx, tx, actualFrom(ctx).AccountID, "customer."+action, c.target(), data)
 	})
 }
 
@@ -837,11 +875,14 @@ func (m *Module) checkEnd(ctx context.Context, side string, in *customerEnd) (cc
 
 // POST …/finish
 func (m *Module) finishCustomer(w http.ResponseWriter, r *http.Request) error {
-	var in customerEnd
-	if err := httpx.Decode(r, &in); err != nil {
+	var body struct {
+		customerEnd
+		customerPerson // a page's chat: Bitrix24 knows who the others are
+	}
+	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
-	ctx := r.Context()
+	in, ctx := body.customerEnd, r.Context()
 	it, c, err := m.myCustomer(r)
 	if err != nil {
 		return err
@@ -849,6 +890,9 @@ func (m *Module) finishCustomer(w http.ResponseWriter, r *http.Request) error {
 	reason, err := m.checkEnd(ctx, c.side, &in)
 	if err != nil {
 		return err
+	}
+	if c.Social != nil {
+		return m.finishSocial(w, r, c, in, body.customerPerson)
 	}
 	portal := m.portalNow(ctx, false).Portal
 	fields := map[string]any{}
@@ -893,7 +937,7 @@ func (m *Module) finishCustomer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	m.Bump(2)
-	return httpx.OK(w, map[string]any{"ok": true, "via": res.Via})
+	return httpx.OK(w, map[string]any{"ok": true, "via": res.Via, "matches": []studentMatch{}})
 }
 
 // trainingFromCustomer makes the Сургалт deal: Bitrix24 has no stage that hands a customer to that team. A second try

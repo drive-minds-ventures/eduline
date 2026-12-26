@@ -17,7 +17,7 @@ export interface Me {
   customerSides: ('mn' | 'kr')[];
   /** Per workspace: the pages of the setting access.pages on its menu (backend crm/team_pages.go) */
   menu?: Record<string, string[]>;
-  config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean };
+  config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean; social: boolean };
 }
 
 export interface Row {

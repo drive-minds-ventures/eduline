@@ -98,6 +98,13 @@ type Config struct {
 	// sign-in goes. Off by default: the mail must really be sent (MAIL_DRIVER=resend) for anyone to get in.
 	StaffEmailCodes bool
 
+	// Facebook Messenger and Instagram Direct (modules/social). Off while META_APP_SECRET and META_VERIFY_TOKEN are empty;
+	// with BITRIX_DEMO the module runs against a made-up Meta instead, whatever is set here.
+	MetaAppID       string // only to see when a page's key ends
+	MetaAppSecret   string // checks that a webhook call really is from Meta
+	MetaVerifyToken string // our own word, typed in Meta's webhook form
+	MetaGraphURL    string // Meta's API with its version; tests point it at a fake
+
 	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
 	StorageConfig
 
@@ -159,6 +166,10 @@ func Load() (Config, error) {
 		CRMTokenKey:         os.Getenv("CRM_TOKEN_KEY"),
 		PublicURL:           strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
 		AdminPath:           get("ADMIN_PATH", "/admin"),
+		MetaAppID:           os.Getenv("META_APP_ID"),
+		MetaAppSecret:       os.Getenv("META_APP_SECRET"),
+		MetaVerifyToken:     os.Getenv("META_VERIFY_TOKEN"),
+		MetaGraphURL:        "https://graph.facebook.com/" + get("META_GRAPH_VERSION", "v26.0"),
 		AdminWebDir:         os.Getenv("ADMIN_WEB_DIR"),
 		StorageConfig:       LoadStorage(),
 		PushDriver:          get("PUSH_DRIVER", "log"),
@@ -265,6 +276,15 @@ func Load() (Config, error) {
 	if (c.AppMinIOS != "" && c.AppStoreURLIOS == "") || (c.AppMinAndroid != "" && c.AppStoreURLAndroid == "") {
 		return c, fmt.Errorf("APP_MIN_VERSION_IOS / _ANDROID need APP_STORE_URL_IOS / _ANDROID: the app's update button opens it")
 	}
+	if (c.MetaAppSecret == "") != (c.MetaVerifyToken == "") {
+		return c, fmt.Errorf("META_APP_SECRET and META_VERIFY_TOKEN go together: set both or neither")
+	}
+	if c.MetaAppSecret != "" && c.CRMTokenKey == "" {
+		return c, fmt.Errorf("META_APP_SECRET needs CRM_TOKEN_KEY: the pages' keys are kept sealed with it")
+	}
+	if !graphVersionRe.MatchString(c.MetaGraphURL) {
+		return c, fmt.Errorf("META_GRAPH_VERSION must look like v26.0")
+	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
@@ -279,7 +299,17 @@ const devTokenKey = "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1zZWFsLWtleSE" //nolint:gosec
 
 var appVersionRe = regexp.MustCompile(`^\d{1,4}(\.\d{1,4}){0,3}$`)
 
+var graphVersionRe = regexp.MustCompile(`/v\d{1,3}\.\d$`)
+
 func (c Config) IsProd() bool { return c.Env == "prod" }
+
+// SocialDemo: Facebook and Instagram are made up, like the Bitrix24 demo (never in prod).
+func (c Config) SocialDemo() bool { return c.BitrixDemo && !c.IsProd() }
+
+// SocialOn: pages can be connected and chats come in.
+func (c Config) SocialOn() bool {
+	return c.CRMTokenKey != "" && (c.SocialDemo() || (c.MetaAppSecret != "" && c.MetaVerifyToken != ""))
+}
 
 func get(k, def string) string {
 	if v := os.Getenv(k); v != "" {

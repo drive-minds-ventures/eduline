@@ -469,6 +469,15 @@ on unpaid and `/admin/v1/crm/agency-prices` the agency packages. Refusals: `disc
 row, and wins over the teams' table (`access.pages`); empty = by that table. Complaints and thanks: `/admin/v1/crm/feedback` (`crm/feedback.go`). Dates a team shares:
 `/admin/v1/calendar/team-dates` (`calendar/teamdates.go`).
 
+**Facebook and Instagram chats** (`/admin/v1/social`, `backend/internal/modules/social`; off without the `META_*` settings,
+`me.config.social` says so). `GET /threads` (the person's own students' chats, or `?contact=` a card's), `GET /threads/{id}`,
+`POST /threads/{id}/messages` (words, or one multipart file; `clientMessageId` sends once; read `status` and `problem`),
+`GET /threads/{id}/files/{fileID}`, `DELETE /threads/{id}` (admins), `/pages…` (admins), `POST /demo` (demo portal only).
+In the customers list such a person has `social` and an id below zero (minus the thread's), and the routes above take that
+id; `finish` also takes the name and phone and may answer `ok: false` with `matches`; `POST /{id}/link` gives the chat to
+the consultant the person already has. Who may read is `SocialAccess` in `crm/customers_social.go`. Messages come in at the
+public `/webhooks/meta`, checked by Meta's signature.
+
 **Downloads.** Only managers and admins, and accountants for finance reports. A screen that makes a file or copies rows
 uses `useExport()` (`web/exports.ts`): it asks `POST /admin/v1/crm/exports` first, which refuses or records. A file the
 server makes calls `crm.LogExport`.

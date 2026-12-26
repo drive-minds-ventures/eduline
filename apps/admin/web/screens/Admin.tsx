@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Link, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck, FileClock } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap, Milestone, SlidersHorizontal, ClipboardCheck, FileClock, MessageCircle } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { shortDate, usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -27,6 +27,8 @@ import { useOrgSettings } from '../rules';
 import { useExports } from '../exports';
 import { ApprovalsScreen } from './Approvals';
 import { OldDocumentsScreen } from './OldDocuments';
+import { SocialPagesScreen } from './SocialPages';
+import { useSocialText } from '../socialText';
 import { useMessageText } from '../messageText';
 import { useChangeRequests } from '../rules';
 import { useRulesText } from '../rulesText';
@@ -74,6 +76,7 @@ export function AdminScreen({ me }: { me: Me }) {
   const tr = useTrainingT();
   const rules = useRulesText();
   const old = useMessageText().old;
+  const social = useSocialText().s;
   const toDecide = (useChangeRequests().data || []).filter((r) => r.canDecide).length;
   return (
     <div className="page">
@@ -84,6 +87,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/settings/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
         <NavLink to="/settings/rules"><SlidersHorizontal size={15} /> {rules.nav}</NavLink>
         <NavLink to="/settings/approvals"><ClipboardCheck size={15} /> {rules.approvals}{toDecide > 0 && <> <Badge tone="warning">{toDecide}</Badge></>}</NavLink>
+        {me.config.social && <NavLink to="/settings/social"><MessageCircle size={15} /> {social.nav}</NavLink>}
         <NavLink to="/settings/prices"><Tag size={15} /> {prices.nav}</NavLink>
         <NavLink to="/settings/training"><GraduationCap size={15} /> {tr.nav}</NavLink>
         <NavLink to="/settings/stages"><Milestone size={15} /> {stages.nav}{badStages > 0 && <> <Badge tone="warning" title={stages.problems(badStages)}>{badStages}</Badge></>}</NavLink>
@@ -100,6 +104,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="staff" element={<Staff />} />
         <Route path="rules" element={<RulesScreen />} />
         <Route path="approvals" element={<ApprovalsScreen decides />} />
+        {me.config.social && <Route path="social" element={<SocialPagesScreen />} />}
         <Route path="prices" element={<PricesScreen />} />
         <Route path="training" element={<AdminTrainingSettings me={me} />} />
         <Route path="stages" element={<StageMapsScreen />} />

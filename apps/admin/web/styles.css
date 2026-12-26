@@ -3668,3 +3668,50 @@ button.swap-row { cursor: pointer; }
   .sp-dock { justify-items: start; }
   .sp-dock > * { max-width: calc(100% - 70px); }
 }
+
+/* Facebook and Instagram chats (components/social, screens/SocialPages.tsx) */
+.social-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.modal-xl .modal-body > .social-window { flex: 1; min-width: 0; overflow: auto; align-content: start; padding: 0 20px 20px; }
+.social-panel > section { min-width: 0; }
+.social-panel > section:first-child { position: sticky; top: 0; }
+.social-panel > section + section { padding-left: 24px; border-left: 1px solid var(--border); }
+.social-tabs { display: none; }
+.social-thread .app-msgs { min-height: 220px; max-height: min(52vh, 520px); }
+.social-older { align-self: center; }
+.social-gone { background: none; border: 1px dashed var(--border-strong); color: var(--text-2); font-size: 13.5px; }
+.app-msg.us .social-gone { background: none; color: var(--text-2); }
+.social-image img { display: block; max-width: 220px; max-height: 220px; border-radius: 12px; border: 1px solid var(--border); }
+.app-meta.social-bad { color: var(--danger); font-weight: 600; }
+.social-until { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.social-until.soon { color: var(--danger); font-weight: 600; }
+.social-extras { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.social-extras form { display: flex; gap: 6px; flex: 1 1 200px; }
+.social-extras input { min-width: 0; flex: 1; }
+.social-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-last.new { font-weight: 620; }
+.social-who { padding-top: 14px; border-top: 1px solid var(--border); }
+.social-use { justify-self: start; }
+.social-card { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.social-lines { list-style: none; margin: 0; padding: 0; }
+.social-lines button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 12px 20px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.social-lines li:first-child button { border-top: 0; }
+.social-lines button:hover { background: var(--hover); }
+.social-lines .cc-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.social-top .page-sub { margin: 0; }
+.social-page { padding: 4px 0; grid-template-columns: minmax(0, 1fr); }
+.social-page .form-row { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.social-page .segmented { max-width: 100%; flex-wrap: wrap; }
+.social-sources { margin: 0; padding: 0; border: 0; min-width: 0; }
+.social-sources label, .social-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.social-hook { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.social-hook code { overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .social-tabs { display: block; }
+  .social-panel { grid-template-columns: minmax(0, 1fr); }
+  .social-panel > section + section { padding-left: 0; border-left: 0; }
+  .social-panel.show-chat > section:last-child, .social-panel.show-form > section:first-child { display: none; }
+  .social-thread .app-msgs { max-height: 44vh; }
+  .social-send { display: none; }
+}
+.social-page .form-row > .segmented, #social-connect .segmented { justify-self: start; }
