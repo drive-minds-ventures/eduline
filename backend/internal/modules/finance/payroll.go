@@ -816,7 +816,7 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 			if note.Part < 0 || note.Part > len(parts) {
 				return httpx.BadRequest("there is no such pay day in this payroll")
 			}
-			if note.Part > 0 && len(parts[note.Part-1].Unpaid) == 0 {
+			if note.Part > 0 && len(parts[note.Part-1].Unpaid) == 0 && len(parts[note.Part-1].Totals) > 0 { // no totals: nothing to pay out, only to finish
 				return conflict("part_paid", "This pay day is already recorded as paid.")
 			}
 			pay := func(due []ToPay, part *int, what string) error {

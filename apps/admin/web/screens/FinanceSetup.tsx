@@ -589,7 +589,7 @@ function AddLedger({ me, onClose }: { me: FinMe; onClose: () => void }) {
   const f = useFin();
   const s = useSave();
   const branches = me.access.admin ? (['mn', 'kr'] as Branch[]) : me.access.accountant;
-  const [x, setX] = useState({ direction: 'expense' as 'income' | 'expense', branch: branches[0], onDate: new Date().toISOString().slice(0, 10), category: me.expenseCategories[0], amount: '', currency: branchCurrency(branches[0]) as string, description: '' });
+  const [x, setX] = useState({ direction: 'expense' as 'income' | 'expense', branch: branches[0], onDate: branchToday(branches[0]), category: me.expenseCategories[0], amount: '', currency: branchCurrency(branches[0]) as string, description: '' });
   const cats = x.direction === 'income' ? me.incomeCategories : me.expenseCategories;
   return (
     <Modal title={f.lAdd} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>

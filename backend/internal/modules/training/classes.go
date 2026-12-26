@@ -404,6 +404,11 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
+	if before.StartsOn != nil && cur.StartsOn != nil && *before.StartsOn != *cur.StartsOn {
+		if err := m.moveFirstPayments(r.Context(), tx, classID, *before.StartsOn, *cur.StartsOn); err != nil {
+			return err
+		}
+	}
 	// A cancelled class ends its enrollments: requests are cancelled and students are withdrawn, so they can join
 	// another class. A completed class only drops the requests that never started; active students stay for grading.
 	var closed int64

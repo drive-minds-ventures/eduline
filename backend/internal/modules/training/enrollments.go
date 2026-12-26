@@ -404,6 +404,11 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 			classID, studentID, newStatus, stampPaid, stampContract, noteArg, closingPending); err != nil {
 			return err
 		}
+		if stampPaid && curPaidAt == nil && newStatus != "pending" {
+			if err := m.settleFirst(r.Context(), tx, classID, studentID, p.AccountID); err != nil {
+				return err
+			}
+		}
 		if closingPending {
 			if err := voidPendingClassContract(r.Context(), tx, studentID, classID, p.AccountID); err != nil {
 				return err

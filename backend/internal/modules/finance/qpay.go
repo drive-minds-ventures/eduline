@@ -74,7 +74,7 @@ func (m *Module) invoices(w http.ResponseWriter, r *http.Request, owner string) 
  case when not $3 and $2<>'' and paid_at is null then links else '[]'::jsonb end,
  coalesce((select fields->>'createdTime' from app.crm_records where entity_type_id=2 and id=(i.journey->>'Deal')::bigint),'')
  from app.qpay_invoices i join app.accounts a on a.id=i.student_id left join lateral (select paid_on,voided_at from app.fin_payments where id=i.ledger_id) p on true
- where mode=$1 and (($2='' and ((i.currency='MNT' and $4) or (i.currency='KRW' and $5))) or i.student_id::text=$2)
+ where mode=$1 and (($2='' and ((i.currency='MNT' and $4) or (i.currency='KRW' and $5))) or (i.student_id::text=$2 and not `+classSettledSQL+`))
  order by (paid_at is null) desc,coalesce(paid_at,i.created_at) desc`, mode, owner, r.URL.Query().Get("summary") == "1", a.keepsBooks("mn") || a.Director, a.keepsBooks("kr") || a.Director)
 	if err != nil {
 		return err

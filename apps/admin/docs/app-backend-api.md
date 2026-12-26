@@ -181,7 +181,8 @@ the person who did it.
 - **Budget approvers**: those chosen in Санхүү → Тохиргоо, else the branch's refund approver (`refunds.approvers`, with
   Mongolia's covering while `refunds.seoul_away` is on), else directors, else admins, with a warning on screen.
 - **Mediation fees** (`fin_mediation_fees`, D2 and D4 Монгол) are income on the day the student reaches the fee step. What
-  was received is listed beside it, with and without VAT (`refunds.vat_pct`), and is not added to income again.
+  was received is listed beside it, with and without VAT (`refunds.vat_pct`), and is not added to income again. Fees from months closed before this existed keep their own
+  day and are left out of the lines (`fin_month_closes.before_mediation`).
 - **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
   bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
   approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
@@ -290,6 +291,8 @@ Access combines the person's API role (`app.staff_members` / JWT `StaffRole`: `v
   `training.periods` runs every 3 hours: it records the next class `times.academy_invoice_day` days after the current one
   starts, asks finance for an invoice, and pauses students past the due day. `GET /classes/{id}/payments`, `GET /payments`
   (everyone waiting) and `POST /payments/{id}/{paid|continue|stop}`; `continue` and `stop` need a reason.
+  Accounting voiding a confirmed invoice's payment makes its row owed again. The student and parents stop seeing an open
+  invoice once staff marked the row paid or it was dropped; accounting still does.
 - **Teachers list**: `GET /teachers/setup`, `POST /teachers`, `PATCH /teachers/{id}` (admins and Сургалт managers).
 
 ### Training walkthrough

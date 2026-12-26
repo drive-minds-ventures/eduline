@@ -25,6 +25,7 @@ function useRun() {
 
 export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from: string; to: string; branch: string; subtitle: string }) {
   const f = useFin();
+  const file = useExport(true);
   const [voided, setVoided] = useState(false);
   const [adding, setAdding] = useState(false);
   const [voiding, setVoiding] = useState<Payment | null>(null);
@@ -41,7 +42,6 @@ export function CashReport({ me, from, to, branch, subtitle }: { me: FinMe; from
   const names = q.data?.names || {};
   const who = (id: string | null) => (id ? names[id] || '' : '');
   const signed = (p: Payment) => (p.direction === 'out' ? -p.amount : p.amount);
-  const file = useExport(true);
   const download = () => file.save(`cash-${from}-${to}`, f.rep.cash, subtitle, [
     [f.colDate, f.colBranch, f.colDirection, f.colCategory, f.colDesc, f.payMethod, f.payRef, '№', 'Bitrix24', f.colAmount, f.colCurrency, f.payBy, f.payVoided],
     ...rows.map((p) => [p.paidOn, f.branch[p.branch], p.direction === 'in' ? f.payIn : f.payOut, f.payKind[p.kind] || p.kind, p.description, f.pm[p.method] || p.method,

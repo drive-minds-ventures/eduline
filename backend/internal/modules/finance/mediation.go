@@ -3,6 +3,8 @@ package finance
 // Mongolia's mediation fees (зуучлалын төлбөр): agreed at the visa step and paid there. The visa records in Bitrix24
 // hold them; sync copies them here, so the income report can show each one on the day it became due and on the day it
 // was paid. A day in a closed month moves to the first open day, and a line already in a closed month stays as it was.
+// Months closed before the report had these fees were reported without them: those fees keep their own days and are left
+// out, or years of them would land in the first open month.
 
 import (
 	"context"
@@ -24,15 +26,22 @@ func (m *Module) syncMediation(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// The first day after the months closed without these fees.
+	var oldUntil time.Time
+	if err := m.d.DB.QueryRow(ctx, `select coalesce(max(month) + interval '1 month', '0001-01-01')::date from app.fin_month_closes where branch = 'mn' and before_mediation`).Scan(&oldUntil); err != nil {
+		return err
+	}
 	open := func(day time.Time) bool { return closed == nil || monthOf(day, "mn").After(*closed) }
 	date := func(t time.Time) string { return t.In(Zone("mn")).Format("2006-01-02") }
 	return m.inTx(ctx, func(tx pgx.Tx) error {
 		seen := []int64{}
 		for _, f := range fees {
 			seen = append(seen, f.DealID)
-			agreed, err := openDay(ctx, tx, "mn", date(f.AgreedAt))
-			if err != nil {
-				return err
+			agreed := date(f.AgreedAt)
+			if agreed >= oldUntil.Format("2006-01-02") {
+				if agreed, err = openDay(ctx, tx, "mn", agreed); err != nil {
+					return err
+				}
 			}
 			if _, err := tx.Exec(ctx, `insert into app.fin_mediation_fees (deal_id, item_id, team, currency, agreed_on, amount) values ($1, $2, $3, $4, $5::date, $6)
 				on conflict (deal_id) do nothing`, f.DealID, f.ItemID, f.Team, f.Currency, agreed, f.Amount); err != nil {
@@ -54,9 +63,9 @@ func (m *Module) syncMediation(ctx context.Context) error {
 				_, err = tx.Exec(ctx, `update app.fin_mediation_fees set paid_on = null, paid_amount = null where deal_id = $1`, f.DealID)
 			case f.PaidAt != nil && (paidOn == nil || open(*paidOn)):
 				// Bitrix24 keeps only a yes for D4: a payment recorded here says the day.
-				_, err = tx.Exec(ctx, `update app.fin_mediation_fees set paid_amount = $2::numeric, paid_on = app.fin_open_day('mn', coalesce(
+				_, err = tx.Exec(ctx, `update app.fin_mediation_fees set paid_amount = $2::numeric, paid_on = (select case when d.day < $5::date then d.day else app.fin_open_day('mn', d.day) end from (select coalesce(
 					(select min(p.paid_on) from app.fin_payments p where p.bitrix_deal_id = $1 and p.kind = 'fee' and p.direction = 'in' and p.voided_at is null and p.amount = $2::numeric and p.currency = $4),
-					paid_on, $3::date)) where deal_id = $1`, f.DealID, f.Amount, date(*f.PaidAt), f.Currency)
+					paid_on, $3::date) as day) d) where deal_id = $1`, f.DealID, f.Amount, date(*f.PaidAt), f.Currency, oldUntil)
 			}
 			if err != nil {
 				return err
@@ -121,8 +130,10 @@ func (m *Module) mediationLines(ctx context.Context, from, to time.Time, vatPct 
 	rows, err := m.d.DB.Query(ctx, `
 		select x.kind, to_char(x.day, 'YYYY-MM-DD'), f.team, coalesce(c.title, ''), f.deal_id, x.amount::float8, f.currency
 		from app.fin_mediation_fees f left join app.fin_contracts c on c.bitrix_deal_id = f.deal_id
-		cross join lateral (values ('signed', f.agreed_on, f.amount), ('received', f.paid_on, f.paid_amount), ('signed', f.gone_on, -f.amount)) x(kind, day, amount)
-		where x.day between $1::date and $2::date order by x.day, f.deal_id, x.kind desc`, from.Format("2006-01-02"), to.Format("2006-01-02"))
+		cross join lateral (values ('signed', f.agreed_on, f.amount, f.agreed_on), ('received', f.paid_on, f.paid_amount, f.paid_on), ('signed', f.gone_on, -f.amount, f.agreed_on)) x(kind, day, amount, since)
+		where x.day between $1::date and $2::date
+		  and x.since >= (select coalesce(max(month) + interval '1 month', '0001-01-01')::date from app.fin_month_closes where branch = 'mn' and before_mediation)
+		order by x.day, f.deal_id, x.kind desc`, from.Format("2006-01-02"), to.Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}

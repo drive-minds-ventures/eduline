@@ -241,9 +241,11 @@ func (m *Module) sweepOne(ctx context.Context, tx pgx.Tx, rules periodRules, cla
 			return err
 		}
 	} else if p.paid == nil && paidAt != nil {
-		// The first payment, confirmed on the enrollment itself (the contract's payment, or a member of staff).
+		// The first payment, confirmed on the enrollment itself (the contract's payment, or a member of staff). An earlier
+		// row with this same payment came along from the class they were moved from: then this one is still owed.
 		if _, err := tx.Exec(ctx, `update app.training_periods p set paid_at = $2, paid_how = 'first' where id = $1
-			and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.starts_on < p.starts_on and x.ends_on >= $3::date)`, p.id, *paidAt, enrolled); err != nil {
+			and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.starts_on < p.starts_on
+				and (x.ends_on >= $3::date or x.paid_at = $2))`, p.id, *paidAt, enrolled); err != nil {
 			return err
 		}
 	}
@@ -323,7 +325,10 @@ func (m *Module) bill(ctx context.Context, tx pgx.Tx, id int64, studentID, class
 // OnClassInvoicePaid: accounting (or the payment provider) confirmed an invoice. Nothing happens unless it was for a class.
 func (m *Module) OnClassInvoicePaid(ctx context.Context, tx pgx.Tx, invoiceID string, at time.Time) error {
 	var id int64
-	err := tx.QueryRow(ctx, `select id from app.training_periods where invoice_id = $1::uuid and paid_at is null`, invoiceID).Scan(&id)
+	// A student who left and came back has a new row for the same days: the payment is for that one.
+	err := tx.QueryRow(ctx, `select coalesce(x.id, p.id) from app.training_periods p
+		left join app.training_periods x on p.dropped_at is not null and x.dropped_at is null and x.class_id = p.class_id and x.student_id = p.student_id and x.starts_on = p.starts_on
+		where p.invoice_id = $1::uuid and p.paid_at is null and x.paid_at is null`, invoiceID).Scan(&id)
 	if db.IsNoRows(err) {
 		return nil
 	}
@@ -351,6 +356,53 @@ func (m *Module) settlePeriod(ctx context.Context, tx pgx.Tx, id int64, at time.
 		return m.OnContractCompleted(ctx, tx, studentID, classID, *signed, studentID)
 	}
 	return m.resume(ctx, tx, classID, studentID)
+}
+
+// OnClassInvoiceVoided: accounting voided a confirmed invoice's payment, so what it paid for is owed again. A new
+// transfer is marked by staff: a confirmed invoice can't be confirmed twice.
+func (m *Module) OnClassInvoiceVoided(ctx context.Context, tx pgx.Tx, ledger int64) error {
+	var id int64
+	err := tx.QueryRow(ctx, `select p.id from app.training_periods p join app.qpay_invoices i on i.id = p.invoice_id
+		where i.ledger_id = $1 and p.paid_how = 'invoice'`, ledger).Scan(&id)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := m.reopenPeriod(ctx, tx, id); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update app.training_periods set invoice_id = null where id = $1`, id)
+	return err
+}
+
+// reopenPeriod takes a payment back: it is owed again, and the next sweep stops who hasn't paid by then.
+func (m *Module) reopenPeriod(ctx context.Context, tx pgx.Tx, id int64) error {
+	if _, err := tx.Exec(ctx, `update app.training_periods set paid_at = null, paid_by = null, paid_how = '',
+		stopped_at = case when decision is null then null else stopped_at end where id = $1`, id); err != nil {
+		return err
+	}
+	// The enrollment's own mark is its first payment's.
+	_, err := tx.Exec(ctx, `update app.enrollments e set paid_at = null from app.training_periods p where p.id = $1 and e.class_id = p.class_id and e.student_id = p.student_id
+		and not exists (select 1 from app.training_periods x where x.class_id = e.class_id and x.student_id = e.student_id and x.dropped_at is null and x.id <> p.id and x.starts_on < p.starts_on)`, id)
+	return err
+}
+
+// settleFirst: staff marked the enrollment itself as paid, which is its first payment. One already asked for is settled,
+// and a student stopped for it comes back; with none yet, the sweep makes it as paid.
+func (m *Module) settleFirst(ctx context.Context, tx pgx.Tx, classID, studentID, by string) error {
+	var id int64
+	err := tx.QueryRow(ctx, `select p.id from app.training_periods p join app.enrollments e on e.class_id = p.class_id and e.student_id = p.student_id
+		where p.class_id = $1 and p.student_id = $2 and p.paid_at is null and p.dropped_at is null and p.ends_on >= (e.created_at at time zone 'Asia/Ulaanbaatar')::date
+		order by p.starts_on limit 1`, classID, studentID).Scan(&id)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return m.settlePeriod(ctx, tx, id, m.now(), by, "staff")
 }
 
 // stoppedSQL: e is an enrollment paused only because a payment is missing and nobody has decided yet.
@@ -411,6 +463,25 @@ func (m *Module) carryPayment(ctx context.Context, tx pgx.Tx, classID, studentID
 		return nil
 	}
 	_, err = tx.Exec(ctx, `update app.enrollments set paid_at = $3 where class_id = $1 and student_id = $2`, classID, studentID, *paidAt)
+	return err
+}
+
+// moveFirstPayments: a class that starts on another day takes along its students' first payments, unless a later one was
+// already asked for or the student is stopped.
+func (m *Module) moveFirstPayments(ctx context.Context, tx pgx.Tx, classID, from, to string) error {
+	rules, err := m.periodRules(ctx)
+	if err != nil {
+		return err
+	}
+	start, err := time.Parse(time.DateOnly, to)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update app.training_periods p set starts_on = $3, ends_on = $4,
+			due_on = greatest($3::date - 1, (select (e.created_at at time zone 'Asia/Ulaanbaatar')::date from app.enrollments e where e.class_id = p.class_id and e.student_id = p.student_id))
+		where class_id = $1 and starts_on = $2::date and dropped_at is null and stopped_at is null
+		and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.id <> p.id)`,
+		classID, from, start, rules.end(start))
 	return err
 }
 
@@ -586,13 +657,7 @@ func (m *Module) adminPaymentAction(w http.ResponseWriter, r *http.Request) erro
 			if !paid || p.ByInvoice {
 				return conflict("not_marked_by_staff", "Only a payment staff marked can be taken back. Accounting voids a confirmed invoice.")
 			}
-			if _, err := tx.Exec(ctx, `update app.training_periods set paid_at = null, paid_by = null, paid_how = '' where id = $1`, id); err != nil {
-				return err
-			}
-			// The enrollment's own mark is its first payment's.
-			if _, err := tx.Exec(ctx, `update app.enrollments e set paid_at = null where class_id = $1 and student_id = $2
-				and not exists (select 1 from app.training_periods x where x.class_id = e.class_id and x.student_id = e.student_id and x.dropped_at is null and x.id <> $3 and x.starts_on < $4::date)`,
-				p.ClassID, p.StudentID, id, p.StartsOn); err != nil {
+			if err := m.reopenPeriod(ctx, tx, id); err != nil {
 				return err
 			}
 		case "continue", "stop":
