@@ -595,7 +595,8 @@ func (m *Module) adminPaymentAction(w http.ResponseWriter, r *http.Request) erro
 			if !paid || p.ByInvoice {
 				return conflict("not_marked_by_staff", "Only a payment staff marked can be taken back. Accounting voids a confirmed invoice.")
 			}
-			if _, err := tx.Exec(ctx, `update app.training_periods set paid_at = null, paid_by = null, paid_how = '' where id = $1`, id); err != nil {
+			if _, err := tx.Exec(ctx, `update app.training_periods set paid_at = null, paid_by = null, paid_how = '',
+				stopped_at = case when decision is null then null else stopped_at end where id = $1`, id); err != nil {
 				return err
 			}
 			// The enrollment's own mark is its first payment's.

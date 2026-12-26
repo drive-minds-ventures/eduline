@@ -152,3 +152,18 @@ func TestMarkPaidLetsAStoppedStudentBack(t *testing.T) {
 		t.Fatalf("after paying: %+v %s", l, e.status(e.class, bat))
 	}
 }
+
+// A payment taken back after the student was stopped once: they are stopped again, not shown as stopped while they attend.
+func TestPaymentTakenBackStopsAgain(t *testing.T) {
+	e := openPay(t)
+	bat := e.join(false)
+	e.day(1, 4)
+	e.day(1, 5)
+	id := e.payments(e.class, bat)[0].ID
+	e.act(id, "paid", nil)
+	e.act(id, "unpaid", nil)
+	e.day(1, 6)
+	if l := e.payments(e.class, bat); l[0].State != "stopped" || e.status(e.class, bat) != "paused" {
+		t.Fatalf("after taking it back: %+v %s", l, e.status(e.class, bat))
+	}
+}
