@@ -110,3 +110,44 @@ func TestRefundAmountAndApprovers(t *testing.T) {
 		t.Fatal("the agreed amount can still be changed")
 	}
 }
+
+// Which payment the "same month" limit runs from: the one of this amount, not the deal's first. Unclear: asked.
+func TestRefundStartsFromItsOwnPayment(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	it := e.find(t, admin, "entityTypeId=1080&categoryId=71&active=0", func(rowOut) bool { return true })
+	var got struct {
+		Item struct {
+			Deal int64 `json:"parentId2"`
+		} `json:"item"`
+	}
+	e.InBitrix(t, "crm.item.get", map[string]any{"entityTypeId": 1080, "id": it.ID}, &got)
+	type view struct {
+		PaidOn  string `json:"paidOn"`
+		Answers struct {
+			Paid float64 `json:"paid"`
+		} `json:"answers"`
+	}
+	path := fmt.Sprintf("/admin/v1/crm/refunds/%d", it.ID)
+	paid := decode[view](t, e.do(t, "GET", path, admin, nil), 200).Answers.Paid
+	if got.Item.Deal == 0 || paid == 0 {
+		t.Fatalf("the demo refund: %+v %v", got, paid)
+	}
+	pay := func(amount float64, on string) {
+		e.Exec(t, `insert into app.fin_payments (branch, direction, kind, amount, currency, method, paid_on, bitrix_deal_id) values ('mn', 'in', 'fee', $1, 'MNT', 'bank', $2, $3)`, amount, on, got.Item.Deal)
+	}
+	e.Exec(t, `delete from app.fin_payments where bitrix_deal_id = $1`, got.Item.Deal)
+	t.Cleanup(func() { e.Exec(t, `delete from app.fin_payments where bitrix_deal_id = $1`, got.Item.Deal) })
+	paidOn := func(want string) {
+		t.Helper()
+		if v := decode[view](t, e.do(t, "GET", path, admin, nil), 200); v.PaidOn != want {
+			t.Fatalf("paid on %q, want %q", v.PaidOn, want)
+		}
+	}
+	pay(paid+1, "2026-09-03")
+	paidOn("2026-09-03") // the only payment
+	pay(paid+2, "2026-11-20")
+	paidOn("") // either
+	pay(paid, "2026-12-01")
+	paidOn("2026-12-01")
+}

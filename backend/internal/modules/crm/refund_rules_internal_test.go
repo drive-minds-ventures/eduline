@@ -72,3 +72,15 @@ func TestRefundRulesAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// Asked at 01:00 on 1 November in Seoul is November, though Bitrix24 writes 31 October, 19:00.
+func TestRefundAskedOnTheLocalDay(t *testing.T) {
+	for _, c := range [][3]string{
+		{"2026-10-31T19:00:00+03:00", "d2kr", "2026-11-01"}, {"2026-10-31T18:30:00+03:00", "d2mn", "2026-10-31"},
+		{"2026-10-31T19:30:00+03:00", "d2mn", "2026-11-01"}, {"", "d2mn", ""},
+	} {
+		if got := refundAsked(c[0], c[1]); got != c[2] {
+			t.Errorf("%s in %s: %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

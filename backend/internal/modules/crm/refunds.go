@@ -104,7 +104,8 @@ func refundCurrency(it item, program string) string {
 	return "MNT"
 }
 
-// refundDeal: the programme and the contract's and first payment's days of the refund's deal, "" where unknown.
+// refundDeal: the programme and the days the refund's contract was signed and paid, "" where unknown. A deal can have a
+// registration and a mediation payment: the one of the refund's amount counts, else the only day there is.
 func (m *Module) refundDeal(ctx context.Context, it item) (program, signed, paid string, err error) {
 	deal := num(it["parentId2"])
 	if deal == 0 {
@@ -113,15 +114,29 @@ func (m *Module) refundDeal(ctx context.Context, it item) (program, signed, paid
 	if _, ref, err := m.pageItem(ctx, 2, deal); err == nil {
 		program = programOfPipeline[ref.CategoryID]
 	}
-	zone := "Asia/Ulaanbaatar"
-	if program == "d2kr" {
-		zone = "Asia/Seoul"
-	}
 	err = m.d.DB.QueryRow(ctx, `select
 		coalesce((select to_char(signed_at at time zone $2, 'YYYY-MM-DD') from app.fin_contracts where bitrix_deal_id = $1), ''),
-		coalesce((select to_char(min(paid_on), 'YYYY-MM-DD') from app.fin_payments where bitrix_deal_id = $1 and kind = 'fee' and direction = 'in' and voided_at is null), '')`,
-		deal, zone).Scan(&signed, &paid)
+		coalesce((select to_char(coalesce(max(paid_on) filter (where amount = $3::float8::numeric), case when min(paid_on) = max(paid_on) then min(paid_on) end), 'YYYY-MM-DD')
+			from app.fin_payments where bitrix_deal_id = $1 and kind = 'fee' and direction = 'in' and voided_at is null), '')`,
+		deal, finance.Zone(refundBranch(program)).String(), amountOf(it[f1080PaidAmount])).Scan(&signed, &paid)
 	return program, signed, paid, err
+}
+
+// refundAsked: the day the refund was opened, where the contract is. Bitrix24 writes its times in Moscow's.
+func refundAsked(created, program string) string {
+	at, err := time.Parse(time.RFC3339, created)
+	if err != nil {
+		return ""
+	}
+	return at.In(finance.Zone(refundBranch(program))).Format(time.DateOnly)
+}
+
+// refundBranch: whose books and days a programme's contract goes by.
+func refundBranch(program string) string {
+	if program == "d2kr" {
+		return "kr"
+	}
+	return "mn"
 }
 
 // GET /admin/v1/crm/refunds/{id}: the cases that may apply, what is known already, and the last working.
@@ -161,9 +176,7 @@ func (m *Module) refundView(ctx context.Context, it item, ref RecordRef, can boo
 	}
 	out.Currency = refundCurrency(it, out.Program)
 	out.Answers = RefundAnswers{Paid: amountOf(it[f1080PaidAmount])}
-	if at, err := time.Parse(time.RFC3339, str(it["createdTime"])); err == nil {
-		out.Answers.AskedOn = at.Format(time.DateOnly)
-	}
+	out.Answers.AskedOn = refundAsked(str(it["createdTime"]), out.Program)
 	branch := "mn"
 	if slices.Contains(optionIDs(ref.Values[f1080RefundType]), strconv.Itoa(refundSeoulFee)) {
 		branch = "kr"
