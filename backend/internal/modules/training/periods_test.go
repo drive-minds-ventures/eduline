@@ -152,6 +152,53 @@ func TestClassPayments(t *testing.T) {
 }
 
 // A real teacher comes from the staff list, once; a manager adds them, a teacher can't.
+// A class that has run for months gets its start day typed in only now (or was closed and opened again): the student
+// isn't billed for the months nobody counted, only for the next class, as the migration did for the classes before it.
+func TestClassPaymentsStartDayTypedLate(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `delete from app.org_settings where key like 'times.academy%'`); err != nil {
+		t.Fatal(err)
+	}
+	course, _ := e.seedCourseWithSteps(t, "LATE-"+uuid.NewString()[:4], "Late level", []string{"Step 1"})
+	teacherID, _ := e.seedTeacher(t, "Late Teacher")
+	class := e.seedClass(t, course, teacherID, "Late class", "in_progress", 10)
+	id, _ := e.seedStudent(t, "Saraa", "Late")
+	if _, err := e.pool.Exec(ctx, `insert into app.enrollments (class_id, student_id, status, paid_at, created_at)
+		values ($1, $2, 'active', '2027-01-02 04:00Z', '2027-01-02 04:00Z')`, class, id); err != nil {
+		t.Fatal(err)
+	}
+	day := func(m time.Month, d int) (rows, asked int, status string) {
+		t.Helper()
+		e.app.Training.SetClock(func() time.Time { return time.Date(2027, m, d, 2, 0, 0, 0, time.UTC) })
+		if err := e.app.Training.SweepPeriods(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.pool.QueryRow(ctx, `select (select count(*) from app.training_periods where class_id = $1 and student_id = $2),
+			(select count(*) from app.notifications where account_id = $2 and title = $3), (select status from app.enrollments where class_id = $1 and student_id = $2)`,
+			class, id, training.NextFeeTitle).Scan(&rows, &asked, &status); err != nil {
+			t.Fatal(err)
+		}
+		return rows, asked, status
+	}
+	if rows, _, _ := day(3, 30); rows != 0 {
+		t.Fatalf("a class with no start day has %d payments", rows)
+	}
+	if _, err := e.pool.Exec(ctx, `update app.course_classes set starts_on = '2027-01-04', monthly_fee = 350000 where id = $1`, class); err != nil {
+		t.Fatal(err)
+	}
+	// 30 March is the second day of the stretch 29 March – 25 April.
+	if rows, asked, status := day(3, 30); rows != 1 || asked != 0 || status != "active" {
+		t.Fatalf("the start day typed late: %d payments, asked %d times, %s", rows, asked, status)
+	}
+	if rows, asked, status := day(3, 31); rows != 1 || asked != 0 || status != "active" {
+		t.Fatalf("the day after: %d payments, asked %d times, %s", rows, asked, status)
+	}
+	if rows, asked, status := day(4, 19); rows != 2 || asked != 1 || status != "active" {
+		t.Fatalf("21 days in: %d payments, asked %d times, %s", rows, asked, status)
+	}
+}
+
 func TestAddTeacher(t *testing.T) {
 	e := openTestEnv(t)
 	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})

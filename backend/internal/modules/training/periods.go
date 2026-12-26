@@ -227,6 +227,15 @@ func (m *Module) sweepOne(ctx context.Context, tx pgx.Tx, rules periodRules, cla
 		if paidAt != nil {
 			how = "first"
 		}
+		if end.Before(today) {
+			// In the class for longer than we have counted (its start day was typed in only now, or it was opened again):
+			// what they are in now counts as paid, as for the classes from before this existed (migration 00106).
+			start, end = rules.current(classStart, today)
+			if how = "before"; paidAt == nil {
+				now := m.now()
+				paidAt = &now
+			}
+		}
 		if _, err := tx.Exec(ctx, `insert into app.training_periods (class_id, student_id, starts_on, ends_on, due_on, amount, paid_at, paid_how)
 			values ($1, $2, $3, $4, $5, $6, $7, $8)`, classID, studentID, start, end, latest(start.AddDate(0, 0, -1), enrolled), fee, paidAt, how); err != nil {
 			return err
