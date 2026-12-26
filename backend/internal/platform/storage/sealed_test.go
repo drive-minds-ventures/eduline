@@ -150,3 +150,15 @@ func TestSealedLinks(t *testing.T) {
 		t.Error("served a link with no key set")
 	}
 }
+
+// Every folder people's private files go to is encrypted.
+func TestSealsFolder(t *testing.T) {
+	for _, key := range []string{"students/1/a.pdf", "service-receipts/1/a.pdf", "chat/1/a.jpg", "bank-proofs/1/a.pdf"} {
+		if !sealsFolder(key) {
+			t.Errorf("%s is stored as it is", key)
+		}
+	}
+	if sealsFolder("posts/a.jpg") {
+		t.Error("post pictures are public")
+	}
+}
