@@ -218,6 +218,19 @@ tied to none). Fees are worked out from the price list (`shared/sheetMoney.ts`, 
 migration 00099) and a typed amount wins. They are the team's notes: contracts and Санхүү don't read them. The compare
 window (`web/sheetCompare.ts`) reads the sheet's .xlsx in the browser; the file is not uploaded.
 
+## D2 Korea's school prices (Тохиргоо → Үнэ, admins)
+
+`GET/PUT /admin/v1/crm/school-prices` (`backend/internal/modules/crm/school_prices.go`, `web/components/SchoolPrices.tsx`).
+One line per school: its options in Bitrix24's five lists are put together by the price rows, the name and Сургуулийн
+мэдээлэл. What it shows per programme comes from `ruleFor`, the lookup the contract itself uses: the programme's own row in
+`app.contract_prices`, else the `*` row, else the `fees.kr.missing_price` setting. A press writes rows for every programme of
+the column (bachelor and college, or master and doctor) and leaves the `*` row to the others. When all agree it becomes one
+`*` row again.
+The three packages are `app.price_packages` (migration 00120): a school is on the package whose amount its row has, so
+changing a package's amount (`PATCH /admin/v1/crm/price-packages/{id}`) moves its rows, and `fees.kr.full_price` with the full
+one. Each press is in `app.contract_price_edits` with the rows before and after (`POST …/school-prices/edits/{id}/undo`, refused
+when a school was changed since) and in the activity log. No deal is touched: contracts already made keep their amount.
+
 ## Их сургуулийн жагсаалт (University lists, `/universities`)
 
 Replaces management's Google Sheet (a file per intake, a tab per university). `backend/internal/modules/crm/unilists.go`
