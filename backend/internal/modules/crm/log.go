@@ -208,9 +208,24 @@ func (m *Module) log(w http.ResponseWriter, r *http.Request) error {
 	if err := people.Err(); err != nil {
 		return err
 	}
+	// A refund approver doesn't see the other side's refunds (refundHidden), so neither what a colleague did with one.
+	// One that can't be read stays out too.
+	opens := map[int64]bool{}
+	hidden := func(row logRow) bool {
+		if p.HideRefunds == "" || row.EntityTypeID == nil || *row.EntityTypeID != spRefund || row.ItemID == nil {
+			return false
+		}
+		open, asked := opens[*row.ItemID]
+		if !asked {
+			_, ref, err := m.pageItem(r.Context(), spRefund, *row.ItemID)
+			open = err == nil && !refundHidden(p, ref)
+			opens[*row.ItemID] = open
+		}
+		return !open
+	}
 	out := []logRow{}
 	for _, row := range rows {
-		if mine[strings.ToLower(row.ActorEmail)] {
+		if mine[strings.ToLower(row.ActorEmail)] && !hidden(row) {
 			out = append(out, row)
 		}
 	}

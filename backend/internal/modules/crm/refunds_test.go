@@ -3,6 +3,7 @@ package crm_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 )
@@ -108,5 +109,38 @@ func TestRefundAmountAndApprovers(t *testing.T) {
 	refused("the agreed amount", cons, "PUT", path, body(1650000, nil), 403, "refund_settled")
 	if v := decode[view](t, e.do(t, "GET", path, cons, nil), 200); v.CanEdit {
 		t.Fatal("the agreed amount can still be changed")
+	}
+}
+
+// The team's history is as silent about the other side's refunds as their cards are.
+func TestApproverLogHidesTheOtherSidesRefunds(t *testing.T) {
+	e := openDemo(t)
+	e.Exec(t, `delete from app.org_settings where key like 'refunds.%'`)
+	t.Cleanup(func() { e.Exec(t, `delete from app.org_settings where key like 'refunds.%'`) })
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	const typ = "UF_CRM_23_REFUND_TYPE"
+	list := "entityTypeId=1080&categoryId=71&active=0&columns=" + typ
+	seoul := func(r rowOut) bool { return fmt.Sprint(r.Values[typ]) == "2913" }
+	kr, mn := e.find(t, admin, list, seoul), e.find(t, admin, list, func(r rowOut) bool { return !seoul(r) })
+	colleague, director := e.withUser(t, "manager", 900048, "mgmt"), e.withUser(t, "manager", 900001, "mgmt")
+	if rec := e.do(t, "PUT", "/admin/v1/settings/refunds.approvers", admin, map[string]any{"value": map[string]any{"seoul": []int{900047}, "mongolia": []int{900001}}}); rec.Code != 200 {
+		t.Fatalf("approvers: %d %s", rec.Code, rec.Body)
+	}
+	for _, id := range []int64{kr.ID, mn.ID} {
+		title := map[string]any{"fields": map[string]any{"TITLE": fmt.Sprintf("log test %d %d", id, time.Now().UnixNano())}}
+		if rec := e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/1080/%d", id), colleague, title); rec.Code != 200 {
+			t.Fatalf("change: %d %s", rec.Code, rec.Body)
+		}
+	}
+	ids := map[int64]bool{}
+	for _, x := range decode[[]struct {
+		ItemID *int64 `json:"item_id"`
+	}](t, e.do(t, "GET", "/admin/v1/crm/log", director, nil), 200) {
+		if x.ItemID != nil {
+			ids[*x.ItemID] = true
+		}
+	}
+	if ids[kr.ID] || !ids[mn.ID] {
+		t.Fatalf("Seoul's in the director's list: %v, their own: %v", ids[kr.ID], ids[mn.ID])
 	}
 }
