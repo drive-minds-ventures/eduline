@@ -106,6 +106,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 			"writeMode": "user-preferred",
 			"demo":      m.d.Config.BitrixDemo,
 			"access":    true,
+			"social":    m.d.Config.SocialOn(), // Facebook and Instagram chats in the customer centre
 		},
 	})
 }

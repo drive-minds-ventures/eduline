@@ -6686,6 +6686,718 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meta checks once that the webhook address is ours; answers the challenge when hub.verify_token is META_VERIFY_TOKEN */
+        get: {
+            parameters: {
+                query?: {
+                    "hub.mode"?: string;
+                    "hub.verify_token"?: string;
+                    "hub.challenge"?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The challenge */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+                /** @description Not our word */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description social_off */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Facebook Messenger and Instagram events, signed by Meta (X-Hub-Signature-256 over the raw body). Kept and answered at once; a job reads them */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                        };
+                    };
+                };
+                /** @description Not signed by Meta */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description social_off */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chats of the person's own students, the unread first; with contact, a card's */
+        get: {
+            parameters: {
+                query?: {
+                    contact?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SocialThreadLine"][];
+                        };
+                    };
+                };
+                /** @description social_off, or not this person's student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** One chat, the latest 50 messages, oldest first. For the customer centre of its side until the person is handed over, then for their consultant and managers */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description older, from the answer before */
+                    before?: number;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialThread"];
+                    };
+                };
+                /** @description Not a chat this person may read */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a chat with its files for good, when the person asks (admins). The card stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a chat this person may read */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/threads/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer, in words or with one file. The same clientMessageId sends once. status says whether it went */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        clientMessageId: string;
+                    };
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description jpg, png, gif or pdf, 10 MB at most; a picture on Instagram 8 MB
+                         */
+                        file: string;
+                        clientMessageId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sent before with this number */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialMessage"];
+                    };
+                };
+                /** @description Tried: see status and problem */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialMessage"];
+                    };
+                };
+                /** @description too_long, or a bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a chat this person may read */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description reply_window, reply_take_first, reply_taken, reply_read_only, reply_page or reply_bitrix */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description file_too_large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description unsupported_file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/threads/{id}/files/{fileID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                fileID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a file of a chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    fileID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description To a link that lasts two minutes */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a file this person may open */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connected pages and how they are (admins). Their keys are never sent */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SocialPages"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Connect a page with the key made in Meta's dashboard; the same page again gets the new key */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        token: string;
+                        /** @enum {string} */
+                        side: "mn" | "kr";
+                    };
+                };
+            };
+            responses: {
+                /** @description Connected */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                /** @description bad_token, or meta_refused with Meta's own words */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description meta_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/pages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect a page. Its key is deleted, the chats stay, and new people come through Bitrix24 again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such page */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Whose page it is and where its chats come from; what is left out stays */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        side?: "mn" | "kr";
+                        /** @enum {string} */
+                        chatsFrom?: "bitrix" | "direct";
+                        bitrixSources?: string[];
+                        humanAgent?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such page */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description page_off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/social/pages/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Meta whether the page's key still works */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How it is */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "ok" | "expired" | "error" | "off";
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such page */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description meta_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/social/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Only with the local demo portal: a made-up person writes, new or the one of a chat */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        side?: "mn" | "kr";
+                        /** @enum {string} */
+                        channel?: "facebook" | "instagram";
+                        name?: string;
+                        text: string;
+                        threadId?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                        };
+                    };
+                };
+                /** @description Not the demo */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/me": {
         parameters: {
             query?: never;
@@ -10232,7 +10944,89 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CustomerEnd"];
+                    "application/json": components["schemas"]["CustomerFinish"];
+                };
+            };
+            responses: {
+                /** @description Done. ok false: nothing was saved, the phone is already these people's */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            via?: string;
+                            matches: components["schemas"]["NewStudentMatch"][];
+                        };
+                    };
+                };
+                /** @description bad_team, bad_consultant or bad_reason; for a page's chat also bad_name or bad_phone */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not an open CUSTOMER CENTER deal */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_done, already_taken; for a page's chat also already_open, already_adding or match_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description copy_not_ready */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/customers/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The person of a page's chat already has a programme under way: the chat goes to that consultant, no new deal */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        phoneCountry: "976" | "82" | "other";
+                        phone: string;
+                        contactId: number;
+                        categoryId: number;
+                    };
                 };
             };
             responses: {
@@ -10247,21 +11041,21 @@ export interface paths {
                         };
                     };
                 };
-                /** @description bad_team, bad_consultant or bad_reason */
+                /** @description bad_phone, or not_a_chat */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Not an open CUSTOMER CENTER deal */
+                /** @description Not in this person's list */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description already_done, or already_taken */
+                /** @description already_done, already_taken, match_changed or no_open_programme */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -30065,6 +30859,8 @@ export interface components {
                 writeMode: string;
                 demo: boolean;
                 access: boolean;
+                /** @description Facebook and Instagram chats can be connected on this server */
+                social: boolean;
             };
         };
         /** @description Pipelines, stages and fields (apps/admin/shared/portal.ts), refreshed live from Bitrix24. */
@@ -30816,7 +31612,7 @@ export interface components {
             note: string;
         };
         Customer: {
-            /** @description The CUSTOMER CENTER deal */
+            /** @description The CUSTOMER CENTER deal; below zero, a chat of a connected Facebook page or Instagram (the thread's number) */
             id: number;
             name: string;
             phone: string;
@@ -30838,6 +31634,129 @@ export interface components {
             /** Format: date-time */
             takenAt: string | null;
             answers: components["schemas"]["CustomerAnswers"];
+            /** @description From a page connected here; null = from Bitrix24 */
+            social: {
+                threadId: number;
+                /** @enum {string} */
+                channel: "facebook" | "instagram";
+                page: string;
+                lastText: string;
+                unread: boolean;
+                /** @description They were a student before */
+                hasCard: boolean;
+            } | null;
+            /** @description The same name is in the list from Bitrix24 and from a page: maybe one person */
+            twin: boolean;
+        };
+        SocialThreadLine: {
+            id: number;
+            /** @enum {string} */
+            channel: "facebook" | "instagram";
+            name: string;
+            lastText: string;
+            /** Format: date-time */
+            lastAt: string;
+            unread: boolean;
+            contactId: number;
+            dealId: number | null;
+        };
+        SocialMessage: {
+            id: number;
+            fromPerson: boolean;
+            /** @description Sent by the page but not from here (Bitrix24, the page's own inbox) */
+            elsewhere: boolean;
+            sender: string;
+            body: string;
+            attachments: {
+                id: string;
+                /** @description Meta's word: image, audio, video, file, share, story_mention, unsupported… */
+                kind: string;
+                name: string;
+                mime: string;
+                size: number;
+                /** @enum {string} */
+                state: "pending" | "ready" | "refused" | "lost" | "other";
+            }[];
+            /**
+             * @description unknown: Meta didn't answer, it may have gone
+             * @enum {string}
+             */
+            status: "received" | "sending" | "sent" | "failed" | "unknown";
+            /** @description window, unavailable, page, other_app, busy, refused, no_answer; empty when fine */
+            problem: string;
+            deleted: boolean;
+            /** Format: date-time */
+            sentAt: string;
+        };
+        SocialThread: {
+            thread: {
+                id: number;
+                /** @enum {string} */
+                channel: "facebook" | "instagram";
+                page: string;
+                name: string;
+                username: string;
+                dealId: number | null;
+                inCentre: boolean;
+                takenBy: string;
+            };
+            messages: components["schemas"]["SocialMessage"][];
+            /** @description Send as before for the messages before these */
+            older: number | null;
+            reply: {
+                can: boolean;
+                /** @enum {string} */
+                why: "" | "window" | "take_first" | "taken" | "read_only" | "page" | "bitrix";
+                /**
+                 * Format: date-time
+                 * @description Meta's limit: 24 hours after the person's last message, or 7 days
+                 */
+                until: string | null;
+                late: boolean;
+                maxText: number;
+                inBytes: boolean;
+            };
+            /** @description Phone numbers the person wrote */
+            phones: {
+                /** @enum {string} */
+                country: "976" | "82";
+                phone: string;
+            }[];
+            demo: boolean;
+            canDelete: boolean;
+        };
+        SocialPages: {
+            pages: {
+                /** Format: uuid */
+                id: string;
+                pageId: string;
+                name: string;
+                instagramName: string;
+                /** @enum {string} */
+                side: "mn" | "kr";
+                /** @enum {string} */
+                chatsFrom: "bitrix" | "direct";
+                bitrixSources: string[];
+                humanAgent: boolean;
+                /** @enum {string} */
+                status: "ok" | "expired" | "error" | "off";
+                problem: string;
+                /** @description Connected, but Meta has told us nothing for a week */
+                quiet: boolean;
+                /** Format: date-time */
+                tokenEndsAt: string | null;
+                /** Format: date-time */
+                checkedAt: string | null;
+                /** Format: date-time */
+                lastEventAt: string | null;
+            }[];
+            sources: {
+                source: string;
+                name: string;
+                side: string;
+            }[];
+            webhook: string;
+            demo: boolean;
         };
         CustomerList: {
             /** @enum {string} */
@@ -30873,6 +31792,19 @@ export interface components {
             consultantId?: number;
             /** @description One of the reasons in the options */
             reason?: string;
+        };
+        /** @description How it ended. Who the person is matters only for a chat of a page; Bitrix24 knows the others. */
+        CustomerFinish: components["schemas"]["CustomerEnd"] & {
+            firstName?: string;
+            lastName?: string;
+            /** @enum {string} */
+            phoneCountry?: "976" | "82" | "other";
+            /** @description May be left out */
+            phone?: string;
+            /** @description Add the programme to this person (one of the matches) */
+            contactId?: number;
+            /** @description Not one of the matches */
+            separate?: boolean;
         };
         CustomerRegister: components["schemas"]["CustomerEnd"] & {
             /** @enum {string} */

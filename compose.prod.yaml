@@ -67,6 +67,11 @@ services:
       BITRIX_CLIENT_SECRET: ${BITRIX_CLIENT_SECRET:?set BITRIX_CLIENT_SECRET in .env}
       CRM_TOKEN_KEY: ${CRM_TOKEN_KEY:?set CRM_TOKEN_KEY in .env (openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')}
       BITRIX_RATE_PER_SEC: ${BITRIX_RATE_PER_SEC:-2}
+      # Facebook Messenger and Instagram Direct (docs/FACEBOOK_INSTAGRAM.md); empty = off and hidden.
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-}
+      META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v26.0}
       CRM_MIRROR: ${CRM_MIRROR:-}
       CRM_SAVE_FIRST: ${CRM_SAVE_FIRST:-}
       CRM_WON_ITEMS: ${CRM_WON_ITEMS:-}

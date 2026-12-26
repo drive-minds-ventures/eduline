@@ -1161,12 +1161,13 @@ components:
               note: { type: string }
         config:
           type: object
-          required: [portalUrl, writeMode, demo, access]
+          required: [portalUrl, writeMode, demo, access, social]
           properties:
             portalUrl: { type: string }
             writeMode: { type: string }
             demo: { type: boolean }
             access: { type: boolean }
+            social: { type: boolean, description: Facebook and Instagram chats can be connected on this server }
     CrmPortal:
       type: object
       description: Pipelines, stages and fields (apps/admin/shared/portal.ts), refreshed live from Bitrix24.
@@ -1835,9 +1836,9 @@ components:
         note: { type: string, maxLength: 2000 }
     Customer:
       type: object
-      required: [id, name, phone, kind, channel, unknownSource, stageId, since, lastActivity, waitedMinutes, late, takenBy, mine, takenAt, answers]
+      required: [id, name, phone, kind, channel, unknownSource, stageId, since, lastActivity, waitedMinutes, late, takenBy, mine, takenAt, answers, social, twin]
       properties:
-        id: { type: integer, description: The CUSTOMER CENTER deal }
+        id: { type: integer, description: "The CUSTOMER CENTER deal; below zero, a chat of a connected Facebook page or Instagram (the thread's number)" }
         name: { type: string }
         phone: { type: string }
         kind: { type: string, enum: [call, chat] }
@@ -1852,6 +1853,113 @@ components:
         mine: { type: boolean }
         takenAt: { type: [string, 'null'], format: date-time }
         answers: { $ref: '#/components/schemas/CustomerAnswers' }
+        social:
+          type: [object, 'null']
+          description: From a page connected here; null = from Bitrix24
+          required: [threadId, channel, page, lastText, unread, hasCard]
+          properties:
+            threadId: { type: integer }
+            channel: { type: string, enum: [facebook, instagram] }
+            page: { type: string }
+            lastText: { type: string }
+            unread: { type: boolean }
+            hasCard: { type: boolean, description: They were a student before }
+        twin: { type: boolean, description: "The same name is in the list from Bitrix24 and from a page: maybe one person" }
+    SocialThreadLine:
+      type: object
+      required: [id, channel, name, lastText, lastAt, unread, contactId, dealId]
+      properties:
+        id: { type: integer }
+        channel: { type: string, enum: [facebook, instagram] }
+        name: { type: string }
+        lastText: { type: string }
+        lastAt: { type: string, format: date-time }
+        unread: { type: boolean }
+        contactId: { type: integer }
+        dealId: { type: [integer, 'null'] }
+    SocialMessage:
+      type: object
+      required: [id, fromPerson, elsewhere, sender, body, attachments, status, problem, deleted, sentAt]
+      properties:
+        id: { type: integer }
+        fromPerson: { type: boolean }
+        elsewhere: { type: boolean, description: "Sent by the page but not from here (Bitrix24, the page's own inbox)" }
+        sender: { type: string }
+        body: { type: string }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [id, kind, name, mime, size, state]
+            properties:
+              id: { type: string }
+              kind: { type: string, description: "Meta's word: image, audio, video, file, share, story_mention, unsupported…" }
+              name: { type: string }
+              mime: { type: string }
+              size: { type: integer }
+              state: { type: string, enum: [pending, ready, refused, lost, other] }
+        status: { type: string, enum: [received, sending, sent, failed, unknown], description: "unknown: Meta didn't answer, it may have gone" }
+        problem: { type: string, description: "window, unavailable, page, other_app, busy, refused, no_answer; empty when fine" }
+        deleted: { type: boolean }
+        sentAt: { type: string, format: date-time }
+    SocialThread:
+      type: object
+      required: [thread, messages, older, reply, phones, demo, canDelete]
+      properties:
+        thread:
+          type: object
+          required: [id, channel, page, name, username, dealId, inCentre, takenBy]
+          properties:
+            id: { type: integer }
+            channel: { type: string, enum: [facebook, instagram] }
+            page: { type: string }
+            name: { type: string }
+            username: { type: string }
+            dealId: { type: [integer, 'null'] }
+            inCentre: { type: boolean }
+            takenBy: { type: string }
+        messages: { type: array, items: { $ref: '#/components/schemas/SocialMessage' } }
+        older: { type: [integer, 'null'], description: "Send as before for the messages before these" }
+        reply:
+          type: object
+          required: [can, why, until, late, maxText, inBytes]
+          properties:
+            can: { type: boolean }
+            why: { type: string, enum: ['', window, take_first, taken, read_only, page, bitrix] }
+            until: { type: [string, 'null'], format: date-time, description: "Meta's limit: 24 hours after the person's last message, or 7 days" }
+            late: { type: boolean }
+            maxText: { type: integer }
+            inBytes: { type: boolean }
+        phones: { type: array, description: Phone numbers the person wrote, items: { type: object, required: [country, phone], properties: { country: { type: string, enum: ['976', '82'] }, phone: { type: string } } } }
+        demo: { type: boolean }
+        canDelete: { type: boolean }
+    SocialPages:
+      type: object
+      required: [pages, sources, webhook, demo]
+      properties:
+        pages:
+          type: array
+          items:
+            type: object
+            required: [id, pageId, name, instagramName, side, chatsFrom, bitrixSources, humanAgent, status, problem, quiet, tokenEndsAt, checkedAt, lastEventAt]
+            properties:
+              id: { type: string, format: uuid }
+              pageId: { type: string }
+              name: { type: string }
+              instagramName: { type: string }
+              side: { type: string, enum: [mn, kr] }
+              chatsFrom: { type: string, enum: [bitrix, direct] }
+              bitrixSources: { type: array, items: { type: string } }
+              humanAgent: { type: boolean }
+              status: { type: string, enum: [ok, expired, error, 'off'] }
+              problem: { type: string }
+              quiet: { type: boolean, description: "Connected, but Meta has told us nothing for a week" }
+              tokenEndsAt: { type: [string, 'null'], format: date-time }
+              checkedAt: { type: [string, 'null'], format: date-time }
+              lastEventAt: { type: [string, 'null'], format: date-time }
+        sources: { type: array, items: { type: object, required: [source, name, side], properties: { source: { type: string }, name: { type: string }, side: { type: string } } } }
+        webhook: { type: string }
+        demo: { type: boolean }
     CustomerList:
       type: object
       required: [side, items, old, oldAfterDays, replyMinutes, truncated, partial]
@@ -1889,6 +1997,18 @@ components:
         team: { type: string, enum: ['', d2mn, d4mn, surgalt, d2kr] }
         consultantId: { type: integer }
         reason: { type: string, description: One of the reasons in the options }
+    CustomerFinish:
+      description: How it ended. Who the person is matters only for a chat of a page; Bitrix24 knows the others.
+      allOf:
+        - { $ref: '#/components/schemas/CustomerEnd' }
+        - type: object
+          properties:
+            firstName: { type: string }
+            lastName: { type: string }
+            phoneCountry: { type: string, enum: ['976', '82', other] }
+            phone: { type: string, description: May be left out }
+            contactId: { type: integer, description: Add the programme to this person (one of the matches) }
+            separate: { type: boolean, description: Not one of the matches }
     CustomerRegister:
       allOf:
         - { $ref: '#/components/schemas/CustomerEnd' }
@@ -6381,6 +6501,133 @@ paths:
       security: []
       tags: [bitrix]
       responses: { '200': { description: queued } }
+  /webhooks/meta:
+    get:
+      summary: Meta checks once that the webhook address is ours; answers the challenge when hub.verify_token is META_VERIFY_TOKEN
+      security: []
+      tags: [social]
+      parameters:
+        - { name: hub.mode, in: query, schema: { type: string } }
+        - { name: hub.verify_token, in: query, schema: { type: string } }
+        - { name: hub.challenge, in: query, schema: { type: string } }
+      responses:
+        '200': { description: The challenge, content: { text/plain: { schema: { type: string } } } }
+        '403': { description: Not our word }
+        '404': { description: social_off }
+    post:
+      summary: Facebook Messenger and Instagram events, signed by Meta (X-Hub-Signature-256 over the raw body). Kept and answered at once; a job reads them
+      security: []
+      tags: [social]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses:
+        '200': { description: Kept, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
+        '403': { description: Not signed by Meta }
+        '404': { description: social_off }
+  /admin/v1/social/threads:
+    get:
+      summary: "The chats of the person's own students, the unread first; with contact, a card's"
+      tags: [admin, social]
+      parameters: [{ name: contact, in: query, schema: { type: integer } }]
+      responses:
+        '200': { description: Chats, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SocialThreadLine' } } } } } } }
+        '404': { description: "social_off, or not this person's student" }
+  /admin/v1/social/threads/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: "One chat, the latest 50 messages, oldest first. For the customer centre of its side until the person is handed over, then for their consultant and managers"
+      tags: [admin, social]
+      parameters: [{ name: before, in: query, description: "older, from the answer before", schema: { type: integer } }]
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/SocialThread' } } } }
+        '404': { description: Not a chat this person may read }
+    delete:
+      summary: "Delete a chat with its files for good, when the person asks (admins). The card stays"
+      tags: [admin, social]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '404': { description: Not a chat this person may read }
+  /admin/v1/social/threads/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Answer, in words or with one file. The same clientMessageId sends once. status says whether it went"
+      tags: [admin, social]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object, required: [body, clientMessageId], properties: { body: { type: string }, clientMessageId: { type: string, maxLength: 100 } } } }
+          multipart/form-data: { schema: { type: object, required: [file, clientMessageId], properties: { file: { type: string, format: binary, description: "jpg, png, gif or pdf, 10 MB at most; a picture on Instagram 8 MB" }, clientMessageId: { type: string, maxLength: 100 } } } }
+      responses:
+        '200': { description: Sent before with this number, content: { application/json: { schema: { $ref: '#/components/schemas/SocialMessage' } } } }
+        '201': { description: "Tried: see status and problem", content: { application/json: { schema: { $ref: '#/components/schemas/SocialMessage' } } } }
+        '400': { description: "too_long, or a bad request" }
+        '404': { description: Not a chat this person may read }
+        '409': { description: "reply_window, reply_take_first, reply_taken, reply_read_only, reply_page or reply_bitrix" }
+        '413': { description: file_too_large }
+        '415': { description: unsupported_file }
+        '503': { description: storage_unavailable }
+  /admin/v1/social/threads/{id}/files/{fileID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: fileID, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Open a file of a chat
+      tags: [admin, social]
+      responses:
+        '302': { description: To a link that lasts two minutes }
+        '404': { description: Not a file this person may open }
+  /admin/v1/social/pages:
+    get:
+      summary: The connected pages and how they are (admins). Their keys are never sent
+      tags: [admin, social]
+      responses:
+        '200': { description: Pages, content: { application/json: { schema: { $ref: '#/components/schemas/SocialPages' } } } }
+        '403': { description: forbidden }
+    post:
+      summary: Connect a page with the key made in Meta's dashboard; the same page again gets the new key
+      tags: [admin, social]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, side], properties: { token: { type: string, maxLength: 2000 }, side: { type: string, enum: [mn, kr] } } } } } }
+      responses:
+        '201': { description: Connected, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '400': { description: "bad_token, or meta_refused with Meta's own words" }
+        '403': { description: forbidden }
+        '502': { description: meta_unavailable }
+  /admin/v1/social/pages/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Whose page it is and where its chats come from; what is left out stays
+      tags: [admin, social]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { side: { type: string, enum: [mn, kr] }, chatsFrom: { type: string, enum: [bitrix, direct] }, bitrixSources: { type: array, items: { type: string } }, humanAgent: { type: boolean } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '404': { description: No such page }
+        '409': { description: page_off }
+    delete:
+      summary: Disconnect a page. Its key is deleted, the chats stay, and new people come through Bitrix24 again
+      tags: [admin, social]
+      responses:
+        '200': { description: Disconnected, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: forbidden }
+        '404': { description: No such page }
+  /admin/v1/social/pages/{id}/check:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Ask Meta whether the page's key still works
+      tags: [admin, social]
+      responses:
+        '200': { description: How it is, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [ok, expired, error, 'off'] } } } } } }
+        '403': { description: forbidden }
+        '404': { description: No such page }
+        '502': { description: meta_unavailable }
+  /admin/v1/social/demo:
+    post:
+      summary: "Only with the local demo portal: a made-up person writes, new or the one of a chat"
+      tags: [admin, social]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { side: { type: string, enum: [mn, kr] }, channel: { type: string, enum: [facebook, instagram] }, name: { type: string }, text: { type: string }, threadId: { type: integer } } } } } }
+      responses:
+        '200': { description: Kept, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
+        '404': { description: Not the demo }
   /admin/v1/me:
     get:
       summary: Staff identity and role
@@ -7250,12 +7497,26 @@ paths:
     post:
       summary: "End it: a consultation goes to a team and consultant (the stage whose robot copies the deal, or a new deal for the academy), a question is closed with a reason"
       tags: [admin, crm]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerEnd' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerFinish' } } } }
+      responses:
+        '200':
+          description: "Done. ok false: nothing was saved, the phone is already these people's"
+          content: { application/json: { schema: { type: object, required: [ok, matches], properties: { ok: { type: boolean }, via: { type: string }, matches: { type: array, items: { $ref: '#/components/schemas/NewStudentMatch' } } } } } }
+        '400': { description: "bad_team, bad_consultant or bad_reason; for a page's chat also bad_name or bad_phone" }
+        '404': { description: Not an open CUSTOMER CENTER deal }
+        '409': { description: "already_done, already_taken; for a page's chat also already_open, already_adding or match_changed" }
+        '503': { description: copy_not_ready }
+  /admin/v1/crm/customers/{id}/link:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "The person of a page's chat already has a programme under way: the chat goes to that consultant, no new deal"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [phoneCountry, phone, contactId, categoryId], properties: { phoneCountry: { type: string, enum: ['976', '82', other] }, phone: { type: string }, contactId: { type: integer }, categoryId: { type: integer } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
-        '400': { description: "bad_team, bad_consultant or bad_reason" }
-        '404': { description: Not an open CUSTOMER CENTER deal }
-        '409': { description: "already_done, or already_taken" }
+        '400': { description: "bad_phone, or not_a_chat" }
+        '404': { description: Not in this person's list }
+        '409': { description: "already_done, already_taken, match_changed or no_open_programme" }
   /admin/v1/crm/feedback:
     get:
       summary: "Complaints and thanks this person may see, with the counts per consultant and month for managers"

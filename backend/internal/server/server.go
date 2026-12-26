@@ -4,6 +4,7 @@
 //	/openapi.yaml, /docs        API contract + viewer
 //	/dev/bitrix                 stage tool for test deals (only with DEV_TOOLS_ENABLED, never in prod)
 //	/webhooks/bitrix            Bitrix24 outbound events (application_token)
+//	/webhooks/meta              Facebook and Instagram messages (signed by Meta)
 //	/v1/...                     app API (students, guardians); bearer token; X-App-Version (platform/appversion)
 //	/admin/v1/...               admin dashboard API; bearer token + staff role
 package server
@@ -46,6 +47,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/settings"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/social"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/tasks"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/teamchat"
@@ -75,6 +77,7 @@ type App struct {
 	Training *training.Module // tests run its payment sweep on a chosen day (SetClock, SweepPeriods)
 	KT       *kt.Module       // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
 	CRM      *crm.Module      // tests run its sweeps by hand (SendReminders)
+	Social   *social.Module   // tests read what the made-up Meta was sent (Fake) and run its clean-up (RunRetention)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -99,6 +102,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	ktMod := kt.New(d, notif, crmMod, chatMod)
 	filesMod := files.New(d)
 	teamChat := teamchat.New(d)
+	socialMod := social.New(d, crmMod)
 
 	schoolsMod := schools.New(d, crmMod)
 
@@ -124,6 +128,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		ktMod,                // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
 		filesMod,             // the staff dashboard's file system, under /admin/v1/files
 		teamChat,             // the staff's own chat, under /admin/v1/team-chat
+		socialMod,            // Facebook and Instagram chats, under /admin/v1/social
 		tasks.New(d, crmMod), // the staff's own task board, under /admin/v1/tasks
 		settings.New(d, changeKinds(schoolsMod.InfoChanges())), // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
 		dev, // registers nothing unless DEV_TOOLS_ENABLED
@@ -143,6 +148,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	ktMod.RegisterJobs(d.Jobs)
 	filesMod.RegisterJobs(d.Jobs)
 	teamChat.RegisterJobs(d.Jobs)
+	socialMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	var metrics *telemetry.Metrics
@@ -195,6 +201,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Post("/webhooks/qpay/{key}", httpx.H(fin.QPayCallback))
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent, mirror.OnEvent))
 
+	socialMod.PublicRoutes(r) // GET and POST /webhooks/meta: Meta's own word and signature are its key
+
 	if dev.Enabled() {
 		r.Get("/dev/bitrix", dev.Page) // stage tool for test deals; its API calls need an admin token
 	}
@@ -236,7 +244,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, CRM: crmMod, TeamChat: teamChat, Training: trainingMod}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, CRM: crmMod, TeamChat: teamChat, Social: socialMod, Training: trainingMod}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).
