@@ -207,8 +207,16 @@ func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
 		body += fmt.Sprintf(": %.0f %s", out.Payment.Amount, out.Payment.Currency)
 	}
 	body += ". Гүйлгээний утга: " + out.Payment.Reference + ". Шалгаж баталгаажуулна уу."
-	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice.
-	if _, err := m.chat.Send(ctx, conv, p.AccountID, body, "payment-"+contractID); err != nil {
+	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice. A
+	// student who says it again after accounting didn't find the money sends a new one.
+	key, said := "payment-"+contractID, 0
+	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.audit_log where action = 'contract.payment_reported' and target = $1`, contractID).Scan(&said); err != nil {
+		return err
+	}
+	if said > 0 {
+		key += fmt.Sprintf("-%d", said+1)
+	}
+	if _, err := m.chat.Send(ctx, conv, p.AccountID, body, key); err != nil {
 		return err
 	}
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
