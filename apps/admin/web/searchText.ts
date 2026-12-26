@@ -104,7 +104,7 @@ export const SAME: string[][] = [
 
 /** What else a page or a tab is looked for by, by its id in the search (searchCatalog.ts). */
 export const PAGE_WORDS: Record<string, string> = {
-  'page:home': 'нүүр өнөөдөр home main today 홈 오늘', 'home:mine': 'миний ажил my work 내 업무', 'home:company': 'ерөнхий тойм компани overview company director 현황', 'home:team': 'багийн тойм миний баг team overview 팀',
+  'page:messages': 'чат зурвас мессеж messenger chat messages facebook 채팅 메시지', 'page:home': 'нүүр өнөөдөр home main today 홈 오늘', 'home:mine': 'миний ажил my work 내 업무', 'home:company': 'ерөнхий тойм компани overview company director 현황', 'home:team': 'багийн тойм миний баг team overview 팀',
   'page:customers': 'шинэ хүн facebook instagram leads customers inbox 고객 문의', 'page:students': 'сурагчид students 학생',
   'page:deal': 'гэрээний өмнө хэлцэл before contract deals 계약 전 상담', 'page:spa': 'гэрээний дараа after contract application visa 계약 후 지원',
   'page:calendar': 'calendar хуанли уулзалт meeting 일정', 'page:sheet': 'хүснэгт sheet spreadsheet excel table 시트 엑셀', 'page:shipping': 'материал илгээх shipping dhl courier parcel 발송',

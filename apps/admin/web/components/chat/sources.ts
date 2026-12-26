@@ -7,6 +7,7 @@ import { api } from '../../api';
 import { useKtMe } from '../../kt';
 import type { Me } from '../../lib';
 import type { SourceTab } from '../../messenger';
+import { useSocialThreads } from '../../social';
 import { useTeamChatUnread } from '../../teamChat';
 import { useAppAccess, useUnreadChats } from '../AppPanel';
 
@@ -29,8 +30,11 @@ export function useChatSources(me: Me): SourceTab[] {
   const seesKt = !!kt?.can.workspace && kt.can.deals && (own || ktAccess(me.persona).deals);
   const unread = useUnreadChats(students);
   const staffUnread = useTeamChatUnread(own);
+  // Facebook and Instagram, once one of the person's own students has written there
+  const pages = useSocialThreads(!!me.config.social).data?.items || [];
   const out: SourceTab[] = [];
   if (students) out.push({ id: 'students', unread });
+  if (pages.length) out.push({ id: 'pages', unread: pages.filter((c) => c.unread).length });
   if (seesKt) out.push({ id: 'kt', unread: kt?.unreadChats ?? 0 });
   if (own) out.push({ id: 'staff', unread: staffUnread });
   return out;

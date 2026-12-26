@@ -130,6 +130,10 @@ On the login screen, tap a card under **"Демо профайл"**, or sign in 
 | Хэлний бэлтгэл, under 18, step 5 (try the parent's co-signing: sign as her, then as test Ээж) | test Сарнай | test.minor@example.com | `demo1234` |
 | Staff dashboard's API account (admin) | — | dashboard@example.com | `demo1234` |
 
+In the dashboard you can also sign in as one person of each team (same password; with the demo Bitrix24, as in Docker):
+`d2mn@`, `d2mn.manager@`, `d2kr@`, `d2kr.manager@`, `d4mn@`, `d4mn.manager@`, `customers@`, `accounting.mn@`,
+`accounting.kr@`, `documents@`, `kt@`, `test.manager@` and `test.teacher@` (the academy), all at `example.com`.
+
 They exist in your local database only (Docker creates them on start; `make seed` otherwise), with sample
 news posts (one per kind and group, a KT post for students with a contract, and a draft). The seed only adds
 what's missing, so posts you edit in the dashboard stay as they are.

@@ -91,6 +91,9 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 		if err := demoPrices(ctx, d); err != nil {
 			return err
 		}
+		if err := seedStaff(ctx, d, string(hash)); err != nil {
+			return err
+		}
 	}
 	if err := seedKT(ctx, d); err != nil {
 		return err

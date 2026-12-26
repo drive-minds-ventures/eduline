@@ -110,7 +110,7 @@ function Preview({ m, inside = false }: { m: Incoming; inside?: boolean }) {
     const h = setTimeout(closePreview, SHOWN_MS);
     return () => clearTimeout(h);
   }, [held]);
-  const where = m.where || { students: t.studentChat, kt: t.ktChat, staff: t.staffChat }[m.source];
+  const where = m.where || { students: t.studentChat, kt: t.ktChat, staff: t.staffChat, pages: '' }[m.source];
   return (
     <div className={inside ? 'msgr-strip' : 'msgr-pop'} role="status" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <button type="button" className="msgr-pop-open" onClick={() => openChat(m)}>

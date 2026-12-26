@@ -5,7 +5,7 @@
 // Which team has customers, KT, parcels, arrivals, university lists, files and training on its menu is a setting (Settings
 // → Rules → Access, backend crm/team_pages.go), so a workspace shows an admin what that team sees. A page the person may
 // open but this team doesn't have is here with `offMenu`: the search finds it, the sidebar leaves it out.
-import { Table2, Settings, Search, Inbox, TabletSmartphone, Users, LifeBuoy, CalendarClock, School, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, Clock, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon, House } from 'lucide-react';
+import { Table2, Settings, Search, Inbox, TabletSmartphone, Users, LifeBuoy, CalendarClock, School, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, Clock, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon, House, MessagesSquare } from 'lucide-react';
 import { editsAll, ktAccess, ktOutsider } from '../shared/perms';
 import { hasJourney } from '../shared/flows';
 import { teamById, type Team } from '../shared/teams';
@@ -24,6 +24,7 @@ import { useFin } from './financeText';
 import { seesArrivals, seesPapers } from './journey';
 import { useJT } from './journeyText';
 import { useKtMe } from './kt';
+import { useMessengerT } from './messengerText';
 import { useKtT } from './ktText';
 import { useChangeRequests } from './rules';
 import { useRulesText } from './rulesText';
@@ -87,6 +88,7 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   const ux = useUX(); const cal = useCal(); const cc = useCustomersText(); const jt = useJT(); const uni = useUni();
   const si = useSchoolInfoT(); const ft = useFilesT(); const tt = useTaskT(); const fin = useFin(); const kt = useKtT();
   const tr = useTrainingT(); const a = useAppT(); const rules = useRulesText();
+  const msgr = useMessengerT();
   const home = homeFor(me, team);
   const isAdmin = me.actual.role === 'admin';
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
@@ -125,6 +127,9 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   // One home page for everyone, and what is on it depends on the person (screens/Home.tsx). The hint says what this one's is.
   const mainWork = director ? ux.homeCompany : training ? (perms.canViewAll ? tr.ws.overview : tr.ws.today) : t[HOME[home]];
   add(true, { id: 'home', to: '/', end: true, group: 'home', tour: 'home', label: ux.home, hint: mainWork, icon: House });
+
+  // Its button is the bubble in the corner; the search finds it by name too
+  add(true, { id: 'messages', offMenu: true, to: '/messages', group: 'home', label: msgr.title, icon: MessagesSquare });
 
   // students: the spreadsheet first and strongest (it is what the staff know best), then the day's work in order
   add(training && perms.canViewAll, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', strong: true, label: t.sheet, hint: tr.ws.sheetTitle, icon: Table2 });

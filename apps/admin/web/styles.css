@@ -3752,3 +3752,8 @@ button.swap-row { cursor: pointer; }
 /* The home page: a manager's team or own students, a director's company or one team (components/HomeTop.tsx) */
 .home-switch { display: flex; }
 @media (max-width: 640px) { .home-switch { overflow-x: auto; } }
+
+/* Facebook and Instagram chats in the messenger: the messages take what room there is */
+.app-chat-pane > .social-thread { flex: 1; min-height: 0; overflow-y: auto; }
+.msgr-stack .social-thread { padding-bottom: 8px; }
+.msgr-stack .social-thread > :not(.app-msgs, .app-reply) { margin-inline: 10px; }

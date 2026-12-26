@@ -1,5 +1,5 @@
 // The inside of the messenger, the same in the corner window and on the full-size page: a tab per kind of chat, its
-// list, and the open chat. A new kind (Facebook, Instagram) adds a list and a thread to the two switches below.
+// list, and the open chat. A new kind adds a list and a thread to the two switches below.
 import { MessageCircle } from 'lucide-react';
 import { useKtMe } from '../../kt';
 import type { ChatSource, SourceTab } from '../../messenger';
@@ -8,6 +8,7 @@ import { KtChatList, KtThread } from '../../screens/KtChat';
 import { StaffChatList, StaffThread } from '../../screens/TeamChat';
 import { countLabel } from '../AppPanel';
 import { EmptyState } from '../ui';
+import { PageChatList, PageChatThread } from './PageChats';
 import { StudentChatList, StudentFacts, StudentThread } from './StudentChats';
 
 export function ChatTabs({ tabs, value, onPick }: { tabs: SourceTab[]; value: ChatSource; onPick: (s: ChatSource) => void }) {
@@ -29,6 +30,7 @@ function List({ source, picked, onPick }: { source: ChatSource; picked: string |
   const kt = useKtMe(source === 'kt').data;
   switch (source) {
     case 'students': return <StudentChatList picked={picked} onPick={onPick} />;
+    case 'pages': return <PageChatList picked={picked} onPick={onPick} />;
     case 'kt': return kt ? <KtChatList me={kt} picked={picked} onPick={onPick} /> : null;
     case 'staff': return <StaffChatList picked={picked} onPick={onPick} />;
   }
@@ -38,6 +40,7 @@ function Thread({ source, id, onBack }: { source: ChatSource; id: string; onBack
   const kt = useKtMe(source === 'kt').data;
   switch (source) {
     case 'students': return <StudentThread key={id} id={id} onBack={onBack} />;
+    case 'pages': return <PageChatThread key={id} id={id} onBack={onBack} />;
     case 'kt': return kt ? <KtThread key={id} me={kt} id={id} onBack={onBack} /> : null;
     case 'staff': return <StaffThread key={id} id={id} onBack={onBack} />;
   }

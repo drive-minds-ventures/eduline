@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /** students: their app chats with Eduline. kt: their chats with the KT agents. staff: the staff's own. Another place
  *  people write from (Facebook, Instagram) is one more here, in components/chat/sources.ts and in Messenger.tsx. */
-export type ChatSource = 'students' | 'kt' | 'staff';
+export type ChatSource = 'students' | 'pages' | 'kt' | 'staff';
 export interface SourceTab { id: ChatSource; unread: number }
 
 /** The tab to show: the one asked for, else the last one used, else the first. */
