@@ -232,9 +232,11 @@ func (m *Module) sweepOne(ctx context.Context, tx pgx.Tx, rules periodRules, cla
 			return err
 		}
 	} else if p.paid == nil && paidAt != nil {
-		// The first payment, confirmed on the enrollment itself (the contract's payment, or a member of staff).
+		// The first payment, confirmed on the enrollment itself (the contract's payment, or a member of staff). An earlier
+		// row with this same payment came along from the class they were moved from: then this one is still owed.
 		if _, err := tx.Exec(ctx, `update app.training_periods p set paid_at = $2, paid_how = 'first' where id = $1
-			and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.starts_on < p.starts_on and x.ends_on >= $3::date)`, p.id, *paidAt, enrolled); err != nil {
+			and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.starts_on < p.starts_on
+				and (x.ends_on >= $3::date or x.paid_at = $2))`, p.id, *paidAt, enrolled); err != nil {
 			return err
 		}
 	}
