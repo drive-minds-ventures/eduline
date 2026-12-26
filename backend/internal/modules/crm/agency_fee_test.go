@@ -14,7 +14,7 @@ import (
 // D2 Mongolia: the fee is due 3 working days after the school's yes (contract 2.3), not after the visa.
 func TestMongoliaAgencyFeeAfterAdmission(t *testing.T) {
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
-	_, tok, item := e.payStudent(t, 1046, 25, "DT1046_25:UC_1NFBPZ", map[string]any{"UF_CRM_11_1792015589588": 2585, "UF_CRM_11_1792015603677": ""})
+	student, tok, item := e.payStudent(t, 1046, 25, "DT1046_25:UC_1NFBPZ", map[string]any{"UF_CRM_11_1792015589588": 2585, "UF_CRM_11_1792015603677": ""})
 	receipt := fmt.Sprintf("1046:%d:RECEIPT", item)
 	// Paid on the student's other school: they pay once.
 	var all struct{ Items []map[string]any }
@@ -46,6 +46,28 @@ func TestMongoliaAgencyFeeAfterAdmission(t *testing.T) {
 	// App builds up to 1.4 have no payment on this step: the key dates say it.
 	if body := e.do(t, "GET", "/v1/key-dates", tok, nil).Body.String(); !strings.Contains(body, "Зуучлалын төлбөр төлөх (990,000₮)") || !strings.Contains(body, last) {
 		t.Fatalf("key dates: %s", body)
+	}
+
+	// The last day to pay is a working day, so it is always told by then. Once the receipt is sent, nobody is reminded.
+	lastDay, _ := time.ParseInLocation(time.DateOnly, last, time.FixedZone("", 8*3600))
+	reminded := func() int {
+		t.Helper()
+		if _, err := e.App.CRM.SendReminders(t.Context(), lastDay.Add(11*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.notifications where account_id = $1 and alert_kind = 'reminder' and body like '%Зуучлалын төлбөр%'`, student).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status) values ($1, $2, 'r', gen_random_uuid()::text, 'r.pdf', 'uploaded')`, student, receipt)
+	if n := reminded(); n != 0 {
+		t.Fatalf("the receipt is with staff, still reminded %d times", n)
+	}
+	e.Exec(t, `delete from app.student_documents where student_id = $1`, student)
+	if n := reminded(); n != 1 {
+		t.Fatalf("without a receipt: %d reminders, want 1", n)
 	}
 }
 
