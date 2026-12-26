@@ -11,7 +11,7 @@ import { CheckCircle2, ClipboardCheck, FileSpreadsheet, HandCoins, Plus, Wallet,
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin, catLabel } from '../financeText';
-import { F, branchToday, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
+import { F, branchDay, branchToday, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
 import { useT } from '../i18n';
 import { useMoney } from '../moneyText';
 import { TEAMS } from '../../shared/teams';
@@ -178,7 +178,7 @@ function BudgetTab({ me }: { me: FinMe }) {
                   <td>{b.requesterName}</td>
                   {advanced && <td>{catLabel(f, b.category)}</td>}{advanced && <td>{f.branch[b.branch]}</td>}
                   <td><StatusBadge status={b.status} /></td>
-                  <td className="muted small">{b.createdAt.slice(0, 10)}</td>
+                  <td className="muted small">{branchDay(b.branch, b.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

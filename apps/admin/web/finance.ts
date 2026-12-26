@@ -98,6 +98,8 @@ export function pastedNumber(cell: string | undefined): number {
 
 /** Today in the branch's own time (YYYY-MM-DD): before 8 or 9 in the morning the UTC date is still yesterday there. */
 export const branchToday = (b: Branch, at = new Date()) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar', at);
+/** The day something happened, in the branch's own time: a contract signed at midnight there is the day before in UTC. */
+export const branchDay = (b: Branch, iso: string) => branchToday(b, new Date(iso));
 
 /* ───────────── Ready-made plans (the form starts from one of these) ───────────── */
 

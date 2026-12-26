@@ -8,7 +8,7 @@ import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin } from '../financeText';
 import {
-  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, useEmployees,
+  EMPTY_SHEET, F, branchDay, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, useEmployees,
   type Branch, type FinMe, type PayLine, type Payout, type RunAnswer, type Timesheet,
 } from '../finance';
 import { hoursDiffer, useClockHours } from '../clock';
@@ -398,7 +398,7 @@ function LineModal({ line: l, contracts, onClose }: { line: PayLine; contracts: 
               </table>
               {p.contractIds.length > 0 && (
                 <details><summary>{f.contractsTitle} ({p.contractIds.length})</summary>
-                  <ul className="fin-list">{p.contractIds.map((id) => <li key={id}>{contracts[id]?.title || `#${id}`} <span className="muted small">{contracts[id]?.signedAt?.slice(0, 10)}</span></li>)}</ul>
+                  <ul className="fin-list">{p.contractIds.map((id) => <li key={id}>{contracts[id]?.title || `#${id}`} <span className="muted small">{contracts[id]?.signedAt && branchDay(cur === 'KRW' ? 'kr' : 'mn', contracts[id].signedAt)}</span></li>)}</ul>
                 </details>
               )}
             </div>
@@ -411,7 +411,7 @@ function LineModal({ line: l, contracts, onClose }: { line: PayLine; contracts: 
             {l.reversals.map((r) => (
               <div key={r.month + r.partId} className="stack-sm">
                 <p>{f.reversalText(r.month, r.paidFor, r.stillValid)} <b className="fin-neg">{fmt(r.amount, cur)}</b></p>
-                <ul className="fin-list">{r.cancelled.map((id) => <li key={id}>{contracts[id]?.title || `#${id}`} <span className="muted small">{contracts[id]?.cancelledAt?.slice(0, 10)}</span></li>)}</ul>
+                <ul className="fin-list">{r.cancelled.map((id) => <li key={id}>{contracts[id]?.title || `#${id}`} <span className="muted small">{contracts[id]?.cancelledAt && branchDay(cur === 'KRW' ? 'kr' : 'mn', contracts[id].cancelledAt!)}</span></li>)}</ul>
               </div>
             ))}
           </div>

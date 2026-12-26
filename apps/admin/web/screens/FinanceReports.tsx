@@ -7,7 +7,7 @@ import { api, qs } from '../api';
 import { Callout, Card, ErrorBox, Segmented, Skeleton, useMode } from '../components/ui';
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
-import { F, addMonths, fmt, monthEnd, monthOf, monthStart, type BudgetRequest, type ContractRow, type FinMe, type MediationLine, type ReportRow, type RunAnswer, type Summary } from '../finance';
+import { F, addMonths, branchDay, fmt, monthEnd, monthOf, monthStart, type BudgetRequest, type ContractRow, type FinMe, type MediationLine, type ReportRow, type RunAnswer, type Summary } from '../finance';
 import { money as won, useMoney } from '../moneyText';
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
@@ -264,12 +264,12 @@ function BudgetReport({ from, to, branch, subtitle }: { from: string; to: string
     <div className="stack">
       <DownloadBar count={rows.length} onDownload={() => save(`budget-requests-${from}-${to}`, f.rep.budget, subtitle, [
         ['#', f.colDate, f.colBranch, f.fTeam, f.colCategory, f.colTitle, f.fVendor, f.colAmount, f.colCurrency, f.colStatus, f.colWho, f.paidAmount, f.paidOn],
-        ...rows.map((b) => [b.id, b.createdAt.slice(0, 10), f.branch[b.branch], b.team, catLabel(f, b.category), b.title, b.vendor, b.amount, b.currency, f.status[b.status], b.requesterName, b.paidAmount ?? '', b.paidOn ?? '']),
+        ...rows.map((b) => [b.id, branchDay(b.branch, b.createdAt), f.branch[b.branch], b.team, catLabel(f, b.category), b.title, b.vendor, b.amount, b.currency, f.status[b.status], b.requesterName, b.paidAmount ?? '', b.paidOn ?? '']),
       ])} />
       <Card flush>
         <table className="table">
           <thead><tr><th>{f.colDate}</th><th>{f.colTitle}</th><th>{f.colStatus}</th><th className="num">{f.colAmount}</th></tr></thead>
-          <tbody>{rows.slice(0, 200).map((b) => <tr key={b.id}><td>{b.createdAt.slice(0, 10)}</td><td>{b.title}</td><td>{f.status[b.status]}</td><td className="num">{fmt(b.amount, b.currency)}</td></tr>)}</tbody>
+          <tbody>{rows.slice(0, 200).map((b) => <tr key={b.id}><td>{branchDay(b.branch, b.createdAt)}</td><td>{b.title}</td><td>{f.status[b.status]}</td><td className="num">{fmt(b.amount, b.currency)}</td></tr>)}</tbody>
         </table>
       </Card>
     </div>
@@ -290,15 +290,16 @@ function ContractsReport({ from, to, branch, team, subtitle }: { from: string; t
   for (const c of rows) {
     const k = c.creditedName || f.cNobody;
     const x = byPerson.get(k) || { signed: 0, cancelled: 0 };
-    if (c.signedAt.slice(0, 10) >= from && c.signedAt.slice(0, 10) <= to) x.signed++;
-    if (c.cancelledAt && c.cancelledAt.slice(0, 10) >= from && c.cancelledAt.slice(0, 10) <= to) x.cancelled++;
+    const signed = branchDay(c.branch, c.signedAt), cancelled = c.cancelledAt && branchDay(c.branch, c.cancelledAt);
+    if (signed >= from && signed <= to) x.signed++;
+    if (cancelled && cancelled >= from && cancelled <= to) x.cancelled++;
     byPerson.set(k, x);
   }
   return (
     <div className="stack">
       <DownloadBar count={rows.length} onDownload={() => save(`contracts-${from}-${to}`, f.rep.bonus, subtitle, [
         [f.cStudent, 'Bitrix24', f.fTeam, f.cCredited, f.cSigned, f.cCancelled, f.cReason, f.cExcluded, f.colAmount, f.colCurrency],
-        ...rows.map((c) => [c.title, c.bitrixDealId ?? '', c.team, c.creditedName, c.signedAt.slice(0, 10), c.cancelledAt?.slice(0, 10) ?? '', c.cancelReason, c.excluded ? '✓' : '', c.amount, c.currency]),
+        ...rows.map((c) => [c.title, c.bitrixDealId ?? '', c.team, c.creditedName, branchDay(c.branch, c.signedAt), c.cancelledAt ? branchDay(c.branch, c.cancelledAt) : '', c.cancelReason, c.excluded ? '✓' : '', c.amount, c.currency]),
       ])} />
       <Card flush>
         <table className="table">
