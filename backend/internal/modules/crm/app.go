@@ -203,7 +203,8 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 	}
 	var conv *appConversation
 	var ktLine *kt.Line
-	if s != nil {
+	outsider := KTOutsider(personaFrom(ctx)) // KT's own person has the student's KT chat in the KT section, not this one
+	if s != nil && !outsider {
 		program, err := m.recordProgram(ctx, s.ID, rc)
 		if err != nil {
 			return err
@@ -211,12 +212,14 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 		if conv, err = m.conversationOf(ctx, s, program, actualFrom(ctx).AccountID); err != nil {
 			return err
 		}
+	}
+	if s != nil {
 		if ktLine, err = kt.StudentLine(ctx, m.d.DB, s.ID); err != nil {
 			return err
 		}
 	}
 	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true, "kt": ktLine, "match": match,
-		"canWrite": canEdit && m.chat != nil && canWriteApp(actualFrom(ctx))})
+		"canWrite": canEdit && !outsider && m.chat != nil && canWriteApp(actualFrom(ctx))})
 }
 
 /* ───────────── The student's documents (PR 19's document box) ───────────── */

@@ -95,6 +95,9 @@ func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actu
 	if err != nil {
 		return Actual{}, Persona{}, err
 	}
+	if persona.Pages, err = pagesSetting.Get(ctx, pool); err != nil {
+		return Actual{}, Persona{}, err
+	}
 	a.Sensitive = groupsOf(matrix, Persona{Teams: a.Teams, Role: a.Role})
 	persona.Sensitive = groupsOf(matrix, persona)
 	return a, persona, nil

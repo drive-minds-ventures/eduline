@@ -21,6 +21,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/orgset"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/workhours"
 )
 
 type Module struct {
@@ -99,7 +100,15 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	items := []setting{}
+	// KT's own people get the office hours: Eduline's prices, refunds and pay are not theirs (KT's settings are /kt/settings)
+	groups, outsider := orgset.Groups, crm.KTOutsider(p)
+	if outsider {
+		groups = slices.DeleteFunc(slices.Clone(groups), func(g orgset.Group) bool { return g.ID != workhours.Setting.Group })
+	}
 	for _, d := range orgset.All() {
+		if outsider && d.Key != workhours.Setting.Key {
+			continue
+		}
 		x := setting{Key: d.Key, Group: d.Group, Kind: d.Kind(), Unit: d.Unit, Label: d.Label, Hint: d.Hint, Min: d.Min, Max: d.Max,
 			Options: d.Options, Team: d.Team, Value: d.Default(), Default: d.Default(), CanEdit: canEdit(p, d)}
 		if x.Options == nil {
@@ -110,7 +119,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 		}
 		items = append(items, x)
 	}
-	return httpx.OK(w, map[string]any{"groups": orgset.Groups, "items": items})
+	return httpx.OK(w, map[string]any{"groups": groups, "items": items})
 }
 
 func (m *Module) editable(r *http.Request) (*orgset.Def, crm.Actual, error) {

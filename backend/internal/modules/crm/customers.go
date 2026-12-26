@@ -123,19 +123,24 @@ var (
 
 /* ───────────── who works which side ───────────── */
 
-// CustomerSides: the customer centre lists a person has; the first opens by default. Admins say it per person
-// (Settings → Staff); without that it follows the teams: Seoul for D2 Korea, else Mongolia.
+// CustomerSides: the customer centre lists a person has; the first opens by default. An admin who names a list for a
+// person (Settings → Staff) decides it. Without that, the teams with the page do (team_pages.go), with Seoul's list for
+// D2 Korea and Mongolia's for the rest. Never KT's own people.
 func CustomerSides(p Persona) []string {
 	seoul := slices.Contains(p.Teams, "d2kr")
 	both := []string{workhours.MN, workhours.KR}
 	if seoul {
 		both = []string{workhours.KR, workhours.MN}
 	}
+	if p.Role != RoleAdmin {
+		listed := (p.CCSide != "" && len(p.Teams) > 0) || slices.ContainsFunc(p.Teams, func(t string) bool { return pageFor(p, pageCustomers, t) })
+		if !listed || KTOutsider(p) {
+			return []string{}
+		}
+	}
 	switch {
 	case p.Role == RoleAdmin && !slices.Contains(p.Teams, "cc") && p.CCSide == "":
 		return both
-	case !slices.Contains(p.Teams, "cc") && (!seoul || p.Role != RoleManager):
-		return []string{}
 	case p.CCSide == "both":
 		return both
 	case p.CCSide != "":

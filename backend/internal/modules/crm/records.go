@@ -174,12 +174,12 @@ func bitrixEntity(et int) bitrix.Entity {
 }
 
 // HiddenFor: fields of an entity type this persona may not see: sensitive groups outside their teams' and
-// role's reach, and the API's Never fields (for everyone).
+// role's reach, the API's Never fields (for everyone), and most of a student's file for KT's own people (outsider.go).
 func HiddenFor(p *Portal, persona Persona, et int) map[string]bool {
 	out := HiddenCodes(p, persona, et)
-	e := bitrixEntity(et)
+	e, outsider := bitrixEntity(et), KTOutsider(persona)
 	for code := range p.Fields[strconv.Itoa(et)] {
-		if bitrix.Never(e, code) {
+		if bitrix.Never(e, code) || (outsider && hiddenFromOutsider(et, code)) {
 			out[code] = true
 		}
 	}

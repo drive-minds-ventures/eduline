@@ -23,6 +23,7 @@ func TestFileForChecklistLine(t *testing.T) {
 	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, aliceID, base+1)
 	_, bobTok := e.seedStaffMember(t, auth.RoleConsultant, "staff", "d2kr")
 	_, ktTok := e.seedStaffMember(t, auth.RoleConsultant, "staff", "kt")
+	_, d4Tok := e.seedStaffMember(t, auth.RoleConsultant, "staff", "d4mn")
 	cID, spaID := base+101, base+301
 	e.Exec(t, `insert into app.crm_application_facets (entity_type_id, record_id, contact_id, category_id, stage_id, assigned_by_id, title, school_keys, school_names)
 		values (1050, $1, $2, 27, 'DT1050_27:NEW', $3, 'Alice SPA', array['hanyang'], array['Hanyang University'])`, spaID, cID, base+1)
@@ -75,7 +76,13 @@ func TestFileForChecklistLine(t *testing.T) {
 	if c := e.Do(t, http.MethodGet, "/admin/v1/files/nodes/"+first.ID+"/content", bobTok, nil).Code; c != http.StatusOK {
 		t.Fatalf("team mate opens the file: %d", c)
 	}
-	if other := list(ktTok); len(other) != 0 {
+	if other := list(d4Tok); len(other) != 0 {
 		t.Fatalf("another team sees the file: %+v", other)
+	}
+	// KT's own people have no student files at all (crm/outsider.go), and can't open one by its address
+	for _, p := range []string{"/admin/v1/files/index", "/admin/v1/files/nodes/" + first.ID + "/content"} {
+		if c := e.Do(t, http.MethodGet, p, ktTok, nil).Code; c != http.StatusForbidden && c != http.StatusNotFound {
+			t.Fatalf("KT opens %s: %d", p, c)
+		}
 	}
 }

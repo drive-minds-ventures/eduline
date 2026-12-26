@@ -97,6 +97,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 	})
 	return httpx.OK(w, map[string]any{
 		"customerSides": CustomerSides(p),
+		"menu":          menuOf(p, teams),
 		"persona":       p,
 		"actual":        map[string]any{"email": a.Email, "name": a.Name, "role": a.Role, "appRole": a.AppRole, "isOwner": false, "lang": a.Lang},
 		"bitrix":        map[string]any{"connected": connected, "userId": a.BitrixUserID, "oauthReady": m.d.BitrixOAuth != nil},
@@ -120,6 +121,10 @@ func (m *Module) getPortal(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := *p
 	out.Warnings = []string{}
+	if who := personaFrom(r.Context()); KTOutsider(who) {
+		trimmed := portalForOutsider(*p.Portal, who)
+		out.Portal = &trimmed
+	}
 	return httpx.OK(w, out)
 }
 
@@ -148,6 +153,12 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) error {
 	list, err := m.bitrixUsers(r.Context())
 	if err != nil {
 		return bitrixUnavailable(err)
+	}
+	if KTOutsider(personaFrom(r.Context())) { // names only: whose student it is
+		list = slices.Clone(list)
+		for i := range list {
+			list[i].Email = ""
+		}
 	}
 	return httpx.OK(w, list)
 }
