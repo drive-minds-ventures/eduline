@@ -254,6 +254,10 @@ func TestAppliesAgainUnderASeparateDeal(t *testing.T) {
 	for _, id := range items {
 		set(id, `{"stageId":"DT1050_27:FAIL"}`)
 	}
+	// A refusal doesn't open the first deal again: no change and no refund, only a separate deal.
+	if code, _ := refused("POST", flow+"swap", map[string]any{"slots": []int{1}, "preview": true}); code != "deal_locked" {
+		t.Fatalf("a school changed after every school refused: %s", code)
+	}
 	var made struct{ ID int64 }
 	s.json(t, "POST", flow+"new-contract", map[string]any{"reason": "хавар дахин"}, &made)
 	if made.ID == 0 || made.ID == s.id {

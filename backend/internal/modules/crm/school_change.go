@@ -59,7 +59,7 @@ func (m *Module) swapState(ctx context.Context, id int64, deal item) (*swapState
 		return nil, err
 	}
 	out.kids = kids
-	sent, err := m.submitted(ctx, out.portal, kids)
+	sent, err := m.applied(ctx, out.portal, deal, kids)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +102,28 @@ func (m *Module) swapState(ctx context.Context, id int64, deal item) (*swapState
 	out.Paid = out.note.Credit
 	if stage == krDealStage("WON") && !out.note.Deferred {
 		out.Paid = max(out.Fee, out.note.Credit)
+	}
+	return out, nil
+}
+
+// applied: the submitted schools, and the ones that answered since: a school's refusal doesn't open the deal again. A
+// refusal from an earlier application (no deal on the card, no such school here) isn't this deal's.
+func (m *Module) applied(ctx context.Context, p *Portal, deal item, kids []kid) ([]kid, error) {
+	out, err := m.submitted(ctx, p, kids)
+	if err != nil {
+		return nil, err
+	}
+	var answered []kid
+	for _, k := range kids {
+		if k.CategoryID == rules.KR.SPA["KR"] && (k.StageID == itemStage("REJECTED") || k.StageID == itemStage("NOT_CHOSEN")) {
+			answered = append(answered, k)
+		}
+	}
+	slots := m.slotsOf(ctx, p, deal, answered)
+	for _, k := range answered {
+		if _, ok := slots[k.ID]; ok || num(k.Values["parentId2"]) == num(deal["id"]) {
+			out = append(out, k)
+		}
 	}
 	return out, nil
 }
@@ -423,7 +445,7 @@ func (m *Module) checkSchoolLock(ctx context.Context, p *Portal, persona Persona
 		if err != nil {
 			return "", err
 		}
-		if sent, err := m.submitted(ctx, p, kids); err != nil {
+		if sent, err := m.applied(ctx, p, it, kids); err != nil {
 			return "", err
 		} else if len(sent) > 0 {
 			refusal = errDealLocked
