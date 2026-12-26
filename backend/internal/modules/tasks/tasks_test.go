@@ -183,6 +183,36 @@ func TestTaskStudent(t *testing.T) {
 	b.call(me, "POST", "", obj{"title": "x", "assigneeId": meID, "entityTypeId": rec.EntityTypeID, "itemId": rec.ID}, 404)
 }
 
+// The number beside "team" counts what the board lists: not a waiting task about a colleague's student, which a
+// consultant's board leaves out.
+func TestWaitingCountsWhatTheBoardLists(t *testing.T) {
+	b := board{testutil.Open(t, func(c *config.Config) { c.BitrixDemo = true }), t}
+	b.Exec(t, `delete from app.staff_tasks`)
+	_, consultant := b.staff("staff", "d2mn")
+	_, manager := b.staff("manager", "d2mn")
+	list := b.Do(t, "GET", "/admin/v1/crm/records?team=d2mn", manager, nil)
+	var recs struct {
+		Rows []struct {
+			ID           int64 `json:"id"`
+			EntityTypeID int   `json:"entityTypeId"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &recs); err != nil || len(recs.Rows) == 0 {
+		t.Fatalf("no demo deals: %d %.300s", list.Code, list.Body)
+	}
+	about := b.call(manager, "POST", "", obj{"title": "about a student", "team": "d2mn", "entityTypeId": recs.Rows[0].EntityTypeID, "itemId": recs.Rows[0].ID}, 201)["id"].(string)
+	b.call(manager, "POST", "", obj{"title": "for anyone", "team": "d2mn"}, 201)
+	if b.has(consultant, "team&team=d2mn", about) {
+		t.Fatal("a colleague's student is on the board")
+	}
+	if n := b.call(consultant, "GET", "/news", nil, 200)["waiting"]; n != 1.0 {
+		t.Fatalf("the consultant's number is %v, the board lists 1", n)
+	}
+	if n := b.call(manager, "GET", "/news", nil, 200)["waiting"]; n != 2.0 {
+		t.Fatalf("the manager's number is %v, want 2", n)
+	}
+}
+
 // An admin viewing the dashboard as someone sees that person's board; the marks of what they have read stay.
 func TestTasksViewedAs(t *testing.T) {
 	b := board{testutil.Open(t), t}

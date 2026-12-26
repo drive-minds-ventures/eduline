@@ -442,6 +442,14 @@ func TestLanguageStudentGoesOnToADegreeOnce(t *testing.T) {
 	if s := e.stageOf(t, 1042, card); s != "DT1042_43:NEW" {
 		t.Fatalf("the language card moved to %s", s)
 	}
+	// The university deal came to nothing and was closed; a term later the student decides again.
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.update", map[string]any{"entityTypeId": 2, "id": a.DealID, "fields": map[string]any{"stageId": "C9:UC_3PNRTD"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	c := decode[out](t, e.do(t, "POST", path, boss, map[string]any{}), 200)
+	if c.DealID == a.DealID || c.Existing {
+		t.Fatalf("a closed deal is given back: %+v", c)
+	}
 }
 
 // The Mongolian pipelines have the contact-later list Seoul has.
@@ -523,6 +531,39 @@ func TestRegistrationFeeYear(t *testing.T) {
 			return a.ID == deal && a.Kind == "fee_year"
 		}); got != x.warn {
 			t.Fatalf("%d days ago: on the home page %v", x.ago, got)
+		}
+	}
+}
+
+// A manager who gives a reason is let past the missing fields in the actions too, not only in a plain stage move:
+// taking a student back from the contact-later list, and confirming the fee. A consultant still fills them in first.
+func TestManagerGoesOnInTheActions(t *testing.T) {
+	e := openDemo(t)
+	why := map[string]any{"force": true, "reason": "Цэргээс ирсэн"}
+	for _, x := range []struct {
+		name, team    string
+		cat           int
+		from, action  string
+		to            string
+		consultantToo bool
+	}{
+		{"back from the list", "d2mn", 7, "C7:UC_V03C74", "revive", "C7:UC_5TDJ46", true},
+		{"back from the list, D4", "d4mn", 5, "C5:LOSE", "revive", "C5:UC_ACIQ3T", true},
+		{"fee paid", "d2mn", 7, "C7:EXECUTING", "fee-paid", "C7:WON", false},
+	} {
+		deal := e.addItem(t, 2, map[string]any{"title": x.name, "categoryId": x.cat, "stageId": x.from, "opportunity": 100000, "currencyId": "MNT", "contactId": e.contact(t, "Буцаж"), "assignedById": 31})
+		path := fmt.Sprintf("/admin/v1/crm/flow/deal/%d/%s", deal, x.action)
+		_, _, boss := e.staff(t, auth.RoleConsultant, "manager", x.team)
+		if x.consultantToo {
+			own, _, tok := e.staff(t, auth.RoleConsultant, "staff", x.team)
+			e.Exec(t, `update app.staff_members set bitrix_user_id = 31 where account_id = $1`, own)
+			refused(t, e.do(t, "POST", path, tok, why), 422, "missing_fields")
+			e.Exec(t, `update app.staff_members set bitrix_user_id = null where account_id = $1`, own)
+		}
+		refused(t, e.do(t, "POST", path, boss, map[string]any{}), 422, "missing_fields")
+		decode[map[string]any](t, e.do(t, "POST", path, boss, why), 200)
+		if s := e.stageOf(t, 2, deal); s != x.to {
+			t.Fatalf("%s: at %s", x.name, s)
 		}
 	}
 }

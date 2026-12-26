@@ -294,7 +294,7 @@ type newsItem struct {
 }
 
 // news: what changed on the person's tasks since they last opened them, one line a task: the menu's number and the pop-ups.
-// waiting: the tasks of their teams that nobody has taken.
+// waiting: the tasks of their teams that nobody has taken, as the board lists them.
 func (m *Module) news(w http.ResponseWriter, r *http.Request) error {
 	c, err := m.caller(r)
 	if err != nil {
@@ -311,10 +311,15 @@ func (m *Module) news(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var waiting int
-	if err := m.d.DB.QueryRow(r.Context(), `select count(*) from app.staff_tasks where deleted_at is null and assignee_id is null
-		and status <> 'done' and team = any($1)`, c.persona.Teams).Scan(&waiting); err != nil {
+	open, err := c.read(r.Context(), m.d.DB, `and t.assignee_id is null and t.status <> 'done' and t.team = any($2)`, c.persona.Teams)
+	if err != nil {
 		return err
+	}
+	waiting, opens := 0, map[[2]int64]bool{}
+	for _, t := range open {
+		if !m.hidesStudent(r.Context(), c, t, opens) {
+			waiting++
+		}
 	}
 	return httpx.OK(w, map[string]any{"items": append([]newsItem{}, items...), "waiting": waiting})
 }

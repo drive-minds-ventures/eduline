@@ -155,6 +155,7 @@ func (m *Module) revive(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusBadRequest, "bad_stage", "Only a student on the contact-later list can be revived.")
 	}
 	var in struct {
+		goOn
 		To string `json:"to"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
@@ -169,7 +170,7 @@ func (m *Module) revive(w http.ResponseWriter, r *http.Request) error {
 	if portal.Fields["2"][rules.KR.RecontactDate] != nil {
 		fields[rules.KR.RecontactDate] = ""
 	}
-	if _, err := m.writeRecord(ctx, portal, 2, id, fields, to, ours); err != nil {
+	if _, err := m.writeRecord(ctx, portal, 2, id, fields, to, in.ours()); err != nil {
 		return err
 	}
 	ex, err := m.readExtras(ctx, 2, id)
