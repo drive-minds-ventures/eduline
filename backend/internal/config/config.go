@@ -201,6 +201,9 @@ func Load() (Config, error) {
 	if c.BitrixDemo && c.IsProd() {
 		return c, fmt.Errorf("BITRIX_DEMO=1 is not allowed in prod: the student app would see made-up students")
 	}
+	if c.BitrixDemo && c.Env == "dev" && c.CRMTokenKey == "" { // made-up students' passport numbers must be savable, or no contract can be made
+		c.CRMTokenKey = "ZGVtby1vbmx5LXNlYWwta2V5LW5vdC1hLXNlY3JldCE" //nolint:gosec // G101: made up, for the demo portal on a developer's computer
+	}
 	if c.BitrixDemo { // no robots there: our app makes test students' contracts, school items and e-mails
 		for _, mode := range []*string{&c.CRMWonItems, &c.CRMContracts, &c.CRMEmails} {
 			if *mode == "" {
