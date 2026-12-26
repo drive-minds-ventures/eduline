@@ -9,13 +9,13 @@ import (
 type Fee = bitrix.Fee
 
 // Fees returns only Eduline charges. Universities use their own settlement paths.
-func (p *Portal) Fees(deal, contact int64, prices bitrix.AgencyPrices) []Fee {
+func (p *Portal) Fees(deal, contact int64, prices bitrix.AgencyPrices, note bitrix.FeeNote) []Fee {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.fees(deal, contact, prices)
+	return p.fees(deal, contact, prices, note)
 }
 
-func (p *Portal) fees(deal, contact int64, prices bitrix.AgencyPrices) []Fee {
+func (p *Portal) fees(deal, contact int64, prices bitrix.AgencyPrices, note bitrix.FeeNote) []Fee {
 	d := p.table(2)[deal]
 	et := 1046
 	if d["stageId"] == "C5:WON" {
@@ -25,7 +25,7 @@ func (p *Portal) fees(deal, contact int64, prices bitrix.AgencyPrices) []Fee {
 	for id, it := range p.table(et) {
 		items[id] = it
 	}
-	return bitrix.JourneyFees(d, deal, contact, items, prices)
+	return bitrix.JourneyFees(d, deal, contact, items, prices, note)
 }
 
 // AwaitingContract prevents confirming a receipt in place of accepting a Seoul contract.
@@ -36,7 +36,7 @@ func (p *Portal) AwaitingContract(deal int64) bool {
 }
 
 // ApplyFee is a compare-and-set under the portal lock. Replayed jobs cannot run the won robots twice.
-func (p *Portal) ApplyFee(f Fee, day string, prices bitrix.AgencyPrices) error {
+func (p *Portal) ApplyFee(f Fee, day string, prices bitrix.AgencyPrices, note bitrix.FeeNote) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	f.Class = ""
@@ -48,7 +48,7 @@ func (p *Portal) ApplyFee(f Fee, day string, prices bitrix.AgencyPrices) error {
 		(f.Entity == 2 || bitrix.AgencyPaid(it)) {
 		return nil
 	}
-	for _, current := range p.fees(f.Deal, f.Contact, prices) {
+	for _, current := range p.fees(f.Deal, f.Contact, prices, note) {
 		if !bitrix.SameFee(f, current) {
 			continue
 		}

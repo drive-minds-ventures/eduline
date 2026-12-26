@@ -253,6 +253,10 @@ func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		// The replaced contract's invoice isn't to be paid any more; the new contract gets its own.
+		if _, err := tx.Exec(ctx, `delete from app.qpay_invoices where journey->>'Entity' = '2' and journey->>'Deal' = $1::bigint::text and paid_at is null`, id); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, a.AccountID, "crm.schools.swap", fmt.Sprintf("deal:%d", id),
 			map[string]any{"dropped": names, "reason": reason, "paid": money.Paid, "fee": money.Fee, "contracts": replaced})
 	})
