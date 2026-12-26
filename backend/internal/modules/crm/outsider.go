@@ -30,6 +30,7 @@ var outsiderPaths = regexp.MustCompile(`^/admin/v1/(` + strings.Join([]string{
 	`crm/(activity(/seen)?|todos(/.*)?)`, `chat/alerts`, `tasks(/.*)?`,
 	// Writing to Eduline's people, and files given to them by name.
 	`team-chat/.*`, `files(/(recipients|upload|folders|nodes/.+))?`,
+	`search`,   // finds only the students who asked for KT (modules/search)
 	`settings`, // office hours only (modules/settings)
 	`change-requests`,
 }, "|") + `)$`)

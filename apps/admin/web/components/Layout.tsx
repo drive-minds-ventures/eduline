@@ -92,7 +92,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
           <div className="brand"><img className="brand-mark" src={logo} alt="" /><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
           <TeamSwitcher me={me} team={team} setTeam={(id) => {
             setTeam(id);
-            nav(director ? '/team' : '/');
+            nav(director ? '/?view=team' : '/');
           }} />
           <SidebarNav pages={pages} fold={!advanced && team?.workspace === 'consultant' && !isTrainingWs} />
           <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} />

@@ -6,7 +6,7 @@ export interface StepText { title: string; body: string | ((c: TourCtx) => strin
 
 const mnHomes: Record<string, string> = {
   consultant: 'Өнөөдөр хийх ажил: эхлээд сурагчид, дараа нь Eduline-ийн ажил. Хамгийн яаралтай нь дээрээ. «Эхлэх» дарвал нэг нэгээр нь нээнэ.',
-  manager: 'Багийн тойм: шат бүрт хэдэн сурагч, энэ долоо хоногийн гэрээ, удааширсан сурагчид. «Миний ажил» таны өөрийн сурагчид.',
+  manager: 'Танай баг: эхлээд таныг хүлээж буй зүйл, дараа нь шинэ, ахисан, удааширсан сурагчид. Өөрийн сурагчидтай бол дээд талын «Миний ажил» дарна.',
   payments: 'Төлбөрийн дараалал: шалгах ёстой шилжүүлэг, нэхэмжлэл. Хамгийн хуучин нь дээрээ.',
   documents: 'Орчуулга: сурагч бүр таван төлөвийн аль нэгэнд байна. Бэлэн болсныг «Илгээмж»-ээр Сөүл рүү явуулна.',
   phones: 'KT утасны хүсэлтүүд: шинэ хүсэлт, төлбөр, шилжүүлэг.',
@@ -19,7 +19,7 @@ const mnHomes: Record<string, string> = {
 
 const enHomes: Record<string, string> = {
   consultant: 'Today: students first, then Eduline work, the most urgent on top. «Start» opens them one by one.',
-  manager: "Team overview: students per stage, this week's contracts, students who stalled. «My work» is your own students.",
+  manager: 'Your team: what waits for you first, then new, moved and stalled students. If you have students of your own, press «My work» at the top.',
   payments: 'Payments queue: transfers and invoices to check, oldest first.',
   documents: 'Translation: each student is in one of five statuses. Finished papers go to Seoul from «Parcels».',
   phones: 'KT phone requests: new requests, bills, transfers.',
@@ -50,9 +50,9 @@ const mn = {
     student: { title: 'Сурагчтай ажиллах', summary: 'Сурагчийн карт нээж, дараагийн алхмаа хийж, шат хөдөлгөх.' },
     process: { title: 'Сурагчийн явц', summary: 'Гэрээ хүртэлх ба гэрээний дараах шатууд, аппад сурагч юу харах вэ.' },
     'page.today': { title: 'Өнөөдөр', summary: 'Өнөөдөр хийх ажлын жагсаалт.' },
-    'page.manager': { title: 'Багийн тойм', summary: 'Багийн тоо, анхаарах сурагчид.' },
+    'page.manager': { title: 'Нүүр: миний баг', summary: 'Багийн тоо, анхаарах сурагчид.' },
     'page.queue': { title: 'Ажлын дараалал', summary: 'Танай багийн хийх ажлын дараалал.' },
-    'page.overview': { title: 'Ерөнхий тойм', summary: 'Бүх багийн гол тоо.' },
+    'page.overview': { title: 'Нүүр: компани', summary: 'Бүх багийн гол тоо.' },
     'page.trainingHome': { title: 'Сургалтын нүүр', summary: 'Ангиуд, ирц, хүлээгдэж буй ажил.' },
     'page.students': { title: 'Сурагчид', summary: 'Шүүх, хайх, шинэ сурагч нэмэх.' },
     'page.calendar': { title: 'Хуваарь', summary: 'Ойрын огноо, хугацаа.' },
@@ -123,7 +123,7 @@ const mn = {
     'page.today.work': { title: 'Eduline-ийн ажил', body: 'Хугацаа нь болсон даалгавар, таны шийдвэр хүлээж буй зүйлс. Юу ч байхгүй бол энэ хэсэг гарахгүй.' },
     'page.today.folds': { title: 'Бусад', body: 'Үлдсэн ажил, бусдыг хүлээж буй сурагчид, энэ долоо хоногийн амжилт. Дарж дэлгэнэ.' },
 
-    'page.manager.head': { title: 'Багийн тойм', body: 'Танай багийн байдал нэг дор.' },
+    'page.manager.head': { title: 'Танай баг', body: 'Эхлээд таныг хүлээж буй зүйл, дараа нь багийн байдал.' },
     'page.manager.stats': { title: 'Гол тоо', body: 'Идэвхтэй сурагч, энэ долоо хоногийн шинэ, ахисан, анхаарах сурагчид.' },
     'page.manager.work': { title: 'Eduline-ийн ажил', body: 'Таны даалгавар, шийдвэр хүлээж буй зүйлс. Юу ч байхгүй бол энэ хэсэг гарахгүй.' },
     'page.manager.list': { title: 'Зөвлөхүүд', body: 'Зөвлөх бүрийн идэвхтэй, анхаарах сурагчид, хамгийн удаан хүлээлт. Мөр дээр дарвал тэр зөвлөхийн сурагчид гарна.' },
@@ -133,7 +133,7 @@ const mn = {
     'page.queue.summary': { title: 'Товч', body: 'Хэдэн ажил хүлээгдэж, хэд нь хугацаа хэтэрснийг харуулна.' },
     'page.queue.list': { title: 'Жагсаалт', body: 'Мөр дээр дарж сурагчийн картыг нээгээд ажлаа хийнэ.' },
 
-    'page.overview.head': { title: 'Ерөнхий тойм', body: 'Бүх багийн гол тоо нэг дор.' },
+    'page.overview.head': { title: 'Компани', body: 'Бүх багийн гол тоо нэг дор.' },
     'page.overview.teams': { title: 'Баг бүр', body: 'Идэвхтэй сурагч, энэ долоо хоногийн гэрээ, төлбөр, хоцорсон. Мөр дээр дарвал тэр багийг нээнэ.' },
     'page.overview.where': { title: 'Сурагчид хаана явна', body: 'Сурагч бүр хамгийн хол хүрсэн шатандаа нэг удаа тоологдоно.' },
 
@@ -243,9 +243,9 @@ const en: TourText = {
     student: { title: 'Work with a student', summary: "Open a student's card, do the next step, move the stage." },
     process: { title: 'Student progress', summary: 'The stages before and after the contract, and what the student sees in the app.' },
     'page.today': { title: 'Today', summary: "Today's work list." },
-    'page.manager': { title: 'Team overview', summary: "The team's numbers and students to look at." },
+    'page.manager': { title: 'Home: my team', summary: "The team's numbers and students to look at." },
     'page.queue': { title: 'Work queue', summary: "Your team's queue." },
-    'page.overview': { title: 'Company overview', summary: "Every team's key numbers." },
+    'page.overview': { title: 'Home: company', summary: "Every team's key numbers." },
     'page.trainingHome': { title: 'Training home', summary: 'Classes, attendance, what waits.' },
     'page.students': { title: 'Students', summary: 'Filter, find, add a student.' },
     'page.calendar': { title: 'Calendar', summary: 'Upcoming dates and deadlines.' },
@@ -316,7 +316,7 @@ const en: TourText = {
     'page.today.work': { title: 'Eduline work', body: 'Tasks that are due and what waits for your decision. With nothing to do, this part is not shown.' },
     'page.today.folds': { title: 'The rest', body: "Other work, students waiting on someone else, this week's wins. Click to open." },
 
-    'page.manager.head': { title: 'Team overview', body: "Your team's state in one place." },
+    'page.manager.head': { title: 'Your team', body: 'What waits for you first, then how the team is doing.' },
     'page.manager.stats': { title: 'Key numbers', body: 'Active students, new and moved on this week, students to look at.' },
     'page.manager.work': { title: 'Eduline work', body: 'Your tasks and what waits for your decision. With nothing to do, this part is not shown.' },
     'page.manager.list': { title: 'Consultants', body: 'Each consultant’s active students, students to look at, and the longest wait. Click a row for that consultant’s students.' },
@@ -326,7 +326,7 @@ const en: TourText = {
     'page.queue.summary': { title: 'Summary', body: 'How much is waiting and how much is overdue.' },
     'page.queue.list': { title: 'The list', body: "Click a row to open the student's card and do the work." },
 
-    'page.overview.head': { title: 'Company overview', body: "Every team's key numbers in one place." },
+    'page.overview.head': { title: 'Company', body: "Every team's key numbers in one place." },
     'page.overview.teams': { title: 'Each team', body: "Active students, this week's contracts, fees, late. Click a row to open that team." },
     'page.overview.where': { title: 'Where students are', body: 'Each student counts once, at the furthest stage they reached.' },
 

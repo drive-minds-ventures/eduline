@@ -16,6 +16,7 @@ import type { Team } from '../../shared/teams';
 import { Avatar, Badge, Callout, Card, ErrorBox, Modal, PageHeader, Popover, Segmented, Skeleton, plainStage, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { CaughtUp } from '../components/Cheer';
+import { HomeTop } from '../components/HomeTop';
 import { FeedbackFold } from '../components/Feedback';
 import { SocialThread } from '../components/social/SocialThread';
 import { DemoChat } from '../components/social/SocialChats';
@@ -23,7 +24,7 @@ import { splitName, useSocialThread } from '../social';
 import { useSocialText } from '../socialText';
 import { Fold, MyTasks } from './Homes';
 
-export function CustomersScreen({ me }: { me: Me; team?: Team }) {
+export function CustomersScreen({ me, team }: { me: Me; team?: Team }) {
   const x = useCustomersText();
   const toast = useToast();
   const qc = useQueryClient();
@@ -45,6 +46,7 @@ export function CustomersScreen({ me }: { me: Me; team?: Team }) {
   const row = (c: Customer, action: ReactNode) => <CustomerRow key={c.id} c={c} action={action} />;
   return (
     <div className="page home-focus">
+      <HomeTop me={me} team={team} />
       <PageHeader title={x.title} subtitle={x.sub[side]} actions={(
         <>
           {sides.length > 1 && <Segmented value={side} onChange={setSide} options={sides.map((s) => ({ value: s, label: x.side[s] }))} />}

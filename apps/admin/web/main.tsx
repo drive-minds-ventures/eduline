@@ -17,7 +17,7 @@ import logo from './logo.svg';
 import { BASE } from './backend';
 import { SignIn } from './screens/SignIn';
 import { CustomersScreen } from './screens/Customers';
-import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
+import { HomePage, OldHomeLink } from './screens/Home';
 import { FlowScreen } from './screens/Flow';
 import { SheetScreen } from './screens/Sheet';
 import { RecordPage } from './screens/RecordPage';
@@ -26,7 +26,6 @@ import { AdminScreen, StaffSettings } from './screens/Admin';
 import { editsAll } from '../shared/perms';
 import { MobileAppScreen } from './screens/MobileApp';
 import { StudentsScreen } from './screens/Students';
-import { OverviewScreen } from './screens/Overview';
 import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen } from './screens/Help';
 import { tourCtx } from './components/Tour';
@@ -34,7 +33,6 @@ import { FinanceScreen } from './screens/Finance';
 import { ClockScreen } from './screens/Clock';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
-import { TrainingHome } from './screens/TrainingHome';
 import { TrainingClassesPage } from './screens/TrainingClasses';
 import { TrainingStudentsHub } from './screens/TrainingStudentsHub';
 import { TrainingDealsScreen } from './screens/TrainingDeals';
@@ -96,29 +94,18 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
   // The general director (an admin who belongs to no team) starts on the all-teams overview
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const isTrainingWs = team?.id === 'surgalt';
-  // What the team itself starts on. The director reaches it as «/team», whichever workspace they switch to.
-  const teamHome = !team ? <NoTeam me={me} />
-    : isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} />
-    : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
-      : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
-      : home === 'documents' ? <DocumentsHome key={team.id} me={me} team={team} />
-        : home === 'intake' ? <CustomersScreen me={me} />
-        : <QueueHome key={team.id} me={me} team={team} />;
-  const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} /> : teamHome;
   if (rules.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
   return (
     <ActiveTeam.Provider value={team}>
     <Layout me={me} team={team} setTeam={setTeam}>
       <Routes>
-        <Route path="/" element={homeEl} />
-        {team && <Route path="/mine" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ConsultantHome me={me} team={team} />} />}
+        <Route path="/" element={<HomePage me={me} team={team} setTeam={setTeam} none={<NoTeam me={me} />} />} />
+        {([['/mine', 'mine'], ['/team', 'team'], ['/overview', 'company']] as const).map(([path, view]) => <Route key={path} path={path} element={<OldHomeLink me={me} team={team} view={view} />} />)}
         {team && <Route path="/students" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingStudentsRedirect /> : <TrainingStudentsHub key={team.id} me={me} team={team} />) : <StudentsScreen key={team.id} me={me} team={team} />} />}
-        {team && (home === 'manager' || director) && <Route path="/team" element={director && home === 'intake' ? <Navigate to="/customers" replace /> : teamHome} />}
         {isTrainingWs && <Route path="/attendance" element={<Navigate to="/classes" replace />} />}
         {isTrainingWs && <Route path="/classes" element={<TrainingClassesPage me={me} />} />}
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {!!me.customerSides.length && <Route path="/customers" element={<CustomersScreen me={me} />} />}
-        {(isAdmin || me.persona.overview) && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
         {seesUni(me) && <Route path="/universities" element={<UniversitiesScreen me={me} />} />}
         <Route path="/schools" element={<SchoolsScreen />} />

@@ -3,7 +3,7 @@
 // shows a page or setting they couldn't open; the lists come from the same calls as the screens that show them.
 import { useMemo, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CircleHelp, Clock, FileText, GraduationCap, Landmark, Layers, ListPlus, Phone, School, Settings, SlidersHorizontal, Table2, TabletSmartphone, UserPlus, type LucideIcon } from 'lucide-react';
+import { BookOpen, CircleHelp, Clock, FileText, GraduationCap, House, Landmark, Layers, ListPlus, Phone, School, Settings, SlidersHorizontal, Table2, TabletSmartphone, UserPlus, type LucideIcon } from 'lucide-react';
 import type { SchoolInfoRow } from '@eduline/api';
 import type { AdminTrainingClass, Page } from '../shared/appapi';
 import { hasJourney, teamFlow } from '../shared/flows';
@@ -14,6 +14,7 @@ import { nice } from '../shared/text';
 import { api } from './api';
 import { useAppAccess } from './components/AppPanel';
 import type { PreviewItem } from './components/FilePreviewModal';
+import { homePath, homeViews } from './components/HomeTop';
 import { useNewStudentOptions } from './components/NewStudent';
 import { pageToursFor, tourCtx, toursFor } from './components/Tour';
 import { useMode } from './components/ui';
@@ -27,7 +28,7 @@ import { useFormLinksText } from './formLinksText';
 import { useT, type Lang } from './i18n';
 import { useKtMe } from './kt';
 import { useKtT } from './ktText';
-import { usePortal, type Me } from './lib';
+import { homeFor, usePortal, type Me } from './lib';
 import { useMessageText } from './messageText';
 import type { PageItem } from './pages';
 import { usePrices } from './pricesText';
@@ -44,6 +45,7 @@ import { useStageMapsText } from './stageMapsText';
 import { useTeamPeople } from './teamChat';
 import { useTourT } from './tourText';
 import { useTrainingT } from './trainingText';
+import { useUX } from './uxText';
 
 /** What choosing something does. Plain data, so what was opened can be remembered. */
 export type Go =
@@ -107,7 +109,7 @@ const outsider = (me: Me) => me.persona.role !== 'admin' && me.persona.teams.len
 /** Everything this person can jump to. on: the search has been used, so the lists may be asked for. */
 export function useCatalog(m: Menu | null, on: boolean): CatalogItem[] {
   const { t, lang } = useT();
-  const s = useSearchT(); const f = useFin(); const k = useKtT(); const a = useAppT(); const c = useClockT(); const tr = useTrainingT(); const tt = useTourT();
+  const s = useSearchT(); const ux = useUX(); const f = useFin(); const k = useKtT(); const a = useAppT(); const c = useClockT(); const tr = useTrainingT(); const tt = useTourT();
   const rules = useRulesText(); const prices = usePrices(); const stagesT = useStageMapsText(); const auto = useAutomationText(); const forms = useFormLinksText(); const old = useMessageText().old;
   const advanced = useMode().mode === 'advanced';
   const has = (id: string) => !!m?.pages.some((p) => p.id === id);
@@ -133,7 +135,11 @@ export function useCatalog(m: Menu | null, on: boolean): CatalogItem[] {
     const name = (id: string) => pages.find((p) => p.id === id)?.label ?? '';
     const tab = (id: string, page: string, title: string, to: string, icon: LucideIcon, sub = name(page)) => add(id, 'pages', title, { to }, { sub, icon });
 
-    for (const p of pages) add(`page:${p.id}`, 'pages', p.label, { to: p.to }, { icon: p.icon, sub: p.sub ?? (p.hint === p.label ? undefined : p.hint) });
+    for (const p of pages) add(`page:${p.id}`, 'pages', p.label, { to: p.to }, { icon: p.icon, sub: p.where || (p.sub ?? (p.hint === p.label ? undefined : p.hint)) });
+
+    // The views of the home page have no line of their own on the menu
+    const views = homeViews(me, team);
+    if (views.length > 1) for (const v of views) add(`home:${v}`, 'pages', v === 'company' ? ux.homeCompany : v === 'mine' ? t.myWork : homeFor(me, team) === 'manager' && team ? team.name[lang] : t.myWork, { to: homePath(v, views) }, { sub: ux.home, icon: House });
 
     if (has('finance') && finMe) for (const x of financeTabs(finMe, advanced)) tab(`finance:${x}`, 'finance', x === 'qpay' ? f.invoiceTitle : f.tabs[x], `/finance/${x}`, Landmark);
     if (has('kt') && ktMe) for (const x of ktTabs(ktMe)) tab(`kt:${x}`, 'kt', k.tabs[x], `/kt/${x}`, Phone);

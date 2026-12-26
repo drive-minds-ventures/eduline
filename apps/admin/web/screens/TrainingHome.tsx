@@ -14,7 +14,7 @@ import { type Me } from '../lib';
 import { SocialWaiting } from '../components/social/SocialChats';
 import { Avatar, Badge, Callout, Card, EmptyState, Skeleton, Stat, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
-import { HomeHero, WinsStrip } from '../components/Cheer';
+import { HomeTop } from '../components/HomeTop';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { Fold, MyTasks } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
@@ -171,7 +171,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     return `${t1}–${t2}`;
   };
 
-  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /><SocialWaiting /></>;
+  const hero = <><HomeTop me={me} team={team} /><SocialWaiting /></>;
 
   if (err) {
     return (

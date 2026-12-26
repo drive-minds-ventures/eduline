@@ -4,7 +4,7 @@ import { useT } from './i18n';
 
 const mn = {
   // navigation
-  students: 'Сурагчид', help: 'Тусламж', overviewAll: 'Ерөнхий тойм', modeLabel: 'Харагдац',
+  students: 'Сурагчид', help: 'Тусламж', modeLabel: 'Харагдац',
   // home
   todayTitle: (n: number) => (n ? `Өнөөдөр хийх ${n} ажил` : 'Өнөөдөр хийх ажил алга'),
   todaySub: 'Хамгийн яаралтай нь дээрээ. Сурагч дээр дарж нээнэ.',
@@ -19,7 +19,7 @@ const mn = {
   decisionsFold: (n: number) => `Шийдвэр хүлээж буй ${n}`,
   laterFold: (n: number) => `Эргэн холбогдох ${n}`,
   winsFold: (n: number) => `Энэ 7 хоногийн амжилт · ${n}`,
-  sceneOpen: 'Өнөөдрийн зураг', sceneClose: 'Зургийг хураах',
+  home: 'Нүүр', homeCompany: 'Компани', homeTeam: 'Миний баг', homeTeamSub: 'Эхлээд таныг хүлээж буй зүйл, дараа нь багийн байдал.',
   // the one next-step sentence (list and card use the same words)
   doNew: 'Шинэ сурагч · Холбогдох',
   doStale: (d: number) => `${d} хоног хөдлөөгүй · Холбогдох`,
@@ -104,7 +104,7 @@ const mn = {
 type UX = typeof mn;
 
 const en: UX = {
-  students: 'Students', help: 'Help', overviewAll: 'Company overview', modeLabel: 'View',
+  students: 'Students', help: 'Help', modeLabel: 'View',
   todayTitle: (n) => (n ? `${n} thing${n === 1 ? '' : 's'} to do today` : 'Nothing to do today'),
   todaySub: 'Most urgent first. Click a student to open them.',
   todayClear: 'Nothing for you to do right now. The folds below show who is waiting on something.',
@@ -118,7 +118,7 @@ const en: UX = {
   decisionsFold: (n) => `Needs a decision · ${n}`,
   laterFold: (n) => `Contact again · ${n}`,
   winsFold: (n) => `This week's wins · ${n}`,
-  sceneOpen: "Today's picture", sceneClose: 'Fold the picture',
+  home: 'Home', homeCompany: 'Company', homeTeam: 'My team', homeTeamSub: 'What waits for you first, then how the team is doing.',
   doNew: 'New student · Get in touch',
   doStale: (d) => `No movement for ${d} days · Get in touch`,
   doFill: (fields, more) => `Fill in ${fields}${more ? ` (+${more})` : ''}`,
@@ -196,12 +196,12 @@ const en: UX = {
 const ko: UX = {
   ...en,
   morePages: '더 보기',
-  students: '학생', help: '도움말', overviewAll: '전체 현황', modeLabel: '보기',
+  students: '학생', help: '도움말', modeLabel: '보기',
   todayTitle: (n) => (n ? `오늘 할 일 ${n}개` : '오늘 할 일이 없어요'),
   todaySub: '가장 급한 일이 위에 있어요. 학생을 누르면 열립니다.',
   start: '시작', restFold: (n) => `나머지 ${n}개`, waitingFold: (n) => `다른 사람을 기다리는 중 · ${n}`,
   quietFold: (n) => `아직 할 일 없음 · ${n}`, winsFold: (n) => `이번 주 성과 · ${n}`,
-  sceneOpen: '오늘의 그림', sceneClose: '그림 접기',
+  home: '홈', homeCompany: '회사', homeTeam: '우리 팀', homeTeamSub: '먼저 처리할 일, 그다음 팀 현황입니다.',
   sheetYes: '네, 이동', sheetAfter: '다음에 일어나는 일:', helpTitle: '도움말',
   studentsSub: '모든 학생을 단계별로, 단계마다 인원수와 함께 보여줘요. 위 버튼으로 걸러 보세요.',
   byStageView: '단계별 묶기', studentCount: (n) => `${n}명`,

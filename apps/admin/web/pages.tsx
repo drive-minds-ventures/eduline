@@ -5,10 +5,7 @@
 // Which team has customers, KT, parcels, arrivals, university lists, files and training on its menu is a setting (Settings
 // → Rules → Access, backend crm/team_pages.go), so a workspace shows an admin what that team sees. A page the person may
 // open but this team doesn't have is here with `offMenu`: the search finds it, the sidebar leaves it out.
-import {
-  Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School,
-  ShieldCheck, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, Clock, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon,
-} from 'lucide-react';
+import { Table2, Settings, Search, Inbox, TabletSmartphone, Users, LifeBuoy, CalendarClock, School, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, Clock, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon, House } from 'lucide-react';
 import { editsAll, ktAccess, ktOutsider } from '../shared/perms';
 import { hasJourney } from '../shared/flows';
 import { teamById, type Team } from '../shared/teams';
@@ -70,16 +67,17 @@ export interface PageItem {
   strong?: boolean;
 }
 
+/** What each kind of home page is about */
 const HOME = {
-  consultant: { label: 'today', icon: Sun },
-  manager: { label: 'overview', icon: LayoutDashboard },
-  payments: { label: 'payments', icon: Wallet },
-  documents: { label: 'documents', icon: FileCheck },
-  phones: { label: 'phones', icon: Smartphone },
-  intake: { label: 'intake', icon: Inbox },
-  schools: { label: 'schools', icon: School },
-  collateral: { label: 'collateral', icon: ShieldCheck },
-  approvals: { label: 'approvals', icon: ClipboardCheck },
+  consultant: 'today',
+  manager: 'overview',
+  payments: 'payments',
+  documents: 'documents',
+  phones: 'phones',
+  intake: 'intake',
+  schools: 'schools',
+  collateral: 'collateral',
+  approvals: 'approvals',
 } as const;
 
 /** The pages on this person's menu in this workspace, in menu order. Call it once (Layout): it also runs the task alerts. */
@@ -124,13 +122,9 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   const consultant = team?.workspace === 'consultant';
 
   // home
-  if (training && !director) add(true, { id: 'home', to: '/', end: true, group: 'home', tour: 'home', label: perms.canViewAll ? tr.ws.overview : tr.ws.today, icon: perms.canViewAll ? LayoutDashboard : Sun });
-  else if (director) add(true, { id: 'home', to: '/', end: true, group: 'home', tour: 'home', label: ux.overviewAll, icon: LayoutGrid });
-  else add(true, { id: 'home', to: '/', end: true, group: 'home', tour: 'home', label: t[HOME[home].label], icon: HOME[home].icon });
-  // The director starts on all teams, so the team's own first page is a line of its own; the customer centre's is «customers»
-  add(director && team && home !== 'intake', { id: 'team', to: '/team', group: 'home', label: training ? tr.ws.overview : t[HOME[home].label], icon: training ? LayoutDashboard : HOME[home].icon });
-  add(!training && home === 'manager' && !director, { id: 'mine', to: '/mine', group: 'home', label: t.myWork, icon: Sun });
-  add((isAdmin || me.persona.overview) && !director, { id: 'overview', to: '/overview', group: 'home', label: ux.overviewAll, icon: LayoutGrid });
+  // One home page for everyone, and what is on it depends on the person (screens/Home.tsx). The hint says what this one's is.
+  const mainWork = director ? ux.homeCompany : training ? (perms.canViewAll ? tr.ws.overview : tr.ws.today) : t[HOME[home]];
+  add(true, { id: 'home', to: '/', end: true, group: 'home', tour: 'home', label: ux.home, hint: mainWork, icon: House });
 
   // students: the spreadsheet first and strongest (it is what the staff know best), then the day's work in order
   add(training && perms.canViewAll, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', strong: true, label: t.sheet, hint: tr.ws.sheetTitle, icon: Table2 });

@@ -128,7 +128,7 @@ export const PAGE_TOURS: TourDef[] = [
   {
     id: 'page.manager', route: '/',
     page: (p, c) => !c.training && ((p === '/' && c.home === 'manager') || p === '/team'),
-    steps: [HEAD, { id: 'stats', target: '.main .stats' }, { id: 'work', target: '.main .home-eduline' }, { id: 'list', target: '.main .table' }, { id: 'folds', target: '.main .folds' }],
+    steps: [HEAD, { id: 'work', target: '.main .home-eduline' }, { id: 'stats', target: '.main .stats' }, { id: 'list', target: '.main .table' }, { id: 'folds', target: '.main .folds' }],
   },
   {
     id: 'page.queue', route: '/',
@@ -238,6 +238,10 @@ export const PAGE_TOURS: TourDef[] = [
 const ALL = [...TOURS, ...PAGE_TOURS];
 
 export const tourById = (id: string) => ALL.find((t) => t.id === id);
+
+/** The home page has a guide per view (components/HomeTop.tsx), under the address the view had before. */
+const HOME_VIEWS: Record<string, string> = { mine: '/mine', team: '/team', company: '/overview' };
+export const tourPath = (loc: { pathname: string; search: string }) => (loc.pathname === '/' && HOME_VIEWS[new URLSearchParams(loc.search).get('view') ?? '']) || loc.pathname;
 
 /** The current page's own tour. */
 export const pageTourFor = (path: string, c: TourCtx) => PAGE_TOURS.find((t) => t.page!(path, c));

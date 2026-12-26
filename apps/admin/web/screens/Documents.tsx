@@ -11,7 +11,8 @@ import { TR_STATUSES, useTranslations, type Translation } from '../journey';
 import { useJT } from '../journeyText';
 import { AskDialog, useChange } from '../components/ServiceParts';
 import { useOpenRecord } from '../components/RecordView';
-import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
+import { CaughtUp } from '../components/Cheer';
+import { HomeTop } from '../components/HomeTop';
 import { Avatar, Badge, Card, ErrorBox, PageHeader, Skeleton, useToast } from '../components/ui';
 import { useUX } from '../uxText';
 import { TEAMS, type Team } from '../../shared/teams';
@@ -33,8 +34,7 @@ export function DocumentsHome({ me, team }: { me: Me; team: Team }) {
   const notGiven = q.data?.notGiven || [];
   return (
     <div className="page home-anim">
-      <HomeHero me={me} team={team} />
-      <WinsStrip me={me} team={team} />
+      <HomeTop me={me} team={team} />
       <PageHeader title={j.trTitle} subtitle={j.trLead} help={ux.tips.documents}
         actions={count('ready') > 0 && <Link className="btn btn-primary" to="/shipping"><Package size={16} /> {j.trShip} ({count('ready')})</Link>} />
       <MyTasks me={me} />

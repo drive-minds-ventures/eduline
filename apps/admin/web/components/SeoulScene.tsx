@@ -209,7 +209,7 @@ const SceneStill = memo(function SceneStill({ part, season }: { part: ScenePart;
   const layerFill = [p.back, p.mid, p.front];
   const id = `sc-${part}`;
   return (
-    <svg className={`scene-svg scene-still scene-svg-${part}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMax slice" role="img"
+    <svg className={`scene-svg scene-still scene-svg-${part}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMid slice" role="img"
       aria-label={`Seoul: N Seoul Tower, the skyline and the Han River from a riverside park (${part})`}>
       <defs>
         <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1">
@@ -307,7 +307,7 @@ const SceneLife = memo(function SceneLife({ part }: { part: ScenePart }) {
   const day = part === 'morning' || part === 'afternoon';
   const lit = !!p.windows;
   return (
-    <svg className="scene-svg scene-life" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <svg className="scene-svg scene-life" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       {p.clouds && (
         <g opacity={part === 'sunset' ? 0.55 : 0.85}>
           <g className="life-cloud" style={{ animationDuration: '70s' }}><Cloud x={260} y={92} s={1.1} fill={p.clouds} /></g>

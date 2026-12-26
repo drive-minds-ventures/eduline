@@ -34,7 +34,8 @@ import { feeLeft } from '../components/ChangeSchool';
 import { useSwapText } from '../swapText';
 import { FeeBadge, NotFoundButton, UnpaidList } from '../components/FeeStatus';
 import { useFeeText } from '../feeText';
-import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
+import { CaughtUp } from '../components/Cheer';
+import { HomeTop } from '../components/HomeTop';
 import { UpcomingFold } from './Calendar';
 import { laterPipeline, useAlerts, type Alert } from '../journey';
 import { useJT, type JourneyText } from '../journeyText';
@@ -206,7 +207,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const allTodos = todos.data || [];
   const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= today);
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
-  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
+  const hero = <HomeTop me={me} team={team} />;
 
   if (q.isLoading) return <div className="page home-focus home-anim">{hero}<Skeleton lines={5} height={56} /></div>;
   if (q.error) return <div className="page home-focus home-anim">{hero}<PageHeader title={t.today} /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
@@ -567,18 +568,17 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
 
   return (
     <div className="page home-focus home-anim">
-      <HomeHero me={me} team={team} />
-      <WinsStrip me={me} team={team} />
-      <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
+      <HomeTop me={me} team={team} />
+      <PageHeader title={team.name[lang]} subtitle={ux.homeTeamSub} help={ux.tips.manager} />
       <ConnectCallout me={me} />
       <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <ListNote lists={[q.data]} />
-      <WeekStats rows={rows} loading={q.isLoading} />
       <UnpaidList me={me} />
       <TeamAlerts me={me} team={team} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
       <MyTasks me={me} />
+      <WeekStats rows={rows} loading={q.isLoading} />
       <Card title={t.consultants} count={people.length} flush>
         {q.isLoading ? <Skeleton lines={4} /> : (
           <table className="table table-click">
@@ -797,8 +797,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
 
   return (
     <div className="page home-anim">
-      <HomeHero me={me} team={team} />
-      <WinsStrip me={me} team={team} />
+      <HomeTop me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
       <MyTasks me={me} />

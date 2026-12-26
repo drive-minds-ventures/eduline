@@ -16,6 +16,7 @@ import { STEPS, countBySteps } from '../../shared/journey';
 import { TEAMS, type Team } from '../../shared/teams';
 import { pipelineOf, type Portal } from '../../shared/portal';
 import { isLate } from '../stageDays';
+import { HomeTop } from '../components/HomeTop';
 import { FeedbackFold } from '../components/Feedback';
 import { Fold } from './Homes';
 
@@ -33,7 +34,7 @@ function wonStages(team: Team, portal?: Portal) {
 /** The week's confirmed fees, one total per currency: won and tugrik are never added together. */
 export const feeTotals = (signed: Row[]) => sumByCurrency(signed.map((r) => moneyOf(r, 'opportunity', r.opportunity))).join(' · ');
 
-export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) => void }) {
+export function OverviewScreen({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id: string) => void }) {
   const { lang } = useT();
   const ux = useUX();
   const cal = useCal();
@@ -70,12 +71,13 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
     };
   });
   const err = soon.error || won.find((q) => q.error)?.error;
-  const open = (id: string) => { setTeam(id); nav('/team'); };
+  const open = (id: string) => { setTeam(id); nav('/?view=team'); };
   const openStudents = (id: string) => { setTeam(id); nav('/students'); };
 
   return (
     <div className="page home-focus">
-      <PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} />
+      <HomeTop me={me} team={team} />
+      <PageHeader title={ux.homeCompany} subtitle={ux.overviewSub} help={ux.tips.overview} />
       {err && <ErrorBox error={err} />}
       <WaitingRefunds me={me} />
       <MyTasks me={me} />

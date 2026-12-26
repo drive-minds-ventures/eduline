@@ -113,18 +113,7 @@ function usePauseOffscreen() {
   return ref;
 }
 
-/** The top of a home screen: the Seoul scene across the full width, with the greeting written over the sky. */
-/** The full Seoul scene greets each person once a day (the first home visit); after that a slim band keeps the
- *  greeting and the clock, and the scene is one click away. */
-const SCENE_KEY = 'et_scene_day';
-function useSceneOnceADay(): [boolean, (v: boolean) => void] {
-  const today = new Date().toDateString();
-  const [full, setFull] = useState(() => { try { return localStorage.getItem(SCENE_KEY) !== today; } catch { return true; } });
-  // Remember the visit once the scene has shown (an effect, so React's double render in development doesn't eat it)
-  useEffect(() => { if (full) try { localStorage.setItem(SCENE_KEY, today); } catch { /* ignore */ } }, [full, today]);
-  return [full, setFull];
-}
-
+/** The picture of Seoul with the greeting: always open, on every home page. */
 export function HomeHero({ me, team, children }: { me: Me; team?: Team; children?: ReactNode }) {
   const { t, lang } = useT();
   const ux = useUX();
@@ -136,30 +125,16 @@ export function HomeHero({ me, team, children }: { me: Me; team?: Team; children
   const cheer = useCheer(me, team);
   const season = seasonOf(now.local.getMonth() + 1);
   const sceneRef = usePauseOffscreen();
-  const [full, setFull] = useSceneOnceADay();
   const when = <div className="scene-when">{longDate(lang, now.local)} · <span title={tz}>{tz === 'Asia/Seoul' ? t.citySeoul : t.cityUb} {now.time}</span></div>;
-  if (!full) {
-    return (
-      <section className={`scene-slim scene-slim-${part}`} aria-label={greet}>
-        <div className="scene-slim-text">
-          <h1 className="scene-slim-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
-          {when}
-        </div>
-        {children}
-        <button type="button" className="btn btn-ghost btn-sm scene-toggle" onClick={() => setFull(true)}><Sun size={15} /> {ux.sceneOpen}</button>
-      </section>
-    );
-  }
   return (
     <section ref={sceneRef} className={`scene scene-${part}`} aria-label={greet}>
       <SeoulScene part={part} season={season} />
       <div className="scene-scrim" aria-hidden />
-      <button type="button" className="btn btn-sm scene-close" onClick={() => setFull(false)}><ChevronUp size={15} /> {ux.sceneClose}</button>
       <div className="scene-inner">
         {when}
         <h1 className="scene-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
         <CheerLine />
-        <Helped data={cheer.data?.helped} />
+        {(cheer.isLoading || cheer.data) && <Helped data={cheer.data?.helped} />}
         {children}
       </div>
     </section>

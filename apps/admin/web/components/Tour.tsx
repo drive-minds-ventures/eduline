@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ArrowLeft, ArrowRight, CircleHelp, MousePointerClick, X } from 'lucide-react';
-import { pageTourFor, PAGE_TOURS, placeCard, parseDone, routeOf, serializeDone, tourById, TOURS, TOURS_KEY, type Box, type TourCtx, type TourId } from '../tour';
+import { pageTourFor, tourPath, PAGE_TOURS, placeCard, parseDone, routeOf, serializeDone, tourById, TOURS, TOURS_KEY, type Box, type TourCtx, type TourId } from '../tour';
 import { useTourT } from '../tourText';
 import { firstName, homeFor, type Me } from '../lib';
 import { hasJourney } from '../../shared/flows';
@@ -136,7 +136,7 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
   }, [autoStart, begin]);
 
   // Every other page: its own guide opens the first time the page does (after the first tour has had its turn)
-  const pageTour = pageTourFor(loc.pathname, ctx);
+  const pageTour = pageTourFor(tourPath(loc), ctx);
   useEffect(() => {
     if (!pageTour || !readAuto() || read(OFFERED_KEY) !== '1') return;
     if (parseDone(read(PAGES_KEY)).has(pageTour.id) || parseDone(readDone()).has(pageTour.id)) return;
