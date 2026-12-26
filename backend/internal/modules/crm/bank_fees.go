@@ -25,13 +25,17 @@ func (m *Module) BankFees(ctx context.Context, deal, contact int64) ([]bitrix.Fe
 	if num(d["contactId"]) != contact {
 		return nil, nil
 	}
+	notes, err := FeeStates(ctx, m.d.DB, []int64{deal})
+	if err != nil {
+		return nil, err
+	}
+	note := bitrix.FeeNote{Deferred: notes[deal].Deferred, Credit: notes[deal].Credit}
 	items := map[int64]map[string]any{}
 	switch str(d["stageId"]) {
 	case "C5:PREPAYMENT_INVOICE", "C7:EXECUTING", "C9:PREPAYMENT_INVOICE":
 	case "C9:WON":
-		ex, err := m.readExtras(ctx, 2, deal)
-		if err != nil || !truthyJS(ex["fee"]["deferred"]) {
-			return nil, err
+		if !note.Deferred {
+			return nil, nil
 		}
 	case "C7:WON", "C5:WON":
 		et := 1046
@@ -59,7 +63,7 @@ func (m *Module) BankFees(ctx context.Context, deal, contact int64) ([]bitrix.Fe
 	if err != nil {
 		return nil, err
 	}
-	return bitrix.JourneyFees(d, deal, contact, items, prices), nil
+	return bitrix.JourneyFees(d, deal, contact, items, prices, note), nil
 }
 
 // ApplyBankFee uses the original bookkeeper's current permissions and normal
@@ -121,7 +125,13 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		if stage == f.Stage {
 			stage = ""
 		}
-		if _, err = m.writeRecord(ctx, m.portalNow(ctx, false).Portal, f.Entity, f.Item, fields, stage, writeOpts{}); err != nil {
+		portal := m.portalNow(ctx, false).Portal
+		if ref := refOf(f.Entity, it); stage == "" && !CanEdit(persona, ref) && CanConfirmFeeOn(persona, ref) {
+			// The fee is due while the record is with another team. Confirming it is accounting's to do, so the day goes in.
+			if !m.systemUpdate(ctx, portal, f.Entity, it, fields, f.Label+": төлсөн") {
+				return errors.New("payment not written to the record")
+			}
+		} else if _, err = m.writeRecord(ctx, portal, f.Entity, f.Item, fields, stage, writeOpts{}); err != nil {
 			return err
 		}
 		it, _, err = m.ownItem(ctx, f.Entity, f.Item)
@@ -136,6 +146,11 @@ func (m *Module) ApplyBankFee(ctx context.Context, f bitrix.Fee, day, actor stri
 		return m.settleFee(ctx, f.Deal, day, a.Name, a.Email)
 	}
 	return nil
+}
+
+// SettleFee ends the fee note's marks after a payment that didn't come through ApplyBankFee: the demo portal's.
+func (m *Module) SettleFee(ctx context.Context, deal int64, day string) error {
+	return m.settleFee(ctx, deal, day, "", "")
 }
 
 // whereBitrix24Has puts a value the dashboard shows in another field than Bitrix24 where Bitrix24 has it. The demo portal

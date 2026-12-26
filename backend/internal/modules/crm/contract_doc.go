@@ -219,6 +219,9 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 				v[key+"Name"] = m.userName(ctx, num(first(val)))
 			default:
 				v[key] = m.printable(ctx, p, code, val)
+				if len(fee.Rows) == 1 {
+					v[key] = feeAsPaid(int(num(deal["categoryId"])), code, v[key], fee.total())
+				}
 			}
 		}
 	}
@@ -310,6 +313,15 @@ func printDocDate(v string) string {
 }
 
 // fmtMoney writes an amount as Bitrix24's {TotalRaw} does: digits only, no thousands separator.
+// feeAsPaid is a fee type's name with what this student pays for it: with a discount that is less than the price in its
+// name, and the contract and its e-mail say the amount beside it.
+func feeAsPaid(cat int, code, label string, pays float64) string {
+	if (cat != 5 && cat != 7) || code != feeTypeField[cat] || !priceEnding.MatchString(label) {
+		return label
+	}
+	return priceEnding.ReplaceAllString(label, "") + " - " + fmtAmount(pays) + "₮"
+}
+
 func fmtMoney(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
 
 // contractPrograms: the code's program and branch per deal pipeline (C9 Seoul D2, C7 Mongolia D2, C5 D4, C3 the

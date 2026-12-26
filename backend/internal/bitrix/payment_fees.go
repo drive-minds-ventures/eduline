@@ -41,17 +41,39 @@ func feeAmount(v any) int64 {
 }
 
 // SameFee: b is still what a was issued for. An agency fee's record moves through several stages, and is copied to the
-// visa pipeline, while the student has it to pay.
+// visa pipeline, while the student has it to pay. A Seoul deal that went on unpaid is at another stage too. The deal's
+// discount is in the amount.
 func SameFee(a, b Fee) bool {
 	if a.Entity != 2 {
 		a.Item, a.Stage, a.Next = b.Item, b.Stage, b.Next
+	} else if a.Category == 9 {
+		a.Stage = b.Stage
 	}
+	a.Discount = b.Discount
 	return a == b
 }
 
-func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[string]any, prices AgencyPrices) []Fee {
+// FeeNote is what the deal's fee note (app.crm_extras, key "fee") says about the registration fee: the deal went on
+// before it was paid, and what was paid under the contract this one replaces.
+type FeeNote struct {
+	Deferred bool    `json:"deferred"`
+	Credit   float64 `json:"credit"`
+}
+
+func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[string]any, prices AgencyPrices, note FeeNote) []Fee {
 	if contact <= 0 || deal <= 0 || feeInt(d["contactId"]) != contact {
 		return nil
+	}
+	waits := map[string]string{"C5:WON": "C5:PREPAYMENT_INVOICE", "C7:WON": "C7:EXECUTING"}[feeStr(d["stageId"])]
+	if note.Deferred && waits != "" {
+		// Seoul's own case is below: its deals have a fee date.
+		before := make(map[string]any, len(d))
+		for k, v := range d {
+			before[k] = v
+		}
+		before["stageId"] = waits
+		note.Deferred = false
+		return append(JourneyFees(before, deal, contact, nil, prices, note), JourneyFees(d, deal, contact, items, prices, note)...)
 	}
 	f := Fee{Entity: 2, Category: int(feeInt(d["categoryId"])), Item: deal, Deal: deal, Contact: contact, Stage: feeStr(d["stageId"]), Label: "Бүртгэлийн хураамж"}
 	switch f.Stage {
@@ -74,6 +96,7 @@ func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[stri
 	case "C7:EXECUTING":
 		f.Next = "C7:WON"
 		f.Option = feeStr(d["UF_CRM_1789377157591"])
+		f.Discount = feeStr(d["UF_CRM_1795152770637"])
 	case "C9:EXECUTING":
 		if feeStr(d["UF_CRM_AUTO_INVOICE_RAN"]) != f.Stage {
 			return nil
@@ -83,7 +106,7 @@ func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[stri
 		fallthrough
 	case "C9:PREPAYMENT_INVOICE", "C9:WON":
 		f.Option = feeStr(d["UF_CRM_1795152318460"])
-		if (f.Option != "2751" && f.Option != "2755") || feeStr(d["UF_CRM_1789181770267"]) != "" {
+		if (f.Option != "2751" && f.Option != "2755") || (feeStr(d["UF_CRM_1789181770267"]) != "" && note.Credit == 0) { // with a credit the date is the earlier contract's
 			return nil
 		}
 		f.Next = "C9:WON"
@@ -99,8 +122,8 @@ func JourneyFees(d map[string]any, deal, contact int64, items map[int64]map[stri
 	if feeStr(d["currencyId"]) != currency || feeInt(d["categoryId"]) != feeInt(strings.TrimPrefix(strings.Split(f.Stage, ":")[0], "C")) {
 		return nil
 	}
-	f.Amount = feeAmount(d["opportunity"])
-	if f.Amount == 0 {
+	f.Amount = feeAmount(d["opportunity"]) - int64(note.Credit)
+	if f.Amount <= 0 {
 		return nil
 	}
 	return []Fee{f}

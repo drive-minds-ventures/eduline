@@ -590,6 +590,9 @@ func (m *Module) fillEmail(ctx context.Context, p *Portal, et int, body string, 
 		case strings.HasSuffix(code, "_PRINTABLE"):
 			c := strings.TrimSuffix(code, "_PRINTABLE")
 			v = m.printableIn(ctx, p, et, c, rec[c])
+			if pays := floatOf(rec["opportunity"]); et == 2 && (pays > 0 || DealDiscount(rec) == 100) {
+				v = feeAsPaid(int(num(rec["categoryId"])), c, v, pays)
+			}
 		default:
 			v = field(code)
 		}

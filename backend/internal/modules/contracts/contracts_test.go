@@ -385,6 +385,17 @@ func TestContractFollowsDealStage(t *testing.T) {
 	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 KRW%'`, student).Scan(&messages); err != nil || messages != 1 {
 		t.Fatalf("want one chat message about the payment, got %d (%v)", messages, err)
 	}
+	// Accounting didn't find the money: the student says it again, and the consultant hears of it again.
+	e.Exec(t, `update app.student_contracts set payment_reported_at = null where student_id = $1`, student)
+	e.Exec(t, `delete from app.crm_extras where entity_type_id = 2 and key = 'fee' and item_id = (select bitrix_deal_id from app.students where account_id = $1)`, student)
+	for range 2 {
+		if res := e.Do(t, "POST", "/v1/contract/payment-reported", tok, nil); res.Code != http.StatusOK {
+			t.Fatalf("report again: %d %s", res.Code, res.Body)
+		}
+	}
+	if err := e.Deps.DB.QueryRow(t.Context(), `select count(*) from app.messages where sender_id = $1 and body like '%385000 KRW%'`, student).Scan(&messages); err != nil || messages != 2 {
+		t.Fatalf("want a second chat message, got %d (%v)", messages, err)
+	}
 	// A fee in another currency than the programme's account is not shown an account it can't be sent to.
 	for _, c := range []struct {
 		stage, currency string

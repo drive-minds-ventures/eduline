@@ -1215,8 +1215,8 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
   .jtab { padding: 10px 12px; }
   .journey { flex-direction: column; }
   .jarrow { transform: rotate(90deg); align-self: center; }
-  .record-head { flex-wrap: wrap; gap: 8px 12px; }
-  .record-title { flex: 1 1 100%; }
+  .record-head { gap: 12px; flex-wrap: wrap; } /* the name on its own line: the buttons ran over it and off the screen */
+  .record-head .record-title { flex: 1 0 100%; }
   .record-head .avatar { display: none; }
   .req-row { grid-template-columns: 22px minmax(0, 1fr) !important; }
   .req-row > :last-child { grid-column: 1 / -1; }

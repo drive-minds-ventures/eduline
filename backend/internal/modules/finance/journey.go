@@ -98,7 +98,11 @@ func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, fe
 			if err != nil {
 				return nil, err
 			}
-			fees = p.Fees(deal, contact, prices)
+			note, err := feeNote(ctx, tx, deal)
+			if err != nil {
+				return nil, err
+			}
+			fees = p.Fees(deal, contact, prices, note)
 		} else {
 			crm, ok := feed.(bankCRM)
 			if !ok {
@@ -118,18 +122,31 @@ func eligible(ctx context.Context, tx pgx.Tx, p *demo.Portal, student string, fe
 	return all, nil
 }
 
+// feeNote is the deal's fee note (crm/fee_state.go), empty without one.
+func feeNote(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, deal int64) (note bitrix.FeeNote, err error) {
+	err = q.QueryRow(ctx, `select value from app.crm_extras where entity_type_id = 2 and item_id = $1 and key = 'fee'`, deal).Scan(&note)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return note, nil
+	}
+	return note, err
+}
+
 func eligibleDeal(ctx context.Context, tx pgx.Tx, due []bitrix.Fee, student string) ([]bitrix.Fee, error) {
 	var err error
 	for i, f := range due {
 		switch f.Stage {
 		case "C5:PREPAYMENT_INVOICE", "C7:EXECUTING":
 			var ok bool
-			// A D4 contract can have an additional percentage discount. The finalized deal holds its total. A contract made
-			// before the price changed keeps the price it was made with (app.contract_price_changes).
+			// The finalized deal holds the total: the price less its own discount or the deal's, whichever is larger
+			// (crm/contract_fee.go). Contracts made before 25 Dec 2026 took D4's from the deal and Mongolia's from the
+			// price. One made before the price changed keeps the price it was made with (app.contract_price_changes).
 			err = tx.QueryRow(ctx, `select exists(select 1 from (
   select price,discount from app.contract_prices where category_id=$1 and fee_type::text=$2
   union select price,discount from app.contract_price_changes where category_id=$1 and fee_type::text=$2) p
- where p.price*(100-case when $1::int=5 then coalesce(nullif($4,'')::numeric,0) else p.discount end)/100=$3)`, f.Category, f.Option, f.Amount, f.Discount).Scan(&ok)
+ cross join lateral (select coalesce(nullif($4,'')::numeric,0) as deal) d
+ where $3 in (round(p.price*(100-greatest(p.discount,d.deal))/100,2), p.price*(100-case when $1::int=5 then d.deal else p.discount end)/100))`, f.Category, f.Option, f.Amount, f.Discount).Scan(&ok)
 			if err != nil || !ok {
 				return nil, err
 			}
@@ -222,10 +239,20 @@ func (m *Module) advance(ctx context.Context, raw json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	if err = p.ApplyFee(f, paid.In(Zone(branch)).Format(time.DateOnly), prices); err != nil {
+	note, err := feeNote(ctx, m.d.DB, f.Deal)
+	if err != nil {
+		return err
+	}
+	day := paid.In(Zone(branch)).Format(time.DateOnly)
+	if err = p.ApplyFee(f, day, prices, note); err != nil {
 		return err
 	}
 	m.d.Bitrix.Invalidate("")
+	if s, ok := m.feed.(interface {
+		SettleFee(ctx context.Context, deal int64, day string) error
+	}); ok && f.Entity == 2 {
+		return s.SettleFee(ctx, f.Deal, day)
+	}
 	return nil
 }
 
@@ -260,7 +287,21 @@ func ensureInvoice(ctx context.Context, tx pgx.Tx, student, actor string, f bitr
 		issuer = student
 	}
 	source := fmt.Sprintf("%d/%d/%d", f.Entity, f.Item, f.Contact)
-	if f.Entity != 2 {
+	if f.Entity == 2 {
+		// An invoice still unpaid follows the deal's contract: its amount can change before the money comes.
+		tag, err := tx.Exec(ctx, `update app.qpay_invoices set journey=$4::jsonb, amount=$5
+ where mode=$1 and student_id=$2 and journey->>'Entity'='2' and journey->>'Deal'=$3::bigint::text and paid_at is null`, q.Mode, student, f.Deal, f, f.Amount)
+		if err != nil || tag.RowsAffected() > 0 {
+			return err
+		}
+		note, err := feeNote(ctx, tx, f.Deal)
+		if err != nil {
+			return err
+		}
+		if note.Credit > 0 { // the difference after changing schools, beside the first contract's paid invoice
+			source += fmt.Sprintf("/%.0f/%d", note.Credit, f.Amount)
+		}
+	} else {
 		// The agency fee is one per contract, while its record is copied from the school to the visa. An invoice that is
 		// still unpaid follows the record and the package staff chose.
 		tag, err := tx.Exec(ctx, `update app.qpay_invoices set journey=case when paid_at is null then $5::jsonb else journey end,

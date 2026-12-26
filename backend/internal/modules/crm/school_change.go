@@ -59,7 +59,7 @@ func (m *Module) swapState(ctx context.Context, id int64, deal item) (*swapState
 		return nil, err
 	}
 	out.kids = kids
-	sent, err := m.submitted(ctx, out.portal, kids)
+	sent, err := m.applied(ctx, out.portal, deal, kids)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +102,28 @@ func (m *Module) swapState(ctx context.Context, id int64, deal item) (*swapState
 	out.Paid = out.note.Credit
 	if stage == krDealStage("WON") && !out.note.Deferred {
 		out.Paid = max(out.Fee, out.note.Credit)
+	}
+	return out, nil
+}
+
+// applied: the submitted schools, and the ones that answered since: a school's refusal doesn't open the deal again. A
+// refusal from an earlier application (no deal on the card, no such school here) isn't this deal's.
+func (m *Module) applied(ctx context.Context, p *Portal, deal item, kids []kid) ([]kid, error) {
+	out, err := m.submitted(ctx, p, kids)
+	if err != nil {
+		return nil, err
+	}
+	var answered []kid
+	for _, k := range kids {
+		if k.CategoryID == rules.KR.SPA["KR"] && (k.StageID == itemStage("REJECTED") || k.StageID == itemStage("NOT_CHOSEN")) {
+			answered = append(answered, k)
+		}
+	}
+	slots := m.slotsOf(ctx, p, deal, answered)
+	for _, k := range answered {
+		if _, ok := slots[k.ID]; ok || num(k.Values["parentId2"]) == num(deal["id"]) {
+			out = append(out, k)
+		}
 	}
 	return out, nil
 }
@@ -150,13 +172,25 @@ type swapMoney struct {
 // Mongolia twins close, the new schools go into the freed slots and the deal goes back to 3 for a new contract. What is
 // paid counts towards it.
 func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
-	id, deal, err := m.editableDeal(r)
-	if err != nil {
-		return err
-	}
 	ctx := r.Context()
 	var in swapIn
 	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if !in.Preview {
+		// What is paid is read and carried over here, so a payment isn't confirmed at the same time (feePaid).
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		unlock, err := m.lockDeal(ctx, "crm-fee-paid", id)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	id, deal, err := m.editableDeal(r)
+	if err != nil {
 		return err
 	}
 	st, err := m.swapState(ctx, id, deal)
@@ -252,6 +286,10 @@ func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
 			if err := m.ContractVoided(ctx, tx, c, a.AccountID); err != nil {
 				return err
 			}
+		}
+		// The replaced contract's invoice isn't to be paid any more; the new contract gets its own.
+		if _, err := tx.Exec(ctx, `delete from app.qpay_invoices where journey->>'Entity' = '2' and journey->>'Deal' = $1::bigint::text and paid_at is null`, id); err != nil {
+			return err
 		}
 		return audit.Log(ctx, tx, a.AccountID, "crm.schools.swap", fmt.Sprintf("deal:%d", id),
 			map[string]any{"dropped": names, "reason": reason, "paid": money.Paid, "fee": money.Fee, "contracts": replaced})
@@ -407,7 +445,7 @@ func (m *Module) checkSchoolLock(ctx context.Context, p *Portal, persona Persona
 		if err != nil {
 			return "", err
 		}
-		if sent, err := m.submitted(ctx, p, kids); err != nil {
+		if sent, err := m.applied(ctx, p, it, kids); err != nil {
 			return "", err
 		} else if len(sent) > 0 {
 			refusal = errDealLocked

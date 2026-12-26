@@ -89,7 +89,8 @@ services:
       # The made-up demo portal (fake students, writes work, nothing reaches Bitrix24, reset on every restart).
       # BITRIX_DEMO=0 docker compose up -d --force-recreate backend: the webhook in backend/.env instead.
       BITRIX_DEMO: ${BITRIX_DEMO:-1}
-      CRM_MIRROR: ${CRM_MIRROR:-}
+      # Our copy of the CRM (on in production): new students, the customer centre and new contracts need it.
+      CRM_MIRROR: ${CRM_MIRROR:-1}
       # http://localhost:8080/dev/bitrix: move TEST deals between stages (admin login). Local only.
       TOPDF_URL: http://topdf:8070 # Word contracts to PDF
       DEV_TOOLS_ENABLED: ${DEV_TOOLS_ENABLED:-true}

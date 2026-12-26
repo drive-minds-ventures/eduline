@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -184,10 +185,12 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	credit := states[id].Credit
 	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
 		var linked bool
-		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Entity'='2' and journey->>'Deal'=$1)`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode).Scan(&linked); err != nil {
+		// With a credit a paid invoice was the earlier contract's.
+		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Entity'='2' and journey->>'Deal'=$1
+			and (paid_at is null or $3))`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode, credit == 0).Scan(&linked); err != nil {
 			return err
 		}
-		if linked && credit == 0 { // with a credit the invoice was the earlier contract's
+		if linked {
 			return httpx.NewError(409, "invoice_exists", "Санхүү → Нэхэмжлэх хэсэгт орлогыг баталгаажуулна уу.")
 		}
 	}
@@ -202,7 +205,10 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	date := today()
-	if isDate(in.Date) {
+	if in.Date != "" {
+		if _, err := time.Parse(time.DateOnly, in.Date); err != nil { // the stage moves before the payment is saved
+			return httpx.BadRequest("date must be a real day, like 2026-12-31")
+		}
 		date = in.Date
 	}
 	pay, err := feePayment(it, in.Amount, in.Method, in.Reference)

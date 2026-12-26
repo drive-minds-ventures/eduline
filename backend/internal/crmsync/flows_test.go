@@ -30,6 +30,10 @@ func TestSeoulActionsDoNotWaitForBitrix(t *testing.T) {
 	var paid struct {
 		EmailSent *bool `json:"emailSent"`
 	}
+	// A day that doesn't exist is refused before the deal moves, or the money would never be recorded.
+	if w := s.Do(t, "POST", flow+"fee-paid", other, map[string]any{"date": "2030-13-45"}); w.Code != 400 {
+		t.Fatalf("a made-up day: %d %s", w.Code, w.Body)
+	}
 	if w := s.Do(t, "POST", flow+"fee-paid", other, map[string]any{}); w.Code != 200 {
 		t.Fatalf("fee paid with Bitrix24 unreachable: %d %s", w.Code, w.Body)
 	} else if err := encjson.Unmarshal(w.Body.Bytes(), &paid); err != nil || paid.EmailSent == nil || !*paid.EmailSent {
@@ -77,7 +81,30 @@ func TestSeoulActionsDoNotWaitForBitrix(t *testing.T) {
 	if got := stage(); got != "C9:WON" || swap.Paid != 300000 || swap.Difference != swap.Fee-300000 {
 		t.Fatalf("a preview changes nothing: deal at %s, %+v", got, swap)
 	}
+	// While accounting confirms the fee, a swap would carry over what was paid before it: it waits.
+	conn, err := s.Pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(t.Context(), `select pg_advisory_lock(hashtext('crm-fee-paid'), hashtext($1))`, fmt.Sprint(s.id)); err != nil {
+		t.Fatal(err)
+	}
+	busy := s.Do(t, "POST", flow+"swap", s.tok, map[string]any{"items": []int64{school}, "reason": "x"})
+	if _, err := conn.Exec(t.Context(), `select pg_advisory_unlock(hashtext('crm-fee-paid'), hashtext($1))`, fmt.Sprint(s.id)); err != nil {
+		t.Fatal(err)
+	}
+	if busy.Code != 409 || stage() != "C9:WON" {
+		t.Fatalf("a swap during a confirmation: %d, deal at %s", busy.Code, stage())
+	}
+	// The replaced contract's unpaid invoice goes with it.
+	student, _ := s.SeedStudent(t, "Swap", "Invoice")
+	s.Exec(t, `insert into app.qpay_invoices (id, mode, student_id, issued_by, reference, amount, description, provider_id, callback_key, qr, links, currency, transfer, journey)
+		values (gen_random_uuid(), 'bank', $1::uuid, $1::uuid, 'SWAP-' || gen_random_uuid(), 300000, 'x', gen_random_uuid()::text, gen_random_uuid(), '', '[]', 'KRW', '{}', jsonb_build_object('Category', 9, 'Entity', 2, 'Deal', $2::bigint))`, student, s.id)
 	s.json(t, "POST", flow+"swap", map[string]any{"items": []int64{school}, "reason": "өөр сургууль сонгосон"}, &swap)
+	if n := get[int](t, s.env, `select count(*) from app.qpay_invoices where student_id = $1`, student); n != 0 {
+		t.Fatal("the replaced contract's invoice is still to be paid")
+	}
 	if credit := get[float64](t, s.env, `select (value->>'credit')::float8 from app.crm_extras where entity_type_id = 2 and item_id = $1 and key = 'fee'`, s.id); credit != 300000 {
 		t.Fatalf("what the student paid counts towards the new contract: %v", credit)
 	}
@@ -230,6 +257,10 @@ func TestAppliesAgainUnderASeparateDeal(t *testing.T) {
 
 	for _, id := range items {
 		set(id, `{"stageId":"DT1050_27:FAIL"}`)
+	}
+	// A refusal doesn't open the first deal again: no change and no refund, only a separate deal.
+	if code, _ := refused("POST", flow+"swap", map[string]any{"slots": []int{1}, "preview": true}); code != "deal_locked" {
+		t.Fatalf("a school changed after every school refused: %s", code)
 	}
 	var made struct{ ID int64 }
 	s.json(t, "POST", flow+"new-contract", map[string]any{"reason": "хавар дахин"}, &made)
