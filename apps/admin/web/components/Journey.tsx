@@ -214,7 +214,7 @@ function TermsPart({ r, d }: { r: Rec; d: Journey }) {
         </Callout>
       )}
       <div className="table-wrap"><table className="table jterms">
-        <thead><tr><th>{j.terms.split(',')[0]}</th><th className="num">{j.attendance}</th><th>{j.result}</th><th>{j.grade}</th><th /></tr></thead>
+        <thead><tr><th>{j.termCol}</th><th className="num">{j.attendance}</th><th>{j.result}</th><th>{j.grade}</th><th /></tr></thead>
         <tbody>{rows.map((t) => (
           <tr key={t.term}>
             <td>{j.term(t.term)} {t.term === now && <Badge tone="brand">{j.nowTerm}</Badge>}</td>
