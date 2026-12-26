@@ -42,7 +42,7 @@ const sealMagic = "EDLSEAL1"
 
 // sealedFolders are the bucket's folders with students' and staff's private files. Left out: post pictures and school
 // pages (not secret) and the staff's shared folders (files/), whose access is their owners' business.
-var sealedFolders = []string{"students", "crm-files", "chat", "team-chat", "contracts", "documents", "kt-receipts", "kt-sheets"}
+var sealedFolders = []string{"students", "crm-files", "chat", "team-chat", "contracts", "documents", "kt-receipts", "kt-sheets", "service-receipts"}
 
 func sealsFolder(key string) bool {
 	top, _, _ := strings.Cut(key, "/")

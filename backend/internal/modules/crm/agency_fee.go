@@ -27,7 +27,8 @@ type AgencyFee struct {
 	ItemID       int64
 	Option       string
 	Amount       int64
-	Deadline     string // YYYY-MM-DD, "" when it isn't known
+	Deadline     string   // YYYY-MM-DD, "" when it isn't known
+	receipts     []string // the receipt lines of all the contract's records: the fee moves from the school's to the visa's
 }
 
 // agencyFeeOf: records are the student's items of one smart process, by id. nil when nothing is due.
@@ -50,6 +51,9 @@ func agencyFeeOf(ctx context.Context, q *pgxpool.Pool, et int, dealID *int64, de
 	}
 	f := &AgencyFee{EntityTypeID: et, ItemID: lead}
 	f.Option, f.Amount = bitrix.AgencyDue(str(mine[lead]["stageId"]), mine[lead], prices)
+	for id := range mine {
+		f.receipts = append(f.receipts, agencyPay[et].ReceiptLine(et, id))
+	}
 	f.Deadline, err = agencyprice.Deadline(ctx, q, et, slices.Collect(maps.Keys(mine)))
 	return f, err
 }
@@ -149,7 +153,7 @@ func thousands(n int64) string {
 }
 
 // agencyKeyDates: the last day to pay it, among the student's key dates.
-func (m *Module) agencyKeyDates(ctx context.Context, contactID int64, dealID *int64, now time.Time) ([]keyDate, error) {
+func (m *Module) agencyKeyDates(ctx context.Context, studentID string, contactID int64, dealID *int64, now time.Time) ([]keyDate, error) {
 	fees, err := AgencyFees(ctx, m.d.DB, m.copy, contactID, dealID)
 	if err != nil {
 		return nil, err
@@ -161,7 +165,12 @@ func (m *Module) agencyKeyDates(ctx context.Context, contactID int64, dealID *in
 		if err != nil {
 			continue
 		}
-		out = append(out, keyDate{Kind: "payment", Label: agencyStep + " (" + thousands(f.Amount) + "₮)", Date: f.Deadline, Days: int(day.Sub(today).Hours() / 24), Deadline: true})
+		var sent bool // the receipt is in, and staff are checking it: shown, but not reminded of
+		if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.student_documents
+			where student_id = $1 and requirement = any($2) and status = 'uploaded' and deleted_at is null)`, studentID, f.receipts).Scan(&sent); err != nil {
+			return nil, err
+		}
+		out = append(out, keyDate{paid: sent, Kind: "payment", Label: agencyStep + " (" + thousands(f.Amount) + "₮)", Date: f.Deadline, Days: int(day.Sub(today).Hours() / 24), Deadline: true})
 	}
 	return out, nil
 }

@@ -27,8 +27,9 @@ const KeptNote = "Вэб самбарт хадгалсан"
 
 var (
 	ufName = regexp.MustCompile(`(?i)^uf_?crm_?`)
-	// A register number (two Cyrillic letters and 8 digits), a Korean registration number, a passport number.
-	personalNumber = regexp.MustCompile(`(^|[^\p{L}\p{N}])(\p{Cyrillic}{2}\s?[0-9]{8}|[0-9]{6}\s?-\s?[1-8][0-9]{6}|[EЕeе]\s?[0-9]{7,8})($|[^\p{L}\p{N}])`)
+	// A register number (two Cyrillic letters and 8 digits), a Korean registration number, a passport number. With a
+	// space between, a small letter and a number that starts 6 to 9 is a short word and a phone ("нь 99112233").
+	personalNumber = regexp.MustCompile(`(^|[^\p{L}\p{N}])(\p{Cyrillic}{2}[0-9]{8}|[А-ЯЁӨҮ]{2}\s[0-9]{8}|\p{Cyrillic}{2}\s[0-5][0-9]{7}|[0-9]{6}\s?-\s?[1-8][0-9]{6}|[EЕeе]\s?[0-9]{7,8})($|[^\p{L}\p{N}])`)
 )
 
 // StaysHere reports a field whose value must not go to Bitrix24.

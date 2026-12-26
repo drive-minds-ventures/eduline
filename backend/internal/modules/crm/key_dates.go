@@ -144,7 +144,7 @@ func (m *Module) keyDates(ctx context.Context, studentID string) ([]keyDate, err
 	for _, it := range items {
 		dates = append(dates, registrationKeyDates(p, it.stageID, it.school, regs[itemKey{it.et, it.id}], now)...)
 	}
-	fees, err := m.agencyKeyDates(ctx, *contactID, dealID, now)
+	fees, err := m.agencyKeyDates(ctx, studentID, *contactID, dealID, now)
 	if err != nil {
 		return nil, err
 	}
