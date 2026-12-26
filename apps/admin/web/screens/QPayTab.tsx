@@ -45,6 +45,7 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
     queryFn: () => api.get<QPayList>(path),
     refetchInterval: (query) => query.state.data?.invoices.some(i => !i.paidAt || i.progressPending) ? 5000 : 30000,
   });
+  const file = useExport(true);
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <Skeleton lines={3} />;
   const { mode, proofs } = q.data;
@@ -74,7 +75,6 @@ export function QPayTab({ access }: { access: Pick<FinAccess, 'admin' | 'readOnl
   function reset() {
     setSearch(''); setState(''); setBranch(''); setMethod(''); setMonth('');
   }
-  const file = useExport(true);
   const exportRows = () => file.save('invoices', f.invoiceTitle, [mode, month, branch].join(' '), [
     ['№', 'Email', 'CRM', f.colDesc, f.colAmount, 'Currency', f.payMethod, f.payRef, f.colDate, 'Status', 'Cash ID'],
     ...invoices.map(i => [i.reference, i.email || '', i.dealId || '', i.description, i.amount, i.currency, isBank(i) ? bank : 'QPay', i.paymentId || '', i.bookedOn || '', status(i), i.ledgerId || '']),

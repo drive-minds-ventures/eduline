@@ -170,19 +170,6 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
     });
   }, [allClasses, classMode, levelFilter, teacherFilter, statusFilter, search, sortCol, sortDir]);
 
-  if (legacyCrm) {
-    return (
-      <div className="stack">
-        <div style={{ padding: '12px 18px 0' }}>
-          <button type="button" className="btn btn-sm" onClick={() => setLegacyCrm(false)}>
-            <ArrowLeft size={14} /> {tr.ws.sheetBackTraining}
-          </button>
-        </div>
-        <SheetScreen me={me} team={team} />
-      </div>
-    );
-  }
-
   const toggleSort = (col: string) => {
     if (sortCol === col) setSortDir((d) => (d === 1 ? -1 : 1));
     else { setSortCol(col); setSortDir(1); }
@@ -298,6 +285,19 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
     }
     return [...map.entries()].map(([label, rows]) => ({ label, rows }));
   }, [groupBy, classMode, filteredStudents, tr.unplacedLabel, a.enrollStatus]);
+
+  if (legacyCrm) {
+    return (
+      <div className="stack">
+        <div style={{ padding: '12px 18px 0' }}>
+          <button type="button" className="btn btn-sm" onClick={() => setLegacyCrm(false)}>
+            <ArrowLeft size={14} /> {tr.ws.sheetBackTraining}
+          </button>
+        </div>
+        <SheetScreen me={me} team={team} />
+      </div>
+    );
+  }
 
   const sortTh = (col: string, label: string, cls = '') => {
     const active = sortCol === col;
