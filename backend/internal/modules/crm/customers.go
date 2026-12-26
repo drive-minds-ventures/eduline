@@ -181,11 +181,11 @@ func (m *Module) customerRoutes(r chi.Router, write func(http.Handler) http.Hand
 		r.Get("/options", httpx.H(m.customerOptions))
 		r.With(write).Get("/lookup", httpx.H(m.customerLookup))
 		r.With(write).Post("/", httpx.H(m.registerCustomer))
-		r.With(write).Post("/{id}/take", httpx.H(m.takeCustomer))
-		r.With(write).Post("/{id}/release", httpx.H(m.releaseCustomer))
-		r.With(write).Post("/{id}/side", httpx.H(m.moveCustomerSide))
-		r.With(write).Put("/{id}/answers", httpx.H(m.saveCustomerAnswers))
-		r.With(write).Post("/{id}/finish", httpx.H(m.finishCustomer))
+		r.With(write).Post("/{id}/take", httpx.H(m.oneAtATime(m.takeCustomer)))
+		r.With(write).Post("/{id}/release", httpx.H(m.oneAtATime(m.releaseCustomer)))
+		r.With(write).Post("/{id}/side", httpx.H(m.oneAtATime(m.moveCustomerSide)))
+		r.With(write).Put("/{id}/answers", httpx.H(m.oneAtATime(m.saveCustomerAnswers)))
+		r.With(write).Post("/{id}/finish", httpx.H(m.oneAtATime(m.finishCustomer)))
 	})
 }
 
@@ -566,6 +566,44 @@ func (m *Module) customerLookup(w http.ResponseWriter, r *http.Request) error {
 
 /* ───────────── working on one ───────────── */
 
+// oneAtATime: one change to a person at a time. Two people ending the same talk together would otherwise both find it
+// open, and Bitrix24 would make a deal for each; an answer saved during the ending would open it again. The others
+// wait, without holding a database connection, and then see what the first one did.
+func (m *Module) oneAtATime(change httpx.HandlerFunc) httpx.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		ctx, until := r.Context(), time.Now().Add(20*time.Second)
+		for {
+			got := false
+			err := pgx.BeginFunc(ctx, m.d.DB, func(lock pgx.Tx) error {
+				if err := lock.QueryRow(ctx, `select pg_try_advisory_xact_lock(hashtextextended('crm.customer:' || $1, 0))`, chi.URLParam(r, "id")).Scan(&got); err != nil || !got {
+					return err
+				}
+				return change(w, r)
+			})
+			if err != nil || got {
+				return err
+			}
+			if time.Now().After(until) {
+				return errCustomerTaken
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+}
+
+// myCustomer is customerDeal for a change: a colleague who has them must be taken over from first (take with force).
+func (m *Module) myCustomer(r *http.Request) (item, *customer, error) {
+	it, c, err := m.customerDeal(r)
+	if err == nil && c.taken != "" && !c.Mine {
+		err = errCustomerTaken
+	}
+	return it, c, err
+}
+
 // customerDeal is the open CUSTOMER CENTER deal of the request, which the person may work.
 func (m *Module) customerDeal(r *http.Request) (item, *customer, error) {
 	ctx, p := r.Context(), personaFrom(r.Context())
@@ -657,7 +695,7 @@ func (m *Module) takeCustomer(w http.ResponseWriter, r *http.Request) error {
 
 // POST …/release: back to the list for a colleague.
 func (m *Module) releaseCustomer(w http.ResponseWriter, r *http.Request) error {
-	_, c, err := m.customerDeal(r)
+	_, c, err := m.myCustomer(r)
 	if err != nil {
 		return err
 	}
@@ -681,7 +719,7 @@ func (m *Module) moveCustomerSide(w http.ResponseWriter, r *http.Request) error 
 	if ccTeams[in.Side] == nil {
 		return httpx.BadRequest("side must be mn or kr")
 	}
-	_, c, err := m.customerDeal(r)
+	_, c, err := m.myCustomer(r)
 	if err != nil {
 		return err
 	}
@@ -733,7 +771,7 @@ func (m *Module) saveCustomerAnswers(w http.ResponseWriter, r *http.Request) err
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	_, c, err := m.customerDeal(r)
+	_, c, err := m.myCustomer(r)
 	if err != nil {
 		return err
 	}
@@ -799,7 +837,7 @@ func (m *Module) finishCustomer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	it, c, err := m.customerDeal(r)
+	it, c, err := m.myCustomer(r)
 	if err != nil {
 		return err
 	}

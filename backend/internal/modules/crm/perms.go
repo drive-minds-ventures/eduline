@@ -22,8 +22,9 @@ type Persona struct {
 	// HideRefunds: a refund approver doesn't see the other side's refunds: "kr" Seoul's service fees, "mn" every other
 	// one, "" nothing hidden (platform/approvers).
 	HideRefunds string `json:"hideRefunds,omitempty"`
-	// Sensitive: the groups of sensitive fields the person sees, from the settings (access.go). nil = the teams' defaults.
-	Sensitive []string `json:"sensitive,omitempty"`
+	// Sensitive: the groups of sensitive fields the person sees, from the settings (access.go). nil = the teams' defaults;
+	// none is an empty list, which the dashboard must get too.
+	Sensitive []string `json:"sensitive"`
 	// Overview: a director who sees every team's overview and lists, not only what waits for their approval.
 	Overview bool   `json:"overview,omitempty"`
 	CCSide   string `json:"-"` // which customer centre list they work, when an admin said so (CustomerSides)

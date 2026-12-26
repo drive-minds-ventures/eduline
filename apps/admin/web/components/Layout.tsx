@@ -1,5 +1,6 @@
 import { editsAll } from '../../shared/perms';
 import { useChangeRequests } from '../rules';
+import { useRulesText } from '../rulesText';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -72,7 +73,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const home = homeFor(me, team);
   const H = HOME_NAV[home];
   const isAdmin = me.actual.role === 'admin';
-  const toDecide = (useChangeRequests(!isAdmin && editsAll(me.persona)).data || []).filter((r) => r.canDecide).length;
+  const suggested = useChangeRequests(!isAdmin).data || [];
+  const toDecide = suggested.filter((r) => r.canDecide).length;
   // Admins see how many people can sign in but have no team yet (they see an empty page until one is picked)
   const noTeam = (useStaff(isAdmin).data?.staff || []).filter(needsTeam).length;
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
@@ -97,6 +99,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const schoolInfo = useSchoolInfoT();
   const cc = useCustomersText();
   const cal = useCal();
+  const rulesText = useRulesText();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
   const isTrainingWs = team?.id === 'surgalt';
@@ -279,6 +282,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             )}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             {!isAdmin && editsAll(me.persona) && <NavLink to="/settings" title={t.settings}><Settings size={18} />{t.settings}{toDecide > 0 && <span className="nav-count">{toDecide}</span>}</NavLink>}
+            {/* A consultant who suggested a change reads here what became of it, and why */}
+            {!isAdmin && !editsAll(me.persona) && suggested.some((r) => r.mine) && <NavLink to="/settings" title={rulesText.mineOnly}><ClipboardCheck size={18} />{rulesText.approvals}</NavLink>}
             <div className="nav-sep" />
             <NavLink to="/help" title={ux.help} data-tour="help"><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>

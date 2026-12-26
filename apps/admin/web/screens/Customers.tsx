@@ -192,7 +192,11 @@ function CustomerPanel({ c, side, sides, portalUrl, onClose }: { c: Customer; si
   const [end, setEnd] = useState<Ending>(NO_ENDING);
   const [problem, setProblem] = useState('');
   const [more, setMore] = useState(false);
-  const fail = (e: Error) => toast(e instanceof ApiError && e.code === 'already_done' ? x.alreadyDone : e.message, 'error');
+  const fail = (e: Error) => {
+    const gone = e instanceof ApiError && (e.code === 'already_done' ? x.alreadyDone : e.code === 'already_taken' ? x.alreadyTaken : '');
+    toast(gone || e.message, 'error');
+    if (gone) onClose(); // a colleague has them now: nothing here can be saved any more
+  };
   const finish = useMutation({
     mutationFn: () => api.post(`/api/customers/${c.id}/finish`, { ...a, ...end }),
     onSuccess: () => {

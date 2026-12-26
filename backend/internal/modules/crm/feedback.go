@@ -56,9 +56,10 @@ func (m *Module) feedbackRoutes(r chi.Router, write func(http.Handler) http.Hand
 	r.With(write).Post("/feedback/{id}/handled", httpx.H(m.handleFeedback))
 }
 
-// mayRecordFeedback: whoever meets visitors (the customer centre and the deposit desk at reception), and managers.
+// mayRecordFeedback: whoever meets visitors (the customer centre and the deposit desk at reception), and managers. Not KT's own people:
+// they aren't Eduline's staff, and the list of consultants to choose from isn't theirs to read.
 func mayRecordFeedback(p Persona) bool {
-	return IsManager(p) || slices.Contains(p.Teams, "cc") || slices.Contains(p.Teams, "deposit")
+	return (IsManager(p) && !KTOutsider(p)) || slices.Contains(p.Teams, "cc") || slices.Contains(p.Teams, "deposit")
 }
 
 func managesFeedback(p Persona, f feedback) bool {
