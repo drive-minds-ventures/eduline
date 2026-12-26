@@ -116,6 +116,15 @@ yourself.
   remove in a later release, which is the rule. If the bad release had a migration that removed or rewrote
   something, going back needs the backup `deploy.sh` took just before it ("Day to day", restoring): everything
   written since is lost, so decide that with the team.
+- **Going back past migration 00105 (December 2026)** needs one correction before anyone calculates payroll. The older
+  server reads the overtime rate from each pay rule, where the newer one left 0 ("the company's setting"), and would
+  pay overtime at the plain wage instead of 1.5 times:
+
+  ```sql
+  update app.fin_pay_rules set rule = jsonb_set(rule, '{overtimeMultiplier}', '1.5') where rule ->> 'overtimeMultiplier' = '0';
+  ```
+
+  Before the newer server runs again, put 0 back where this set 1.5, so those people follow the setting.
 - **Phones are not rolled back.** A store build stays where it is, so the older server must serve it: the app's
   routes ignore request fields they don't know, for exactly this case. If the newest build can't work with the
   older server at all, fix forward instead.
