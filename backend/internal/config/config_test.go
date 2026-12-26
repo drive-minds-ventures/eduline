@@ -68,3 +68,25 @@ func TestDemoDefault(t *testing.T) {
 		}
 	}
 }
+
+// Register and passport numbers are only saved sealed. The local demo has a key of its own so contracts can be tried
+// there; nowhere else is one made up.
+func TestLocalDemoHasASealKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AUTH_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	for _, c := range []struct {
+		env, demo, key string
+		empty          bool
+	}{{"dev", "1", "", false}, {"dev", "1", "mine", false}, {"dev", "0", "", true}, {"staging", "1", "", true}, {"prod", "", "", true}} {
+		t.Setenv("APP_ENV", c.env)
+		t.Setenv("BITRIX_DEMO", c.demo)
+		t.Setenv("CRM_TOKEN_KEY", c.key)
+		got, err := config.Load()
+		if err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		if (got.CRMTokenKey == "") != c.empty || c.key != "" && got.CRMTokenKey != c.key {
+			t.Errorf("%+v: %q", c, got.CRMTokenKey)
+		}
+	}
+}

@@ -208,6 +208,11 @@ func Load() (Config, error) {
 			}
 		}
 	}
+	// The demo portal on a developer's computer: without a key, no register or passport number can be saved there, so no
+	// contract could be tried. Anywhere else a missing key stays missing.
+	if c.BitrixDemo && c.Env == "dev" && c.CRMTokenKey == "" {
+		c.CRMTokenKey = devTokenKey
+	}
 	// Our database is where changes are made: with the copy on, everything is saved here first unless told otherwise.
 	switch {
 	case c.CRMSaveFirst == "off":
@@ -268,6 +273,9 @@ func Load() (Config, error) {
 	}
 	return c, nil
 }
+
+// devTokenKey seals made-up numbers only (32 bytes, base64url).
+const devTokenKey = "bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1zZWFsLWtleSE" //nolint:gosec // G101: not a secret, never used outside the local demo
 
 var appVersionRe = regexp.MustCompile(`^\d{1,4}(\.\d{1,4}){0,3}$`)
 
