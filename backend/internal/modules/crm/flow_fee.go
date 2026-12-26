@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -203,7 +204,10 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	date := today()
-	if isDate(in.Date) {
+	if in.Date != "" {
+		if _, err := time.Parse(time.DateOnly, in.Date); err != nil { // the stage moves before the payment is saved
+			return httpx.BadRequest("date must be a real day, like 2026-12-31")
+		}
 		date = in.Date
 	}
 	pay, err := feePayment(it, in.Amount, in.Method, in.Reference)

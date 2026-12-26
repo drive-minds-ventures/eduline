@@ -30,6 +30,10 @@ func TestSeoulActionsDoNotWaitForBitrix(t *testing.T) {
 	var paid struct {
 		EmailSent *bool `json:"emailSent"`
 	}
+	// A day that doesn't exist is refused before the deal moves, or the money would never be recorded.
+	if w := s.Do(t, "POST", flow+"fee-paid", other, map[string]any{"date": "2030-13-45"}); w.Code != 400 {
+		t.Fatalf("a made-up day: %d %s", w.Code, w.Body)
+	}
 	if w := s.Do(t, "POST", flow+"fee-paid", other, map[string]any{}); w.Code != 200 {
 		t.Fatalf("fee paid with Bitrix24 unreachable: %d %s", w.Code, w.Body)
 	} else if err := encjson.Unmarshal(w.Body.Bytes(), &paid); err != nil || paid.EmailSent == nil || !*paid.EmailSent {
