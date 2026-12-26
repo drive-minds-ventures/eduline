@@ -4,7 +4,7 @@
 // the spreadsheet they came from; the first one is what the screen opens with, and the list of views starts folded.
 // Cells are edited in place; ticked rows get bulk actions; lists download as Excel.
 import { useExport } from '../exports';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -80,6 +80,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   }, [focus]);
 
   // ---------- which view is open
+  const wantedView = useRef(params.get('view')); // ?view= opens a tab or a ready view, from the search
   const initial = (): { active: Active; cfg: SheetConfig } => {
     const stage = params.get('stage'); const assigned = params.get('assigned'); const uniParam = params.get('uni');
     if (stage || assigned || uniParam) {
@@ -93,7 +94,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       if (params.get('mine') === '1') filters.push({ field: 'ASSIGNED', op: 'is', value: ['me'] });
       return { active: { kind: 'all', id: ds.id }, cfg: { ...allView(ds), filters } };
     }
-    const p: WebPreset | undefined = tabs[0] || presets[0];
+    const p: WebPreset | undefined = findPreset(wantedView.current || '') || tabs[0] || presets[0];
     if (p) return { active: { kind: 'preset', id: p.id }, cfg: withTags(p) };
     return { active: { kind: 'all', id: datasets[0]?.id }, cfg: allView(datasets[0]) };
   };
@@ -105,6 +106,14 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       params.delete('stage'); params.delete('assigned'); params.delete('mine'); params.delete('uni'); setParams(params, { replace: true });
     }
   }, [params.get('stage'), params.get('assigned'), params.get('uni')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const view = params.get('view');
+    if (!view) return;
+    wantedView.current = view;
+    setState(initial());
+    const next = new URLSearchParams(params); next.delete('view');
+    setParams(next, { replace: true });
+  }, [params.get('view')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { active, cfg } = state;
   const setCfg = (c: Partial<SheetConfig>) => setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } }));

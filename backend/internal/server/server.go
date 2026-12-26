@@ -46,6 +46,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/kt"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/search"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/settings"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/social"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
@@ -105,6 +106,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	socialMod := social.New(d, crmMod)
 
 	schoolsMod := schools.New(d, crmMod)
+	staffMod := staff.New(d, crmMod)
+	tasksMod := tasks.New(d, crmMod)
 
 	mods := []module{
 		authMod,
@@ -120,17 +123,18 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		docs,
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
-		staff.New(d, crmMod),
+		staffMod,
 		consent.New(parents, crmMod), // who under 18 waits for a parent, under /admin/v1/parent-consents
 		calendar.New(d, notif, activity, crmMod),
-		crmMod,               // the staff dashboard's Bitrix24 side, under /admin/v1/crm
-		fin,                  // the staff dashboard's accounting, under /admin/v1/finance
-		ktMod,                // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
-		filesMod,             // the staff dashboard's file system, under /admin/v1/files
-		teamChat,             // the staff's own chat, under /admin/v1/team-chat
-		socialMod,            // Facebook and Instagram chats, under /admin/v1/social
-		tasks.New(d, crmMod), // the staff's own task board, under /admin/v1/tasks
-		settings.New(d, changeKinds(schoolsMod.InfoChanges())), // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
+		crmMod,    // the staff dashboard's Bitrix24 side, under /admin/v1/crm
+		fin,       // the staff dashboard's accounting, under /admin/v1/finance
+		ktMod,     // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
+		filesMod,  // the staff dashboard's file system, under /admin/v1/files
+		teamChat,  // the staff's own chat, under /admin/v1/team-chat
+		socialMod, // Facebook and Instagram chats, under /admin/v1/social
+		tasksMod,  // the staff's own task board, under /admin/v1/tasks
+		search.New(d, crmMod, trainingMod, staffMod, tasksMod, filesMod), // the dashboard's search box, under /admin/v1/search
+		settings.New(d, changeKinds(schoolsMod.InfoChanges())),           // what the company changes itself and approves, under /admin/v1/settings and /admin/v1/change-requests
 		dev, // registers nothing unless DEV_TOOLS_ENABLED
 	}
 

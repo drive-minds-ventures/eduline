@@ -21,6 +21,7 @@ import { BirthDateEdit } from '../components/BirthDateEdit';
 import { ParentConsent } from '../components/ParentConsent';
 import { MatchQuestion } from '../components/MatchQuestion';
 import { shortDate, shortDateTime, type Me } from '../lib';
+import { useTyped } from '../searchShow';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { blanksIn } from './postTemplates';
@@ -171,6 +172,7 @@ function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');
   const [status, setStatus] = useState<'' | BitrixLinkStatus>('');
+  useTyped(setText); // from the search
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useInfiniteQuery({
     queryKey: ['app', 'students', q, group, status],

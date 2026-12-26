@@ -11,6 +11,7 @@ import { AlertTriangle, CalendarClock, Check, ExternalLink, IdCard, MessageCircl
 import { api, ApiError, qs } from '../api';
 import { Avatar, Badge, Callout, Card, Drawer, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
+import { useTyped } from '../searchShow';
 import { useT } from '../i18n';
 import { useKtT, type KtText } from '../ktText';
 import {
@@ -200,6 +201,7 @@ function QueueTab({ me }: { me: KtMe }) {
   const { lang } = useT();
   const [tab, setTab] = useState<QueueTab>('requested');
   const [text, setText] = useState('');
+  useTyped(setText); // from the search
   const [q, setQ] = useState('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const [open, setOpen] = useState<KtQueueRow | null>(null);
