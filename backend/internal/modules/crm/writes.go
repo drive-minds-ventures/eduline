@@ -47,7 +47,7 @@ var (
 	errCantOpen   = httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
 	errWritesOff  = httpx.NewError(http.StatusServiceUnavailable, "writes_off", "Changes to Bitrix24 are switched off on this server.")
 	errFeeConfirm = httpx.NewError(http.StatusForbidden, "fee_confirm",
-		"Only accounting or a manager can confirm the fee, and never for their own student. In Seoul, use “Continue unpaid” to go ahead before the student pays.")
+		"Only accounting or a manager can confirm the fee, and never for their own student. Use “Continue unpaid” to go ahead before the student pays.")
 	errFeeLocked = httpx.NewError(http.StatusForbidden, "fee_locked",
 		"Only accounting or a manager can change the contract amount of a Seoul deal. Bitrix24 works it out from the program and discount.")
 	errFormsOwned = httpx.NewError(http.StatusConflict, "forms_owned",
