@@ -258,6 +258,54 @@ func TestContractIsTheWordFile(t *testing.T) {
 	}
 }
 
+// contractMail is the newest e-mail to the contract's student.
+func contractMail(t *testing.T, e env, box *mailBox) string {
+	t.Helper()
+	e.runJobs(t)
+	got := box.to("contract@example.com")
+	if len(got) == 0 {
+		t.Fatal("no contract e-mail")
+	}
+	return got[len(got)-1].HTML
+}
+
+// A discount is in the fee the contract names, not only in the transfer's amount: it never says two amounts.
+func TestContractNamesTheDiscountedFee(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMContracts, c.CRMEmails = "test", "test" })}
+	e.Deps.Storage = storage.NewMemory()
+	box := &mailBox{}
+	e.Deps.Mail = box
+	var given []byte
+	e.Deps.ToPDF = func(_ context.Context, docx []byte) ([]byte, error) { given = docx; return []byte("%PDF-word"), nil }
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	for _, tc := range []struct {
+		cat                  int
+		stage, field, option string
+		discount             int
+		want, wrong          string
+	}{
+		{7, "C7:PREPAYMENT_INVOICE", "UF_CRM_1789377157591", "2109", 20, "616,000₮", "770,000₮"},
+		{5, "C5:PREPARATION", "UF_CRM_1787840057199", "1683", 50, "Үндсэн - 165,000₮", "Үндсэн - 330,000₮"},
+		{7, "C7:PREPAYMENT_INVOICE", "UF_CRM_1789377157591", "2109", 0, "770,000₮", "616,000₮"},
+	} {
+		deal := e.contractDeal(t, admin, tc.cat, tc.stage, map[string]any{tc.field: tc.option, "UF_CRM_1795152770637": tc.discount})
+		e.checkContract(t, admin, deal, tc.stage)
+		paras, err := contractdoc.Parse(given)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := fmt.Sprint(paras)
+		if tc.cat == 7 { // the e-mail it goes with
+			if mail := contractMail(t, e, box); !strings.Contains(mail, tc.want) || strings.Contains(mail, tc.wrong) {
+				t.Errorf("%d%% off: want %s and not %s in the e-mail", tc.discount, tc.want, tc.wrong)
+			}
+		}
+		if !strings.Contains(text, tc.want) || strings.Contains(text, tc.wrong) {
+			t.Errorf("pipeline %d with %d%% off: want %s and not %s in the contract", tc.cat, tc.discount, tc.want, tc.wrong)
+		}
+	}
+}
+
 func TestPrices(t *testing.T) {
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
