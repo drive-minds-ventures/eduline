@@ -49,6 +49,11 @@ func TestFeedbackIsSeenByTheRightPeople(t *testing.T) {
 	add(desk, "complaint", 880005, 201) // about the manager
 	add(desk, "thanks", 999, 400)
 	add(about, "thanks", 880003, 403)
+	ktBoss := e.withUser(t, "manager", 880008, "kt") // KT's own manager is not Eduline's
+	add(ktBoss, "thanks", 880003, 403)
+	if w := e.do(t, "GET", path+"/people", ktBoss, nil); w.Code != 403 {
+		t.Fatalf("KT reads the consultants: %d", w.Code)
+	}
 	for _, c := range []struct {
 		who, tok           string
 		complaints, thanks int
