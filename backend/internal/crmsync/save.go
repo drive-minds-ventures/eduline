@@ -114,6 +114,9 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 	if err := overlay(ctx, tx, et, []int64{id}); err != nil {
 		return false, err
 	}
+	if err := projectNow(ctx, tx, et, id); err != nil {
+		return false, err
+	}
 	if err := log(tx); err != nil {
 		return false, err
 	}
@@ -146,6 +149,9 @@ func (s *Sync) ownNew(ctx context.Context, tx pgx.Tx, c crm.Unsent, spec map[str
 	rec["id"], rec["entityTypeId"], rec["createdTime"], rec["updatedTime"], rec["movedTime"] = id, et, now, now, now
 	if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at, synced_at)
 		values ($1, $2, $3, '[]', now(), now())`, et, id, rec); err != nil {
+		return nil, err
+	}
+	if err := projectNow(ctx, tx, et, id); err != nil {
 		return nil, err
 	}
 	out := cloneMap(spec)
@@ -199,6 +205,9 @@ func (s *Sync) Resend(ctx context.Context, changeID int64) error {
 			return err
 		}
 		if err := overlay(ctx, tx, et, []int64{id}); err != nil {
+			return err
+		}
+		if err := projectNow(ctx, tx, et, id); err != nil {
 			return err
 		}
 		return sendSoon(ctx, tx, 0)

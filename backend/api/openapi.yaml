@@ -681,7 +681,7 @@ components:
         createdAt: { type: string, format: date-time }
     StaffChatConversation:
       type: object
-      required: [id, studentId, studentName, program, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread]
+      required: [id, studentId, studentName, program, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread, context]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -692,6 +692,62 @@ components:
         lastMessageAt: { type: [string, 'null'], format: date-time }
         lastMessage: { type: [string, 'null'] }
         unread: { type: integer }
+        context:
+          description: Where the student is now, from our copy of Bitrix24. Null while the copy is off
+          oneOf:
+            - $ref: '#/components/schemas/StaffChatContext'
+            - type: 'null'
+    StaffChatContext:
+      type: object
+      required: [phase, stageId, stageName, schoolId, schoolName, picked, dealId]
+      properties:
+        phase: { type: string, enum: [deal, spa], description: 'deal = before the contract, spa = after it' }
+        stageId: { type: string, description: 'The stage of the deal, or after the contract of the application furthest along; "" when the student has no record yet' }
+        stageName: { type: string }
+        schoolId: { type: [string, 'null'], description: 'The university of that record, else the first one picked. An id from /admin/v1/chat/filters' }
+        schoolName: { type: [string, 'null'] }
+        picked: { type: [boolean, 'null'], description: 'Whether the student has picked a university or language school; null in the academy, which has none to pick' }
+        dealId: { type: [integer, 'null'], format: int64 }
+    StaffChatFilters:
+      type: object
+      required: [available, total, unread, phases, stages, schools, picked, programs]
+      properties:
+        available: { type: boolean, description: 'False while our copy of Bitrix24 is off: stages, schools and picked are then empty, and the inbox ignores those filters' }
+        total: { type: integer }
+        unread: { type: integer, description: Chats with something unread }
+        phases:
+          type: object
+          required: [deal, spa]
+          properties:
+            deal: { type: integer }
+            spa: { type: integer }
+        stages:
+          type: array
+          description: The stages at least one of these students is at, in order
+          items:
+            type: object
+            required: [id, name, phase, program, count]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              phase: { type: string, enum: [deal, spa] }
+              program: { type: string }
+              count: { type: integer }
+        schools: { type: array, items: { $ref: '#/components/schemas/StaffChatCount' } }
+        picked:
+          type: object
+          required: ['yes', 'no']
+          properties:
+            'yes': { type: integer }
+            'no': { type: integer }
+        programs: { type: array, items: { $ref: '#/components/schemas/StaffChatCount' } }
+    StaffChatCount:
+      type: object
+      required: [id, name, count]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        count: { type: integer }
     StaffChatMessage:
       allOf:
         - $ref: '#/components/schemas/StudentChatMessage'
@@ -5805,9 +5861,14 @@ paths:
       tags: [chat]
       parameters:
         - { in: query, name: studentId, schema: { type: string, format: uuid } }
-        - { in: query, name: cursor, schema: { type: string, format: uuid } }
+        - { in: query, name: cursor, schema: { type: string }, description: nextCursor of the page before }
         - { in: query, name: q, schema: { type: string }, description: Search for a student name or most recent message }
         - { in: query, name: unread, schema: { type: string, enum: ['1'] }, description: Only unread conversations }
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] } }
+        - { in: query, name: phase, schema: { type: string, enum: [deal, spa] }, description: Before (deal) or after (spa) the contract }
+        - { in: query, name: stage, schema: { type: array, items: { type: string } }, description: 'Students at any of these stages (ids from /admin/v1/chat/filters; repeat the parameter)' }
+        - { in: query, name: picked, schema: { type: string, enum: ['yes', 'no'] }, description: Whether the student has picked a university or language school. Leaves the academy out }
+        - { in: query, name: school, schema: { type: string }, description: 'Students who picked or applied to this school (an id from /admin/v1/chat/filters). With stage, the same application' }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         '200':
@@ -5816,10 +5877,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, nextCursor]
+                required: [items, nextCursor, filtersAvailable]
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/StaffChatConversation' } }
                   nextCursor: { type: [string, 'null'] }
+                  filtersAvailable: { type: boolean, description: 'False while our copy of Bitrix24 is off: phase, stage, picked and school were ignored' }
     post:
       summary: Open a student conversation as authorized staff
       tags: [chat]
@@ -5836,6 +5898,12 @@ paths:
                 program: { type: string, enum: [academy, language, higher], description: "Which program's chat; else the program whose deal dealId is, else the main one" }
       responses:
         '200': { description: Conversation identifier, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+  /admin/v1/chat/filters:
+    get:
+      summary: What the staff member can narrow their inbox by, with the number of their own chats behind each choice
+      tags: [chat]
+      responses:
+        '200': { description: Filters and counts, content: { application/json: { schema: { $ref: '#/components/schemas/StaffChatFilters' } } } }
   /admin/v1/chat/conversations/{id}/messages:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }

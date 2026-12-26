@@ -382,6 +382,35 @@ func projectRowsTx(ctx context.Context, tx pgx.Tx, et int, updated []savedRow, m
 	return nil
 }
 
+// projectNow brings the facets of records just changed or made in the dashboard up to date in the same transaction, so
+// what is filtered by stage or university (the chat inbox, the files) doesn't wait for Bitrix24's answer.
+func projectNow(ctx context.Context, tx pgx.Tx, et int, ids ...int64) error {
+	if !isFacetType(et) {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `select id, fields, updated_at from app.crm_records
+		where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, ids)
+	if err != nil {
+		return err
+	}
+	changed, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (out savedRow, err error) {
+		err = r.Scan(&out.id, &out.fields, &out.updatedAt)
+		return out, err
+	})
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	refs, err := loadRefMaps(ctx, tx)
+	if err != nil {
+		return err
+	}
+	dir, err := loadSchoolDir(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return projectRowsTx(ctx, tx, et, changed, nil, refs, dir)
+}
+
 // reprojectAllFacets refreshes facets for the given entity types strictly from local Postgres tables in chunks.
 func (s *Sync) reprojectAllFacets(ctx context.Context, ets []int) error {
 	refs, err := loadRefMaps(ctx, s.d.DB)

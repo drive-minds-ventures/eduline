@@ -4350,11 +4350,21 @@ export interface paths {
             parameters: {
                 query?: {
                     studentId?: string;
+                    /** @description nextCursor of the page before */
                     cursor?: string;
                     /** @description Search for a student name or most recent message */
                     q?: string;
                     /** @description Only unread conversations */
                     unread?: "1";
+                    program?: "academy" | "language" | "higher";
+                    /** @description Before (deal) or after (spa) the contract */
+                    phase?: "deal" | "spa";
+                    /** @description Students at any of these stages (ids from /admin/v1/chat/filters; repeat the parameter) */
+                    stage?: string[];
+                    /** @description Whether the student has picked a university or language school. Leaves the academy out */
+                    picked?: "yes" | "no";
+                    /** @description Students who picked or applied to this school (an id from /admin/v1/chat/filters). With stage, the same application */
+                    school?: string;
                     limit?: number;
                 };
                 header?: never;
@@ -4372,6 +4382,8 @@ export interface paths {
                         "application/json": {
                             items: components["schemas"]["StaffChatConversation"][];
                             nextCursor: string | null;
+                            /** @description False while our copy of Bitrix24 is off: phase, stage, picked and school were ignored */
+                            filtersAvailable: boolean;
                         };
                     };
                 };
@@ -4416,6 +4428,42 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the staff member can narrow their inbox by, with the number of their own chats behind each choice */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Filters and counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatFilters"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -29482,6 +29530,56 @@ export interface components {
             lastMessageAt: string | null;
             lastMessage: string | null;
             unread: number;
+            /** @description Where the student is now, from our copy of Bitrix24. Null while the copy is off */
+            context: components["schemas"]["StaffChatContext"] | null;
+        };
+        StaffChatContext: {
+            /**
+             * @description deal = before the contract, spa = after it
+             * @enum {string}
+             */
+            phase: "deal" | "spa";
+            /** @description The stage of the deal, or after the contract of the application furthest along; "" when the student has no record yet */
+            stageId: string;
+            stageName: string;
+            /** @description The university of that record, else the first one picked. An id from /admin/v1/chat/filters */
+            schoolId: string | null;
+            schoolName: string | null;
+            /** @description Whether the student has picked a university or language school; null in the academy, which has none to pick */
+            picked: boolean | null;
+            /** Format: int64 */
+            dealId: number | null;
+        };
+        StaffChatFilters: {
+            /** @description False while our copy of Bitrix24 is off: stages, schools and picked are then empty, and the inbox ignores those filters */
+            available: boolean;
+            total: number;
+            /** @description Chats with something unread */
+            unread: number;
+            phases: {
+                deal: number;
+                spa: number;
+            };
+            /** @description The stages at least one of these students is at, in order */
+            stages: {
+                id: string;
+                name: string;
+                /** @enum {string} */
+                phase: "deal" | "spa";
+                program: string;
+                count: number;
+            }[];
+            schools: components["schemas"]["StaffChatCount"][];
+            picked: {
+                yes: number;
+                no: number;
+            };
+            programs: components["schemas"]["StaffChatCount"][];
+        };
+        StaffChatCount: {
+            id: string;
+            name: string;
+            count: number;
         };
         StaffChatMessage: components["schemas"]["StudentChatMessage"] & {
             fromStudent: boolean;

@@ -123,6 +123,7 @@ export type AttendanceDayItem = Schemas['AttendanceDayItem'];
 export type ErrorBody = Schemas['Error'];
 export type StudentChatMessage = Schemas['StudentChatMessage'];
 export type StaffChatConversation = Schemas['StaffChatConversation'];
+export type StaffChatFilters = Schemas['StaffChatFilters'];
 export type StaffChatAlert = Schemas['StaffChatAlert'];
 export type StaffChatMessage = Schemas['StaffChatMessage'];
 export type ChatAttachment = Schemas['ChatAttachment'];

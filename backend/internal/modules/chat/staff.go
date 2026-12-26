@@ -27,6 +27,8 @@ type staffConversation struct {
 	LastMessageAt   *time.Time `json:"lastMessageAt"`
 	LastMessage     *string    `json:"lastMessage"`
 	Unread          int        `json:"unread"`
+	// Context: where the student is (filters.go); null while our copy of the CRM is off.
+	Context *chatContext `json:"context"`
 }
 
 // The Worker authenticates dashboard users and sends their identity with its service token.
@@ -52,79 +54,6 @@ func (m *Module) staffActor(r *http.Request) (auth.Principal, error) {
 		return p, httpx.ErrForbidden
 	}
 	return actor, err
-}
-
-func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) error {
-	p, err := m.staffActor(r)
-	if err != nil {
-		return err
-	}
-	student := r.URL.Query().Get("studentId")
-	if student != "" {
-		if _, err := uuid.Parse(student); err != nil {
-			return httpx.ErrNotFound
-		}
-	}
-	cursor := r.URL.Query().Get("cursor")
-	if cursor != "" {
-		if _, err := uuid.Parse(cursor); err != nil {
-			return httpx.BadRequest("invalid cursor")
-		}
-	}
-	limit := httpx.PageFrom(r).Limit
-	search := strings.TrimSpace(r.URL.Query().Get("q"))
-	unread := r.URL.Query().Get("unread") == "1"
-	var deals, contacts []int64
-	if p.StaffRole != auth.RoleAdmin {
-		deals, contacts, err = m.assignedDeals(r.Context(), p.AccountID)
-		if err != nil {
-			return err
-		}
-	}
-	rows, err := m.d.DB.Query(r.Context(), `
-		with visible as (
-		select c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)) as student_name, c.program, s.bitrix_contact_id,
-		       c.consultant_id, c.last_message_at,
-		       (select x.body from app.messages x where x.conversation_id = c.id order by x.id desc limit 1) as last_message,
-		       (select count(*) from app.messages x where x.conversation_id = c.id and x.sender_id = c.student_id
-		         and x.id > coalesce((select last_read_id from app.conversation_reads
-		           where conversation_id = c.id and account_id = $1), 0)) as unread
-		from app.conversations c join app.students s on s.account_id = c.student_id
-		join app.accounts student on student.id = s.account_id and student.deleted_at is null
-		where c.program <> '`+KTProgram+`' and ($2 or (
-		    case when not $10 or `+convDeal("c", "s")+` is null then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
-		    else exists (select 1 from unnest($6::bigint[], $7::bigint[]) as owned(deal_id, contact_id)
-		                 where owned.deal_id = `+convDeal("c", "s")+`
-		                   and owned.contact_id = s.bitrix_contact_id) end))
-		  and (nullif($3, '')::uuid is null or c.student_id = nullif($3, '')::uuid)
-		  and (nullif($4, '')::uuid is null or (coalesce(c.last_message_at, '-infinity'::timestamptz), c.id) <
-		       (select coalesce(k.last_message_at, '-infinity'::timestamptz), k.id from app.conversations k
-		         where k.id = nullif($4, '')::uuid))
-		)
-		select * from visible where (not $8 or unread > 0) and ($9 = '' or
-			strpos(lower(student_name), lower($9)) > 0 or strpos(lower(coalesce(last_message, '')), lower($9)) > 0)
-		order by last_message_at desc nulls last, id desc limit $5`, p.AccountID, p.StaffRole == auth.RoleAdmin, student, cursor, limit+1, deals, contacts, unread, search, m.d.Bitrix.Configured())
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	items := []staffConversation{}
-	for rows.Next() {
-		var c staffConversation
-		if err := rows.Scan(&c.ID, &c.StudentID, &c.StudentName, &c.Program, &c.BitrixContactID, &c.ConsultantID, &c.LastMessageAt, &c.LastMessage, &c.Unread); err != nil {
-			return err
-		}
-		items = append(items, c)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	var next *string
-	if len(items) > limit {
-		items = items[:limit]
-		next = &items[limit-1].ID
-	}
-	return httpx.OK(w, map[string]any{"items": items, "nextCursor": next})
 }
 
 func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) error {

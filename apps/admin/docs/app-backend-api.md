@@ -40,8 +40,43 @@ uploads. The API checks conversation access before issuing a download URL valid 
 can open student threads. For a Bitrix-linked chat, the assigned consultant is checked
 against the linked deal's current responsible user. On a contact-only link, the API verifies the card's
 parent deal belongs to that contact before using it for routing. Link the consultant’s Go staff account
-to the matching Bitrix24 user so the API can verify ownership. The inbox applies search and unread
-filters before pagination.
+to the matching Bitrix24 user so the API can verify ownership.
+
+### Inbox filters
+
+`GET /admin/v1/chat/conversations` takes `q`, `unread=1`, `program`, `phase=deal|spa`, `stage` (repeat it for several),
+`picked=yes|no` and `school`. They all apply together, before the page is cut, and `nextCursor` follows on under any of
+them (it is a place in the list, so a chat that gets a message meanwhile isn't listed twice). `GET
+/admin/v1/chat/filters` gives the choices, each with how many of this person's chats it leaves: only chats they may see
+are listed or counted, and KT chats are in neither. Each chat has a `context`: where its student is now. Code:
+`modules/chat/filters.go`; the dashboard's part is `web/components/chat/ChatFilters.tsx`.
+
+All of it is read from our copy of the CRM (`app.crm_application_facets`), never from Bitrix24. While the copy is off
+(`CRM_MIRROR` empty) or not filled yet, chats are listed as always, `context` is null, `available` and
+`filtersAvailable` are false, and `phase`, `stage`, `picked` and `school` are ignored; `q`, `unread` and `program` still work.
+
+What the words mean. A chat is about one program, so only that program's records count: its deal, and the applications
+of the same student made from it.
+
+| | Before the contract: `phase=deal` | After it: `phase=spa` |
+|---|---|---|
+| When | The chat's deal is open, or the student has no application yet | The deal is closed and there is an application |
+| Stage | The deal's | Every application still open (one per university, so a chat can be at several stages). None open: the one furthest along |
+| Schools | The deal's school fields, and what the student chose in the app that staff haven't declined | The applications', refused ones too. None of them has one: the deal's |
+| Shown on the chat | The deal, its first school | The open application furthest along. The Korean number (1042/47, 1046/37) only when nothing else is open |
+
+**Has picked a school** (`picked`) = at least one school by the "Schools" row. Per team:
+
+| Team | Before the contract | After the contract |
+|---|---|---|
+| D2 Korea | Deal C9, any of its five school slots; or a university chosen in the app (`student_school_choices`) | 1050 items: 33 Mongolia, 27 Seoul, 35 the chosen one |
+| D2 Mongolia | Deal C7, the same slots; or chosen in the app | 1046 items: 25, 31, 37 |
+| D4 | Deal C5, D4 Сонгосон сургууль; or a language centre chosen in the app (`student_language_schools`) | 1042 items: 19, 21, 41, 43, 47 |
+| Academy | None to pick: `context.picked` is null, and `picked=yes` and `picked=no` both leave these chats out | the same (1038 items) |
+
+"Сургууль сонгоогүй" in a slot is not a school. `school` with `stage` means the same application: "Soongsil, at the
+interview" doesn't list someone whose interview is at another university. School ids are the facets' keys: the school's
+slug in `app.schools`, or its plain name when it isn't there. Stage names and order are Bitrix24's (`app.crm_reference`).
 
 ### Chat rollout
 
@@ -77,6 +112,7 @@ filters before pagination.
 | Хэрэглэгчид, student card | `GET /admin/v1/students?q=&group=&bitrixStatus=&bitrixContactId=&limit=&cursor=` → `{items: AppStudent[], nextCursor}` · `GET /admin/v1/students/{id}` | ✅ |
 | | `POST /admin/v1/students/{id}/relink` → AppStudent (queue the Bitrix match again) | ✅ |
 | Чат, student card | `GET /admin/v1/chat/conversations?studentId=&cursor=` → `{items: AppConversation[]}` | Myangaa |
+| | `GET /admin/v1/chat/filters` → stages, schools, picked, programs with counts (see "Inbox filters") | Myangaa |
 | | `POST /admin/v1/chat/conversations {studentId}` → AppConversation (open one if the student has none) | Myangaa |
 | | `GET /admin/v1/chat/conversations/{id}/messages` → `{items: AppMessage[]}` (marks them read) | Myangaa |
 | | `POST /admin/v1/chat/conversations/{id}/messages {body}` → AppMessage (pushes to the student) | Myangaa |

@@ -63,6 +63,9 @@ func (s *Sync) Create(ctx context.Context, et int, fields, find map[string]any, 
 		values ($1, $2, $3, '[]', now(), now())`, et, id, rec); err != nil {
 		return 0, err
 	}
+	if err := projectNow(ctx, tx, et, id); err != nil {
+		return 0, err
+	}
 	student := c.ContactID
 	if et == contact {
 		student = id
