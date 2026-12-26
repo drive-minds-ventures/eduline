@@ -93,8 +93,8 @@ export const useKtChats = (q: string, unanswered: boolean) => useInfiniteQuery({
     `${K}/chats?${qs({ q, unanswered: unanswered || undefined, cursor: pageParam, limit: 50 })}`),
   getNextPageParam: (page) => page.nextCursor || undefined,
 });
-export const useKtChat = (id: string | null, live: boolean) => useQuery({
-  queryKey: ['kt', 'chat', id], enabled: !!id, refetchInterval: live ? false : 15_000,
+export const useKtChat = (id: string, live: boolean, enabled: boolean) => useQuery({
+  queryKey: ['kt', 'chat', id], enabled, refetchInterval: live ? false : 15_000,
   queryFn: () => api.get<{ conversation: KtConversation; items: StaffChatMessage[]; nextCursor: string }>(`${K}/chats/${id}/messages`),
 });
 

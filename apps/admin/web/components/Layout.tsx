@@ -21,6 +21,7 @@ import { Bell } from './Bell';
 import { ClockButton } from './ClockButton';
 import { HandoverHost } from './Handover';
 import { useTeamChatLive } from '../teamChat';
+import { openChat } from '../messenger';
 import { TourHost, tourCtx } from './Tour';
 import { usePages } from '../pages';
 import { CommandSearch } from './CommandSearch';
@@ -36,7 +37,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const access = useAppAccess().data;
   const trainingMenu = !!access?.training;
   const a = useAppT();
-  const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
+  const alerts = useChatAlerts({ title: a.alerts.title, attachment: a.alerts.attachment });
   // The staff's own chat is the signed-in person's, so it is off while an admin views the dashboard as someone else
   useTeamChatLive(!me.persona.viewAs, alerts.on);
   const pages = usePages(me, team);
@@ -49,7 +50,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const openRecord = useOpenRecord();
   const openActivity = (x: StudentActivity) => {
     if (x.dealId) openRecord({ entityTypeId: 2, id: x.dealId });
-    else if (x.kind === 'chat' && access?.chatInbox) nav(`/app/chat?c=${encodeURIComponent(x.id.slice(1))}`);
+    else if (x.kind === 'chat') openChat({ source: 'students', chatId: x.id.slice(1) });
     else if (x.kind.startsWith('meeting')) nav('/calendar');
     else if (x.kind.startsWith('placement_')) nav('/flow/deal');
   };
@@ -121,7 +122,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
       </div>
       <RecordDrawer me={me} />
       {trainingMenu && <TrainingDrawerHost me={me} />}
-      <ChatDock me={me} studentInbox={!!access?.chatInbox} />
+      <ChatDock me={me} />
       <TourHost ctx={tourCtx(me, team)} autoStart={!!team && loc.pathname === '/'} />
     </div>
     </TrainingFocusProvider>

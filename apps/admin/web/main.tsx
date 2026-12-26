@@ -42,7 +42,7 @@ import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
 import { TasksScreen } from './screens/Tasks';
 import { FilesScreen } from './screens/Files';
-import { TeamChatScreen } from './screens/TeamChat';
+import { MessagesScreen, OldChatLink } from './screens/Messages';
 import { UniversitiesScreen } from './screens/Universities';
 import { SchoolScreen, SchoolsScreen } from './screens/SchoolInfo';
 import { seesUni } from './uni';
@@ -138,7 +138,8 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         <Route path="/hours/*" element={<ClockScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
         <Route path="/tasks" element={<TasksScreen key={team?.id || 'all'} me={me} team={team} />} />
-        {!me.persona.viewAs && <Route path="/team-chat" element={<TeamChatScreen />} />}
+        <Route path="/messages" element={<MessagesScreen me={me} />} />
+        <Route path="/team-chat" element={<OldChatLink source="staff" />} />
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>

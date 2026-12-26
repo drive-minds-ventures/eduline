@@ -1,13 +1,12 @@
 import { useExport } from '../exports';
 import { StudentInvoices } from './StudentInvoices';
-import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
+  Users, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
   ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, Download, FileUp,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
@@ -16,7 +15,8 @@ import { useSchoolT } from '../schoolText';
 import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
-import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
+import { useGroups } from '../components/chat/StudentChats';
+import { AppError, countLabel, useAppAccess } from '../components/AppPanel';
 import { BirthDateEdit } from '../components/BirthDateEdit';
 import { ParentConsent } from '../components/ParentConsent';
 import { MatchQuestion } from '../components/MatchQuestion';
@@ -28,13 +28,12 @@ import { StudentGuardians } from './appGuardians';
 import { AddSchool } from './appSchools';
 import { SchoolEditor } from './SchoolEditor';
 import { SchoolImport } from './SchoolImport';
+import { OldChatLink } from './Messages';
 import { useSchoolInfoT } from '../schoolInfoText';
 import { ImportCard, PublishConfirm, PublishOptions, startChoice, validAt, type PublishChoice } from './postExtras';
 import type {
-  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
+  AppAnnouncement, AppGroup, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
 } from '../../shared/appapi';
-
-const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => api.get<AppGroup[]>('/api/app/groups'), staleTime: 10 * 60_000 });
 
 const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'neutral' | 'brand'> = {
   matched: 'success', created: 'brand', pending: 'warning', skipped: 'neutral', error: 'danger',
@@ -44,9 +43,8 @@ export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
   const { t } = useT();
   const access = useAppAccess();
-  // Small counts on the tabs: unread chats, drafts waiting to be published (the same queries the tabs use)
+  // A small count on the posts' tab: drafts waiting to be published (the same query the tab uses)
   const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
-  const unread = useUnreadChats(!!access.data?.chatInbox);
   const drafts = (posts.data?.items || []).filter((p) => p.status === 'draft').length;
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
@@ -54,9 +52,8 @@ export function MobileAppScreen({ me }: { me: Me }) {
   const canManagePrograms =
     me.actual.appRole === 'admin' ||
     (me.actual.appRole === 'consultant' && (me.actual.role === 'manager' || me.actual.role === 'admin'));
-  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number; alert?: boolean }[] = [
+  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number }[] = [
     { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers canManagePrograms={canManagePrograms} /> },
-    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread, alert: true },
     { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
     { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
@@ -77,11 +74,12 @@ export function MobileAppScreen({ me }: { me: Me }) {
       <PageHeader title={a.title} subtitle={a.subtitle} />
       {!x.configured && <Callout tone="warning" title={a.notConfiguredTitle}>{a.notConfiguredBody}</Callout>}
       <div className="tabs tabs-nav">
-        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className={`xtab-badge ${t.alert ? 'xtab-badge-alert' : ''}`}>{countLabel(t.badge)}</span> : null}</NavLink>)}
+        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className="xtab-badge">{countLabel(t.badge)}</span> : null}</NavLink>)}
       </div>
       <Routes>
         <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
         <Route path="training/*" element={<Navigate to="/training" replace />} />
+        <Route path="chat" element={<OldChatLink source="students" />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
         {x.schools && <Route path="schools/:id" element={<SchoolEditor canEdit={['admin', 'editor'].includes(me.actual.appRole ?? '')} />} />}
         <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
@@ -354,110 +352,6 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
         </Modal>
       )}
     </li>
-  );
-}
-
-/* ───────────── Chat ───────────── */
-
-/** Every app chat: unread first, a search, and the student's name opens their card. */
-function ChatInbox() {
-  const a = useAppT();
-  const { lang } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const openStudent = useOpenStudent();
-  const [selected, setSelected] = useState<AppConversation>();
-  // ?c=<conversation id>: a desktop alert's click opens that chat (useChatAlerts.ts).
-  const [params, setParams] = useSearchParams();
-  const linked = params.get('c');
-  useEffect(() => {
-    if (!linked) return;
-    setSelected({ id: linked } as AppConversation);
-    params.delete('c');
-    setParams(params, { replace: true });
-  }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [text, setText] = useState('');
-  const [filter, setFilter] = useState<'' | 'unread'>('');
-  const [search, setSearch] = useState('');
-  useEffect(() => {
-    const delay = window.setTimeout(() => setSearch(text.trim()), 250);
-    return () => window.clearTimeout(delay);
-  }, [text]);
-  const convs = useInfiniteQuery({
-    queryKey: ['app', 'convs', search, filter],
-    initialPageParam: '',
-    queryFn: ({ pageParam }) => api.get<Page<AppConversation>>(`/api/app/conversations?${qs({ cursor: pageParam, q: search, unread: filter === 'unread', limit: 50 })}`),
-    getNextPageParam: (page) => page.nextCursor || undefined,
-    refetchInterval: 30_000,
-    staleTime: 5_000,
-  });
-  // A student in two programs has a chat per program: the tag says which program a chat is for.
-  const groups = useGroups();
-  const programName = (p?: string) => (p ? groups.data?.find((g) => g.id === p)?.name || p : '');
-  const threads = convs.data?.pages.flatMap((page) => page.items) ?? [];
-  const items = [...new Map(threads.map((thread) => [thread.id, thread])).values()];
-  // Only students with two chats on the list get the tag: everyone else has just the one.
-  const twoChats = new Set(items.filter((c, i) => items.findIndex((o) => o.studentId === c.studentId) !== i).map((c) => c.studentId));
-  const cur = items.find((thread) => thread.id === selected?.id)
-    ?? (filter === 'unread' ? selected : items[0]);
-  const id = cur?.id;
-  const connected = useChatSocket(id ?? null);
-  const msgs = useQuery({
-    queryKey: ['app', 'msgs', id], enabled: !!id, refetchInterval: connected ? false : 15_000,
-    queryFn: () => api.get<Page<AppMessage>>(`/api/app/conversations/${id}/messages`),
-  });
-  const send = useMutation({
-    mutationFn: ({ body, file, clientMessageId }: { body: string; file?: File; clientMessageId: string }) => postChatMessage(`/api/app/conversations/${id}`, body, file, clientMessageId),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'msgs', id] }); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); },
-    onError: (e) => toast((e as Error).message, 'error'),
-  });
-  if (convs.error && !convs.data) return <AppError error={convs.error} onRetry={() => convs.refetch()} />;
-  return (
-    <div className="app-chat card card-flush">
-      <div className="app-convs-col">
-        <div className="app-convs-tools">
-          <label className="app-search app-search-sm"><Search size={15} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchChats} aria-label={a.x.searchChats} /></label>
-          <Chips value={filter} onChange={setFilter} options={[{ value: '', label: a.x.all }, { value: 'unread', label: a.x.onlyUnread }]} />
-        </div>
-        <ul className="app-convs">
-          {convs.isLoading && <li><Skeleton lines={3} /></li>}
-          {!convs.isLoading && items.length === 0 && <li className="muted small app-convs-none">{a.x.noChatsFound}</li>}
-          {items.map((c) => (
-            <li key={c.id}>
-              <button className={`app-conv ${c.id === id ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => setSelected(c)}>
-                <Avatar name={c.studentName || '?'} size={34} />
-                <span className="app-conv-main">
-                  <b>{c.studentName || '-'}{c.program && twoChats.has(c.studentId) && <span className="xtag">{programName(c.program)}</span>}</b>
-                  <small>{c.lastMessage || ''}</small>
-                </span>
-                <span className="app-conv-side">
-                  <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
-                  {c.unread > 0 && <span className="app-unread" aria-label={a.x.newMsgs(c.unread)}>{c.unread}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-          {convs.hasNextPage && <li><button type="button" className="btn btn-ghost" disabled={convs.isFetching} onClick={() => { void convs.fetchNextPage(); }}>{a.more}</button></li>}
-        </ul>
-      </div>
-      <div className="app-chat-pane">
-        {!cur ? <EmptyState title={a.pickChat} /> : (
-          <>
-            <div className="app-chat-head">
-              <Avatar name={cur.studentName || '?'} size={38} />
-              <div className="app-chat-who">
-                <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '-'}</button>
-                <small className="muted">{[twoChats.has(cur.studentId) && programName(cur.program), cur.bitrixContactId ? a.inApp : a.x.notLinked].filter(Boolean).join(' · ')}</small>
-              </div>
-              <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
-            </div>
-            {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-              <ChatThread studentId={cur.studentId} key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
-            )}
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 
