@@ -504,8 +504,12 @@ func (m *Module) choose(w http.ResponseWriter, r *http.Request) error {
 	if !CanEdit(personaFrom(ctx), ref) {
 		return errCantEdit
 	}
+	var in goOn
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
 	portal := m.portalNow(ctx, false).Portal
-	if _, err := m.writeRecord(ctx, portal, spa(), id, nil, itemStage("CHOSEN"), ours); err != nil {
+	if _, err := m.writeRecord(ctx, portal, spa(), id, nil, itemStage("CHOSEN"), in.ours()); err != nil {
 		return err
 	}
 	return httpx.OK(w, map[string]any{"ok": true, "notChosen": m.afterChosen(ctx, portal, it)})

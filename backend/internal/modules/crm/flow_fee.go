@@ -192,6 +192,7 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var in struct {
+		goOn
 		Date      string   `json:"date"`
 		Amount    *float64 `json:"amount"`
 		Method    string   `json:"method"`
@@ -229,7 +230,7 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	var emailSent *bool
 	switch {
 	case str(it["stageId"]) == at.Fee:
-		if _, err := m.writeRecord(ctx, portal, 2, id, fee, at.Won, ours); err != nil {
+		if _, err := m.writeRecord(ctx, portal, 2, id, fee, at.Won, in.ours()); err != nil {
 			return err
 		}
 	case str(it["stageId"]) == at.Won && states[id].Deferred:

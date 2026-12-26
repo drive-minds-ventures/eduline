@@ -115,6 +115,15 @@ func (m *Module) own(ctx context.Context, et int) lister {
 // ours: an action's own changes are saved in our database first and sent to Bitrix24 after, like a plain edit.
 var ours = writeOpts{saveFirst: true}
 
+// goOn is what the dashboard adds when a manager goes on in spite of a refusal (Override.tsx): an action that moves a
+// stage reads it too, else the manager gives a reason and is refused again.
+type goOn struct {
+	Force  bool   `json:"force"`
+	Reason string `json:"reason"`
+}
+
+func (g goOn) ours() writeOpts { return writeOpts{saveFirst: true, force: g.Force, reason: g.Reason} }
+
 // pageItem is loadItem for pages that only show the record: from our copy when it can be.
 func (m *Module) pageItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
 	return loadItemFrom(ctx, m.copy, et, id)
