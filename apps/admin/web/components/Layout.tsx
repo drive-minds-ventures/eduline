@@ -14,7 +14,8 @@ import { RecordDrawer, useOpenRecord } from './RecordView';
 import { TrainingDrawerHost, TrainingFocusProvider, useOpenTraining } from './TrainingDrawerHost';
 import { UnsentBar } from './Unsent';
 import type { StudentActivity } from '@eduline/api';
-import { TEAMS, type Team } from '../../shared/teams';
+import { ktOutsider } from '../../shared/perms';
+import type { Team } from '../../shared/teams';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
@@ -90,8 +91,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
           <div className="brand"><img className="brand-mark" src={logo} alt="" /><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
           <TeamSwitcher me={me} team={team} setTeam={(id) => {
             setTeam(id);
-            const next = TEAMS.find((x) => x.id === id);
-            nav(director && next?.workspace === 'consultant' ? '/team' : '/');
+            nav(director ? '/team' : '/');
           }} />
           <SidebarNav pages={pages} fold={!advanced && team?.workspace === 'consultant' && !isTrainingWs} />
           <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} />
@@ -103,7 +103,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
-            {!me.persona.viewAs && <ClockButton />}
+            {!me.persona.viewAs && !ktOutsider(me.persona) && <ClockButton />}
             <HandoverHost me={me} desktop={alerts.on} />
             {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>

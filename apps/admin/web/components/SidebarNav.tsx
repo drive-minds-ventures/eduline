@@ -19,7 +19,8 @@ function Line({ p }: { p: PageItem }) {
 }
 
 /** fold: the pages opened now and then go under one line, so a consultant's menu stays short. */
-export function SidebarNav({ pages, fold }: { pages: PageItem[]; fold: boolean }) {
+export function SidebarNav({ pages: all, fold }: { pages: PageItem[]; fold: boolean }) {
+  const pages = all.filter((p) => !p.offMenu); // those are for the search
   const ux = useUX();
   const { pathname } = useLocation();
   const extra = fold ? pages.filter((p) => p.extra) : [];

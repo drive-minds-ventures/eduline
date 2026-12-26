@@ -13,6 +13,7 @@ import { useT } from '../i18n';
 import { useHandoverText } from '../handoverText';
 import { useNewStudentText } from '../newStudentText';
 import { countLabel } from './AppPanel';
+import { ktOutsider } from '../../shared/perms';
 import { useOpenRecord } from './RecordView';
 import { Avatar, Badge, Callout, ErrorBox, Modal, Skeleton, useToast } from './ui';
 
@@ -42,7 +43,7 @@ function useHandoverAction() {
   return { refresh, failed, toast, x };
 }
 
-const canUse = (me: Me) => me.persona.role === 'staff' || me.persona.role === 'manager' || me.persona.role === 'admin';
+const canUse = (me: Me) => !ktOutsider(me.persona) && (me.persona.role === 'staff' || me.persona.role === 'manager' || me.persona.role === 'admin');
 
 // ---------------- the card: give the student to a colleague
 export function GiveStudentButton({ dealId, categoryId, name }: { dealId?: number; categoryId?: number; name: string }) {

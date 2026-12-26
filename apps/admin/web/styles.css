@@ -3374,3 +3374,14 @@ button.swap-row { cursor: pointer; }
 /* The chat bubble in the bottom right corner */
 .chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 99px; background: var(--brand-600); color: #fff; box-shadow: 0 6px 20px rgba(var(--ink-rgb), .25); }
 .chat-fab .nav-count { position: absolute; top: -4px; right: -4px; }
+
+/* Which team sees which page (rules/teamPages.tsx) */
+.tp { display: grid; gap: 14px; }
+.tp-page { margin: 0; padding: 12px 14px 14px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.tp-page legend { padding: 0 6px; margin-left: -6px; font-weight: 650; }
+.tp-page > p { margin: 0 0 8px; }
+.tp-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 2px 20px; }
+.tp-team { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+.tp-team .check { flex: 1; min-width: 0; min-height: 36px; }
+.tp-team select { width: auto; min-width: 0; height: 34px; padding-top: 0; padding-bottom: 0; }
+@media (max-width: 640px) { .tp-teams { grid-template-columns: 1fr; } }

@@ -147,6 +147,16 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 KT's own people (team KT and no other, not admins, whatever their role) are outsiders: search, lists and direct links
 give them only students who asked for a KT number, wrote to KT or agreed to one (`crm/student_access.go`). A consultant records
 an agreement by ticking the "wants a Korean number" field on the student's record.
+Of the staff API they reach only the routes in `outsiderPaths` (`crm/outsider.go`, `OutsiderGate`); any other route,
+a new one too, answers them 403 until it is listed there. Settings give them office hours only; a student's item in the
+KT pipelines gives them the number, flight, school and programme (`outsiderFields`); files shared with all staff don't
+reach them.
+
+**Which team sees which page** is the setting `access.pages` (`crm/team_pages.go`, edited in Тохиргоо → Дүрэм → Эрх by
+admins and directors). `GET /admin/v1/crm/me` answers it as `menu`: the pages per workspace, for this person. A tick
+for `customers` is also access to the waiting people (`CustomerSides`); for the other pages it only places the line on the
+menu, and what the person may read stays with the page's own rules. `web/pages.tsx` marks a page the person may
+open but the workspace doesn't show with `offMenu`, and `where` names the workspaces that have it.
 
 On top of these, the person's own API role (`admin`, `consultant`, `editor`, `viewer`; Тохиргоо → Ажилтнууд)
 decides what the API lets them change: viewers only read.
@@ -405,7 +415,7 @@ on unpaid and `/admin/v1/crm/agency-prices` the agency packages. Refusals: `disc
 
 `/admin/v1/crm/customers`: `GET ?side=mn|kr`, `GET /old`, `/options`, `/lookup`, `POST` (a caller or walk-in),
 `POST /{id}/take|release|side|finish`, `PUT /{id}/answers` (`crm/customers.go`). A person's side is `ccSide` on their staff
-row; empty = by team. Complaints and thanks: `/admin/v1/crm/feedback` (`crm/feedback.go`). Dates a team shares:
+row, and wins over the teams' table (`access.pages`); empty = by that table. Complaints and thanks: `/admin/v1/crm/feedback` (`crm/feedback.go`). Dates a team shares:
 `/admin/v1/calendar/team-dates` (`calendar/teamdates.go`).
 
 **Downloads.** Only managers and admins, and accountants for finance reports. A screen that makes a file or copies rows
