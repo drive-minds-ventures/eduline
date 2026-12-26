@@ -190,3 +190,22 @@ func TestVoidedClassInvoiceIsOwedAgain(t *testing.T) {
 	}
 	e.act(l[0].ID, "paid", nil) // the right transfer turned up
 }
+
+// The invoice for a payment that is settled or no longer needed isn't asked for in the student's app.
+func TestStudentIsntAskedForASettledClass(t *testing.T) {
+	e := openPay(t)
+	anu := e.join(true)
+	e.day(1, 4)
+	e.day(1, 25)
+	tok := e.token(t, anu, "anu@test.local")
+	count := func() int {
+		return len(mustDecodeJSON[struct{ Invoices []map[string]any }](t, e.call("GET", "/v1/payments", tok, nil, 200)).Invoices)
+	}
+	if count() != 1 {
+		t.Fatalf("asked %d times", count())
+	}
+	e.act(e.payments(e.class, anu)[0].ID, "paid", nil)
+	if count() != 0 {
+		t.Fatal("still asked after staff marked it paid")
+	}
+}

@@ -29,7 +29,7 @@ func ChildInvoices(ctx context.Context, q *pgxpool.Pool, mode, student string) (
 	rows, err := q.Query(ctx, `select i.id::text, i.description, i.reference, i.amount, i.currency, i.created_at, i.paid_at,
 			case when i.paid_at is null then i.transfer end
 		from app.qpay_invoices i left join app.fin_payments p on p.id = i.ledger_id
-		where i.mode = $1 and i.student_id = $2 and p.voided_at is null
+		where i.mode = $1 and i.student_id = $2 and p.voided_at is null and not `+classSettledSQL+`
 		order by i.paid_at is null desc, coalesce(i.paid_at, i.created_at) desc`, mode, student)
 	if err != nil {
 		return nil, err
