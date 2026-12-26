@@ -2,6 +2,7 @@ package crmsync_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
@@ -109,5 +110,19 @@ func TestResolveSchoolsFromFields(t *testing.T) {
 	got := crm.ResolveSchoolsFromFields(2, fields, nil, listOpts)
 	if len(got) != 1 || got[0] != "Gachon University" {
 		t.Fatalf("expected deduplicated [Gachon University], got %v", got)
+	}
+}
+
+// A change saved in the dashboard is in the facets at once, also while Bitrix24 is away: the chat inbox filters by them.
+func TestFacetsFollowASaveAtOnce(t *testing.T) {
+	s := openSaver(t, "fields")
+	s.bx.set("dead")
+	facet := func() string {
+		return get[string](t, s.env, `select title from app.crm_application_facets where entity_type_id = 2 and record_id = `+strconv.FormatInt(s.id, 10))
+	}
+	before := facet()
+	s.edit(t, "TITLE", "saved here")
+	if got := facet(); got != "saved here" || got == before {
+		t.Fatalf("facet after a save: %q (before %q)", got, before)
 	}
 }

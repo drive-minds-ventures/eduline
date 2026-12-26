@@ -20,35 +20,32 @@ import { ChatFilters, emptyFilter, filterQuery, type ChatFilter } from './ChatFi
 
 export const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => api.get<AppGroup[]>('/api/app/groups'), staleTime: 10 * 60_000 });
 
-/** Where the student is in their journey, on each chat of the list (null when no deal is behind the chat). */
-export interface ChatContext {
-  phase: 'deal' | 'spa'; stageId: string; stageName: string; schoolId: string | null; schoolName: string | null; picked: boolean; dealId: number;
-}
-const contextOf = (c: AppConversation | undefined) => (c as { context?: ChatContext | null } | undefined)?.context ?? null;
-const stageLabel = (x: ChatContext) => plainStage(nice(x.stageName));
+/** Where the student is in their journey, on each chat of the list (null when the copy of Bitrix24 is off). Before a
+ *  record is found its stage is empty. */
+type ChatContext = NonNullable<AppConversation['context']>;
+const stageLabel = (x: ChatContext) => (x.stageName ? plainStage(nice(x.stageName)) : '');
 
 /** A last message for the list: a request card is its title without the link, a message without words is a file. */
 export const lastLine = (c: Pick<AppConversation, 'lastMessage' | 'lastMessageAt'>, file: string) =>
   c.lastMessage?.trim().split('\n')[0] || (c.lastMessageAt ? file : '');
 
 // What was searched and filtered, kept while the window is closed or the person is on another tab
-let kept: { text: string; unread: boolean; filter: ChatFilter } = { text: '', unread: false, filter: emptyFilter };
+let kept: { text: string; filter: ChatFilter } = { text: '', filter: emptyFilter };
 
 export function StudentChatList({ picked, onPick }: { picked: string | null; onPick: (id: string) => void }) {
   const a = useAppT();
   const t = useMessengerT();
   const { lang } = useT();
   const [text, setText] = useState(kept.text);
-  const [unread, setUnread] = useState(kept.unread);
   const [filter, setFilter] = useState(kept.filter);
-  kept = { text, unread, filter };
+  kept = { text, filter };
   const [search, setSearch] = useState(text.trim());
   useEffect(() => { const h = window.setTimeout(() => setSearch(text.trim()), 250); return () => window.clearTimeout(h); }, [text]);
-  const extra = filterQuery(filter).replace(/^[?&]+/, '');
+  const extra = filterQuery(filter);
   const convs = useInfiniteQuery({
-    queryKey: ['app', 'convs', 'list', search, unread, extra],
+    queryKey: ['app', 'convs', 'list', search, extra],
     initialPageParam: '',
-    queryFn: ({ pageParam }) => api.get<Page<AppConversation>>(`/api/app/conversations?${[qs({ cursor: pageParam, q: search, unread, limit: 50 }), extra].filter(Boolean).join('&')}`),
+    queryFn: ({ pageParam }) => api.get<Page<AppConversation>>(`/api/app/conversations?${[qs({ cursor: pageParam, q: search, limit: 50 }), extra].filter(Boolean).join('&')}`),
     getNextPageParam: (page) => page.nextCursor || undefined,
     placeholderData: (old) => old,
     refetchInterval: 60_000, // useChatAlerts refreshes it when a message comes; this is the fallback
@@ -58,16 +55,12 @@ export function StudentChatList({ picked, onPick }: { picked: string | null; onP
   const groups = useGroups();
   const items = [...new Map((convs.data?.pages.flatMap((p) => p.items) ?? []).map((c) => [c.id, c])).values()];
   const twoChats = new Set(items.filter((c, i) => items.findIndex((o) => o.studentId === c.studentId) !== i).map((c) => c.studentId));
-  const narrowed = !!search || unread || !!extra;
+  const narrowed = !!search || !!extra;
   if (convs.error && !convs.data) return <AppError error={convs.error} onRetry={() => void convs.refetch()} />;
   return (
     <>
       <div className="app-convs-tools">
         <label className="app-search app-search-sm"><Search size={15} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.find} aria-label={t.find} /></label>
-        <div className="msgr-chips">
-          <button type="button" className={`chip ${unread ? '' : 'chip-on'}`} aria-pressed={!unread} onClick={() => setUnread(false)}>{t.all}</button>
-          <button type="button" className={`chip ${unread ? 'chip-on' : ''}`} aria-pressed={unread} onClick={() => setUnread(true)}>{t.unread}</button>
-        </div>
         <ChatFilters value={filter} onChange={setFilter} compact />
       </div>
       <ul className="app-convs" aria-busy={convs.isPlaceholderData}>
@@ -75,7 +68,7 @@ export function StudentChatList({ picked, onPick }: { picked: string | null; onP
         {!convs.isLoading && items.length === 0 && (
           <li className="app-convs-none">
             <EmptyState title={narrowed ? t.noneFound : t.none}
-              action={narrowed ? <button type="button" className="btn btn-sm" onClick={() => { setText(''); setSearch(''); setUnread(false); setFilter(emptyFilter); }}>{t.clear}</button> : undefined}>
+              action={narrowed ? <button type="button" className="btn btn-sm" onClick={() => { setText(''); setSearch(''); setFilter(emptyFilter); }}>{t.clear}</button> : undefined}>
               {narrowed ? undefined : t.noneHint}
             </EmptyState>
           </li>
@@ -125,7 +118,7 @@ function useStudentChat(id: string) {
     queryKey: ['app', 'chat-student', studentId], enabled: !!studentId, retry: false,
     queryFn: () => api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId!)}`),
   }).data;
-  const context = contextOf(chat);
+  const context = chat?.context ?? null;
   return { msgs, chat, context, student, studentId, name: chat?.studentName || first?.senderName || '', program: (own?.length ?? 0) > 1 ? chat?.program : undefined, dealId: context?.dealId || student?.bitrixDealId };
 }
 
@@ -148,7 +141,7 @@ export function StudentThread({ id, onBack }: { id: string; onBack: () => void }
   });
   const gone = msgs.error instanceof ApiError && msgs.error.status === 404;
   const programName = program && (groups.data?.find((g) => g.id === program)?.name || program);
-  const school = context && (context.schoolName ? nice(context.schoolName) : context.picked ? '' : `${t.school}: ${t.noSchool.toLowerCase()}`);
+  const school = context && (context.schoolName ? nice(context.schoolName) : context.picked !== false ? '' : `${t.school}: ${t.noSchool.toLowerCase()}`);
   const sub = context ? [stageLabel(context), school, programName].filter(Boolean).join(' · ') : [programName, student && !dealId && t.noCard].filter(Boolean).join(' · ');
   return (
     <div className="app-chat-pane">
@@ -181,8 +174,8 @@ export function StudentFacts({ id }: { id: string }) {
   if (!name) return <aside className="msgr-facts" aria-label={t.facts}><Skeleton lines={3} /></aside>;
   const programs = student?.programs?.length ? student.programs : chat?.program ? [chat.program] : [];
   const rows: [string, ReactNode][] = [
-    [t.stage, context && <>{stageLabel(context)}<small className={`msgr-sub-${context.phase}`}>{t.phase[context.phase]}</small></>],
-    [t.school, context && (context.schoolName ? nice(context.schoolName) : context.picked ? null : t.noSchool)],
+    [t.stage, context && !!context.stageName && <>{stageLabel(context)}<small className={`msgr-sub-${context.phase}`}>{t.phase[context.phase]}</small></>],
+    [t.school, context && (context.schoolName ? nice(context.schoolName) : context.picked !== false ? null : t.noSchool)],
     [t.program, programs.map((p) => groups.data?.find((g) => g.id === p)?.name || p).join(', ')],
     [t.phone, student?.phone && <a href={`tel:${student.phone}`}>{student.phone}</a>],
     [t.email, student?.email],

@@ -81,6 +81,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant))
 		r.Get("/chat/student", httpx.H(m.staffLinkedStudent))
 		r.Get("/chat/conversations", httpx.H(m.staffConversations))
+		r.Get("/chat/filters", httpx.H(m.staffChatFilters))
 		r.Post("/chat/conversations", httpx.H(m.openStaffConversation))
 		r.Get("/chat/conversations/{id}/messages", httpx.H(m.staffMessages))
 		r.Post("/chat/conversations/{id}/messages", httpx.H(m.staffSend))
