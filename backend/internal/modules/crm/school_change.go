@@ -150,13 +150,25 @@ type swapMoney struct {
 // Mongolia twins close, the new schools go into the freed slots and the deal goes back to 3 for a new contract. What is
 // paid counts towards it.
 func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
-	id, deal, err := m.editableDeal(r)
-	if err != nil {
-		return err
-	}
 	ctx := r.Context()
 	var in swapIn
 	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if !in.Preview {
+		// What is paid is read and carried over here, so a payment isn't confirmed at the same time (feePaid).
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		unlock, err := m.lockDeal(ctx, "crm-fee-paid", id)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	id, deal, err := m.editableDeal(r)
+	if err != nil {
 		return err
 	}
 	st, err := m.swapState(ctx, id, deal)
