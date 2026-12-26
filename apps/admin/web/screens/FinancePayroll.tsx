@@ -138,7 +138,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           )}
 
           {rates && !rates[branch].confirmed && (run.status === 'none' || run.status === 'draft') && <Callout tone="warning" title={w.unconfirmed} action={<RuleButton setting="bonus.tax_rates" />}>{w.unconfirmedHint}</Callout>}
-          {run.lines.length > 0 && parts.length > 0 && (
+          {(run.lines.length > 0 || data.can.paid) && parts.length > 0 && (
             <Card title={w.payouts} actions={<RuleButton setting="bonus.pay_days" />}>
               <div className="money-parts">
                 {parts.map((p) => {

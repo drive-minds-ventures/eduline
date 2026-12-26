@@ -62,3 +62,17 @@ func TestOldMediationFeesDontLandInTheOpenMonth(t *testing.T) {
 		t.Fatalf("December: %v", in)
 	}
 }
+
+// A payroll with nothing to pay out (everyone's pay went to what they owe) can still be finished.
+func TestPayrollWithNothingToPay(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc, _, director, _, eid := payTeam(t, env)
+	setHours(t, env, acc, eid, "2026-10", 1, 5000000)
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+	r := call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", map[string]any{"part": 1}, http.StatusOK)
+	if s := r["run"].(map[string]any)["status"]; s != "paid" {
+		t.Fatalf("status %v", s)
+	}
+}
