@@ -15866,6 +15866,235 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/crm/school-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** D2 Korea's price list by school: each once, with what a contract charges for every programme, and the three packages (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPriceTable"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Put schools on a package for their undergraduate programmes, graduate ones, both, or one programme (dashboard admin). For contracts made from now on */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        schools: string[];
+                        /** @enum {string} */
+                        level?: "ug" | "grad" | "all";
+                        /** @description instead of level */
+                        program?: string;
+                        /**
+                         * @description none takes the price off
+                         * @enum {string}
+                         */
+                        package: "free" | "low" | "full" | "none";
+                    };
+                };
+            };
+            responses: {
+                /** @description The list as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPriceAnswer"];
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description schools_changed: read the list again */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/school-prices/edits/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo one change of the school price list (dashboard admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPriceAnswer"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: one of the schools has been changed after it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/price-packages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: "free" | "low" | "full";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a price package or change its amount; its schools follow, for contracts made from now on (dashboard admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: "free" | "low" | "full";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description empty: the dashboard's own word */
+                        name?: string;
+                        amount?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The list as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPriceAnswer"];
+                    };
+                };
+                /** @description free_is_zero or package_order */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/crm/agency-prices": {
         parameters: {
             query?: never;
@@ -31005,6 +31234,91 @@ export interface components {
             rows: components["schemas"]["PriceRow"][];
             schools: components["schemas"]["CrmOption"][] | null;
             programs: components["schemas"]["CrmOption"][] | null;
+        };
+        /** @description One of the three prices a Seoul school can have */
+        PricePackage: {
+            /** @enum {string} */
+            id: "free" | "low" | "full";
+            /** @description null: the dashboard's own word */
+            name: string | null;
+            /** @description KRW; free is always 0 */
+            amount: number;
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description What a contract charges for a school and a programme, by the contract's own lookup */
+        SchoolPriceLine: {
+            program: string;
+            price: number;
+            /** @description false: no price in the list, so fees.kr.missing_price decides */
+            set: boolean;
+            /** @description Only when it depends on which choice the school is (its options in the five lists are priced differently) */
+            parts: {
+                choices: number[];
+                price: number;
+                set: boolean;
+            }[];
+        };
+        SchoolPriceRow: {
+            /** @description Its lowest option in the lists; send it back as it is */
+            key: string;
+            name: string;
+            /** @description Бусад: a school that isn't in the list */
+            other: boolean;
+            /** @description a student can choose it in Bitrix24 now */
+            listed: boolean;
+            /** @description one per programme in the order of programs */
+            lines: components["schemas"]["SchoolPriceLine"][];
+            /** @description our fee in the team's own spreadsheet (/admin/v1/crm/sheet-prices) */
+            sheetUg: number | null;
+            sheetGrad: number | null;
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        SchoolPriceEdit: {
+            id: number;
+            what: {
+                /** @enum {string} */
+                package: "free" | "low" | "full" | "none";
+                amount: number;
+                /** @description the package's amount before, when the package itself was changed */
+                was?: number;
+                /** @enum {string} */
+                level?: "ug" | "grad" | "all";
+                program?: string;
+                schools: string[];
+            };
+            by: string;
+            /** Format: date-time */
+            at: string;
+            undoneBy: string | null;
+            canUndo: boolean;
+        };
+        SchoolPriceTable: {
+            packages: components["schemas"]["PricePackage"][];
+            /** @description The last one, with an empty id, is a deal with no programme */
+            programs: {
+                id: string;
+                name: string;
+                /** @description bachelor, college, master, doctor or empty */
+                degree: string;
+                /** @description ug, grad or empty */
+                level: string;
+            }[];
+            schools: components["schemas"]["SchoolPriceRow"][];
+            /** @description What a contract charges for a school with no price */
+            missing: number;
+            /** @description The last 20 changes */
+            edits: components["schemas"]["SchoolPriceEdit"][];
+        };
+        SchoolPriceAnswer: {
+            /** @description The change, to undo it; 0 when there is nothing to undo */
+            edit: number;
+            /** @description how many schools */
+            changed: number;
+            table: components["schemas"]["SchoolPriceTable"];
         };
         CrmView: {
             id: number;

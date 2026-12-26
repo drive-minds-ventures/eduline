@@ -64,6 +64,33 @@ func loadSeoulRules(ctx context.Context, q interface {
 	return out, nil
 }
 
+// ruleFor is the price row a contract takes for a school (its option in any of the five lists) and a programme: the
+// programme's own row, else the "any programme" one, else none (the "missing price" setting then decides). school is the
+// lowest option of all its rows, 0 when it has none: the lists give one school another id in each slot, and its rows
+// hold them all. Settings → Prices shows prices by this same lookup (school_prices.go).
+func ruleFor(rules []priceRule, option int32, program string) (rule *priceRule, school int32) {
+	var general *priceRule
+	for i := range rules {
+		r := &rules[i]
+		if !slices.Contains(r.SchoolIDs, option) {
+			continue
+		}
+		if low := slices.Min(r.SchoolIDs); school == 0 || low < school {
+			school = low
+		}
+		if r.Program == program && rule == nil {
+			rule = r
+		}
+		if r.Program == "*" && general == nil {
+			general = r
+		}
+	}
+	if rule == nil {
+		rule = general
+	}
+	return rule, school
+}
+
 // seoulFees is a row per chosen school, in slot order:
 //   - its price for the deal's programme, else its price for any programme, else the "missing price" setting. Only a
 //     price of 0 in the list makes a school free;
@@ -84,27 +111,12 @@ func seoulFees(deal item, rules []priceRule, set seoulRules) []feeRow {
 			continue
 		}
 		price, product, key := set.Missing, 0, "option:"+school
-		var general *priceRule
-		var exact *priceRule
-		for i := range rules {
-			r := &rules[i]
-			if !slices.Contains(r.SchoolIDs, int32(id)) {
-				continue
-			}
-			// The lists give one school another id in each slot; a price row holds them all, whatever its programme.
-			key = "school:" + strconv.Itoa(int(slices.Min(r.SchoolIDs)))
-			if r.Program == program && exact == nil {
-				exact = r
-			}
-			if r.Program == "*" && general == nil {
-				general = r
-			}
+		rule, first := ruleFor(rules, int32(id), program)
+		if first != 0 {
+			key = "school:" + strconv.Itoa(int(first))
 		}
-		if exact == nil {
-			exact = general
-		}
-		if exact != nil {
-			price, product = exact.Price, exact.ProductID
+		if rule != nil {
+			price, product = rule.Price, rule.ProductID
 		}
 		if school == otherSchool[n] {
 			if key = "other:" + strings.ToLower(strings.TrimSpace(jsString(deal[s.other]))); key == "other:" {

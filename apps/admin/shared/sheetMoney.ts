@@ -35,7 +35,7 @@ export function seoulFees(slots: string[], program: string, others: string[], pr
     if (!/^[1-9]\d*$/.test(id) || (n === 1 && id === NO_SECOND)) return null;
     const rows = prices.filter((p) => p.schoolIds.includes(Number(id)));
     const row = rows.find((p) => p.program === program) ?? rows.find((p) => p.program === '*');
-    const key = id === OTHER[n] ? `other:${others[n]?.trim().toLowerCase() || n}` : rows.length ? `school:${Math.min(...rows[0].schoolIds)}` : `option:${id}`;
+    const key = id === OTHER[n] ? `other:${others[n]?.trim().toLowerCase() || n}` : rows.length ? `school:${Math.min(...rows.flatMap((p) => p.schoolIds))}` : `option:${id}`;
     if (seen.has(key)) return null;
     seen.add(key);
     let price = row ? row.price : rules.missing;

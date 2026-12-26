@@ -17,7 +17,8 @@ import (
 )
 
 // Settings → Prices: dashboard admins keep app.contract_prices, the registration fee our app puts on a D2 deal at
-// 4.1 (contract_fee.go). Each change is in the activity log.
+// 4.1 (contract_fee.go). Each change is in the activity log. D2 Korea's page sets whole schools (school_prices.go); the
+// routes here work on single rows.
 
 // Robot 413's products: free, 100,000 KRW and the 300,000 KRW one (whose price the row sets).
 const (
@@ -214,6 +215,10 @@ func (m *Module) addPrice(w http.ResponseWriter, r *http.Request) error {
 	if program != "*" && optionName(m.fieldOptions(ctx, p, fProgram), program) == "" {
 		return httpx.BadRequest("unknown program")
 	}
+	product, err := seoulProduct(ctx, m.d.DB, *in.Price)
+	if err != nil {
+		return err
+	}
 	who := actualFrom(ctx)
 	var id int64
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
@@ -226,7 +231,7 @@ func (m *Module) addPrice(w http.ResponseWriter, r *http.Request) error {
 			return httpx.NewError(http.StatusConflict, "price_exists", "This school already has a price for this program.")
 		}
 		if err := tx.QueryRow(ctx, `insert into app.contract_prices (category_id, program, school_ids, product_id, price, updated_by)
-			values (9, $1, $2, $3, $4, $5) returning id`, program, ids, productFor(*in.Price), *in.Price, who.Email).Scan(&id); err != nil {
+			values (9, $1, $2, $3, $4, $5) returning id`, program, ids, product, *in.Price, who.Email).Scan(&id); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, who.AccountID, "price.add", "contract_price:"+strconv.FormatInt(id, 10),
@@ -282,7 +287,9 @@ func (m *Module) patchPrice(w http.ResponseWriter, r *http.Request) error {
 		if in.Price != nil {
 			price = *in.Price
 			if cat == 9 {
-				product = productFor(price)
+				if product, err = seoulProduct(ctx, tx, price); err != nil {
+					return err
+				}
 			}
 		}
 		if in.Discount != nil {
