@@ -6,6 +6,7 @@ package crm
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -82,7 +83,14 @@ func (m *Module) toD2(w http.ResponseWriter, r *http.Request) error {
 	if ex, err := m.readExtras(ctx, spD4, id); err != nil {
 		return err
 	} else if deal := num(ex[extraToD2]["dealId"]); deal != 0 {
-		return httpx.OK(w, map[string]any{"ok": true, "dealId": deal, "existing": true})
+		// One that was closed since is not given back: the student decided again, and gets a new deal below.
+		made, _, err := m.ownItem(ctx, 2, deal)
+		if err != nil && !errors.Is(err, httpx.ErrNotFound) {
+			return err
+		}
+		if err == nil && str(made["stageId"]) != krDealStage("FAILED") {
+			return httpx.OK(w, map[string]any{"ok": true, "dealId": deal, "existing": true})
+		}
 	}
 	deal, err := m.degreeDeal(ctx, contact)
 	if err != nil {

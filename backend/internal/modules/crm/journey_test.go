@@ -442,6 +442,14 @@ func TestLanguageStudentGoesOnToADegreeOnce(t *testing.T) {
 	if s := e.stageOf(t, 1042, card); s != "DT1042_43:NEW" {
 		t.Fatalf("the language card moved to %s", s)
 	}
+	// The university deal came to nothing and was closed; a term later the student decides again.
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.update", map[string]any{"entityTypeId": 2, "id": a.DealID, "fields": map[string]any{"stageId": "C9:UC_3PNRTD"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	c := decode[out](t, e.do(t, "POST", path, boss, map[string]any{}), 200)
+	if c.DealID == a.DealID || c.Existing {
+		t.Fatalf("a closed deal is given back: %+v", c)
+	}
 }
 
 // The Mongolian pipelines have the contact-later list Seoul has.
