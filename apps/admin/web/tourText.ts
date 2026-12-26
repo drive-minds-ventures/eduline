@@ -80,7 +80,7 @@ const mn = {
     'start.calendar': { title: 'Хуваарь', body: 'Ойрын ярилцлага, төлбөрийн хугацаа, материалын эцсийн хугацаа, нислэг. Хугацаа хэтэрсэн нь улаанаар.' },
     'start.journey': { title: 'Сурагчийн явц', body: '1. Гэрээ хүртэл, 2. Гэрээний дараа. Шат бүрт хэдэн сурагч байгааг харна. Дэлгэрэнгүйг «Сурагчийн явц» гарын авлагаас үзнэ.' },
     'start.sheet': { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор нь засах. «Татах» товчоор Excel, CSV руу гаргана.' },
-    'start.search': { title: 'Хайлт', body: 'Нэр, утас, имэйлээр хэнийг ч олно. Товчлол: Ctrl K (Mac дээр ⌘ K).' },
+    'start.search': { title: 'Хайлт', body: 'Сурагч, хуудас, тохиргоо, файл бүгдийг эндээс олно. Товчлол: Ctrl K (Mac дээр ⌘ K).' },
     'start.mode': { title: 'Энгийн ба Дэлгэрэнгүй', body: 'Энгийн горим зөвхөн хэрэгтэйг харуулна. Дэлгэрэнгүй горим шатны дугаар, олон шүүлтүүр, нэмэлт хуудсыг нээнэ.' },
     'start.teamchat': { title: 'Ажилтны чат', body: 'Ажилтнууд хоорондоо бичилцэж, файл илгээнэ. Сурагчид энэ чатыг харахгүй.' },
     'start.files': { title: 'Файлууд', body: 'Сурагчдын илгээсэн бүх файл нэг дор. Паспорт, ARC, банкны хуулбар энд хадгалагдаж, Bitrix24-т очихгүй.' },
@@ -197,7 +197,7 @@ const mn = {
     'page.settings.head': { title: 'Тохиргоо', body: 'Зөвхөн админд: ажилтан, үнэ, автоматжуулалт.' },
     'page.settings.tabs': { title: 'Хэсгүүд', body: 'Өөр хүнээр харах, туршилтын сурагч, ажилтан, үнэ, сургалт, шат, автоматжуулалт, маягтын холбоос, түүх, төлөв.' },
 
-    'page.search.box': { title: 'Хайх', body: 'Нэр, утас, имэйлийн хэсгийг бичээд Enter дарна. Хаанаас ч Ctrl K (Mac: ⌘ K) дарж хайна.' },
+    'page.search.box': { title: 'Хайх', body: 'Нэр, утас, хуудас, тохиргооны нэрийг бичнэ. Үр дүн төрлөөрөө бүлэглэгдэнэ. Хаанаас ч Ctrl K (Mac: ⌘ K) дарж хайна.' },
 
     'page.record.head': { title: 'Сурагчийн карт', body: 'Нэр, утас, имэйл. Дарвал хуулна. Баруун талын товчоор Bitrix24 дээр нээнэ.' },
     'page.record.track': { title: 'Хаана явааг', body: 'Шатны зураас: хэдэн шат дууссан, одоо хаана байгаа.' },
@@ -268,7 +268,7 @@ const en: TourText = {
     'start.calendar': { title: 'Calendar', body: 'Upcoming interviews, fee deadlines, paper deadlines, flights. Overdue ones are red.' },
     'start.journey': { title: "Student progress", body: '1. Before the contract, 2. After the contract, with how many students are in each stage. The «Student progress» guide explains it.' },
     'start.sheet': { title: 'Sheet', body: 'A spreadsheet: filters, columns, bulk edit. «Download» exports to Excel or CSV.' },
-    'start.search': { title: 'Search', body: 'Find anyone by name, phone or e-mail. Shortcut: Ctrl K (⌘ K on a Mac).' },
+    'start.search': { title: 'Search', body: 'Find students, pages, settings and files here. Shortcut: Ctrl K (⌘ K on a Mac).' },
     'start.mode': { title: 'Simple and Advanced', body: 'Simple shows only what you need. Advanced adds stage numbers, more filters and extra pages.' },
     'start.teamchat': { title: 'Staff chat', body: 'Staff write to each other and send files here. Students never see it.' },
     'start.files': { title: 'Files', body: 'Every file students sent, in one place. Passport, ARC and bank scans stay here and never go to Bitrix24.' },
@@ -385,7 +385,7 @@ const en: TourText = {
     'page.settings.head': { title: 'Settings', body: 'Admins only: staff, prices, automation.' },
     'page.settings.tabs': { title: 'Sections', body: 'View as, test students, staff, prices, training, stages, automation, form links, log, status.' },
 
-    'page.search.box': { title: 'Search', body: 'Type part of a name, phone or e-mail and press Enter. From anywhere: Ctrl K (⌘ K on a Mac).' },
+    'page.search.box': { title: 'Search', body: 'Type a name, a phone, a page or a setting. What is found is grouped by type. From anywhere: Ctrl K (⌘ K on a Mac).' },
 
     'page.record.head': { title: "The student's card", body: 'Name, phone, e-mail. Click to copy. The button on the right opens it in Bitrix24.' },
     'page.record.track': { title: 'Where they are', body: 'The stage bar: how many stages are done and where they are now.' },

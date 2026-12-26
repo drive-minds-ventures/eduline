@@ -3395,6 +3395,7 @@ button.swap-row { cursor: pointer; }
 .find-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: none; margin: 0; padding: 10px 14px; color: var(--text-3); font-size: 13px; }
 .find-failed { color: var(--warning); }
 .find-none { display: grid; gap: 4px; padding: 20px 16px; text-align: center; }
+.find-none .btn { justify-self: center; margin-top: 6px; }
 .find-none span { color: var(--text-3); font-size: 13px; }
 .find-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; }
 .find-foot kbd { margin: 0 2px 0 6px; }

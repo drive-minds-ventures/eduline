@@ -75,7 +75,7 @@ let menu: Menu | null = null;
 const heard = new Set<() => void>();
 /** The top bar's search has the menu from Layout (usePages may run only once); the search page reads it here. */
 export function shareMenu(next: Menu | null) { menu = next; heard.forEach((f) => f()); }
-export const useMenu = () => useSyncExternalStore((f) => { heard.add(f); return () => { heard.delete(f); }; }, () => menu);
+export const useMenu = () => useSyncExternalStore((f) => { heard.add(f); return () => { heard.delete(f); }; }, () => menu, () => menu);
 
 /* ───────────── Words ───────────── */
 

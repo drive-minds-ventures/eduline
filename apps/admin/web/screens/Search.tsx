@@ -92,7 +92,8 @@ function SearchPage({ me, team }: { me: Me; team?: Team }) {
             empty={<EmptyState icon={<SearchIcon size={22} />} title={s.none(q)}>{s.noneTip}{own && ` ${s.ownHint}`}</EmptyState>} />
         </Card>
       )}
-      {nothing && !onlyRecords && <EmptyState icon={<SearchIcon size={22} />} title={s.none(q)}>{s.noneTip}{own && ` ${s.ownHint}`}</EmptyState>}
+      {nothing && kind && <EmptyState icon={<SearchIcon size={22} />} title={s.noneIn(s.groups[kind], q)} action={<button type="button" className="btn btn-sm" onClick={() => put({ kind: '' })}>{s.everywhere}</button>} />}
+      {nothing && !kind && !onlyRecords && <EmptyState icon={<SearchIcon size={22} />} title={s.none(q)}>{s.noneTip}{own && ` ${s.ownHint}`}</EmptyState>}
       {windows}
     </div>
   );

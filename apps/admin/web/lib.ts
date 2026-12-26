@@ -179,7 +179,7 @@ export function sumByCurrency(items: [number, string][]): string[] {
 /** True while the window is at most this wide (tablet and phone layouts). */
 export function useNarrow(px = 980) {
   const q = `(max-width: ${px}px)`;
-  const [n, setN] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  const [n, setN] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches);
   useEffect(() => {
     const m = window.matchMedia(q);
     const f = () => setN(m.matches);

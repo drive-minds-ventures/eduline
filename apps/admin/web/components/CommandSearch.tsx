@@ -149,7 +149,9 @@ function Box({ me, team, pages, q, setQ, open, input, pick, close, show, phone }
           </div>
           {found.loading && <div className="find-note"><Loader2 size={15} className="spin" aria-hidden /> {s.looking}</div>}
           {typed.length === 1 && <div className="find-note">{s.oneMore}</div>}
-          {typed.length > 1 && !found.loading && !total && found.failed !== 'all' && <div className="find-none"><b>{s.none(typed)}</b><span>{s.noneTip}{ownOnly(me.persona, team) && ` ${s.ownHint}`}</span></div>}
+          {typed.length > 1 && !found.loading && !total && found.failed !== 'all' && (kind
+            ? <div className="find-none"><b>{s.noneIn(s.groups[kind], typed)}</b><button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setKind('')}>{s.everywhere}</button></div>
+            : <div className="find-none"><b>{s.none(typed)}</b><span>{s.noneTip}{ownOnly(me.persona, team) && ` ${s.ownHint}`}</span></div>)}
           {!found.loading && found.failed === 'all' && <div className="find-note find-failed">{s.failedAll} <button type="button" className="link-btn" onClick={found.retry}>{s.retry}</button></div>}
           {Array.isArray(found.failed) && found.failed.length > 0 && <div className="find-note find-failed">{s.failed(found.failed.map((g) => s.groups[g]).join(', '))}</div>}
           {empty && <p className="find-note">{s.hint}</p>}
