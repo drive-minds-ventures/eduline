@@ -22,8 +22,10 @@ is about the other `/admin/v1` routes, for whoever builds their handlers. The fu
 
 The student card shows chat under the responsible staff member, through the record-scoped routes
 `/admin/v1/crm/app/record/{et}/{id}/…`: the API resolves the card's contact and checks the person's record
-permissions before showing the linked student or opening a live connection. The inbox uses
-`/admin/v1/chat/conversations`. Both use the same receive-only WebSocket and regular requests to send and reload
+permissions before showing the linked student or opening a live connection. The messenger (the bubble in
+the corner and the `/messages` page) uses `/admin/v1/chat/conversations`, with the KT agents' `/admin/v1/kt/chats` and the
+staff's `/admin/v1/team-chat` as its other tabs; `/app/chat`, `/kt/chat` and `/team-chat` redirect there. A chat left
+open reads (and so marks read) new messages only while the person is at that browser tab. Both use the same receive-only WebSocket and regular requests to send and reload
 stored messages, on the same origin as the dashboard.
 
 A student in academy and a study-abroad program has a separate chat per program (`app.conversations` is unique on
@@ -335,7 +337,7 @@ Student cards start with chat closed. Only the contact row toggle opens (Чат 
 or closes (Чат хаах) the conversation. Closing preserves the draft. The app tab
 shows account, school, form and file details. Unlinked records show a linking explanation.
 
-The record chat and the app inbox share the two one-click actions described below.
+The record chat and the messenger share the two one-click actions described below.
 Older document links also open the full document page.
 
 ### Advisor questionnaires

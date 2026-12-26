@@ -161,9 +161,9 @@ export const PAGE_TOURS: TourDef[] = [
     steps: [HEAD, { id: 'views', target: '.main .views-rail, .main .sheet-tabs' }, { id: 'find', target: '.main .tb-find, .main .toolbar-search' }, { id: 'filters', target: '.main .tb-filters' }, { id: 'download', target: '.main .tb-download' }, { id: 'grid', target: '.main .grid' }],
   },
   {
-    id: 'page.teamchat', route: '/team-chat',
-    page: at('/team-chat'),
-    steps: [HEAD, { id: 'new', target: '.main .tc-new' }, { id: 'list', target: '.main .app-convs' }],
+    id: 'page.teamchat', route: '/messages',
+    page: at('/messages'),
+    steps: [HEAD, { id: 'tabs', target: '.main .msgr-tabs' }, { id: 'list', target: '.main .app-convs' }],
   },
   {
     id: 'page.files', route: '/files',

@@ -5,7 +5,7 @@ const mn = {
   menu: 'Апп',
   menuHint: 'Сурагчдын гар утасны апп',
   title: 'Гар утасны апп',
-  subtitle: 'Аппын хэрэглэгч, мэдээ, мэдэгдэл, чат. Сурагчийн үндсэн мэдээлэл Bitrix24-т хэвээр.',
+  subtitle: 'Аппын хэрэглэгч, мэдээ, мэдэгдэл. Чат баруун доод булангийн товчинд. Сурагчийн үндсэн мэдээлэл Bitrix24-т хэвээр.',
   tabs: { users: 'Хэрэглэгчид', chat: 'Чат', posts: 'Мэдээ', announce: 'Мэдэгдэл', schools: 'Сургууль', groups: 'Бүлэг, багц' },
   intro: {
     users: 'Аппад бүртгүүлсэн хүмүүс. Bitrix24-ийн карттай холбогдсон бол нэр дээр нь дарж картыг нээнэ.',
@@ -211,7 +211,7 @@ const en: AppDict = {
   reason: 'Reason', reasonPh: 'e.g. the bus was late', saveAttendance: 'Save attendance', attendanceSaved: 'Attendance saved',
   allPresent: 'Mark everyone present', unmarked: 'Not marked', rate: (r: number) => `Attendance ${r}%`, lowRate: 'Low attendance (under 80%)',
   menu: 'App', menuHint: 'The students’ mobile app', title: 'Mobile app',
-  subtitle: 'App users, posts, notifications and chat. Student records stay in Bitrix24.',
+  subtitle: 'App users, posts and notifications. Chat is behind the button in the bottom right corner. Student records stay in Bitrix24.',
   tabs: { users: 'Users', chat: 'Chat', posts: 'Posts', announce: 'Notifications', schools: 'Schools', groups: 'Groups & packages' },
   intro: {
     users: 'People who signed up in the app. If they are linked to Bitrix24, click the name to open their card.',
@@ -399,7 +399,7 @@ const ko: AppDict = {
   addProgram: '추가', addProgramTitle: (name: string) => `${name} 추가`,
   addProgramBody: 'Bitrix24에 이 프로그램의 새 거래가 만들어집니다 (열린 거래가 있으면 그것을 씁니다).',
   programErrors: { study_abroad_conflict: '이미 다른 유학 프로그램에 등록되어 있어요. 먼저 그것을 제거하세요.', last_active_program: '학생의 유일한 프로그램은 제거할 수 없어요.', active_training_enrollment: '수업을 듣고 있어서 교육 프로그램을 제거할 수 없어요. 먼저 수업에서 빼 주세요.', forbidden: '매니저나 관리자만 프로그램을 바꿀 수 있어요.' } as Record<string, string>,
-  subtitle: '앱 사용자, 게시물, 알림, 채팅. 학생 정보는 Bitrix24에 그대로 있습니다.',
+  subtitle: '앱 사용자, 게시물, 알림. 채팅은 오른쪽 아래 버튼에 있습니다. 학생 정보는 Bitrix24에 그대로 있습니다.',
   tabs: { users: '사용자', chat: '채팅', posts: '게시물', announce: '알림', schools: '학교', groups: '그룹·패키지' },
   notReadyTitle: '앱 서버에서 아직 준비되지 않은 기능입니다', notConfiguredTitle: '앱 서버가 연결되지 않았습니다',
   link: { pending: '연결 중', matched: 'Bitrix24 연결됨', created: 'Bitrix24에 생성됨', skipped: '연결 안 됨', error: '연결 오류' },
