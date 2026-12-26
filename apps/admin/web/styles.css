@@ -3372,8 +3372,13 @@ button.swap-row { cursor: pointer; }
 @media (min-width: 981px) { .tabs.tabs-nav { flex-wrap: wrap; overflow: visible; } }
 .rule-others > summary { padding: 10px 16px; color: var(--text-2); font-size: 13.5px; cursor: pointer; }
 
-/* The chat bubble in the bottom right corner */
-.chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 99px; background: var(--brand-600); color: #fff; box-shadow: 0 6px 20px rgba(var(--ink-rgb), .25); }
+/* ---------- the messenger (components/ChatDock.tsx, components/chat/, screens/Messages.tsx) ----------
+   From the bottom up: the bubble with the «Заавар» button beside it, then the window or a new message's preview above
+   both. Everything here lies under drawers and dialogs (.overlay, 50), menus (45) and toasts (100). */
+.app { --dock-right: 20px; --dock-bottom: 20px; }
+.chat-fab { position: fixed; right: var(--dock-right); bottom: var(--dock-bottom); z-index: 42; display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border: 0; border-radius: 99px; background: var(--brand-600); color: #fff; box-shadow: 0 6px 20px rgba(var(--ink-rgb), .25); cursor: pointer; }
+.chat-fab:hover { background: var(--brand); }
+.chat-fab:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 .chat-fab .nav-count { position: absolute; top: -4px; right: -4px; }
 
 /* Which team sees which page (rules/teamPages.tsx) */
@@ -3387,7 +3392,8 @@ button.swap-row { cursor: pointer; }
 .tp-team select { width: auto; min-width: 0; height: 34px; padding-top: 0; padding-bottom: 0; }
 @media (max-width: 640px) { .tp-teams { grid-template-columns: 1fr; } }
 
-/* ==========================================================================
+/* ===================================================================}
+
    Two modes of work (SidebarNav.tsx, Homes.tsx): with students (green), Eduline's own work (dark blue)
    ========================================================================== */
 :root { --mode-students: #1f7038; --mode-students-50: #eaf4ea; --mode-eduline: var(--brand); --mode-eduline-50: var(--brand-50); }
@@ -3454,4 +3460,76 @@ button.swap-row { cursor: pointer; }
   .home-mode { padding-left: 9px; border-left-width: 3px; }
   .home-mode .today-do { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
   .home-mode .today-row { gap: 10px; padding: 12px; }
+=======
+/* The corner is the bubble's; the page's guide button stands beside it (on /messages there is no bubble) */
+.app:has(.chat-fab) .tour-fab { right: calc(var(--dock-right) + 66px); bottom: calc(var(--dock-bottom) + 9px); }
+/* The end of a page can always be scrolled above the corner; a bar that sticks to the bottom lifts it */
+.app:has(.chat-fab) .main { padding-bottom: 96px; }
+.app:has(.msgr-win) .main { padding-bottom: min(720px, 100vh); }
+.app:has(.main :is(.school-save, .tr-bulk-float, .tr-att-sticky)) { --dock-bottom: 92px; }
+
+.msgr-win { position: fixed; right: var(--dock-right); bottom: calc(var(--dock-bottom) + 66px); z-index: 41; display: flex; flex-direction: column; width: 384px; height: min(600px, calc(100dvh - var(--topbar-h) - var(--dock-bottom) - 78px)); overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); animation: rise .16s var(--ease); }
+.msgr-win:focus { outline: none; }
+.msgr-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--border); }
+.msgr-head .msgr-tabs { flex: 1; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.msgr-tabs { display: flex; gap: 4px; }
+.msgr-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border: 0; border-radius: 99px; background: none; color: var(--text-2); font: inherit; font-weight: 620; white-space: nowrap; cursor: pointer; }
+.msgr-tabs button:hover { background: var(--hover); }
+.msgr-tabs button.on { background: var(--brand-50); color: var(--brand); }
+
+/* In the window the chat lies over the list, so going back finds the list where it was */
+.tc.msgr-stack { position: relative; display: block; flex: 1; height: auto; min-height: 0; }
+.tc.msgr-stack > * { position: absolute; inset: 0; }
+.tc.msgr-stack.tc-open .app-convs-col { display: flex; visibility: hidden; }
+.msgr-stack .app-convs-col { border-right: 0; }
+.msgr-stack .app-chat-pane { display: flex; padding: 0; background: var(--surface); }
+.msgr-stack .tc-back { display: inline-grid; }
+.msgr-stack .tc-add span { display: none; }
+.msgr-stack .app-chat-head { gap: 8px; margin: 0; padding: 8px 10px 8px 6px; }
+.msgr-stack .app-thread { gap: 0; }
+.msgr-stack .app-msgs { padding: 10px 12px; }
+.msgr-stack .app-reply { padding: 8px 10px 10px; border-top: 1px solid var(--border); }
+.msgr-stack .app-reply-hint { display: none; }
+.msgr-stack .app-reply > .btn-primary { width: 44px; padding: 0; justify-content: center; font-size: 0; }
+.msgr-stack .chat-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.msgr-stack .chat-actions .btn { flex: none; }
+.app-chat.tc .app-convs-tools { gap: 8px; }
+.msgr-find { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.msgr-chips { display: flex; gap: 6px; }
+.msgr-sub { display: block; overflow: hidden; color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.msgr-sub-deal { color: var(--phase-deal-ink, var(--phase-deal)); }
+.msgr-sub-spa { color: var(--phase-spa-ink, var(--phase-spa)); }
+.tc .app-chat-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-chat.tc [aria-busy="true"] { opacity: .6; }
+
+.msgr-page .tc { height: calc(100dvh - var(--topbar-h) - 112px); }
+.msgr-three:has(.msgr-facts) { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) 250px; }
+.msgr-facts { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 22px 16px; overflow-y: auto; border-left: 1px solid var(--border); }
+.msgr-facts-name { text-align: center; overflow-wrap: anywhere; }
+.msgr-facts dl { align-self: stretch; display: grid; gap: 12px; margin: 10px 0 0; }
+.msgr-facts dt { color: var(--text-3); font-size: 12.5px; }
+.msgr-facts dd { display: grid; margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 1240px) { .msgr-three:has(.msgr-facts) { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); } .msgr-facts { display: none; } }
+@media (max-width: 980px) { .msgr-three:has(.msgr-facts) { grid-template-columns: 1fr; } }
+
+.msgr-pop { position: fixed; right: var(--dock-right); bottom: calc(var(--dock-bottom) + 66px); z-index: 41; width: min(320px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); animation: rise .18s var(--ease); }
+.msgr-strip { border-bottom: 1px solid var(--border); background: var(--brand-50); }
+.msgr-pop:not(.msgr-moved), .msgr-strip { display: flex; align-items: flex-start; padding: 6px; }
+.msgr-pop-open { display: flex; flex: 1; align-items: flex-start; gap: 10px; min-width: 0; padding: 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.msgr-pop-open:hover { background: var(--hover); }
+.msgr-pop-open > span:last-child { display: grid; min-width: 0; }
+.msgr-pop-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 14px; }
+.msgr-strip .msgr-pop-text { -webkit-line-clamp: 1; }
+.msgr-moved { display: grid; gap: 6px; padding: 14px 16px; }
+.msgr-moved p { margin: 0; color: var(--text-2); font-size: 14px; }
+.msgr-moved .btn { justify-self: end; }
+
+@media (max-width: 720px) {
+  .app { --dock-right: 12px; --dock-bottom: 12px; }
+  /* A phone shows the window on the whole screen */
+  .msgr-win { inset: 0; z-index: 48; width: auto; height: auto; border: 0; border-radius: 0; }
+  .chat-fab-on, .msgr-full { display: none; }
+  .app:has(.chat-fab) .tour-fab { width: 40px; height: 40px; bottom: calc(var(--dock-bottom) + 7px); padding: 0; justify-content: center; font-size: 0; }
+  .app:has(.msgr-win) .main { padding-bottom: 96px; }
+  html:has(.msgr-win) { overflow: hidden; }
 }

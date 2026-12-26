@@ -1,79 +1,68 @@
-// Ажилтны чат: the staff's own chats. Left, the person's chats (their team's is there by itself); right, the open one
-// (?c=). Everything beyond reading and writing (people, name, mute, pin) is behind the chat's menu.
+// Ажилтны чат: the staff's own chats, as the messenger shows them (components/chat/Messenger.tsx): the list of the
+// person's chats (their team's is there by itself) and one open chat. Everything beyond reading and writing (people, name, mute, pin) is behind the chat's menu.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, BellOff, Check, CornerUpLeft, DoorOpen, EllipsisVertical, FileText, MessagesSquare, Paperclip, Pencil, PenLine, Pin, Search, Send, Trash2, UserPlus, Users, X, XCircle,
+  ArrowLeft, BellOff, Check, CornerUpLeft, DoorOpen, EllipsisVertical, FileText, Paperclip, Pencil, PenLine, Pin, Search, Send, Trash2, UserPlus, Users, X, XCircle,
 } from 'lucide-react';
 import type { TeamChat, TeamChatFile, TeamChatMessage, TeamChatPerson } from '@eduline/api';
 import { api, ApiError } from '../api';
 import { countLabel } from '../components/AppPanel';
 import { FilePreviewModal, formatBytes, type PreviewItem } from '../components/FilePreviewModal';
-import { Avatar, EmptyState, ErrorBox, Modal, PageHeader, Popover, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorBox, Modal, Popover, Skeleton, useToast } from '../components/ui';
 import { useT, type Lang } from '../i18n';
 import { shortDate } from '../lib';
 import {
   chatName, dayOf, eventText, MAX_FILE, newId, previewText, sameRun, seenBy, TC, teamName, useOutbox, useReadOnReturn, useTeamChats, useTeamPeople, useTeamThread,
   type ChatList, type Outgoing,
 } from '../teamChat';
+import { useOnScreen } from '../messenger';
 import { useTeamChatT, type TeamChatText } from '../teamChatText';
 
-export function TeamChatScreen() {
+/** The person's staff chats, with a search and «Шинэ чат». */
+export function StaffChatList({ picked, onPick }: { picked: string | null; onPick: (id: string) => void }) {
   const t = useTeamChatT();
   const { lang } = useT();
-  const [params, setParams] = useSearchParams();
-  const picked = params.get('c');
-  const pick = (id: string | null) => setParams(id ? { c: id } : {}, { replace: !!picked });
   const chats = useTeamChats();
   const [q, setQ] = useState('');
   const [making, setMaking] = useState(false);
   const list = chats.data;
+  if (!list) return chats.error ? <ErrorBox error={chats.error} onRetry={() => void chats.refetch()} /> : <Skeleton lines={4} />;
   const needle = q.trim().toLowerCase();
-  const items = (list?.items ?? []).filter((c) => !needle || chatName(c, lang, t).toLowerCase().includes(needle));
-
-  if (!list) return <div className="page">{chats.error ? <ErrorBox error={chats.error} onRetry={() => void chats.refetch()} /> : <Skeleton lines={6} />}</div>;
+  const items = list.items.filter((c) => !needle || chatName(c, lang, t).toLowerCase().includes(needle));
   return (
-    <div className="page tc-page">
-      <PageHeader title={t.title} help={t.sub} actions={list.canWrite && (
-        <button type="button" className="btn btn-primary tc-new" onClick={() => setMaking(true)}><PenLine size={16} />{t.newChat}</button>
-      )} />
-      <div className={`app-chat card card-flush tc ${picked ? 'tc-open' : ''}`}>
-        <div className="app-convs-col">
-          <div className="app-convs-tools">
-            <label className="app-search app-search-sm"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} /></label>
-          </div>
-          <ul className="app-convs">
-            {items.length === 0 && <li className="muted small app-convs-none">{needle ? t.noneFound : t.none}</li>}
-            {items.map((c) => (
-              <li key={c.id}>
-                <button type="button" className={`app-conv ${c.id === picked ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} aria-current={c.id === picked || undefined} onClick={() => pick(c.id)}>
-                  <ChatIcon chat={c} lang={lang} t={t} />
-                  <span className="app-conv-main"><b>{chatName(c, lang, t)}</b><small>{previewText(c.lastMessage, c.kind, list.me, t)}</small></span>
-                  <span className="app-conv-side">
-                    <small className="muted">{shortTime(c.lastMessageAt, lang)}</small>
-                    <span className="tc-marks">
-                      {c.muted && <BellOff size={13} aria-label={t.muted} />}
-                      {c.pinned && <Pin size={13} aria-label={t.pinned} />}
-                      {c.unread > 0 && <span className={`app-unread ${c.muted ? 'tc-quiet' : ''}`} aria-label={t.unread(c.unread)}>{countLabel(c.unread)}</span>}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        {picked ? <OpenChat key={picked} id={picked} list={list} onBack={() => pick(null)} />
-          : <div className="app-chat-pane"><EmptyState icon={<MessagesSquare size={22} />} title={t.pick}>{t.pickHint}</EmptyState></div>}
+    <>
+      <div className="app-convs-tools msgr-find">
+        <label className="app-search app-search-sm"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} /></label>
+        {list.canWrite && <button type="button" className="btn btn-sm tc-new" onClick={() => setMaking(true)}><PenLine size={15} />{t.newChat}</button>}
       </div>
-      {making && <NewChat me={list.me} onClose={() => setMaking(false)} onOpen={(id) => { setMaking(false); setQ(''); pick(id); }} />}
-    </div>
+      <ul className="app-convs">
+        {items.length === 0 && <li className="muted small app-convs-none">{needle ? t.noneFound : t.none}</li>}
+        {items.map((c) => (
+          <li key={c.id}>
+            <button type="button" className={`app-conv ${c.id === picked ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} aria-current={c.id === picked || undefined} onClick={() => onPick(c.id)}>
+              <ChatIcon chat={c} lang={lang} t={t} />
+              <span className="app-conv-main"><b>{chatName(c, lang, t)}</b><small>{previewText(c.lastMessage, c.kind, list.me, t)}</small></span>
+              <span className="app-conv-side">
+                <small className="muted">{shortTime(c.lastMessageAt, lang)}</small>
+                <span className="tc-marks">
+                  {c.muted && <BellOff size={13} aria-label={t.muted} />}
+                  {c.pinned && <Pin size={13} aria-label={t.pinned} />}
+                  {c.unread > 0 && <span className={`app-unread ${c.muted ? 'tc-quiet' : ''}`} aria-label={t.unread(c.unread)}>{countLabel(c.unread)}</span>}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {making && <NewChat me={list.me} onClose={() => setMaking(false)} onOpen={(id) => { setMaking(false); setQ(''); onPick(id); }} />}
+    </>
   );
 }
 
 /** Today's time, else the day. */
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-const shortTime = (iso: string | null, lang: Lang) => (!iso ? '' : dayOf(iso) === new Date().toDateString() ? clock(iso) : shortDate(iso, lang));
+export const shortTime = (iso: string | null, lang: Lang) => (!iso ? '' : dayOf(iso) === new Date().toDateString() ? clock(iso) : shortDate(iso, lang));
 
 function dayText(iso: string, lang: Lang, t: TeamChatText) {
   const yesterday = new Date();
@@ -91,6 +80,13 @@ function ChatIcon({ chat, lang, t, size = 34 }: { chat: TeamChat; lang: Lang; t:
 
 const drafts = new Map<string, string>(); // what was being written, kept while the person looks at another chat
 
+/** One staff chat. */
+export function StaffThread({ id, onBack }: { id: string; onBack: () => void }) {
+  const chats = useTeamChats();
+  if (!chats.data) return <div className="app-chat-pane">{chats.error ? <ErrorBox error={chats.error} onRetry={() => void chats.refetch()} /> : <Skeleton lines={5} />}</div>;
+  return <OpenChat id={id} list={chats.data} onBack={onBack} />;
+}
+
 function OpenChat({ id, list, onBack }: { id: string; list: ChatList; onBack: () => void }) {
   const t = useTeamChatT();
   const { lang } = useT();
@@ -98,6 +94,7 @@ function OpenChat({ id, list, onBack }: { id: string; list: ChatList; onBack: ()
   const toast = useToast();
   const thread = useTeamThread(id);
   useReadOnReturn(id);
+  useOnScreen('staff', id);
   const outbox = useOutbox(id);
   const me = list.me;
   const first = thread.data?.pages[0];

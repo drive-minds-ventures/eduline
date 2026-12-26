@@ -20,7 +20,8 @@ import {
 } from '../kt';
 import type { AppStudent, Page } from '../../shared/appapi';
 import { BillsTab } from './KtBills';
-import { ChatTab, openKtChat } from './KtChat';
+import { openKtChat } from './KtChat';
+import { OldChatLink } from './Messages';
 import { CommissionTab, OffersTab, PlansTab, SettingsTab } from './KtSetup';
 
 type Tab = 'queue' | 'chat' | 'bills' | 'plans' | 'offers' | 'commission' | 'settings';
@@ -65,7 +66,7 @@ export function KtScreen() {
       <Routes>
         <Route index element={<Navigate to={`/kt/${first}`} replace />} />
         {tabs.includes('queue') && <Route path="queue" element={<QueueTab me={me.data} />} />}
-        {tabs.includes('chat') && <Route path="chat" element={<ChatTab me={me.data} />} />}
+        {tabs.includes('chat') && <Route path="chat" element={<OldChatLink source="kt" />} />}
         {tabs.includes('bills') && <Route path="bills" element={<BillsTab me={me.data} />} />}
         {tabs.includes('plans') && <Route path="plans" element={<PlansTab me={me.data} />} />}
         {tabs.includes('offers') && <Route path="offers" element={<OffersTab me={me.data} />} />}

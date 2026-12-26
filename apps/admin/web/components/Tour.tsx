@@ -326,7 +326,7 @@ export const toursFor = (ctx: TourCtx) => TOURS.filter((t) => !t.when || t.when(
 /** The page guides Help offers: one per page in this person's menu (and the pages everyone has). */
 export function pageToursFor(ctx: TourCtx) {
   const links = new Set([...document.querySelectorAll<HTMLAnchorElement>('.sidebar .nav a')].map((a) => a.pathname.replace(/^\/admin/, '') || '/'));
-  links.add('/search'); links.add('/help');
+  links.add('/search'); links.add('/help'); links.add('/messages');
   const seen = new Set<string>();
   return PAGE_TOURS.filter((t) => {
     const path = [...links].find((p) => t.page!(p, ctx));

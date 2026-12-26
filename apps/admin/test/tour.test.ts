@@ -113,7 +113,8 @@ describe('page guides', () => {
     expect(guide('/files')).toBe('page.files');
     expect(guide('/files/some/folder')).toBe('page.files');
     expect(guide('/finance/todo')).toBe('page.finance');
-    expect(guide('/app/chat')).toBe('page.app');
+    expect(guide('/app/users')).toBe('page.app');
+    expect(guide('/messages')).toBe('page.teamchat');
     expect(guide('/settings/staff')).toBe('page.settings');
     expect(guide('/r/2/1034')).toBe('page.record');
     expect(guide('/help')).toBe('page.help');

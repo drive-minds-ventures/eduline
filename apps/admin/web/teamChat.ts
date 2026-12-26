@@ -1,13 +1,13 @@
 // The staff's own chat (/admin/v1/team-chat): what the screen, the sidebar's count and the alerts share. It has nothing
 // to do with the chats with students (useChatSocket, AppPanel).
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TeamChat, TeamChatEvent, TeamChatMessage, TeamChatPerson, TeamChatPreview } from '@eduline/api';
 import { TEAMS } from '../shared/teams';
 import { api, refreshSession } from './api';
 import { useToast } from './components/ui';
 import { useT, type Lang } from './i18n';
+import { announce, looking, lookingElsewhere, openChat } from './messenger';
 import { useTeamChatT, type TeamChatText } from './teamChatText';
 
 export const TC = '/admin/v1/team-chat';
@@ -16,9 +16,6 @@ export const MAX_FILE = 50 * 1024 * 1024;
 export interface ChatList { me: string; canWrite: boolean; items: TeamChat[] }
 export interface ChatPage { chat: TeamChat; people: TeamChatPerson[]; items: TeamChatMessage[]; nextCursor: string }
 interface LiveEvent { type: 'message' | 'changed' | 'read'; chatId: string; alert?: TeamChatPreview & { kind: TeamChat['kind']; title: string; team: string } }
-
-/** The person is looking at this tab now. Only then is an open chat marked read, and a new message needs no alert. */
-export const looking = () => document.visibilityState === 'visible' && document.hasFocus();
 
 export const useTeamChats = (enabled = true) => useQuery({
   // The socket brings changes at once; this is the fallback
@@ -43,18 +40,15 @@ export function useTeamChatUnread(enabled: boolean) {
   return useTeamChats(enabled).data?.items.filter((c) => c.unread > 0 && !c.muted).length ?? 0;
 }
 
-/** Mount once (Layout): one socket for all of the person's chats. A new message shows a line at the bottom of the
- *  page, or a desktop notification when they are elsewhere and have those on (the same switch as the student chat's). */
+/** Mount once (Layout): one socket for all of the person's chats. A new message shows by the chat bubble (messenger.ts),
+ *  or as a desktop notification when they are elsewhere and have those on (the same switch as the student chat's). */
 export function useTeamChatLive(enabled: boolean, desktop: boolean) {
   const qc = useQueryClient();
   const toast = useToast();
   const t = useTeamChatT();
   const { lang } = useT();
-  const nav = useNavigate();
-  const loc = useLocation();
-  const latest = useRef({ t, lang, nav, desktop, page: false });
-  const page = loc.pathname === '/team-chat';
-  latest.current = { t, lang, nav, desktop, page };
+  const latest = useRef({ t, lang, desktop });
+  latest.current = { t, lang, desktop };
 
   useEffect(() => {
     if (!enabled) return;
@@ -68,16 +62,15 @@ export function useTeamChatLive(enabled: boolean, desktop: boolean) {
       const a = ev.alert;
       if (!a) return;
       const now = latest.current;
-      const here = looking();
-      if (here && now.page) return; // the open chat or the count in the list shows it
       const name = chatName({ kind: a.kind, title: a.title, team: a.team }, now.lang, now.t);
       const text = a.event ? now.t.addedYou(a.senderName) : a.body || now.t.sentFile(a.fileName);
-      const title = a.kind === 'direct' || a.event ? name : `${a.senderName} · ${name}`;
-      if (here) { toast(`${title}: ${text}`); return; }
-      if (!now.desktop || !('Notification' in window)) return;
+      const alone = a.kind === 'direct' || !!a.event;
+      const title = alone ? name : `${a.senderName} · ${name}`;
+      if (looking()) { announce({ id: `staff-${a.id}`, source: 'staff', chatId: ev.chatId, who: alone ? name : a.senderName, where: alone ? '' : name, text }, toast); return; }
+      if (!now.desktop || !('Notification' in window) || lookingElsewhere()) return;
       // The tag stops two open tabs from showing the same message twice
       const n = new Notification(title, { body: text, tag: `eduline-staff-${a.id}` });
-      n.onclick = () => { window.focus(); latest.current.nav(`/team-chat?c=${ev.chatId}`); n.close(); };
+      n.onclick = () => { window.focus(); openChat({ source: 'staff', chatId: ev.chatId }); n.close(); };
     };
     const connect = () => {
       const url = new URL(`${TC}/ws`, window.location.href);

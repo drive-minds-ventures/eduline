@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { StaffChatAlert } from '@eduline/api';
 import { api, ApiError } from './api';
 import { useToast } from './components/ui';
+import { announce, looking, lookingElsewhere, openChat, useSayLooking, type Incoming } from './messenger';
 
 // Desktop alerts for new student messages, on every page of the dashboard while it is open in some tab.
 // The API (GET /admin/v1/chat/alerts) decides what is new for this person: admins hear about every student,
@@ -32,29 +32,21 @@ export interface ChatAlerts {
   dismiss: () => void;
 }
 
-/** Mount once (Layout). `inbox`: this person has the Апп → Чат inbox, so a click opens the chat there; otherwise
- *  it opens the student's card (its Апп tab has the chat). */
-export function useChatAlerts(inbox: boolean, labels: { title: (name: string) => string; attachment: string }): ChatAlerts {
+/** Mount once (Layout). A message shows by the chat bubble while the person looks at the dashboard, and as a desktop
+ *  notification when they don't. */
+export function useChatAlerts(labels: { title: (name: string) => string; attachment: string }): ChatAlerts {
   const toast = useToast();
   const qc = useQueryClient();
-  const nav = useNavigate();
-  const [params, setParams] = useSearchParams();
+  useSayLooking();
   const [available, setAvailable] = useState(false);
   const [permission, setPermission] = useState<AlertPermission>(permissionNow);
   const [off, setOff] = useState(() => localStorage.getItem(OFF_KEY) === '1');
   const [asked, setAsked] = useState(() => localStorage.getItem(ASKED_KEY) === '1');
 
   // The latest values for the polling loop, which runs once per mount.
-  const latest = useRef({ inbox, labels, params, setParams, nav, on: false });
   const on = permission === 'granted' && !off;
-  latest.current = { inbox, labels, params, setParams, nav, on };
-
-  const open = useCallback((a: StaffChatAlert) => {
-    const { inbox: hasInbox, params: p, setParams: setP, nav: go } = latest.current;
-    if (a.program === 'kt') go(`/kt/chat?c=${encodeURIComponent(a.conversationId)}`); // the KT agents' own inbox
-    else if (hasInbox) go(`/app/chat?c=${encodeURIComponent(a.conversationId)}`);
-    else if (a.bitrixDealId) { p.set('r', `2:${a.bitrixDealId}`); setP(p); }
-  }, []);
+  const latest = useRef({ labels, on });
+  latest.current = { labels, on };
 
   // "(3) Eduline Team" while there are alerts the person hasn't come back to see.
   const unseen = useRef(0);
@@ -78,16 +70,18 @@ export function useChatAlerts(inbox: boolean, labels: { title: (name: string) =>
       void qc.invalidateQueries({ queryKey: ['app', 'cardmsgs'] });
       if (items.some((a) => a.program === 'kt')) void qc.invalidateQueries({ queryKey: ['kt'] });
       const { labels: l, on: desktop } = latest.current;
-      const looking = document.visibilityState === 'visible' && document.hasFocus();
+      const here = looking();
       for (const a of items) {
         const body = a.body || l.attachment;
-        if (looking) { toast(`${l.title(a.studentName)}: ${body}`); continue; }
-        if (!desktop) continue;
+        const source = a.program === 'kt' ? 'kt' : 'students';
+        const m: Incoming = { id: a.id, source, chatId: a.conversationId, who: a.studentName, where: '', text: body, dealId: a.bitrixDealId };
+        if (here) { announce(m, toast); continue; }
+        if (!desktop || lookingElsewhere()) continue;
         // The tag stops two open tabs from showing the same message twice.
         const n = new Notification(l.title(a.studentName), { body, tag: `eduline-chat-${a.id}` });
-        n.onclick = () => { window.focus(); open(a); n.close(); };
+        n.onclick = () => { window.focus(); openChat(m); n.close(); };
       }
-      if (!looking) {
+      if (!here && !lookingElsewhere()) {
         unseen.current += items.length;
         document.title = `(${unseen.current}) ${baseTitle.current}`;
       }
@@ -107,7 +101,7 @@ export function useChatAlerts(inbox: boolean, labels: { title: (name: string) =>
     };
     void poll();
     return () => { stopped = true; window.clearTimeout(timer); };
-  }, [qc, toast, open]);
+  }, [qc, toast]);
 
   const enable = async () => {
     localStorage.removeItem(OFF_KEY); setOff(false);

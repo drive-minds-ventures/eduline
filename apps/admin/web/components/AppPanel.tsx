@@ -23,12 +23,12 @@ import { localNumber, visitText } from '../kt';
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
 export const useAppAccess = () => useQuery({ queryKey: ['app', 'access'], queryFn: () => api.get<AccessInfo>('/api/app/access'), staleTime: 10 * 60_000 });
 
-/** How many chats have messages this person hasn't read: the red count on the sidebar's Апп and the Чат tab.
+/** How many chats have messages this person hasn't read: the count on the chat bubble and its students' tab.
  *  Under ['app', 'convs'], so a new message (useChatAlerts), a reply or opening a chat refreshes it at once; the
- *  minute's poll is only the fallback. 100 means "99+". */
+ *  poll is only the fallback. 100 means "99+". */
 export function useUnreadChats(enabled: boolean) {
   const q = useQuery({
-    queryKey: ['app', 'convs', 'unread-count'], enabled, retry: false, refetchInterval: 60_000,
+    queryKey: ['app', 'convs', 'unread-count'], enabled, retry: false, refetchInterval: 3 * 60_000,
     queryFn: () => api.get<Page<AppConversation>>(`/api/app/conversations?${qs({ unread: true, limit: 100 })}`),
   });
   return q.data?.items.length ?? 0;
@@ -89,6 +89,9 @@ function SentChecklist({ title, list, failed }: { title: string; list?: Checklis
   </section>;
 }
 
+/** What was being written in each chat, and the file picked for it, kept while the person looks at something else. */
+const drafts = new Map<string, { text: string; file?: File }>();
+
 export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName, cards = true }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
   studentName?: string; record?: ChatRecord; studentId?: string;
@@ -100,8 +103,9 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
   const toast = useToast();
   const [older, setOlder] = useState<Page<AppMessage>>();
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<File>();
+  const [draft, setDraft] = useState(() => drafts.get(basePath)?.text ?? '');
+  const [file, setFile] = useState(() => drafts.get(basePath)?.file);
+  useEffect(() => { if (draft || file) drafts.set(basePath, { text: draft, file }); else drafts.delete(basePath); }, [basePath, draft, file]);
   const disabled = sending || (!draft.trim() && !file) || draft.trim().length > 4000;
   const [fileError, setFileError] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
