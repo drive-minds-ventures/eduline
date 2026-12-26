@@ -1676,6 +1676,7 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
 @keyframes life-walk-back { from { transform: translateX(1660px); } to { transform: translateX(-60px); } }
 .scene[data-paused] .scene-life * { animation-play-state: paused; }
 @media (max-width: 980px) { .main { --main-px: 16px; } }
+@media (max-width: 640px) { .main { --main-px: 12px; } } /* the phone's own side padding, else the page scrolls sideways */
 @media (max-width: 760px) {
   .scene { height: 380px; }
   .scene-greet { font-size: 28px; }
