@@ -134,7 +134,7 @@ Chats from before the switch are not copied. Finish them in Bitrix24.
 
 - **One person asks:** an admin opens the chat and presses **Чатыг устгах**. Messages and files go for good. The
   student's card and the copy on Facebook stay.
-- **By age:** **Тохиргоо → Дүрэм → Нууцлал**, *Facebook, Instagram чатыг хэдэн сар хадгалах вэ*. It is 0 (keep) until you
+- **By age:** **Тохиргоо → Дүрэм → Хувийн мэдээлэл**, *Facebook, Instagram чатыг хэдэн сар хадгалах вэ*. It is 0 (keep) until you
   choose a number.
 - **Meta's rule:** the app needs an address that says how to ask for deletion. An automatic callback is optional, and
   Meta's number in it can't be matched to a chat, so we don't have one.
