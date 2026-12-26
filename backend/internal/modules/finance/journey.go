@@ -37,6 +37,8 @@ type TrainingActivation interface {
 	OnContractCompleted(context.Context, pgx.Tx, string, string, time.Time, string) error
 	// OnClassInvoicePaid: an invoice was confirmed. It does nothing unless it was for a training class.
 	OnClassInvoicePaid(ctx context.Context, tx pgx.Tx, invoiceID string, at time.Time) error
+	// OnClassInvoiceVoided: a payment in the books was voided. The same: only a training class's invoice matters.
+	OnClassInvoiceVoided(ctx context.Context, tx pgx.Tx, ledger int64) error
 }
 
 func demoPortal(d *deps.Deps) *demo.Portal {

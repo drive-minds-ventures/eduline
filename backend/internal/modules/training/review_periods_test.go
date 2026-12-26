@@ -167,3 +167,26 @@ func TestPaymentTakenBackStopsAgain(t *testing.T) {
 		t.Fatalf("after taking it back: %+v %s", l, e.status(e.class, bat))
 	}
 }
+
+// Accounting voids a confirmed class payment: the class shows it as not paid again.
+func TestVoidedClassInvoiceIsOwedAgain(t *testing.T) {
+	e := openPay(t)
+	anu := e.join(true)
+	e.day(1, 4)
+	e.day(1, 25)
+	inv := e.invoice(anu)
+	e.confirm(inv)
+	if l := e.payments(e.class, anu); l[0].State != "paid" || !l[0].ByInvoice {
+		t.Fatalf("confirmed: %+v", l)
+	}
+	var ledger int64
+	if err := e.pool.QueryRow(context.Background(), `select ledger_id from app.qpay_invoices where id = $1`, inv).Scan(&ledger); err != nil {
+		t.Fatal(err)
+	}
+	e.call("POST", fmt.Sprintf("/admin/v1/finance/payments/%d/void", ledger), e.acc2, map[string]any{"reason": "another student's money"}, 200)
+	l := e.payments(e.class, anu)
+	if l[0].State == "paid" || l[1].State != "paid" {
+		t.Fatalf("voided: %+v", l)
+	}
+	e.act(l[0].ID, "paid", nil) // the right transfer turned up
+}

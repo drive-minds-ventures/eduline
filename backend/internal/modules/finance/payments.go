@@ -266,6 +266,9 @@ func (m *Module) voidPayment(w http.ResponseWriter, r *http.Request) error {
 			where id = (select payroll_run_id from app.fin_payments where id = $1) and status = 'paid'`, id); err != nil {
 			return err
 		}
+		if err := m.training.OnClassInvoiceVoided(r.Context(), tx, id); err != nil {
+			return err
+		}
 		return audit.Log(r.Context(), tx, a.AccountID, "finance.payment.void", target("payment", id), map[string]any{"reason": reason})
 	})
 	if err != nil {
