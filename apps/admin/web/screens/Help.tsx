@@ -1,6 +1,7 @@
 // Help: the guided tours (components/Tour.tsx) to take or take again, how the site works in three steps, and what
 // each page is for.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, CircleHelp, Play, RotateCcw } from 'lucide-react';
@@ -9,6 +10,7 @@ import { useTourT } from '../tourText';
 import { Card, PageHeader } from '../components/ui';
 import { pageToursFor, startTour, toursFor, useToursAuto, useToursDone } from '../components/Tour';
 import type { TourCtx, TourDef } from '../tour';
+import { useShown } from '../searchShow';
 import { GUIDE, guideLink, guidePartsFor, guideTitle } from '../staffGuide';
 
 export function HelpScreen({ ctx, teamId, role }: { ctx: TourCtx; teamId?: string; role?: string }) {
@@ -100,7 +102,12 @@ export function HelpScreen({ ctx, teamId, role }: { ctx: TourCtx; teamId?: strin
 function TeamGuide({ teamId, role }: { teamId?: string; role?: string }) {
   const tt = useTourT();
   const mine = guidePartsFor(teamId, role);
-  const [part, setPart] = useState(mine[1] ?? mine[0]);
+  // The search opens a part (?part=) at one of its points (?show=)
+  const wanted = useSearchParams()[0].get('part');
+  const [part, setPart] = useState(wanted && GUIDE[wanted] ? wanted : mine[1] ?? mine[0]);
+  useEffect(() => { if (wanted && GUIDE[wanted]) { setPart(wanted); article.current?.scrollIntoView({ block: 'start' }); } }, [wanted]);
+  const article = useRef<HTMLElement>(null);
+  useShown((title) => [...(article.current?.querySelectorAll('h2, h3, strong') ?? [])].find((x) => x.textContent?.replace(/[.:]$/, '').trim() === title)?.closest('li, h2, h3'), !wanted || part === wanted);
   const others = Object.keys(GUIDE).filter((p) => !mine.includes(p)).sort((x, y) => guideTitle(x).localeCompare(guideTitle(y)));
   return (
     <section className="guides" aria-label={tt.ui.teamGuide} data-tour="team-guide">
@@ -117,7 +124,7 @@ function TeamGuide({ teamId, role }: { teamId?: string; role?: string }) {
           {others.map((p) => <option key={p} value={p}>{guideTitle(p)}</option>)}
         </select>
       </div>
-      <article className="card guide-md">
+      <article className="card guide-md" ref={article}>
         <Markdown remarkPlugins={[remarkGfm]} components={{
           // A link to another part opens it here; anything else opens in a new tab
           a: ({ href, children }) => {

@@ -1,6 +1,6 @@
 // Settings → Rules: amounts, days and rights the company changes itself. One group is open at a time, a row reads as a
 // sentence, and a change is asked about once with the old and the new value.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Pencil } from 'lucide-react';
@@ -11,6 +11,7 @@ import { shortDate } from '../lib';
 import { inLang, useOrgSettings } from '../rules';
 import { useRulesText } from '../rulesText';
 import { RULE_EDITORS } from '../rules/editors';
+import { useShown } from '../searchShow';
 import { ErrorBox, Modal, Skeleton, useToast } from '../components/ui';
 
 const MONEY: Record<string, string> = { KRW: '₩', MNT: '₮' };
@@ -35,14 +36,17 @@ export function RulesScreen() {
   const { lang } = useT();
   const q = useOrgSettings();
   const show = useShow();
-  const [open, setOpen] = useState<string | null>(useSearchParams()[0].get('group')); // ?group= from the screen a setting belongs to
+  const wanted = useSearchParams()[0].get('group'); // from the screen a setting belongs to, or the search (?show= is the setting)
+  const [open, setOpen] = useState<string | null>(wanted);
+  useEffect(() => { if (wanted) setOpen(wanted); }, [wanted]);
+  useShown((key) => document.getElementById(`rule-${key}`), q.data && (!wanted || open === wanted));
   const [editing, setEditing] = useState<OrgSetting | null>(null);
   if (q.isLoading) return <Skeleton lines={6} />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const groups = q.data!.groups.map((g) => ({ ...g, items: q.data!.items.filter((s) => s.group === g.id) })).filter((g) => g.items.length);
   const current = open ?? groups[0]?.id;
   const row = (s: OrgSetting) => (
-    <li key={s.key} className={RULE_EDITORS[s.kind]?.wide ? 'rule-row rule-wide' : 'rule-row'}>
+    <li key={s.key} id={`rule-${s.key}`} className={RULE_EDITORS[s.kind]?.wide ? 'rule-row rule-wide' : 'rule-row'}>
       <div className="rule-text">
         <b>{inLang(s.label, lang)}</b>
         {inLang(s.hint, lang) && <span className="muted small">{inLang(s.hint, lang)}</span>}

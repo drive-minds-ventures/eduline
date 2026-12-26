@@ -206,6 +206,7 @@ export type PriceRow = Schemas['PriceRow'];
 export type AgencyPriceRow = Schemas['AgencyPriceRow'];
 export type PriceTable = Schemas['PriceTable'];
 export type OrgSetting = Schemas['OrgSetting'];
+export type SearchResults = components['schemas']['SearchResults'];
 export type OrgSettings = Schemas['OrgSettings'];
 export type OrgText = Schemas['OrgText'];
 export type ChangeRequest = Schemas['ChangeRequest'];

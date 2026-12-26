@@ -105,6 +105,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       params.delete('stage'); params.delete('assigned'); params.delete('mine'); params.delete('uni'); setParams(params, { replace: true });
     }
   }, [params.get('stage'), params.get('assigned'), params.get('uni')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // ?view= opens a tab or a ready view, from the search
+    const p = findPreset(params.get('view') || '');
+    if (!p) return;
+    setState({ active: { kind: 'preset', id: p.id }, cfg: withTags(p) });
+    params.delete('view'); setParams(params, { replace: true });
+  }, [params.get('view'), presets.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { active, cfg } = state;
   const setCfg = (c: Partial<SheetConfig>) => setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } }));

@@ -194,7 +194,7 @@ func (m *Module) FindStudents(ctx context.Context, p Persona, q string, limit in
 		}
 		for _, r := range rows {
 			rec := FoundRecord{EntityTypeID: r.EntityTypeID, ID: r.ID, Title: str(r.Title), StageID: r.StageID, CategoryID: r.CategoryID, AssignedByID: r.AssignedByID, updated: str(r.UpdatedTime)}
-			x := find.NewPerson(rec.Title, "", nil, nil)
+			x := find.NewPerson(titleName(rec.Title), "", nil, nil)
 			if c := r.Contact; c != nil {
 				rec.contact = c.ID
 				x = find.NewPerson(c.Name, "", some(c.Phone), some(c.Email))
@@ -212,6 +212,9 @@ func (m *Module) FindStudents(ctx context.Context, p Persona, q string, limit in
 	for _, s := range out {
 		if !find.Keep(s.Score, best) {
 			continue
+		}
+		if s.Matched == s.Phone || strings.EqualFold(s.Matched, s.Name) {
+			s.Matched = "" // the line shows it already
 		}
 		slices.SortFunc(s.Records, func(a, b FoundRecord) int {
 			return cmp.Or(cmp.Compare(rank(portal, a), rank(portal, b)), cmp.Compare(b.updated, a.updated))
@@ -353,6 +356,13 @@ func (m *Module) findNumbers(ctx context.Context, p Persona, q find.PersonQuery,
 	return rows.Err()
 }
 
+// titleName: "Н. Энхжин — 2. ВИЗ МЭДҮҮЛЭХ" is the student's name; the rest is the pipeline's, which a search for "виз"
+// would find every one of.
+func titleName(title string) string {
+	name, _, _ := strings.Cut(title, " — ")
+	return name
+}
+
 // findTitles: a deal is sometimes named otherwise than its student, or has no contact at all.
 func (m *Module) findTitles(ctx context.Context, p Persona, q find.PersonQuery, into map[[2]int64]hit) error {
 	words := strings.Fields(q.Text)
@@ -374,8 +384,9 @@ func (m *Module) findTitles(ctx context.Context, p Persona, q find.PersonQuery, 
 		if err := rows.Scan(&k[0], &k[1], &title); err != nil {
 			return err
 		}
-		if s := q.Words.Score(find.Text(title, 0.75)); s > into[k].score {
-			into[k] = hit{s, title}
+		name := titleName(title)
+		if s := q.Words.Score(find.Text(name, 0.75)); s > into[k].score {
+			into[k] = hit{s, name}
 		}
 	}
 	return rows.Err()

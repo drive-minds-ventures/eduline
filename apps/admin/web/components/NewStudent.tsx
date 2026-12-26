@@ -14,14 +14,18 @@ import { useOpenRecord } from './RecordView';
 
 type Problem = { field: 'name' | 'phone' | 'email' | 'consultant'; text: string };
 
+export function useNewStudentOptions(me: Me | undefined, enabled = true) {
+  const p = me?.persona;
+  return useQuery({
+    queryKey: ['new-student', p?.bitrixUserId, p?.viewAs?.label, p?.role, p?.teams.join()], staleTime: 5 * 60_000, enabled: enabled && !!p,
+    queryFn: () => api.get<NewStudentOptions>('/api/students/new'),
+  });
+}
+
 export function NewStudentButton({ me, team }: { me: Me; team: Team }) {
   const x = useNewStudentText();
   const [open, setOpen] = useState(false);
-  const { bitrixUserId, viewAs, role, teams } = me.persona;
-  const q = useQuery({
-    queryKey: ['new-student', bitrixUserId, viewAs?.label, role, teams.join()], staleTime: 5 * 60_000,
-    queryFn: () => api.get<NewStudentOptions>('/api/students/new'),
-  });
+  const q = useNewStudentOptions(me);
   // Teams that work on other people's students (accounting, documents…) have no programme to add to
   if (q.data && !q.data.programmes.length) return null;
   if (!q.data && team.kind !== 'consultant') return null;
@@ -37,7 +41,7 @@ export function NewStudentButton({ me, team }: { me: Me; team: Team }) {
   );
 }
 
-function NewStudentForm({ options, me, team, onClose }: { options: NewStudentOptions; me: Me; team: Team; onClose: () => void }) {
+export function NewStudentForm({ options, me, team, onClose }: { options: NewStudentOptions; me: Me; team: Team; onClose: () => void }) {
   const x = useNewStudentText();
   const toast = useToast();
   const qc = useQueryClient();
