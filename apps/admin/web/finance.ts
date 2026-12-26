@@ -56,7 +56,7 @@ export interface Person { id: string; name: string; email: string; teams: string
 
 export const F = '/api/finance';
 
-export const useFinMe = () => useQuery({ queryKey: ['fin', 'me'], queryFn: () => api.get<FinMe>(`${F}/me`), staleTime: 60_000, retry: false });
+export const useFinMe = (enabled = true) => useQuery({ enabled, queryKey: ['fin', 'me'], queryFn: () => api.get<FinMe>(`${F}/me`), staleTime: 60_000, retry: false });
 export const useInbox = (enabled = true) => useQuery({ queryKey: ['fin', 'inbox'], queryFn: () => api.get<Inbox>(`${F}/inbox`), enabled, refetchInterval: 120_000 });
 export const useEmployees = (branch?: Branch, month?: string) => useQuery({
   queryKey: ['fin', 'employees', branch, month],

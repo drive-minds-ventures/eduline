@@ -107,3 +107,35 @@ func TestChangeRequests(t *testing.T) {
 	decide(boss, second, "decline", http.StatusOK)
 	decide(id, ask(), "withdraw", http.StatusOK)
 }
+
+// KT's own people read the office hours and nothing else: not the prices, refunds or pay.
+func TestKTReadsOnlyOfficeHours(t *testing.T) {
+	env := testutil.Open(t)
+	keys := func(role string, teams ...string) []string {
+		t.Helper()
+		id, _ := env.SeedStaff(t, auth.RoleConsultant)
+		env.SetDashboard(t, id, role, teams...)
+		w := env.Do(t, "GET", "/admin/v1/settings", env.Token(t, id), nil)
+		var out struct {
+			Groups []struct{ ID string }  `json:"groups"`
+			Items  []struct{ Key string } `json:"items"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		got := []string{}
+		for _, x := range out.Items {
+			got = append(got, x.Key)
+		}
+		if role == "manager" && len(out.Groups) != 1 {
+			t.Errorf("groups: %v", out.Groups)
+		}
+		return got
+	}
+	if got := keys("manager", "kt"); len(got) != 1 || got[0] != "office.hours" {
+		t.Errorf("KT's manager reads %v", got)
+	}
+	if got := keys("staff", "kt", "d2mn"); len(got) < 10 {
+		t.Errorf("an Eduline person who works KT too reads %v", got)
+	}
+}

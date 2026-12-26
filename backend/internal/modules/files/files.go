@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -201,7 +202,7 @@ func (m *Module) listFolder(w http.ResponseWriter, ctx context.Context, caller c
 	}
 
 	var args []any
-	args = append(args, folder.ID, caller.AccountID, caller.Teams)
+	args = append(args, folder.ID, caller.AccountID, caller.Reach)
 	var cte, where string
 	if search != "" {
 		args = append(args, escapeLike(search))
@@ -283,7 +284,7 @@ func (m *Module) listMine(w http.ResponseWriter, ctx context.Context, caller cal
 }
 
 func (m *Module) listAll(w http.ResponseWriter, ctx context.Context, caller callerInfo, search string, limit int, cur *listCursor) error {
-	args := []any{caller.AccountID, caller.Teams}
+	args := []any{caller.AccountID, caller.Reach}
 	where := `n.deleted_at is null`
 	if search != "" {
 		args = append(args, escapeLike(search))
@@ -322,7 +323,7 @@ func (m *Module) listAll(w http.ResponseWriter, ctx context.Context, caller call
 }
 
 func (m *Module) listShared(w http.ResponseWriter, ctx context.Context, caller callerInfo, search string, limit int, cur *listCursor) error {
-	args := []any{caller.AccountID, caller.Teams}
+	args := []any{caller.AccountID, caller.Reach}
 	var cte, where string
 	if search != "" {
 		args = append(args, escapeLike(search))
@@ -468,10 +469,14 @@ func (m *Module) recipients(w http.ResponseWriter, r *http.Request) error {
 		Teams []string `json:"teams"`
 	}
 	users := []user{}
+	outsider := crm.KTOutsider(callerFrom(r.Context()).Persona)
 	for rows.Next() {
 		var u user
 		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Teams); err != nil {
 			return err
+		}
+		if outsider {
+			u.Email = "" // names are enough to give an Eduline person a file
 		}
 		if u.Teams == nil {
 			u.Teams = []string{}

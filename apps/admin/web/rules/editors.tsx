@@ -6,6 +6,7 @@ import type { OrgSetting } from '@eduline/api';
 import { DISCOUNT_EDITOR } from '../components/Discount';
 import { MONEY_EDITORS } from './money';
 import { OFFICE_EDITORS } from './officeEditors';
+import { teamPages } from './teamPages';
 import { alertKinds, studentSteps } from './messages';
 
 export interface RuleEditor {
@@ -19,7 +20,7 @@ export interface RuleEditor {
 export const RULE_EDITORS: Record<string, RuleEditor> = {
   ...MONEY_EDITORS,
   ...OFFICE_EDITORS,
-  alertKinds, studentSteps,
+  alertKinds, studentSteps, team_pages: teamPages,
   get discount_window() { return DISCOUNT_EDITOR; }, // read late: Discount.tsx itself opens the rule dialog
 };
 

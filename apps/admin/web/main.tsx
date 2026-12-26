@@ -96,14 +96,15 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
   // The general director (an admin who belongs to no team) starts on the all-teams overview
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const isTrainingWs = team?.id === 'surgalt';
-  const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} />
-    : !team ? <NoTeam me={me} />
+  // What the team itself starts on. The director reaches it as «/team», whichever workspace they switch to.
+  const teamHome = !team ? <NoTeam me={me} />
     : isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} />
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
       : home === 'documents' ? <DocumentsHome key={team.id} me={me} team={team} />
         : home === 'intake' ? <CustomersScreen me={me} />
         : <QueueHome key={team.id} me={me} team={team} />;
+  const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} /> : teamHome;
   if (rules.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
   return (
     <ActiveTeam.Provider value={team}>
@@ -112,7 +113,7 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         <Route path="/" element={homeEl} />
         {team && <Route path="/mine" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ConsultantHome me={me} team={team} />} />}
         {team && <Route path="/students" element={isTrainingWs ? (trainingPerms(me).canViewAll ? <TrainingStudentsRedirect /> : <TrainingStudentsHub key={team.id} me={me} team={team} />) : <StudentsScreen key={team.id} me={me} team={team} />} />}
-        {team && home === 'manager' && <Route path="/team" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ManagerHome key={team.id} me={me} team={team} />} />}
+        {team && (home === 'manager' || director) && <Route path="/team" element={director && home === 'intake' ? <Navigate to="/customers" replace /> : teamHome} />}
         {isTrainingWs && <Route path="/attendance" element={<Navigate to="/classes" replace />} />}
         {isTrainingWs && <Route path="/classes" element={<TrainingClassesPage me={me} />} />}
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}

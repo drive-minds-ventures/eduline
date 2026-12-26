@@ -1,3 +1,4 @@
+import { ktOutsider } from '../../shared/perms';
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -150,7 +151,7 @@ export function FilesScreen({ me }: { me: Me }) {
   const scopeOptions = [
     { value: 'mine' as Scope, label: ft.scopeMine },
     { value: 'shared' as Scope, label: ft.scopeShared },
-    { value: 'indexed' as Scope, label: ft.scopeIndexed },
+    ...(ktOutsider(me.persona) ? [] : [{ value: 'indexed' as Scope, label: ft.scopeIndexed }]), // the students' papers aren't KT's
     ...(isAdmin ? [{ value: 'all' as Scope, label: ft.scopeAll }] : []),
   ];
   const scopeLabel = scope === 'shared' ? ft.scopeShared : scope === 'all' ? ft.scopeAll : scope === 'indexed' ? ft.scopeIndexed : ft.scopeMine;

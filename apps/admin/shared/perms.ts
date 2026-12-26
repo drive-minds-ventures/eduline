@@ -106,6 +106,7 @@ export function scopesFor(p: Persona): Scope[] {
       out.push(s);
     }
   }
+  if (ktOutsider(p)) return out; // the universities' season records are Eduline's
   for (const s of SEASON_SCOPE) out.push({ ...s, access: p.role === 'manager' ? 'edit' : 'read' });
   return out;
 }

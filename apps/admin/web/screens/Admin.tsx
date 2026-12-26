@@ -21,6 +21,9 @@ import { useFormLinksText } from '../formLinksText';
 import { RulesScreen } from './Rules';
 import { Fold } from './Homes';
 import { useCustomersText } from '../customersText';
+import { useTeamPagesText } from '../teamPagesText';
+import { fullPages, type TeamPages } from '../rules/teamPages';
+import { useOrgSettings } from '../rules';
 import { useExports } from '../exports';
 import { ApprovalsScreen } from './Approvals';
 import { OldDocumentsScreen } from './OldDocuments';
@@ -365,6 +368,9 @@ function Staff() {
 function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   const { t, lang } = useT();
   const cw = useCustomersText();
+  const tp = useTeamPagesText();
+  const pages = useOrgSettings().data?.items.find((s) => s.key === 'access.pages');
+  const customerTeams = pages ? fullPages(pages.value as TeamPages, pages.default as TeamPages).customers : { cc: 'all', d2kr: 'managers' };
   const users = useUsers().data;
   const qc = useQueryClient();
   const toast = useToast();
@@ -395,8 +401,9 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
         <label className="form-row"><span className="form-label">{t.role}</span>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t.roles[r]}</option>)}</select>
         </label>
-        {(f.teamList.includes('cc') || f.teamList.includes('d2kr') || !!f.ccSide) && <label className="form-row"><span className="form-label">{cw.sideLabel}</span>
+        {(f.teamList.some((x) => (customerTeams as Record<string, string>)[x]) || !!f.ccSide) && <label className="form-row"><span className="form-label">{cw.sideLabel}</span>
           <select value={f.ccSide} onChange={(e) => setF({ ...f, ccSide: e.target.value })}><option value="">{cw.sideAuto}</option><option value="mn">{cw.side.mn}</option><option value="kr">{cw.side.kr}</option><option value="both">{cw.sideBoth}</option></select>
+          <span className="muted small">{tp.personHint}</span>
         </label>}
         {f.teamList.includes('mgmt') && <label className="form-row"><span className="form-label">{cw.directorLabel}</span>
           <select value={f.directorAccess || 'approvals'} onChange={(e) => setF({ ...f, directorAccess: e.target.value })}><option value="approvals">{cw.directorApprovals}</option><option value="overview">{cw.directorOverview}</option></select>

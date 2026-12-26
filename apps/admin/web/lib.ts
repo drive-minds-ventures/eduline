@@ -15,6 +15,8 @@ export interface Me {
   teams: { id: string; name: { mn: string; en: string; ko: string }; kind: string; note?: string }[];
   /** The customer centre lists this person works, the first by default (backend crm/customers.go) */
   customerSides: ('mn' | 'kr')[];
+  /** Per workspace: the pages of the setting access.pages on its menu (backend crm/team_pages.go) */
+  menu?: Record<string, string[]>;
   config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean };
 }
 

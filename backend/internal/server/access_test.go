@@ -310,6 +310,47 @@ func TestAdminOnlyAreas(t *testing.T) {
 	}
 }
 
+// ktMayOpen are the /admin/v1 routes KT's own person reaches (crm/outsider.go); each still checks what they may read.
+// Everything else is Eduline's: a route added later stays closed to them unless it is added here and there.
+var ktMayOpen = regexp.MustCompile(`^/admin/v1/(me$|kt/|students(/\{id\})?$|settings$|change-requests$|chat/alerts$|tasks|team-chat/` +
+	`|files($|/recipients$|/upload$|/folders$|/nodes/)` +
+	`|crm/(me|portal|users|list-options/\{iblockID\}|records|search|mywork|activity|activity/seen|bitrix/disconnect)$` +
+	`|crm/(views|unsent|todos)` +
+	`|crm/record/\{et\}/\{id\}($|/pull$|/contact$|/stage$|/note$|/file/)|crm/app/access$|crm/app/record/\{et\}/\{id\}$)`)
+
+func TestKTReachesOnlyItsOwnPart(t *testing.T) {
+	env := testutil.Open(t, testutil.WithDevTools())
+	var callers []string
+	for _, role := range []string{"staff", "manager"} {
+		id, _ := env.SeedStaff(t, auth.RoleConsultant)
+		env.SetDashboard(t, id, role, "kt")
+		callers = append(callers, env.Token(t, id))
+	}
+	both, _ := env.SeedStaff(t, auth.RoleConsultant) // Eduline's own person who also works KT is not an outsider
+	env.SetDashboard(t, both, "staff", "kt", "d2mn")
+	if rec := env.Do(t, "GET", "/admin/v1/schools", env.Token(t, both), nil); rec.Code != http.StatusOK {
+		t.Errorf("an Eduline person who works KT too: %d %s", rec.Code, rec.Body)
+	}
+	closed := 0
+	for _, r := range adminRoutes(allRoutes(t, env)) {
+		if ktMayOpen.MatchString(r.pattern) {
+			continue
+		}
+		closed++
+		for _, tok := range callers {
+			expectStatus(t, env, r, tok, http.StatusForbidden, "KT's agent")
+		}
+	}
+	if closed < 150 {
+		t.Errorf("only %d routes are closed to KT", closed)
+	}
+	for _, p := range []string{"/me", "/kt/me", "/kt/queue", "/students", "/settings", "/tasks", "/team-chat/chats", "/files", "/crm/me", "/crm/todos", "/chat/alerts"} {
+		if rec := env.Do(t, "GET", "/admin/v1"+p, callers[0], nil); rec.Code != http.StatusOK {
+			t.Errorf("KT's agent opens %s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestDeletedAccountTokenStopsWorking(t *testing.T) {
 	env := testutil.Open(t)
 

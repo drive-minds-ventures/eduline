@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { firstName, longDate, type Me } from '../lib';
 import { timeZoneFor, type Milestone } from '../../shared/milestones';
+import { ktOutsider } from '../../shared/perms';
 import type { Team } from '../../shared/teams';
 import { FlagKR, SproutArt, seasonOf } from './Art';
 import { SeoulScene } from './SeoulScene';
@@ -92,6 +93,7 @@ function Helped({ data }: { data?: CheerData['helped'] }) {
 
 export function useCheer(me: Me, team?: Team) {
   return useQuery({
+    enabled: !ktOutsider(me.persona), // Eduline's own wins
     queryKey: ['cheer', team?.id, me.persona.bitrixUserId, me.persona.viewAs?.label],
     queryFn: () => api.get<CheerData>(`/api/cheer?${qs({ team: team?.id })}`),
     staleTime: 120_000, refetchInterval: 300_000, retry: false,

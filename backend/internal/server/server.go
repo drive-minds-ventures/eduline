@@ -230,7 +230,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	}
 
 	r.Route("/admin/v1", func(r chi.Router) {
-		r.Use(auth.Middleware(verifier, d.DB), auth.RequireStaff())
+		r.Use(auth.Middleware(verifier, d.DB), auth.RequireStaff(), crm.OutsiderGate(d.DB))
 		for _, m := range mods {
 			m.AdminRoutes(r)
 		}

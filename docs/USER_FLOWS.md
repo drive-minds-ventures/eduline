@@ -52,6 +52,10 @@ Nothing here reaches the student's app until the deal is in a team's pipeline.
 Over 60 office minutes without an answer turns red. After 7 quiet days a chat moves to «Хуучин чат»; its stage in Bitrix24
 stays. ХҮЛЭЭЛГЭ and ТОДРУУЛГА have no working robots and nobody has to use them; deals in them show with the stage's name.
 
+**Харилцагч** is on the menu of the Customer Center and of the D2 Korea manager, who works Seoul's list. Which other team
+sees it, everyone or managers only, is ticked in Тохиргоо → Дүрэм → Эрх → «Аль баг аль цэсийг харах» (admins and
+directors). The same table places KT (only the KT workspace), parcels, arrivals, university lists, files and training.
+
 ### Who the app links to a card
 
 - A new account is linked to the card with the same **e-mail**, because the student proved it with a code. With no such

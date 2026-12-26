@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +43,7 @@ type callerInfo struct {
 	StaffRole     auth.StaffRole
 	DashboardRole string
 	Teams         []string
+	Reach         []string // Teams for matching shares, with "*" (all staff) for everyone but KT's own people
 	ViewAs        bool
 	Actual        crm.Actual
 	Persona       crm.Persona
@@ -66,10 +68,11 @@ func callerFrom(ctx context.Context) callerInfo {
 	return c
 }
 
-// shareMatchSQL builds the SQL predicate matching shares granted directly to the user, any of their teams, or all staff.
+// shareMatchSQL builds the SQL predicate matching shares granted directly to the user, any of their teams, or all staff
+// (teamsParam is callerInfo.Reach).
 func shareMatchSQL(alias, acctParam, teamsParam string) string {
-	return fmt.Sprintf(`((%s.target_kind = 'user' and %s.target_id = %s::text) or (%s.target_kind = 'team' and %s.target_id = any(%s::text[])) or (%s.target_kind = 'all' and %s.target_id = '*'))`,
-		alias, alias, acctParam, alias, alias, teamsParam, alias, alias)
+	return fmt.Sprintf(`((%s.target_kind = 'user' and %s.target_id = %s::text) or (%s.target_kind = 'team' and %s.target_id = any(%s::text[])) or (%s.target_kind = 'all' and %s.target_id = '*' and '*' = any(%s::text[])))`,
+		alias, alias, acctParam, alias, alias, teamsParam, alias, alias, teamsParam)
 }
 
 func (m *Module) withCaller(next http.Handler) http.Handler {
@@ -89,11 +92,16 @@ func (m *Module) withCaller(next http.Handler) http.Handler {
 		if teams == nil {
 			teams = []string{}
 		}
+		reach := slices.Clone(teams)
+		if !crm.KTOutsider(persona) { // "all staff" means Eduline's: KT's own people get what is given to them or to KT
+			reach = append(reach, "*")
+		}
 		c := callerInfo{
 			AccountID:     actual.AccountID,
 			StaffRole:     actual.AppRole,
 			DashboardRole: dashRole,
 			Teams:         teams,
+			Reach:         reach,
 			ViewAs:        viewAs,
 			Actual:        actual,
 			Persona:       persona,
@@ -222,7 +230,7 @@ func resolveNode(ctx context.Context, q querier, caller callerInfo, nodeID strin
 			coalesce(max(case when a.depth > 0 then (case when s.access = 'edit' then 2 when s.access = 'view' then 1 else 0 end) else 0 end), 0)
 		from anc a
 		join app.fs_shares s on s.node_id = a.id
-		where not a.is_cycle and `+shareMatchSQL("s", "$2", "$3"), n.ID, caller.AccountID, caller.Teams).Scan(&nodeLevel, &parentLevel)
+		where not a.is_cycle and `+shareMatchSQL("s", "$2", "$3"), n.ID, caller.AccountID, caller.Reach).Scan(&nodeLevel, &parentLevel)
 	if err != nil {
 		return nodeRow{}, AccessNone, AccessNone, err
 	}
@@ -272,7 +280,7 @@ func breadcrumbsFor(ctx context.Context, q querier, caller callerInfo, folderID 
 		join app.accounts oa on oa.id = a.owner_id
 		left join app.staff_members os on os.account_id = a.owner_id
 		where not a.is_cycle
-		order by a.depth desc`, folderID, caller.AccountID, caller.Teams)
+		order by a.depth desc`, folderID, caller.AccountID, caller.Reach)
 	if err != nil {
 		return nil, err
 	}

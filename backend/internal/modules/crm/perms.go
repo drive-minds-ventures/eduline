@@ -28,7 +28,9 @@ type Persona struct {
 	// Overview: a director who sees every team's overview and lists, not only what waits for their approval.
 	Overview bool   `json:"overview,omitempty"`
 	CCSide   string `json:"-"` // which customer centre list they work, when an admin said so (CustomerSides)
-	ViewAs   *struct {
+	// Pages: which team has which page (team_pages.go); nil = the defaults.
+	Pages  teamPages `json:"-"`
+	ViewAs *struct {
 		Label string `json:"label"`
 	} `json:"viewAs,omitempty"`
 }
@@ -158,6 +160,9 @@ func ScopesFor(p Persona) []Scope {
 			}
 			out = append(out, s)
 		}
+	}
+	if KTOutsider(p) {
+		return out // the universities' season records are Eduline's
 	}
 	for _, s := range rules.SeasonScope {
 		s.Access = "read"

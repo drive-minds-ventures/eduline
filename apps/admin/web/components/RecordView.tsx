@@ -24,7 +24,7 @@ import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget
 import { SCHOOL_LIMIT } from '../../shared/krflow';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
-import { canChangeFee, isManager, isSeoulDeal } from '../../shared/perms';
+import { canChangeFee, isManager, isSeoulDeal, ktOutsider } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
@@ -188,8 +188,9 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const team = useContext(ActiveTeam);
   const access = useAppAccess();
   const configured = access.data?.configured;
-  const studentRecord = !!(phaseOf(r.entityTypeId) || r.entityTypeId === SP.ALUMNI || r.contact);
-  const showRequirements = studentRecord || studentWorkspace(team, r.entityTypeId, r.categoryId, r.stageId);
+  const outsider = ktOutsider(me.persona); // KT's own person: the number, not the student's papers, chat or dates
+  const studentRecord = !outsider && !!(phaseOf(r.entityTypeId) || r.entityTypeId === SP.ALUMNI || r.contact);
+  const showRequirements = !outsider && (studentRecord || studentWorkspace(team, r.entityTypeId, r.categoryId, r.stageId));
   const enabled = !!configured && showRequirements;
   const [chat, setChat] = useState<'initial' | 'open' | 'closed'>('initial');
   const open = enabled && chat === 'open';
@@ -462,7 +463,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       </div>
       {contactIcons}
       <div className="record-head-actions">
-        {r.canEdit && <GiveStudentButton dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} categoryId={r.entityTypeId === 2 ? r.categoryId : undefined} name={name} />}
+        {r.canEdit && !ktOutsider(me.persona) && <GiveStudentButton dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} categoryId={r.entityTypeId === 2 ? r.categoryId : undefined} name={name} />}
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
         {me.actual.appRole !== 'viewer' && <StudentTaskButton student={{ entityTypeId: r.entityTypeId, id: r.id, name }} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}

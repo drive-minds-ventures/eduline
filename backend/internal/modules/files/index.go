@@ -533,7 +533,7 @@ func accessibleRootCond(adminAll bool, caller callerInfo, args *[]any) string {
 	if adminAll {
 		return `(n.parent_id is null or not exists (select 1 from app.fs_nodes p where p.id = n.parent_id and p.deleted_at is null))`
 	}
-	*args = append(*args, caller.AccountID, caller.Teams)
+	*args = append(*args, caller.AccountID, caller.Reach)
 	acctP := fmt.Sprintf("$%d", len(*args)-1)
 	teamsP := fmt.Sprintf("$%d", len(*args))
 	return fmt.Sprintf(`(

@@ -14880,7 +14880,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the company changes itself (Settings → Rules): every setting with its value, default, words and whether the caller may change it */
+        /** What the company changes itself (Settings → Rules): every setting with its value, default, words and whether the caller may change it. KT's own people get only the office hours */
         get: {
             parameters: {
                 query?: never;
@@ -30033,6 +30033,10 @@ export interface components {
         CrmMe: {
             /** @description The customer centre lists this person works, the first by default; empty: none */
             customerSides: ("mn" | "kr")[];
+            /** @description Per team of `teams`: the pages of the setting access.pages on its menu for this person (customers, kt, shipping, arrivals, universities, files, training). The rest of the menu follows from the team's work */
+            menu: {
+                [key: string]: string[];
+            };
             persona: components["schemas"]["CrmPersona"];
             actual: {
                 email: string;
