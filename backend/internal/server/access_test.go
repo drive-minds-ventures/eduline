@@ -314,7 +314,7 @@ func TestAdminOnlyAreas(t *testing.T) {
 
 // ktMayOpen are the /admin/v1 routes KT's own person reaches (crm/outsider.go); each still checks what they may read.
 // Everything else is Eduline's: a route added later stays closed to them unless it is added here and there.
-var ktMayOpen = regexp.MustCompile(`^/admin/v1/(me$|kt/|students(/\{id\})?$|settings$|change-requests$|chat/alerts$|tasks|team-chat/` +
+var ktMayOpen = regexp.MustCompile(`^/admin/v1/(me$|kt/|students(/\{id\})?$|settings$|change-requests$|search$|chat/alerts$|tasks|team-chat/` +
 	`|files($|/recipients$|/upload$|/folders$|/nodes/)` +
 	`|crm/(me|portal|users|list-options/\{iblockID\}|records|search|mywork|activity|activity/seen|bitrix/disconnect)$` +
 	`|crm/(views|unsent|todos)` +

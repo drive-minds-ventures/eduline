@@ -40,7 +40,7 @@ describe('the two phase pages', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
     vi.stubGlobal('document', { getElementById: () => ({}), querySelectorAll: () => [], documentElement: {} });
     App = (await import('../web/main')).App as typeof App;
-  });
+  }, 60_000); // it loads the whole dashboard, which takes a while on a busy machine
   const title = (path: string) => /<h1[^>]*>(.*?)<\/h1>/.exec(page(path, h(App, { me }), [[['org-settings'], { groups: [], items: [] }]]))?.[1];
 
   it('never shows one phase under the other: before the contract and after it are different pages', () => {

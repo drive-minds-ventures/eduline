@@ -15,7 +15,9 @@ On your own computer (`docker compose up`, the demo portal):
 1. Sign in as `dashboard@example.com` and open **Харилцагч**.
 2. Press **Туршилтын чат ирүүлэх**, then **Илгээх**. A made-up person appears in the list.
 3. Press **Би авъя**, answer them, and write as them in the last line of the window.
-4. To hand someone over, the team needs a consultant with a Bitrix24 number: set one in **Тохиргоо → Ажилтнууд**.
+4. Press **Зөвлөгөө авна**, choose a consultant (Минжи Ж. on the Seoul list) and hand over.
+5. Sign in as that consultant (`d2kr@example.com`, `demo1234`): the chat is on their home page and in the chat bubble,
+   under **Пэйж**.
 
 Nothing leaves your computer. The live server refuses this button.
 
