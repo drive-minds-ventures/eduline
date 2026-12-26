@@ -701,7 +701,7 @@ components:
       type: object
       required: [phase, stageId, stageName, schoolId, schoolName, picked, dealId]
       properties:
-        phase: { type: string, enum: [deal, spa], description: 'deal = before the contract, spa = after it' }
+        phase: { type: string, enum: [deal, spa], description: 'deal = before the contract, spa = after it (a won deal too)' }
         stageId: { type: string, description: 'The stage of the deal, or after the contract of the application furthest along; "" when the student has no record yet' }
         stageName: { type: string }
         schoolId: { type: [string, 'null'], description: 'The university of that record, else the first one picked. An id from /admin/v1/chat/filters' }

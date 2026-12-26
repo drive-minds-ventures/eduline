@@ -29535,7 +29535,7 @@ export interface components {
         };
         StaffChatContext: {
             /**
-             * @description deal = before the contract, spa = after it
+             * @description deal = before the contract, spa = after it (a won deal too)
              * @enum {string}
              */
             phase: "deal" | "spa";

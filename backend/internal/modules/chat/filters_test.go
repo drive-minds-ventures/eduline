@@ -164,15 +164,17 @@ func TestInboxJourneyFilters(t *testing.T) {
 	chatStudent(t, env, 7, "D4Done", "language", owner, crmRow{et: 2, id: 1, category: 5, stage: "C5:WON", schools: []string{"tst-klc"}},
 		crmRow{et: 1042, id: 2, category: 19, stage: "DT1042_19:SUCCESS"}, crmRow{et: 1042, id: 3, category: 21, stage: "DT1042_21:FAIL"})
 	chatStudent(t, env, 8, "Academy", "academy", owner, crmRow{et: 2, id: 1, category: 3, stage: "C3:NEW"})
+	// Signed and paid, the applications not made yet.
+	chatStudent(t, env, 10, "KrWon", "higher", owner, crmRow{et: 2, id: 1, category: 9, stage: "C9:WON", schools: []string{"tst-won"}})
 	// Someone else's student, at the same stages and university.
 	chatStudent(t, env, 9, "Other", "higher", owner+1, crmRow{et: 2, id: 1, category: 9, stage: "C9:PREPARATION", schools: []string{"tst-a"}})
 
 	for query, want := range map[string]string{
-		"":                                        "Academy D4Done KrAfter KrApp KrDeal KrDeclined KrNone MnVisa",
+		"":                                        "Academy D4Done KrAfter KrApp KrDeal KrDeclined KrNone KrWon MnVisa",
 		"phase=deal":                              "Academy KrApp KrDeal KrDeclined KrNone",
-		"phase=spa":                               "D4Done KrAfter MnVisa",
+		"phase=spa":                               "D4Done KrAfter KrWon MnVisa",
 		"picked=no":                               "KrDeclined KrNone",
-		"picked=yes":                              "D4Done KrAfter KrApp KrDeal MnVisa",
+		"picked=yes":                              "D4Done KrAfter KrApp KrDeal KrWon MnVisa",
 		"picked=yes&phase=deal":                   "KrApp KrDeal",
 		"school=tst-a":                            "KrAfter KrDeal MnVisa",
 		"school=tst-b":                            "KrAfter KrDeal",
@@ -190,7 +192,7 @@ func TestInboxJourneyFilters(t *testing.T) {
 		"stage=C9:NEW&stage=DT1046_31:NEW":        "KrApp KrDeclined MnVisa",
 		"stage=DT1046_37:NEW":                     "MnVisa",
 		"program=language":                        "D4Done",
-		"program=higher&phase=spa":                "KrAfter MnVisa",
+		"program=higher&phase=spa":                "KrAfter KrWon MnVisa",
 		"unread=1&q=" + url.QueryEscape("krde"):   "KrDeal KrDeclined",
 		"picked=yes&q=" + url.QueryEscape("krde"): "KrDeal",
 		"picked=no&q=" + url.QueryEscape("сайн байна"): "KrDeclined KrNone",
@@ -219,6 +221,7 @@ func TestInboxJourneyFilters(t *testing.T) {
 		"KrAfter":    "spa|DT1050_27:CLIENT|tst-a|true",
 		"MnVisa":     "spa|DT1046_31:NEW|tst-a|true",
 		"D4Done":     "spa|DT1042_21:FAIL|tst-klc|true",
+		"KrWon":      "spa|C9:WON|tst-won|true",
 		"Academy":    "deal|C3:NEW|-|-",
 	} {
 		c := readInbox(t, env, tok, "q="+name).Items[0].Context
@@ -239,7 +242,7 @@ func TestInboxJourneyFilters(t *testing.T) {
 
 	// The counts are of this person's chats, and each is what choosing it lists.
 	f := readFilters(t, env, tok)
-	if !f.Available || f.Total != 8 || f.Unread != 8 || f.Phases["deal"] != 5 || f.Phases["spa"] != 3 || f.Picked["yes"] != 5 || f.Picked["no"] != 2 {
+	if !f.Available || f.Total != 9 || f.Unread != 9 || f.Phases["deal"] != 5 || f.Phases["spa"] != 4 || f.Picked["yes"] != 6 || f.Picked["no"] != 2 {
 		t.Fatalf("filters: %+v", f)
 	}
 	for _, s := range f.Stages {
@@ -256,10 +259,10 @@ func TestInboxJourneyFilters(t *testing.T) {
 	for _, s := range f.Stages {
 		order = append(order, s.ID)
 	}
-	if want := "C3:NEW DT1042_21:FAIL C9:NEW C9:PREPARATION C9:EXECUTING DT1046_31:NEW DT1046_37:NEW DT1050_27:PREPARATION DT1050_27:CLIENT"; strings.Join(order, " ") != want {
+	if want := "C3:NEW DT1042_21:FAIL C9:NEW C9:PREPARATION C9:EXECUTING C9:WON DT1046_31:NEW DT1046_37:NEW DT1050_27:PREPARATION DT1050_27:CLIENT"; strings.Join(order, " ") != want {
 		t.Errorf("stages in order: %v", order)
 	}
-	if len(f.Programs) != 3 || f.Programs[0].ID != "academy" || f.Programs[2].Count != 6 {
+	if len(f.Programs) != 3 || f.Programs[0].ID != "academy" || f.Programs[2].Count != 7 {
 		t.Errorf("programs: %+v", f.Programs)
 	}
 }

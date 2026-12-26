@@ -60,9 +60,9 @@ of the same student made from it.
 
 | | Before the contract: `phase=deal` | After it: `phase=spa` |
 |---|---|---|
-| When | The chat's deal is open, or the student has no application yet | The deal is closed and there is an application |
-| Stage | The deal's | Every application still open (one per university, so a chat can be at several stages). None open: the one furthest along |
-| Schools | The deal's school fields, and what the student chose in the app that staff haven't declined | The applications', refused ones too. None of them has one: the deal's |
+| When | The chat's deal is open, or lost with no application made, or there is none | The deal is won (signed and paid), or it isn't open and there is an application |
+| Stage | The deal's | Every application still open (one per university, so a chat can be at several stages). None open: the one furthest along. No application yet: the deal's last stage |
+| Schools | The deal's school fields, and what the student chose in the app that staff haven't declined | The applications', refused ones too. None of them has one: as before the contract |
 | Shown on the chat | The deal, its first school | The open application furthest along. The Korean number (1042/47, 1046/37) only when nothing else is open |
 
 **Has picked a school** (`picked`) = at least one school by the "Schools" row. Per team:

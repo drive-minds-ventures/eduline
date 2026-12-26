@@ -155,7 +155,8 @@ type journeyStage struct {
 	Program string `json:"program"`
 	Count   int    `json:"count"` // chats of students who are there now
 	open    bool
-	rank    int // how far along the journey: the furthest record is where the student is
+	won     bool // the last stage of a deal: contract signed and fee paid
+	rank    int  // how far along the journey: the furthest record is where the student is
 }
 
 // statusRow is a stage as crm.status.list returns it (app.crm_reference).
@@ -209,6 +210,9 @@ func (m *Module) journeyStages(ctx context.Context) (stages []journeyStage, read
 		for i, s := range list {
 			st := journeyStage{ID: s.ID, Name: s.Name, Phase: phase, Program: p.program, rank: p.stagePosition + i,
 				open: s.Semantics == nil || *s.Semantics != "S" && *s.Semantics != "F"}
+			if p.et == dealType && !st.open && *s.Semantics == "S" {
+				st.won, st.Phase = true, phaseSPA
+			}
 			if p.aside {
 				st.rank = i - 1000
 			}
@@ -256,19 +260,19 @@ func (m *Module) visibleChats(ctx context.Context, p auth.Principal, args *sqlAr
 // journeySQL is the CTEs that say where the student of each chat in `of` is:
 //
 //   - recs: their records in the chat's program: the chat's deal, and the applications made from it after the contract;
-//   - half: whether they are after the contract. An open deal is before it; otherwise having an application is after;
-//   - cur: where they are now. Before the contract the deal; after it every open application (one per university), or
-//     the furthest one when none is open. n = 1 is the one shown on the chat;
-//   - picks: the universities. After the contract the applications'; before it the deal's school fields and what the
-//     student chose in the app and wasn't declined.
+//   - half: whether they are after the contract. An open deal is before it; a won one, or having an application, is after;
+//   - cur: where they are now. The deal while there is no application or it is open again; otherwise every open
+//     application (one per university), or the furthest one when none is open. n = 1 is the one shown on the chat;
+//   - picks: the universities. After the contract the applications'; before it, or when they have none, the deal's
+//     school fields and what the student chose in the app and wasn't declined.
 func journeySQL(of string, stages []journeyStage, args *sqlArgs) string {
-	ids, open, rank := make([]string, len(stages)), make([]bool, len(stages)), make([]int, len(stages))
+	ids, open, won, rank := make([]string, len(stages)), make([]bool, len(stages)), make([]bool, len(stages)), make([]int, len(stages))
 	for i, s := range stages {
-		ids[i], open[i], rank[i] = s.ID, s.open, s.rank
+		ids[i], open[i], won[i], rank[i] = s.ID, s.open, s.won, s.rank
 	}
-	const f = `, f.record_id, f.stage_id, f.school_keys, f.school_names, coalesce(st.open, true) as open, coalesce(st.rank, 0) as rank, f.source_updated_at as at`
+	const f = `, f.record_id, f.stage_id, f.school_keys, f.school_names, coalesce(st.open, true) as open, coalesce(st.won, false) as won, coalesce(st.rank, 0) as rank, f.source_updated_at as at`
 	return `
-	st as (select * from unnest(` + args.add(ids) + `::text[], ` + args.add(open) + `::bool[], ` + args.add(rank) + `::int[]) as t(id, open, rank)),
+	st as (select * from unnest(` + args.add(ids) + `::text[], ` + args.add(open) + `::bool[], ` + args.add(won) + `::bool[], ` + args.add(rank) + `::int[]) as t(id, open, won, rank)),
 	recs as materialized (
 		select v.id as conv, true as deal` + f + `
 		from ` + of + ` v join app.crm_application_facets f on f.entity_type_id = 2 and f.record_id = v.deal_id and (f.contact_id = v.contact_id) is true
@@ -281,14 +285,14 @@ func journeySQL(of string, stages []journeyStage, args *sqlArgs) string {
 		left join st on st.id = f.stage_id
 	),
 	half as materialized (
-		select conv, bool_or(not deal) and not bool_or(deal and open) as after,
+		select conv, bool_or(not deal or won) and not bool_or(deal and open) as after, bool_or(not deal) as applied,
 		       bool_or(not deal and school_keys <> '{}') as named
 		from recs group by conv
 	),
 	cur as materialized (
 		select * from (
 			select r.*, h.after, row_number() over (partition by r.conv order by r.open desc, r.rank desc, r.at desc, r.record_id desc) as n
-			from recs r join half h on h.conv = r.conv and r.deal = not h.after
+			from recs r join half h on h.conv = r.conv and r.deal = not (h.after and h.applied)
 		) x where n = 1 or open
 	),
 	picks as materialized (
@@ -300,12 +304,12 @@ func journeySQL(of string, stages []journeyStage, args *sqlArgs) string {
 			select v.id, s.slug, s.name, 100 + c.rank
 			from ` + of + ` v join app.student_school_choices c on c.student_id = v.student_id and c.status <> 'declined'
 			join app.schools s on s.id = c.school_id
-			where v.program in ('higher', '') and not exists (select 1 from half h where h.conv = v.id and h.after)
+			where v.program in ('higher', '') and not exists (select 1 from half h where h.conv = v.id and h.after and h.named)
 			union all
 			select v.id, s.slug, s.name, 200
 			from ` + of + ` v join app.student_language_schools c on c.student_id = v.student_id
 			join app.schools s on s.id = c.school_id
-			where v.program in ('language', '') and not exists (select 1 from half h where h.conv = v.id and h.after)
+			where v.program in ('language', '') and not exists (select 1 from half h where h.conv = v.id and h.after and h.named)
 		) x where key <> '' group by conv, key
 	)`
 }
