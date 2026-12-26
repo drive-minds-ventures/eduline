@@ -60,13 +60,14 @@ const mn = {
   // help
   helpTitle: 'Тусламж', helpLead: 'Энэ сайтыг хэрхэн ашиглах вэ? Гурван зүйл мэдэхэд хангалттай.',
   helpSteps: [
-    { title: 'Өнөөдөр хийх ажлаа хар', body: 'Нүүр хуудас таны хамгийн яаралтай 5 ажлыг дарааллаар нь харуулна. «Эхлэх» дарвал нэг нэгээр нь нээнэ.' },
+    { title: 'Өнөөдөр хийх ажлаа хар', body: 'Нүүр хуудас эхлээд сурагчдын хамгийн яаралтай 5 ажлыг, дараа нь Eduline-ийн ажлыг харуулна. «Эхлэх» дарвал сурагчдыг нэг нэгээр нь нээнэ.' },
     { title: 'Сурагч дээр дарж дараагийн алхмаа хий', body: 'Сурагчийн карт нэг алхмыг л харуулна. Имэйл явуулах алхам бол эхлээд юу болохыг асууна.' },
     { title: 'Илүү ихийг «Дэлгэрэнгүй» горимоос', body: 'Дээд талын «Дэлгэрэнгүй» товч шатны дугаар, олон шүүлтүүр, жагсаалтаас шууд шилжүүлэхийг нээнэ.' },
   ],
   helpScreens: 'Хуудас бүр юунд зориулагдсан бэ',
   helpScreenList: [
-    { title: 'Өнөөдөр', body: 'Таны өнөөдөр хийх ажил, хамгийн яаралтай нь дээрээ.' },
+    { title: 'Цэсний хоёр хэсэг', body: 'Ногоон: сурагчтай ажиллах. Цэнхэр: Eduline-ийн ажил. Гарчиг дээр нь дарж хураана, хүлээж буй ажлын тоо харагдсаар байна.' },
+    { title: 'Өнөөдөр', body: 'Эхлээд сурагчдын ажил, дараа нь Eduline-ийн ажил. Хамгийн яаралтай нь дээрээ.' },
     { title: 'Сурагчид', body: 'Таны бүх сурагч. Дээд талын товчоор шатаар нь шүүнэ.' },
     { title: 'Хуваарь', body: 'Ойрын ярилцлага, төлбөр, материалын хугацаа, нислэг. Хугацаа хэтэрсэн нь улаанаар.' },
     { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор засах. «Татах» товчоор Excel, CSV, Google Sheets руу гаргана.' },
@@ -155,13 +156,14 @@ const en: UX = {
   },
   helpTitle: 'Help', helpLead: 'How to use this site. Three things are enough.',
   helpSteps: [
-    { title: "Look at today's list", body: 'The home page shows your 5 most urgent things in order. “Start” opens them one by one.' },
+    { title: "Look at today's list", body: 'The home page shows the 5 most urgent things with students, then Eduline work. “Start” opens the students one by one.' },
     { title: 'Click a student and do the next step', body: 'The card shows one step. If a step sends an e-mail, it tells you what will happen first.' },
     { title: 'More in “Advanced”', body: 'The “Advanced” switch at the top adds stage numbers, more filters and moving students straight from lists.' },
   ],
   helpScreens: 'What each page is for',
   helpScreenList: [
-    { title: 'Today', body: 'What to do today, most urgent first.' },
+    { title: 'The two parts of the menu', body: 'Green: work with students. Blue: Eduline work. Click a heading to fold it; what waits there still shows as a number.' },
+    { title: 'Today', body: 'Students first, then Eduline work, the most urgent on top.' },
     { title: 'Calendar', body: 'Interviews, payments, document deadlines and flights coming up. Overdue ones in red.' },
     { title: 'Students', body: 'All your students. The buttons on top filter by stage.' },
     { title: 'Spreadsheet', body: 'A sheet with filters, columns and bulk edits. “Download” saves it as Excel or CSV, or copies it for Google Sheets.' },
