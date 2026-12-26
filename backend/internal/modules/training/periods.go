@@ -457,6 +457,25 @@ func (m *Module) carryPayment(ctx context.Context, tx pgx.Tx, classID, studentID
 	return err
 }
 
+// moveFirstPayments: a class that starts on another day takes along its students' first payments, unless a later one was
+// already asked for or the student is stopped.
+func (m *Module) moveFirstPayments(ctx context.Context, tx pgx.Tx, classID, from, to string) error {
+	rules, err := m.periodRules(ctx)
+	if err != nil {
+		return err
+	}
+	start, err := time.Parse(time.DateOnly, to)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update app.training_periods p set starts_on = $3, ends_on = $4,
+			due_on = greatest($3::date - 1, (select (e.created_at at time zone 'Asia/Ulaanbaatar')::date from app.enrollments e where e.class_id = p.class_id and e.student_id = p.student_id))
+		where class_id = $1 and starts_on = $2::date and dropped_at is null and stopped_at is null
+		and not exists (select 1 from app.training_periods x where x.class_id = p.class_id and x.student_id = p.student_id and x.dropped_at is null and x.id <> p.id)`,
+		classID, from, start, rules.end(start))
+	return err
+}
+
 // movePayments: a student moved to another class of the same level keeps the payments they made and owe.
 func movePayments(ctx context.Context, tx pgx.Tx, from, to, studentID string) error {
 	if _, err := tx.Exec(ctx, `update app.training_periods set dropped_at = now() where class_id = $1 and student_id = $2 and dropped_at is null`, to, studentID); err != nil {

@@ -226,3 +226,19 @@ func TestOldInvoiceAfterComingBack(t *testing.T) {
 		t.Fatalf("after confirming: %+v", l)
 	}
 }
+
+// A class put off by two weeks takes its students' first payments along.
+func TestPostponedClassMovesItsPayments(t *testing.T) {
+	e := openPay(t)
+	bat := e.join(false)
+	e.day(1, 3)
+	if l := e.payments(e.class, bat); len(l) != 1 || l[0].StartsOn != "2027-01-04" {
+		t.Fatalf("before: %+v", l)
+	}
+	e.call("PATCH", "/admin/v1/training/classes/"+e.class, e.mgr, map[string]any{"startsOn": "2027-01-18"}, 200)
+	e.day(1, 6)
+	l := e.payments(e.class, bat)
+	if len(l) != 1 || l[0].StartsOn != "2027-01-18" || l[0].EndsOn != "2027-02-14" || l[0].DueOn != "2027-01-17" || l[0].State != "waiting" || e.status(e.class, bat) != "active" {
+		t.Fatalf("after: %+v %s", l, e.status(e.class, bat))
+	}
+}
