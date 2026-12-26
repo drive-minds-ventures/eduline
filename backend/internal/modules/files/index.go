@@ -438,6 +438,10 @@ func (m *Module) queryContracts(ctx context.Context, persona crm.Persona, f inde
 		where = append(where, "("+strings.Join(parts, " or ")+")")
 	}
 
+	if !canDeal && !f.hasPipe && f.stage == "" && f.assignedBy <= 0 && f.school == "" {
+		args = nil // nothing below uses scopeSQL, and Postgres refuses a value the query never mentions
+	}
+
 	var facetExtra []string
 	if f.hasPipe {
 		args = append(args, f.pipeET, f.pipeCat)

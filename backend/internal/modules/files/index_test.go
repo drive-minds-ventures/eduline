@@ -310,3 +310,20 @@ func TestDocumentIndexPermissionsAndSchoolFiltering(t *testing.T) {
 		t.Fatalf("view-as kt saw %d student_docs, want 0", len(vIdx.Items))
 	}
 }
+
+// The access table can take money fields from the training team or accounting; their document list still opens.
+func TestIndexOpensWithoutTheFinancialGroup(t *testing.T) {
+	e := openEnv(t)
+	e.Exec(t, `delete from app.org_settings where key = 'access.sensitive'`)
+	t.Cleanup(func() { e.Exec(t, `delete from app.org_settings where key = 'access.sensitive'`) })
+	_, admin := e.seedStaffMember(t, auth.RoleAdmin, "admin", "mgmt")
+	_, training := e.seedStaffMember(t, auth.RoleConsultant, "staff", "surgalt")
+	if rec := e.Do(t, http.MethodPut, "/admin/v1/settings/access.sensitive", admin, map[string]any{"value": map[string]any{"surgalt": []string{}}}); rec.Code != http.StatusOK {
+		t.Fatalf("setting: %d %s", rec.Code, rec.Body)
+	}
+	for _, q := range []string{"", "?docType=contract", "?school=gachon", "?q=test"} {
+		if rec := e.Do(t, http.MethodGet, "/admin/v1/files/index"+q, training, nil); rec.Code != http.StatusOK {
+			t.Errorf("index%s: %d %s", q, rec.Code, rec.Body)
+		}
+	}
+}
