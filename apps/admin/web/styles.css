@@ -646,7 +646,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .grid th.col-name { z-index: 3; background: var(--surface-2); }
 .grid tbody tr:hover .col-name { background: var(--hover); }
 .cell-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.cell-name > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cell-name > span:not(.avatar) { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .cell-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .cell-name small { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
 .cell-editable { cursor: cell; }
