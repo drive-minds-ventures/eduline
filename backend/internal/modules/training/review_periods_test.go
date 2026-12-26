@@ -136,3 +136,19 @@ func TestTransferDoesntPayTheNextClass(t *testing.T) {
 		t.Fatalf("after the move: %+v", l)
 	}
 }
+
+// "Paid" on the enrollment settles the first payment, also for a student already stopped for it.
+func TestMarkPaidLetsAStoppedStudentBack(t *testing.T) {
+	e := openPay(t)
+	bat := e.join(false)
+	e.day(1, 4)
+	e.day(1, 5)
+	if e.status(e.class, bat) != "paused" {
+		t.Fatal("not stopped")
+	}
+	e.call("PATCH", "/admin/v1/training/classes/"+e.class+"/enrollments/"+bat, e.tok, map[string]any{"markPaid": true}, 200)
+	e.day(1, 5)
+	if l := e.payments(e.class, bat); l[0].State != "paid" || e.status(e.class, bat) != "active" {
+		t.Fatalf("after paying: %+v %s", l, e.status(e.class, bat))
+	}
+}

@@ -346,6 +346,22 @@ func (m *Module) settlePeriod(ctx context.Context, tx pgx.Tx, id int64, at time.
 	return m.resume(ctx, tx, classID, studentID)
 }
 
+// settleFirst: staff marked the enrollment itself as paid, which is its first payment. One already asked for is settled,
+// and a student stopped for it comes back; with none yet, the sweep makes it as paid.
+func (m *Module) settleFirst(ctx context.Context, tx pgx.Tx, classID, studentID, by string) error {
+	var id int64
+	err := tx.QueryRow(ctx, `select p.id from app.training_periods p join app.enrollments e on e.class_id = p.class_id and e.student_id = p.student_id
+		where p.class_id = $1 and p.student_id = $2 and p.paid_at is null and p.dropped_at is null and p.ends_on >= (e.created_at at time zone 'Asia/Ulaanbaatar')::date
+		order by p.starts_on limit 1`, classID, studentID).Scan(&id)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return m.settlePeriod(ctx, tx, id, m.now(), by, "staff")
+}
+
 // stoppedSQL: e is an enrollment paused only because a payment is missing and nobody has decided yet.
 const stoppedSQL = `(e.status = 'paused' and exists (select 1 from app.training_periods tp where tp.class_id = e.class_id and tp.student_id = e.student_id
 	and tp.stopped_at is not null and tp.paid_at is null and tp.decision is null and tp.dropped_at is null))`
