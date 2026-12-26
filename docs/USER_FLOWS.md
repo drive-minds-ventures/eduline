@@ -43,6 +43,12 @@ Nothing here reaches the student's app until the deal is in a team's pipeline.
 | Монгол | "Eduline LLC", "Eduline Language Center", phone calls, walk-ins, and any channel nobody has set | D2 Монгол, D4, Сургалт |
 | Сөүл | "Eduline SEOUL", and callers registered by hand | D2 Солонгос |
 
+Once a page is connected (`docs/FACEBOOK_INSTAGRAM.md`), people who write to it on Facebook or Instagram come to the list
+from the page itself, not through Bitrix24, and staff answer in the dashboard. They have no deal in C1: a consultation makes
+the contact and deal in the team's pipeline, and the chat goes to that consultant, who goes on answering. If the phone is
+already a student's with a programme under way, the chat goes to that student's consultant and no deal is made. When every
+programme of theirs has ended without success, their next message brings them back to the centre with the same card.
+
 1. Someone presses «Би авъя» (ours only: `app.customer_intakes`; no stage moves).
 2. They note the service or level, the goal and a note. The words go to the deal's comment.
 3. «Зөвлөгөө авна»: team and consultant. The deal moves to the C1 transfer stage and is copied to the team's pipeline with

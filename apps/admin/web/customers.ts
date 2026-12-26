@@ -40,7 +40,8 @@ export function split(list: Customer[]) {
   return { waiting: list.filter((c) => !c.takenAt), mine: list.filter((c) => c.mine), others: list.filter((c) => c.takenAt && !c.mine) };
 }
 
-export const useCustomers = (side: Side) => useQuery({ queryKey: ['customers', side], queryFn: () => api.get<CustomerList>(`/api/customers?${qs({ side })}`), refetchInterval: 60_000 });
+/** With the pages connected people write here themselves, so the list is asked for more often. */
+export const useCustomers = (side: Side, social = false) => useQuery({ queryKey: ['customers', side], queryFn: () => api.get<CustomerList>(`/api/customers?${qs({ side })}`), refetchInterval: social ? 15_000 : 60_000 });
 export const useCustomerOptions = (side: Side) => useQuery({ queryKey: ['customer-options', side], queryFn: () => api.get<CustomerOptions>(`/api/customers/options?${qs({ side })}`), staleTime: 60_000 });
 export const useOldCustomers = (side: Side, q: string, enabled: boolean) => useQuery({
   queryKey: ['customers-old', side, q], enabled, queryFn: () => api.get<{ items: Customer[]; total: number }>(`/api/customers/old?${qs({ side, q })}`),

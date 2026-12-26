@@ -15,6 +15,7 @@ import { isStageChanged, moveProblem, moveRecord } from '../moves';
 import { goPath } from '../backend';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, toLocalInput, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { SocialOnCard } from './social/SocialChats';
 import { activityText, activityWords } from '../activity';
 import type { StudentActivity } from '@eduline/api';
 import { useUX } from '../uxText';
@@ -243,6 +244,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       <div className="record-content" hidden={open}>
       <UnsentNotice list={r.unsent} />
       <ResultTalk r={r} />
+      <SocialOnCard contactId={r.contact?.id} />
       {enabled && <ParentConsentOnCard et={r.entityTypeId} id={r.id} />}
       {showRequirements && !itemCards && !showsKrCard(r) && <WorkflowRequirements r={r} access={access} />}
       {variant === 'page' ? (

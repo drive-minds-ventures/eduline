@@ -2,7 +2,7 @@
 // the basics, then hand them to a consultant or close. Mongolia and Seoul are two lists (backend crm/customers.go).
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ExternalLink, MessageCircle, MoreHorizontal, Phone, PhoneIncoming, Search, Settings } from 'lucide-react';
 import type { Customer, CustomerAnswers, CustomerOptions, CustomerRegister, NewStudentMatch, NewStudentResult } from '@eduline/api';
 import { api, ApiError, qs } from '../api';
@@ -17,6 +17,10 @@ import { Avatar, Badge, Callout, Card, ErrorBox, Modal, PageHeader, Popover, Seg
 import { useOpenRecord } from '../components/RecordView';
 import { CaughtUp } from '../components/Cheer';
 import { FeedbackFold } from '../components/Feedback';
+import { SocialThread } from '../components/social/SocialThread';
+import { DemoChat } from '../components/social/SocialChats';
+import { splitName, useSocialThread } from '../social';
+import { useSocialText } from '../socialText';
 import { Fold, MyTasks } from './Homes';
 
 export function CustomersScreen({ me }: { me: Me; team?: Team }) {
@@ -26,7 +30,7 @@ export function CustomersScreen({ me }: { me: Me; team?: Team }) {
   const sides = me.customerSides.length ? me.customerSides : (['mn'] as Side[]);
   const [saved, setSide] = useLocalState<Side>(`et_cc_side_${me.actual.email}`, sides[0]);
   const side = sides.includes(saved) ? saved : sides[0];
-  const q = useCustomers(side);
+  const q = useCustomers(side, me.config.social);
   const [open, setOpen] = useState<Customer | null>(null);
   const [calling, setCalling] = useState(false);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['customers'] }); qc.invalidateQueries({ queryKey: ['customers-old'] }); };
@@ -44,6 +48,7 @@ export function CustomersScreen({ me }: { me: Me; team?: Team }) {
       <PageHeader title={x.title} subtitle={x.sub[side]} actions={(
         <>
           {sides.length > 1 && <Segmented value={side} onChange={setSide} options={sides.map((s) => ({ value: s, label: x.side[s] }))} />}
+          {me.config.social && me.config.demo && <DemoChat side={side} />}
           <button className="btn btn-primary" onClick={() => setCalling(true)}><PhoneIncoming size={16} aria-hidden /> {x.newCall}</button>
         </>
       )} />
@@ -86,6 +91,7 @@ export function CustomersScreen({ me }: { me: Me; team?: Team }) {
 
 function CustomerRow({ c, action, when }: { c: Customer; action: ReactNode; when?: ReactNode }) {
   const x = useCustomersText();
+  const so = useSocialText();
   const portal = usePortal().data;
   const Kind = c.kind === 'call' ? Phone : MessageCircle;
   const name = c.name || x.unnamed;
@@ -94,7 +100,9 @@ function CustomerRow({ c, action, when }: { c: Customer; action: ReactNode; when
       <Avatar name={name} size={36} />
       <div className="cc-who">
         <b>{name}</b>
-        <span className="muted small"><Kind size={13} aria-label={c.kind === 'call' ? x.call : x.chat} /> {[c.channel || (c.kind === 'call' ? x.call : x.chat), c.phone].filter(Boolean).join(' · ')}</span>
+        <span className="muted small"><Kind size={13} aria-label={c.kind === 'call' ? x.call : x.chat} /> {[c.social && so.channel[c.social.channel], c.channel || (c.kind === 'call' ? x.call : x.chat), c.phone].filter(Boolean).join(' · ')}</span>
+        {c.social?.lastText && <span className={`small social-last ${c.social.unread ? 'new' : 'muted'}`}>{c.social.lastText}</span>}
+        {c.twin && <span className="row-actions"><Badge tone="warning" title={so.twinHint}>{so.twin}</Badge></span>}
         {(c.unknownSource || PARKED.includes(c.stageId)) && (
           <span className="row-actions">
             {c.unknownSource && <Badge tone="warning" title={x.unknownHint(c.unknownSource)}>{x.unknown}</Badge>}
@@ -140,8 +148,8 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
 }
 
 /** What they want (service, goal, when, note), then how it ends. The same form for a chat, a caller and a walk-in. */
-function TalkForm({ side, a, setA, end, setEnd, options, problem }: {
-  side: Side; a: CustomerAnswers; setA: (a: CustomerAnswers) => void; end: Ending; setEnd: (e: Ending) => void; options?: CustomerOptions; problem: string;
+function TalkForm({ side, a, setA, end, setEnd, options, problem, person }: {
+  person?: ReactNode; side: Side; a: CustomerAnswers; setA: (a: CustomerAnswers) => void; end: Ending; setEnd: (e: Ending) => void; options?: CustomerOptions; problem: string;
 }) {
   const x = useCustomersText();
   const consultants = options?.teams.find((t) => t.team === end.team)?.consultants || [];
@@ -175,15 +183,50 @@ function TalkForm({ side, a, setA, end, setEnd, options, problem }: {
                 </select>
               </label>
             ) : <Callout tone="warning">{x.noConsultants}</Callout>)}
+            {person}
           </>
         )}
         {end.outcome === 'question' && <Chips label={x.reason} value={end.reason} options={(options?.reasons || []).map((r) => ({ value: r, label: r }))} onChange={(reason) => setEnd({ ...end, reason })} />}
-        {problem && <span className="form-error small" role="alert">{problem}</span>}
+        {problem && <span className="form-error small" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>{problem}</span>}
       </div>
     </div>
   );
 }
 
+/** The people a phone already belongs to. One with a consultant gets the chat; a person says so, nothing is joined by itself. */
+function KnownPeople({ matches, busy, onGive, onThem, onOther }: {
+  matches: NewStudentMatch[]; busy: boolean; onGive: (contactId: number, categoryId: number) => void; onThem?: (contactId: number) => void; onOther?: () => void;
+}) {
+  const x = useSocialText();
+  const s = useNewStudentText();
+  const active = matches.flatMap((m) => m.programmes).find((p) => p.open);
+  return (
+    <Callout tone="warning" title={x.already(active?.consultant || '')}>
+      <p>{x.alreadySub}</p>
+      {matches.map((m) => {
+        const open = m.programmes.find((p) => p.open);
+        return (
+          <div key={m.contactId} className="ns-match">
+            <b>{m.name || s.hidden}</b>
+            <ul className="small muted">
+              {m.programmes.map((p, i) => <li key={i}>{s.programmes[p.categoryId]} · {p.open ? s.active : s.ended}{p.consultant && ` · ${s.with(p.consultant)}`}</li>)}
+              {!m.programmes.length && <li>{s.noProgramme}</li>}
+            </ul>
+            <div className="row-actions">
+              {open ? <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onGive(m.contactId, open.categoryId)}>{x.giveTo}</button>
+                : onThem && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => onThem(m.contactId)}>{x.sameNew}</button>}
+            </div>
+          </div>
+        );
+      })}
+      {onOther && <button type="button" className="btn btn-sm" disabled={busy} onClick={onOther}>{x.different}</button>}
+    </Callout>
+  );
+}
+
+type FinishResult = { ok: boolean; matches: NewStudentMatch[] };
+
+/** A chat of a page (c.social) has the messages beside the form, and asks who the person is; the others are Bitrix24's. */
 function CustomerPanel({ c, side, sides, portalUrl, onClose }: { c: Customer; side: Side; sides: Side[]; portalUrl: string; onClose: () => void }) {
   const x = useCustomersText();
   const toast = useToast();
@@ -192,44 +235,102 @@ function CustomerPanel({ c, side, sides, portalUrl, onClose }: { c: Customer; si
   const [end, setEnd] = useState<Ending>(NO_ENDING);
   const [problem, setProblem] = useState('');
   const [more, setMore] = useState(false);
+  const so = useSocialText();
+  const s = useNewStudentText();
+  const chat = useSocialThread(c.social?.threadId ?? 0, !!c.social).data;
+  const [tab, setTab] = useState<'chat' | 'form'>('chat');
+  const [who, setWho] = useState({ ...splitName(c.name), phoneCountry: (side === 'kr' ? '82' : '976') as Country, phone: '' });
+  const [matches, setMatches] = useState<NewStudentMatch[]>([]);
+  const found = c.social?.hasCard ? undefined : chat?.phones[0];
+  const written = useQuery({
+    queryKey: ['customer-lookup', found?.country, found?.phone], enabled: !!found, staleTime: 60_000, retry: false,
+    queryFn: () => api.get<{ matches: NewStudentMatch[] }>(`/api/customers/lookup?${qs({ phoneCountry: found!.country, phone: found!.phone })}`),
+  }).data?.matches.filter((m) => m.programmes.some((p) => p.open)) || [];
   const fail = (e: Error) => {
     const gone = e instanceof ApiError && (e.code === 'already_done' ? x.alreadyDone : e.code === 'already_taken' ? x.alreadyTaken : '');
+    const mine = e instanceof ApiError && c.social ? (e.code === 'bad_phone' ? x.needPhone : e.code === 'bad_name' ? x.needName : e.code === 'already_open' ? x.alreadyOpen : s.errors[e.code]) : '';
+    if (mine) { setProblem(mine); return; }
     toast(gone || e.message, 'error');
     if (gone) onClose(); // a colleague has them now: nothing here can be saved any more
   };
   const finish = useMutation({
-    mutationFn: () => api.post(`/api/customers/${c.id}/finish`, { ...a, ...end }),
-    onSuccess: () => {
+    mutationFn: (choice: { contactId?: number; separate?: boolean }) => api.post<FinishResult>(`/api/customers/${c.id}/finish`, c.social ? { ...a, ...end, ...who, ...choice } : { ...a, ...end }),
+    onSuccess: (r) => {
+      if (!r.ok) { setMatches(r.matches); setTab('form'); return; }
       toast(end.outcome === 'consult' ? x.handed(options.data?.teams.flatMap((t) => t.consultants).find((p) => p.id === end.consultantId)?.name || '') : x.closed);
       onClose();
     },
+    onError: fail,
+  });
+  const give = useMutation({
+    mutationFn: ({ phoneCountry, phone, contactId, categoryId }: { phoneCountry: string; phone: string; contactId: number; categoryId: number }) => api.post(`/api/customers/${c.id}/link`, { phoneCountry, phone, contactId, categoryId }),
+    onSuccess: () => { toast(so.given); onClose(); },
     onError: fail,
   });
   const act = useMutation({ mutationFn: ({ what, body }: { what: string; body?: unknown }) => api.post(`/api/customers/${c.id}/${what}`, body || {}), onSuccess: onClose, onError: fail });
   // What was typed is kept whichever way the window closes
   const keep = useMutation({ mutationFn: () => api.put(`/api/customers/${c.id}/answers`, a), onSuccess: onClose, onError: fail });
   const leave = () => (JSON.stringify(a) === JSON.stringify(c.answers) ? onClose() : keep.mutate());
-  const busy = finish.isPending || act.isPending || keep.isPending;
-  const submit = () => { const gap = endingGap(end); setProblem(gap ? x[gap] : ''); if (!gap) finish.mutate(); };
+  const busy = finish.isPending || act.isPending || keep.isPending || give.isPending;
+  const submit = () => {
+    const gap = c.social && end.outcome === 'consult' && !who.firstName.trim() ? 'needName' : endingGap(end);
+    setProblem(gap ? x[gap] : '');
+    if (!gap) finish.mutate({}); else setTab('form');
+  };
   const other: Side = side === 'mn' ? 'kr' : 'mn';
+  const person = c.social && (
+    <div className="stack social-who">
+      {c.social.hasCard && <p className="muted small">{so.hadCard}</p>}
+      <div className="ns-two">
+        <label className="form-row"><span className="form-label">{x.lastName}</span><input value={who.lastName} maxLength={80} autoComplete="off" onChange={(e) => setWho({ ...who, lastName: e.target.value })} /></label>
+        <label className="form-row"><span className="form-label">{x.firstName}</span><input value={who.firstName} maxLength={80} autoComplete="off" onChange={(e) => { setWho({ ...who, firstName: e.target.value }); setProblem(''); }} /></label>
+      </div>
+      <div className="form-row">
+        <label className="form-label" htmlFor="social-phone">{x.phone} <span className="muted">({s.optional})</span></label>
+        <div className="ns-phone">
+          <select value={who.phoneCountry} aria-label={s.country} onChange={(e) => setWho({ ...who, phoneCountry: e.target.value as Country })}>
+            <option value="976">+976</option><option value="82">+82</option><option value="other">{s.other}</option>
+          </select>
+          <input id="social-phone" type="tel" autoComplete="off" value={who.phone} onChange={(e) => { setWho({ ...who, phone: e.target.value }); setMatches([]); setProblem(''); }} />
+        </div>
+        {found && !who.phone ? <button type="button" className="btn btn-sm social-use" onClick={() => setWho({ ...who, phoneCountry: found.country, phone: found.phone })}>{so.phoneFound}: {found.phone} · {so.use}</button>
+          : <small className="muted">{so.phoneMissing}</small>}
+      </div>
+    </div>
+  );
+  const form = (
+    <div className="stack">
+      {matches.length > 0 ? <KnownPeople matches={matches} busy={busy} onGive={(contactId, categoryId) => give.mutate({ ...who, contactId, categoryId })} onThem={(contactId) => finish.mutate({ contactId })} onOther={() => finish.mutate({ separate: true })} />
+        : written.length > 0 && <KnownPeople matches={written} busy={busy} onGive={(contactId, categoryId) => give.mutate({ phoneCountry: found!.country, phone: found!.phone, contactId, categoryId })} />}
+      {options.error ? <ErrorBox error={options.error} onRetry={() => options.refetch()} /> : <TalkForm side={side} a={a} setA={setA} end={end} setEnd={(e) => { setEnd(e); setProblem(''); }} options={options.data} problem={problem} person={person} />}
+    </div>
+  );
   return (
-    <Modal title={c.name || x.unnamed} onClose={leave} footer={(
+    <Modal size={c.social ? 'xl' : 'md'} title={c.social ? `${c.name || x.unnamed} · ${so.channel[c.social.channel]}` : c.name || x.unnamed} onClose={leave} footer={(
       <>
         <button className="btn" disabled={busy} onClick={leave}>{x.later}</button>
         {end.outcome && <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? x.working : end.outcome === 'consult' ? x.handOver : x.close}</button>}
       </>
     )}>
-      <div className="stack">
+      <div className={`stack ${c.social ? 'social-window' : ''}`}>
         <div className="cc-contact">
           {c.phone && <a className="btn btn-sm" href={`tel:${c.phone}`}><Phone size={14} aria-hidden /> {c.phone}</a>}
-          {c.kind === 'chat' && portalUrl && <a className="btn btn-sm" href={`${portalUrl}/crm/deal/details/${c.id}/`} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden /> {x.openChat}</a>}
+          {c.kind === 'chat' && !c.social && portalUrl && <a className="btn btn-sm" href={`${portalUrl}/crm/deal/details/${c.id}/`} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden /> {x.openChat}</a>}
           <Popover align="right" open={more} setOpen={setMore} trigger={<button type="button" className="icon-btn" aria-label={x.more} title={x.more} aria-expanded={more} onClick={() => setMore(!more)}><MoreHorizontal size={18} /></button>}>
             <button className="menu-item" disabled={busy} onClick={() => act.mutate({ what: 'release' })}>{x.release}</button>
             <button className="menu-item" disabled={busy} onClick={() => act.mutate({ what: 'side', body: { side: other } })}>{x.toSide(x.side[other])}</button>
           </Popover>
         </div>
         {c.unknownSource && sides.length > 0 && <Callout tone="warning">{x.unknownHint(c.unknownSource)}</Callout>}
-        {options.error ? <ErrorBox error={options.error} onRetry={() => options.refetch()} /> : <TalkForm side={side} a={a} setA={setA} end={end} setEnd={(e) => { setEnd(e); setProblem(''); }} options={options.data} problem={problem} />}
+        {c.social ? (
+          <>
+            <div className="social-tabs"><Segmented value={tab} onChange={setTab} options={[{ value: 'chat', label: so.chat }, { value: 'form', label: <>{so.form}{(written.length > 0 || matches.length > 0) && <> <span className="count count-alert" title={so.already('')}>!</span></>}</> }]} /></div>
+            <div className={`social-panel show-${tab}`}>
+              <section aria-label={so.chat}><SocialThread id={c.social.threadId} onDeleted={onClose} /></section>
+              <section aria-label={so.form}>{form}</section>
+            </div>
+          </>
+        ) : form}
       </div>
     </Modal>
   );

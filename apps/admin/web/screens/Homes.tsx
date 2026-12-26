@@ -15,6 +15,7 @@ import { useUni } from '../uniText';
 import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
+import { SocialWaiting } from '../components/social/SocialChats';
 import { teamRowsQuery } from '../university';
 import { Callout, Card, EmptyState, PageHeader, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage, ListNote, type ListState } from '../components/ui';
 import { useUX } from '../uxText';
@@ -230,6 +231,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
       <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
         actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
+      <SocialWaiting />
       <ListNote lists={[q.data]} />
       {!!uniToFill?.count && (
         <Link className="uni-home" to={`/universities?intake=${uniToFill.intake}`}><Building2 size={18} aria-hidden /><span>{uni.nav}: {uni.needAnswers(uniToFill.count)}</span><ChevronRight size={18} aria-hidden /></Link>

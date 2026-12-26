@@ -198,7 +198,7 @@ func (m *Module) thread(w http.ResponseWriter, r *http.Request) error {
 		"thread": map[string]any{"id": c.ID, "channel": c.Channel, "page": c.PageName, "name": c.Name, "username": c.Username, "dealId": nullable(c.DealID),
 			"inCentre": c.Waiting != nil, "takenBy": c.TakenName},
 		"messages": items, "older": older, "reply": c.reply(me.actual.AccountID, time.Now()), "phones": phones,
-		"demo": m.Fake != nil, "canDelete": me.actual.IsAdmin(),
+		"demo": m.Fake != nil, "canDelete": me.actual.IsAdmin() && me.persona.ViewAs == nil,
 	})
 }
 
