@@ -187,3 +187,6 @@ func guard(allow func(r *http.Request) (bool, error)) func(http.Handler) http.Ha
 		})
 	}
 }
+
+// SeesAppUsers: this person has the whole list of app users (AppUsersOnly); KT's people have KTStudents of it.
+func SeesAppUsers(p Persona) bool { return appAccessFor(p).Users }

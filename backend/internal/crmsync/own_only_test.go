@@ -59,7 +59,7 @@ func TestConsultantCantReachColleaguesStudent(t *testing.T) {
 	rec := fmt.Sprintf("2/%d", f.id)
 	lists := []string{
 		"/crm/records?team=d2mn&active=0", "/crm/records?entityTypeId=2&categoryId=7&active=0", fmt.Sprintf("/crm/records?team=d2mn&active=0&assignedTo=%d", f.owner),
-		"/crm/records?team=d2mn&active=0&q=" + mark, "/crm/search?q=" + mark, "/crm/mywork", "/crm/uni-lists", "/crm/uni-lists/missing",
+		"/crm/records?team=d2mn&active=0&q=" + mark, "/crm/search?q=" + mark, "/search?q=" + mark, "/search?limit=50&q=" + mark, "/crm/mywork", "/crm/uni-lists", "/crm/uni-lists/missing",
 		"/crm/handovers", "/crm/activity", "/crm/todos", "/crm/unsent", "/crm/log", "/crm/feedback",
 		"/calendar/events?from=2020-01-01&to=2030-01-01", "/chat/conversations", "/crm/app/status", "/crm/app/access",
 		"/tasks?view=team&team=d2mn", "/tasks?view=mine", "/tasks?view=given", "/tasks?view=student&record=" + url.QueryEscape(fmt.Sprintf("2:%d", f.id)), "/tasks/news",
@@ -105,7 +105,7 @@ func TestConsultantCantReachColleaguesStudent(t *testing.T) {
 	}
 	// The same requests do show the student to whom they belong, and to the manager.
 	for who, tok := range map[string]string{"consultant": owner, "manager": boss} {
-		for _, path := range []string{"/crm/record/" + rec, "/crm/search?q=" + mark, "/tasks?view=team&team=d2mn", "/tasks/" + task.ID} {
+		for _, path := range []string{"/crm/record/" + rec, "/crm/search?q=" + mark, "/search?q=" + mark, "/tasks?view=team&team=d2mn", "/tasks/" + task.ID} {
 			if w := s.Do(t, "GET", "/admin/v1"+path, tok, nil); w.Code != 200 || !strings.Contains(w.Body.String(), mark) {
 				t.Errorf("their %s, %s: %d", who, path, w.Code)
 			}

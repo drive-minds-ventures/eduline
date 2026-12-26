@@ -1403,6 +1403,16 @@ components:
       properties:
         id: { type: string }
         value: { type: string }
+    SearchResults:
+      type: object
+      required: [students, academy, accounts, tasks, files, failed]
+      properties:
+        students: { type: object, required: [items, more], properties: { more: { type: boolean }, items: { type: array, items: { type: object, required: [key, name, phone, email, matched, records, score], properties: { key: { type: string }, name: { type: string }, phone: { type: string }, email: { type: string }, matched: { type: string, description: 'What was found when it is not the name: a contract number, a code, a second phone' }, records: { type: array, description: 'At most 4, the one to open first', items: { type: object, required: [entityTypeId, id, title, stageId, categoryId, assignedById], properties: { entityTypeId: { type: integer }, id: { type: integer }, title: { type: string }, stageId: { type: string }, categoryId: { type: integer }, assignedById: { type: [integer, 'null'] } } } }, score: { type: number } } } } } }
+        academy: { type: object, required: [items, more], properties: { more: { type: boolean }, items: { type: array, items: { type: object, required: [accountId, name, phone, level, classId, className, score], properties: { accountId: { type: string }, name: { type: string }, phone: { type: [string, 'null'] }, level: { type: [string, 'null'] }, classId: { type: [string, 'null'] }, className: { type: [string, 'null'] }, score: { type: number } } } } } }
+        accounts: { type: object, required: [items, more], properties: { more: { type: boolean }, items: { type: array, items: { type: object, required: [id, name, phone, email, contactId, score], properties: { id: { type: string }, name: { type: string }, phone: { type: [string, 'null'] }, email: { type: [string, 'null'] }, contactId: { type: [integer, 'null'] }, score: { type: number } } } } } }
+        tasks: { type: object, required: [items, more], properties: { more: { type: boolean }, items: { type: array, items: { type: object, required: [id, title, status, dueOn, assigneeName, student, score], properties: { id: { type: string }, title: { type: string }, status: { type: string }, dueOn: { type: [string, 'null'] }, assigneeName: { type: string }, student: { type: string }, score: { type: number } } } } } }
+        files: { type: object, required: [items, more], properties: { more: { type: boolean }, items: { type: array, items: { type: object, required: [id, name, kind, source, owner, contentType, sizeBytes, previewKind, contentUrl, updatedAt, score], properties: { id: { type: string }, name: { type: string }, kind: { type: string, enum: [file, folder] }, source: { type: string, enum: [staff_file, student_doc, contract] }, owner: { type: string }, contentType: { type: [string, 'null'] }, sizeBytes: { type: [integer, 'null'] }, previewKind: { type: string }, contentUrl: { type: string }, updatedAt: { type: string, format: date-time }, score: { type: number } } } } } }
+        failed: { type: array, description: "Kinds that couldn't be searched; the others are complete", items: { type: string } }
     CrmRow:
       type: object
       required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
@@ -8272,6 +8282,18 @@ paths:
       responses:
         '204': { description: Done }
         '404': { description: not the person's open to-do }
+  /admin/v1/search:
+    get:
+      summary: "The dashboard's search box: students, the academy's students, app accounts, tasks and files in one answer, best first, each by the rules of its own list"
+      description: "Words in any order, part of a word, a letter wrong, Mongolian in Cyrillic or Latin letters, typed on the wrong keyboard. Students also by phone, e-mail, contract number and code. Nobody finds what they couldn't open, and no sensitive field is searched. Under two letters the answer is empty"
+      tags: [admin, search]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: kind, in: query, description: 'Only this kind; left out = all of them', schema: { type: string, enum: [students, academy, accounts, tasks, files] } }
+        - { name: limit, in: query, description: How many of each kind, schema: { type: integer, minimum: 1, maximum: 50, default: 5 } }
+      responses:
+        '200': { description: What was found, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResults' } } } }
+        '400': { description: 'q is too long, or kind or limit is not one of the allowed values' }
   /admin/v1/settings:
     get:
       summary: "What the company changes itself (Settings → Rules): every setting with its value, default, words and whether the caller may change it"

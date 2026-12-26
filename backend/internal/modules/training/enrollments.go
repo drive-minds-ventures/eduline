@@ -584,6 +584,26 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
+// listedStudentSQL: whom the academy's student list has (app.students s). The dashboard's search finds the same people (find.go).
+const listedStudentSQL = `s.deleted_at is null
+			  and s.training_status <> 'withdrawn'
+			  and (
+			    exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' and sp.status = 'active')
+			    or s.eligible_course_id is not null
+			    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
+			    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
+			  )`
+
+// isMyStudentExpr: in a class of the teacher whose account is $3.
+const isMyStudentExpr = `exists (
+		select 1 from app.enrollments e
+		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+		join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null and t.status = 'active'
+		where e.student_id = s.account_id
+		  and t.account_id = $3::uuid
+		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
+	)`
+
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -623,15 +643,6 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	if q != "" {
 		like = "%" + escapeLike(strings.ToLower(q)) + "%"
 	}
-
-	const isMyStudentExpr = `exists (
-		select 1 from app.enrollments e
-		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-		join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null and t.status = 'active'
-		where e.student_id = s.account_id
-		  and t.account_id = $3::uuid
-		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
-	)`
 
 	orderSQL := `order by m.graduated asc, m.has_open_enrollment desc, (m.open_assessment_id is not null) desc, (m.eligible_course_id is not null) desc, m.full_name asc, m.account_id asc`
 	if courseID != "" {
@@ -680,14 +691,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 				order by pa.created_at desc
 				limit 1
 			) oa on true
-			where s.deleted_at is null
-			  and s.training_status <> 'withdrawn'
-			  and (
-			    exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' and sp.status = 'active')
-			    or s.eligible_course_id is not null
-			    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
-			    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
-			  )
+			where `+listedStudentSQL+`
 			  and ($1 = '' or lower(trim(s.last_name || ' ' || s.first_name)) like $1 escape '\'
 			               or lower(trim(s.first_name || ' ' || s.last_name)) like $1 escape '\'
 			               or lower(coalesce(a.phone, '')) like $1 escape '\')

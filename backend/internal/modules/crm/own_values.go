@@ -24,6 +24,7 @@ const (
 	ownParentPhone = "OWN_PARENT_PHONE"
 	ownPayOK       = "OWN_PAY_OK"
 	ownCode        = "OWN_CODE"
+	ownContractNo  = "OWN_CONTRACT_NO"
 )
 
 type ownField struct {

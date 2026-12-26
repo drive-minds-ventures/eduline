@@ -28,6 +28,7 @@ type Module struct {
 	notify Notifier
 	docs   DocumentBoxes
 	copy   Bitrix
+	people *peopleIndex // the names the search goes through (find_students.go)
 }
 
 // Bitrix is how pages reach the CRM: bitrix.Client's calls, answered from our own copy where it can be
@@ -80,7 +81,7 @@ type DocumentBoxes interface {
 // the card) may be nil: without chat the App tab shows the chat read-only and empty, without notify students
 // aren't told, without docs the card lists the files only.
 func New(d *deps.Deps, copy Bitrix, chat Chat, notify Notifier, docs DocumentBoxes) *Module {
-	return &Module{d: d, copy: copy, chat: chat, notify: notify, docs: docs, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
+	return &Module{d: d, copy: copy, chat: chat, notify: notify, docs: docs, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache(), people: &peopleIndex{}}
 }
 
 // Routes (signed-in students): the document list on a university's page, and the universities the student

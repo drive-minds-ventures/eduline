@@ -72,31 +72,38 @@ func shareMatchSQL(alias, acctParam, teamsParam string) string {
 		alias, alias, acctParam, alias, alias, teamsParam, alias, alias)
 }
 
+func (m *Module) callerOf(r *http.Request) (callerInfo, error) {
+	actual, persona, err := crm.LoadPersona(r.Context(), m.d.DB, r)
+	if err != nil {
+		return callerInfo{}, err
+	}
+	teams := actual.Teams
+	dashRole := string(actual.Role)
+	viewAs := persona.ViewAs != nil
+	if viewAs {
+		teams = persona.Teams
+		dashRole = string(persona.Role)
+	}
+	if teams == nil {
+		teams = []string{}
+	}
+	return callerInfo{
+		AccountID:     actual.AccountID,
+		StaffRole:     actual.AppRole,
+		DashboardRole: dashRole,
+		Teams:         teams,
+		ViewAs:        viewAs,
+		Actual:        actual,
+		Persona:       persona,
+	}, nil
+}
+
 func (m *Module) withCaller(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		actual, persona, err := crm.LoadPersona(r.Context(), m.d.DB, r)
+		c, err := m.callerOf(r)
 		if err != nil {
 			httpx.WriteError(w, r, err)
 			return
-		}
-		teams := actual.Teams
-		dashRole := string(actual.Role)
-		viewAs := persona.ViewAs != nil
-		if viewAs {
-			teams = persona.Teams
-			dashRole = string(persona.Role)
-		}
-		if teams == nil {
-			teams = []string{}
-		}
-		c := callerInfo{
-			AccountID:     actual.AccountID,
-			StaffRole:     actual.AppRole,
-			DashboardRole: dashRole,
-			Teams:         teams,
-			ViewAs:        viewAs,
-			Actual:        actual,
-			Persona:       persona,
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerCtxKey{}, c)))
 	})

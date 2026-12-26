@@ -14873,6 +14873,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dashboard's search box: students, the academy's students, app accounts, tasks and files in one answer, best first, each by the rules of its own list
+         * @description Words in any order, part of a word, a letter wrong, Mongolian in Cyrillic or Latin letters, typed on the wrong keyboard. Students also by phone, e-mail, contract number and code. Nobody finds what they couldn't open, and no sensitive field is searched. Under two letters the answer is empty
+         */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    /** @description Only this kind; left out = all of them */
+                    kind?: "students" | "academy" | "accounts" | "tasks" | "files";
+                    /** @description How many of each kind */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What was found */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResults"];
+                    };
+                };
+                /** @description q is too long, or kind or limit is not one of the allowed values */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/settings": {
         parameters: {
             query?: never;
@@ -30320,6 +30372,85 @@ export interface components {
         CrmOption: {
             id: string;
             value: string;
+        };
+        SearchResults: {
+            students: {
+                more: boolean;
+                items: {
+                    key: string;
+                    name: string;
+                    phone: string;
+                    email: string;
+                    /** @description What was found when it is not the name: a contract number, a code, a second phone */
+                    matched: string;
+                    /** @description At most 4, the one to open first */
+                    records: {
+                        entityTypeId: number;
+                        id: number;
+                        title: string;
+                        stageId: string;
+                        categoryId: number;
+                        assignedById: number | null;
+                    }[];
+                    score: number;
+                }[];
+            };
+            academy: {
+                more: boolean;
+                items: {
+                    accountId: string;
+                    name: string;
+                    phone: string | null;
+                    level: string | null;
+                    classId: string | null;
+                    className: string | null;
+                    score: number;
+                }[];
+            };
+            accounts: {
+                more: boolean;
+                items: {
+                    id: string;
+                    name: string;
+                    phone: string | null;
+                    email: string | null;
+                    contactId: number | null;
+                    score: number;
+                }[];
+            };
+            tasks: {
+                more: boolean;
+                items: {
+                    id: string;
+                    title: string;
+                    status: string;
+                    dueOn: string | null;
+                    assigneeName: string;
+                    student: string;
+                    score: number;
+                }[];
+            };
+            files: {
+                more: boolean;
+                items: {
+                    id: string;
+                    name: string;
+                    /** @enum {string} */
+                    kind: "file" | "folder";
+                    /** @enum {string} */
+                    source: "staff_file" | "student_doc" | "contract";
+                    owner: string;
+                    contentType: string | null;
+                    sizeBytes: number | null;
+                    previewKind: string;
+                    contentUrl: string;
+                    /** Format: date-time */
+                    updatedAt: string;
+                    score: number;
+                }[];
+            };
+            /** @description Kinds that couldn't be searched; the others are complete */
+            failed: string[];
         };
         CrmRow: {
             /** @description Open document reviews for editable student records */
