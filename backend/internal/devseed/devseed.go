@@ -88,6 +88,9 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 		if err := linkStageAccounts(ctx, d); err != nil {
 			return err
 		}
+		if err := demoPrices(ctx, d); err != nil {
+			return err
+		}
 	}
 	if err := seedKT(ctx, d); err != nil {
 		return err

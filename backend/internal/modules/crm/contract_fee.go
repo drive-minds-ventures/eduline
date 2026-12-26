@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -119,8 +120,13 @@ type contractFee struct {
 	Fields   map[string]any // written with the move
 }
 
+type rowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // priceRules are a pipeline's prices, a program's own price before the "any program" one: feeFor takes the first that fits.
-func priceRules(ctx context.Context, q *pgxpool.Pool, category int) ([]priceRule, error) {
+func priceRules(ctx context.Context, q rowsQuerier, category int) ([]priceRule, error) {
 	rows, err := q.Query(ctx, `select id, program, school_ids, fee_type, product_id, price::float8, discount::float8
 		from app.contract_prices where category_id = $1 order by program = '*', id`, category)
 	if err != nil {

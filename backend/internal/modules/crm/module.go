@@ -233,6 +233,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Post("/prices", httpx.H(m.addPrice))
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
+		r.With(requireActualAdmin).Get("/school-prices", httpx.H(m.schoolPrices))
+		r.With(requireActualAdmin, write).Put("/school-prices", httpx.H(m.putSchoolPrices))
+		r.With(requireActualAdmin, write).Post("/school-prices/edits/{id}/undo", httpx.H(m.undoSchoolPrices))
+		r.With(requireActualAdmin, write).Patch("/price-packages/{id}", httpx.H(m.patchPricePackage))
 		r.With(requireActualAdmin).Get("/agency-prices", httpx.H(m.agencyPrices))
 		r.With(requireActualAdmin, write).Patch("/agency-prices/{optionId}", httpx.H(m.patchAgencyPrice))
 

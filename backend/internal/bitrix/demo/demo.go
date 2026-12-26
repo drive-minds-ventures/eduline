@@ -86,6 +86,7 @@ type Portal struct {
 	fields      map[string]map[string]fieldDef
 	lists       map[int][]string
 	schoolLists []int
+	allSchools  bool       // the lists have realSchools too (schools.go)
 	Workflows   [][2]int64 // business processes started: [template id, deal id]
 	files       map[int64]demoFile
 	now         func() time.Time
@@ -691,12 +692,21 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(fmt.Sprintf("wf%d", len(p.Workflows))), nil
 	case "lists.element.get":
 		id := int(toInt(q["IBLOCK_ID"]))
-		names := p.list(id)
-		out := make([]map[string]string, len(names))
-		for i, n := range names {
-			out[i] = map[string]string{"ID": strconv.Itoa(id*100 + i + 1), "NAME": n}
+		all := p.elements(id)
+		from, to := 0, len(all)
+		if start, ok := q["start"]; ok { // asked by the page, as every reader of ours does: 50 at a time
+			from = min(max(int(toInt(start)), 0), len(all))
+			to = min(from+50, len(all))
 		}
-		return response{"result": out, "total": len(names)}, nil
+		out := make([]map[string]string, 0, to-from)
+		for _, e := range all[from:to] {
+			out = append(out, map[string]string{"ID": e.id, "NAME": e.name})
+		}
+		res := response{"result": out, "total": len(all)}
+		if to < len(all) {
+			res["next"] = to
+		}
+		return res, nil
 	case "batch":
 		return p.batch(asMap(q["cmd"])), nil
 	}
@@ -911,18 +921,19 @@ func (p *Portal) add(et int, fields map[string]any) record {
 
 // sameSchool: the same school in another slot's list (each choice slot has its own Bitrix24 list).
 func (p *Portal) sameSchool(id any, to int) any {
-	n := int(toInt(id))
-	from := n / 100
-	names := p.list(from)
-	i := n - from*100 - 1
-	if i < 0 || i >= len(names) {
-		return nil
+	want := strconv.FormatInt(toInt(id), 10)
+	for _, from := range choiceLists {
+		name := p.elementName(from, want)
+		if name == "" {
+			continue
+		}
+		for _, e := range p.elements(to) {
+			if e.name == name {
+				return e.id
+			}
+		}
 	}
-	j := slices.Index(p.list(to), names[i])
-	if j < 0 {
-		return nil
-	}
-	return strconv.Itoa(to*100 + j + 1)
+	return nil
 }
 
 // robots: the few Bitrix24 robots the D2 Korea card depends on. 4.1 makes a confirmation link, 4.2 with a 0 fee
@@ -1123,12 +1134,17 @@ func toFloat(v any) float64 {
 }
 
 // NewClient is a Bitrix24 client on a fresh demo portal. Writes are on: they only change the demo.
-func NewClient(cacheTTL time.Duration) *bitrix.Client { return NewClientWith(cacheTTL, nil) }
+func NewClient(cacheTTL time.Duration) *bitrix.Client { return newClient(New(), cacheTTL) }
 
-// NewClientWith is NewClient with a converter for the contracts' Word files (deps.ToPDF).
+// NewClientWith is the client of a running demo server: with a converter for the contracts' Word files (deps.ToPDF) and
+// the real schools in the school lists, so the price list is as long as the real one.
 func NewClientWith(cacheTTL time.Duration, toPDF contractdoc.Convert) *bitrix.Client {
 	p := New()
-	p.toPDF = toPDF
+	p.toPDF, p.allSchools = toPDF, true
+	return newClient(p, cacheTTL)
+}
+
+func newClient(p *Portal, cacheTTL time.Duration) *bitrix.Client {
 	return bitrix.New(bitrix.Options{WebhookURL: WebhookURL, RatePerSec: 1000, CacheTTL: cacheTTL, WriteEnabled: true, Transport: p})
 }
 
@@ -1234,9 +1250,9 @@ func (p *Portal) printed(def fieldDef, v any) string {
 			}
 		}
 		return ""
-	case "iblock_element": // the demo numbers a list's elements from its id: 4701 is list 47's first
-		if names, n := p.list(def.IblockID), int(toInt(id))-def.IblockID*100; n >= 1 && n <= len(names) && !strings.HasPrefix(names[n-1], "Сонголт") {
-			return names[n-1]
+	case "iblock_element":
+		if name := p.elementName(def.IblockID, id); !strings.HasPrefix(name, "Сонголт") {
+			return name
 		}
 		return ""
 	case "string":

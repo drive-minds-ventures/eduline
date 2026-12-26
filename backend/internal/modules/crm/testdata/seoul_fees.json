@@ -12,9 +12,12 @@
   {"id": 8, "program": "717", "schoolIds": [71, 72, 73, 74, 75], "price": 300000},
   {"id": 9, "program": "*", "schoolIds": [81, 82, 83, 84, 85], "price": 100000},
   {"id": 10, "program": "*", "schoolIds": [91, 92, 93, 94, 95], "price": 100000},
-  {"id": 11, "program": "719", "schoolIds": [61, 62, 63, 64, 65], "price": 100000}
+  {"id": 11, "program": "719", "schoolIds": [61, 62, 63, 64, 65], "price": 100000},
+  {"id": 12, "program": "717", "schoolIds": [102, 103], "price": 0},
+  {"id": 13, "program": "*", "schoolIds": [101, 102], "price": 0}
  ],
  "cases": [
+  {"name": "a school whose rows hold different options is still one school", "program": "717", "schools": ["101", "102", "", "", ""], "want": [0, null, null, null, null]},
   {"name": "one free school", "program": "717", "schools": ["11", "", "", "", ""], "want": [0, null, null, null, null]},
   {"name": "two free schools: 50,000 in all", "program": "717", "schools": ["11", "22", "", "", ""], "want": [0, 50000, null, null, null]},
   {"name": "three free schools: 100,000 in all", "program": "717", "schools": ["11", "22", "33", "", ""], "want": [0, 50000, 50000, null, null]},
