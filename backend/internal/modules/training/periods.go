@@ -316,7 +316,10 @@ func (m *Module) bill(ctx context.Context, tx pgx.Tx, id int64, studentID, class
 // OnClassInvoicePaid: accounting (or the payment provider) confirmed an invoice. Nothing happens unless it was for a class.
 func (m *Module) OnClassInvoicePaid(ctx context.Context, tx pgx.Tx, invoiceID string, at time.Time) error {
 	var id int64
-	err := tx.QueryRow(ctx, `select id from app.training_periods where invoice_id = $1::uuid and paid_at is null`, invoiceID).Scan(&id)
+	// A student who left and came back has a new row for the same days: the payment is for that one.
+	err := tx.QueryRow(ctx, `select coalesce(x.id, p.id) from app.training_periods p
+		left join app.training_periods x on p.dropped_at is not null and x.dropped_at is null and x.class_id = p.class_id and x.student_id = p.student_id and x.starts_on = p.starts_on
+		where p.invoice_id = $1::uuid and p.paid_at is null and x.paid_at is null`, invoiceID).Scan(&id)
 	if db.IsNoRows(err) {
 		return nil
 	}

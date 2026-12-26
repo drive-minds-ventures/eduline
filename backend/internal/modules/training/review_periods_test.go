@@ -209,3 +209,20 @@ func TestStudentIsntAskedForASettledClass(t *testing.T) {
 		t.Fatal("still asked after staff marked it paid")
 	}
 }
+
+// Left and came back in the same stretch: the old invoice, paid late, can still be confirmed and counts.
+func TestOldInvoiceAfterComingBack(t *testing.T) {
+	e := openPay(t)
+	anu := e.join(true)
+	e.day(1, 4)
+	e.day(1, 25)
+	inv := e.invoice(anu)
+	e.call("PATCH", "/admin/v1/training/classes/"+e.class+"/enrollments/"+anu, e.tok, map[string]any{"status": "withdrawn"}, 200)
+	e.day(2, 1)
+	e.exec(`update app.enrollments set status = 'active', paid_at = null, created_at = '2027-02-01 04:00Z' where class_id = $1 and student_id = $2`, e.class, anu)
+	e.day(2, 1)
+	e.confirm(inv)
+	if l := e.payments(e.class, anu); l[0].StartsOn != "2027-02-01" || l[0].State != "paid" {
+		t.Fatalf("after confirming: %+v", l)
+	}
+}
