@@ -310,6 +310,11 @@ func TestUniImport(t *testing.T) {
 	if l := r.Lines[0]; l.Action != "fill" || !slices.Equal(l.Filled, []string{"examNo"}) || !slices.Equal(l.Differs, []string{"result"}) {
 		t.Fatalf("again: %+v", l)
 	}
+	// A line with neither passport number nor birthday finds the student it added, instead of adding them again.
+	r = run(body("Inha", true, row("MYAT TEST", "31/02/03", "미얀마", "", map[string]string{"topik": "3"})))
+	if r.Lines[0].Action != "fill" {
+		t.Fatalf("again, with nothing to go by: %+v", r.Lines)
+	}
 	if n := count(); n != 3 {
 		t.Fatalf("%d applications, want 3", n)
 	}

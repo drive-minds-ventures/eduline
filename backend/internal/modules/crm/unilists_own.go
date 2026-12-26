@@ -940,7 +940,8 @@ func uniImportApplication(ctx context.Context, tx pgx.Tx, student int64, name, s
 }
 
 // POST /admin/v1/crm/uni-lists/import  {intake, school, rows, consultants, apply}
-// apply false only says what would happen. A pasted row is matched by passport number, then by name with date of birth.
+// apply false only says what would happen. A pasted row is matched by passport number, then by name with date of birth;
+// one with neither by its name, to a student of ours who has neither, so pasting the sheet again adds nobody twice.
 // It fills blanks and never changes what is already there. Mongolian students are made in Bitrix24, never here.
 func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
@@ -993,6 +994,8 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		if x.BirthDate != "" {
 			byName[uniName(x.Name)+"|"+x.BirthDate] = x.person
+		} else if no == "" && x.StudentID != 0 {
+			byName[uniName(x.Name)+"|"] = x.person // added from a line that had neither
 		}
 	}
 	box, err := m.secretsBox()
@@ -1048,7 +1051,7 @@ func (m *Module) uniImport(w http.ResponseWriter, r *http.Request) error {
 				if no == "" {
 					person = ""
 				}
-				if person == "" && birth != "" {
+				if person == "" && (birth != "" || no == "") {
 					// Two people can share a name and birthday: a different passport number says so.
 					if q := byName[uniName(l.Name)+"|"+birth]; q != "" && (no == "" || hasPassport[q] == "" || hasPassport[q] == no) {
 						person = q
