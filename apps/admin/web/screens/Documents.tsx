@@ -37,7 +37,7 @@ export function DocumentsHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={j.trTitle} subtitle={j.trLead} help={ux.tips.documents}
         actions={count('ready') > 0 && <Link className="btn btn-primary" to="/shipping"><Package size={16} /> {j.trShip} ({count('ready')})</Link>} />
-      <MyTasks />
+      <MyTasks me={me} />
       <RobotTodos me={me} />
       <Card flush>
         <div className="jstatus" role="tablist" aria-label={j.trTitle}>
