@@ -7,7 +7,7 @@
 // open but this team doesn't have is here with `offMenu`: the search finds it, the sidebar leaves it out.
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School,
-  ShieldCheck, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon,
+  ShieldCheck, ClipboardCheck, Landmark, GraduationCap, Phone, BookOpen, Clock, FolderOpen, ListChecks, Building2, Package, PlaneLanding, type LucideIcon,
 } from 'lucide-react';
 import { editsAll, ktAccess, ktOutsider } from '../shared/perms';
 import { hasJourney } from '../shared/flows';
@@ -18,6 +18,8 @@ import { useMode } from './components/ui';
 import { useAppAccess } from './components/AppPanel';
 import { useAppT } from './appText';
 import { useCal } from './calendarText';
+import { useClockMe } from './clock';
+import { useClockT } from './clockText';
 import { useCustomersText } from './customersText';
 import { useFilesT } from './filesText';
 import { useFinMe, useInbox } from './finance';
@@ -64,6 +66,8 @@ export interface PageItem {
   /** Not on this workspace's menu, but the person may open it: for the search. `where`: the workspaces that have it. */
   offMenu?: boolean;
   where?: string;
+  /** The spreadsheet: stands out from the other lines */
+  strong?: boolean;
 }
 
 const HOME = {
@@ -107,6 +111,7 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   const finWaiting = (inbox?.toApprove || 0) + (inbox?.toPay || 0) + (inbox?.payrollToApprove || 0) + (inbox?.payrollToPay || 0);
   const menu = (team && me.menu?.[team.id]) || [];
   const ktMe = useKtMe(ktAccess(me.persona).workspace && menu.includes('kt')).data;
+  const ct = useClockT(); const clock = useClockMe().data;
 
   const out: PageItem[] = [];
   const add = (on: unknown, p: PageItem) => { if (on) out.push(p); };
@@ -127,7 +132,9 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   add(!training && home === 'manager' && !director, { id: 'mine', to: '/mine', group: 'home', label: t.myWork, icon: Sun });
   add((isAdmin || me.persona.overview) && !director, { id: 'overview', to: '/overview', group: 'home', label: ux.overviewAll, icon: LayoutGrid });
 
-  // students
+  // students: the spreadsheet first and strongest (it is what the staff know best), then the day's work in order
+  add(training && perms.canViewAll, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', strong: true, label: t.sheet, hint: tr.ws.sheetTitle, icon: Table2 });
+  add(!training && team, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', strong: true, label: t.sheet, icon: Table2 });
   if (home !== 'intake' || director) optional('customers', me.customerSides.length, { to: '/customers', group: 'students', label: cc.nav, hint: cc.title, icon: Inbox });
   if (training) {
     add(perms.canViewAll, { id: 'deal', to: '/flow/deal', group: 'students', tour: 'phase-deal', phase: 'deal', label: tr.ws.deals.navDeal, sub: tr.ws.deals.navDealSub, hint: tr.ws.deals.phaseDealTitle, icon: Users, count: meetings, countHint: tr.placementTest.meetingsWaiting(meetings) });
@@ -135,14 +142,12 @@ export function usePages(me: Me, team?: Team): PageItem[] {
     add(true, { id: 'classes', to: '/classes', group: 'students', tour: 'classes', label: tr.ws.classes, icon: GraduationCap, count: unmarked });
     add(!perms.canViewAll, { id: 'students', to: '/students', group: 'students', tour: 'students', label: tr.myStudentsTab, icon: Users });
     add(true, { id: 'calendar', to: '/calendar', group: 'students', tour: 'calendar', label: cal.nav, hint: tr.ws.calTitle, icon: CalendarClock });
-    add(perms.canViewAll, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', label: t.sheet, hint: tr.ws.sheetTitle, icon: Table2 });
     add(perms.canViewAll, { id: 'curriculum', to: '/curriculum', group: 'eduline', label: tr.ws.curriculum, icon: BookOpen });
   } else {
     add(consultant, { id: 'students', to: '/students', group: 'students', tour: 'students', label: ux.students, icon: Users });
     add(hasJourney(team), { id: 'deal', to: '/flow/deal', group: 'students', tour: 'phase-deal', phase: 'deal', label: advanced ? t.phaseDeal : ux.beforeContract, sub: t.phaseDealLong, hint: `${t.phaseDeal} · ${t.phaseDealLong}`, icon: Users });
     add(hasJourney(team), { id: 'spa', to: '/flow/spa', group: 'students', tour: 'phase-spa', phase: 'spa', label: advanced ? t.phaseSpa : ux.afterContract, sub: t.phaseSpaLong, hint: `${t.phaseSpa} · ${t.phaseSpaLong}`, icon: Users });
     add(consultant || director, { id: 'calendar', to: '/calendar', group: 'students', tour: 'calendar', label: cal.nav, icon: CalendarClock });
-    add(team, { id: 'sheet', to: '/sheet', group: 'students', tour: 'sheet', label: t.sheet, icon: Table2 });
   }
   add(advanced && (!training || perms.canManage), { id: 'search', to: '/search', group: 'students', label: t.search, icon: Search });
   optional('shipping', team && seesPapers(me.persona), { to: '/shipping', group: 'students', extra: true, label: jt.shipNav, hint: jt.shipTitle, icon: Package });
@@ -153,9 +158,10 @@ export function usePages(me: Me, team?: Team): PageItem[] {
   // eduline
   add(true, { id: 'tasks', to: '/tasks', group: 'eduline', tour: 'tasks', label: tt.nav, icon: ListChecks, count: taskNews, countHint: `${tt.unread}: ${taskNews}` });
   add(finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!inbox?.myOpen), { id: 'finance', to: '/finance', group: 'eduline', tour: 'finance', label: fin.nav, icon: Landmark, count: finWaiting });
+  add(!outsider && clock && (clock.on ? clock.canClock || clock.team : clock.admin), { id: 'hours', to: '/hours', group: 'eduline', label: ct.nav, icon: Clock, count: clock?.toCheck });
   optional('files', team, { to: '/files', group: 'eduline', tour: 'files', label: ft.nav, hint: ft.navHint, icon: FolderOpen });
   optional('training', access?.training && (!training || advanced), { to: '/training', group: 'eduline', tour: 'training', label: tr.nav, hint: tr.navHint, icon: GraduationCap });
-  optional('kt', ktAccess(me.persona).workspace, { to: '/kt', group: 'eduline', extra: true, tour: 'kt', label: kt.nav, hint: kt.title, icon: Phone, count: (ktMe?.newRequests ?? 0) + (ktMe?.unreadChats ?? 0), countHint: kt.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0) });
+  optional('kt', ktAccess(me.persona).workspace, { to: '/kt', group: 'students', tour: 'kt', label: kt.nav, hint: kt.title, icon: Phone, count: (ktMe?.newRequests ?? 0) + (ktMe?.unreadChats ?? 0), countHint: kt.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0) });
   add(access?.menu, { id: 'app', to: '/app', group: 'eduline', tour: 'app', label: a.menu, hint: a.menuHint, icon: TabletSmartphone });
   if (isAdmin) add(true, { id: 'settings', to: '/settings', group: 'eduline', label: t.settings, icon: Settings, count: noTeam, countHint: t.noTeamCallout(noTeam) });
   else if (editsAll(me.persona)) add(true, { id: 'settings', to: '/settings', group: 'eduline', label: t.settings, icon: Settings, count: toDecide });

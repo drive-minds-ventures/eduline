@@ -57,7 +57,7 @@ Queue teams (accounting, documents, KT phones) see their stage queues whoever th
 - **① Хэлцэл**: the consultant talks with the student until they sign the contract and pay our fee, or not.
 - **② SPA**: after signing, the smart-process pipelines in order (1. Сургууль → 2. Виз → 3. Солонгос явах…) until the first day of school.
 
-The sidebar has a page for each phase. Each pipeline is a row of stages with how many students are in each, and the students of the stage you pick are listed below with their next step. Records show the whole journey at the top. Which smart process follows which deal pipeline is in `shared/flows.ts`.
+The sidebar has two groups, the two ways the staff work: *Сурагчтай ажиллах* (students, both phases, spreadsheet, calendar, schools) and *Eduline-ийн ажил* (tasks, finance, hours, files, training, app, settings). A group folds and the browser remembers it; its waiting count, the spreadsheet and both phases stay in sight (`web/pages.tsx` lists the pages, `web/navGroups.ts` splits them, `web/components/SidebarNav.tsx` draws them). The home pages use the same two parts. It has a page for each phase. Each pipeline is a row of stages with how many students are in each, and the students of the stage you pick are listed below with their next step. Records show the whole journey at the top. Which smart process follows which deal pipeline is in `shared/flows.ts`.
 
 Clicking any student opens a **side panel** without leaving the list: stage progress, a **Next step** block that asks for exactly the fields Bitrix24 requires for the next stage, the card's sections (checkbox sections become tickable checklists), linked smart-process items, and notes that go to the Bitrix24 timeline. **Ctrl K** searches from anywhere.
 

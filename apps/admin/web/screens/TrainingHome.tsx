@@ -170,7 +170,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     return `${t1}–${t2}`;
   };
 
-  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /><MyTasks /></>;
+  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
 
   if (err) {
     return (
@@ -298,6 +298,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
             </ul>
           </Card>
         ) : null}
+
+        <MyTasks me={me} />
 
         <div className="folds">
           {lowAttStudents.length > 0 && (
@@ -469,6 +471,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       )}
 
       <WaitingPayments onOpen={openStudent} />
+
+      <MyTasks me={me} />
 
       {/* 3 Big Quick Actions */}
       <Card title={tr.ws.quickActionsTitle}>

@@ -2072,7 +2072,7 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
 .tour-gap { flex: 1; }
 .nav-group { display: grid; gap: 2px; }
 .tour-off { display: block; margin: 10px auto 0; font-size: 12.5px; color: var(--text-3); }
-.tour-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-md); cursor: pointer; }
+.tour-fab { position: fixed; right: 84px; bottom: 29px; z-index: 39; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-md); cursor: pointer; }
 .tour-fab:hover { color: var(--brand); border-color: var(--brand-100); }
 .guides-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
 .guide-auto { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13.5px; color: var(--text-2); cursor: pointer; }
@@ -2083,7 +2083,8 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
 .page-guide b { font-size: 14.5px; }
 .page-guide small { font-size: 12.5px; line-height: 1.4; }
 .page-guide svg { margin-top: 2px; flex-shrink: 0; }
-@media (max-width: 720px) { .tour-fab { right: 12px; bottom: 12px; } }
+/* A phone: only the icon (the button keeps its spoken name), so the two corner buttons cover little */
+@media (max-width: 720px) { .tour-fab { width: 40px; padding: 0; justify-content: center; font-size: 0; gap: 0; bottom: 27px; height: 40px; } }
 .overview-table td b { font-weight: 620; }
 /* Хуваарь (calendar): dated rows grouped by how soon */
 .cal-group { display: grid; gap: 8px; }
@@ -3385,3 +3386,72 @@ button.swap-row { cursor: pointer; }
 .tp-team .check { flex: 1; min-width: 0; min-height: 36px; }
 .tp-team select { width: auto; min-width: 0; height: 34px; padding-top: 0; padding-bottom: 0; }
 @media (max-width: 640px) { .tp-teams { grid-template-columns: 1fr; } }
+
+/* ==========================================================================
+   Two modes of work (SidebarNav.tsx, Homes.tsx): with students (green), Eduline's own work (dark blue)
+   ========================================================================== */
+:root { --mode-students: #1f7038; --mode-students-50: #eaf4ea; --mode-eduline: var(--brand); --mode-eduline-50: var(--brand-50); }
+.nav { display: flex; flex-direction: column; }
+.nav > * { flex-shrink: 0; }
+.nav-group { position: relative; display: grid; gap: 1px; padding: 0 0 0 9px; }
+.nav-group:empty { display: none; }
+.nav-students { --mode: var(--mode-students); --mode-50: var(--mode-students-50); }
+.nav-eduline { --mode: var(--mode-eduline); --mode-50: var(--mode-eduline-50); }
+.nav-group::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 99px; background: var(--mode); opacity: .4; }
+.nav-group.nav-current::before { opacity: 1; width: 4px; }
+/* The headings stay at the edge of the menu when it scrolls, so the other kind of work is always in sight */
+.nav-head { position: sticky; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; margin-top: 8px; padding: 0 8px 0 10px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 -5px 5px var(--surface); color: var(--mode); font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.nav-head > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-head > svg { flex-shrink: 0; opacity: .6; transition: transform .15s var(--ease); }
+.nav-head[aria-expanded='false'] > svg { transform: rotate(-90deg); }
+.nav-head:hover { background: var(--surface-3); }
+.nav-head:focus-visible { outline-offset: -2px; }
+.nav-head.nav-current { background: var(--mode-50); }
+.nav-head.nav-current:hover { background: color-mix(in srgb, var(--mode) 16%, var(--surface)); }
+.nav-group a { height: 36px; }
+.nav-group a.active { background: var(--mode-50); color: var(--mode); }
+.nav-journey { display: grid; gap: 1px; }
+.nav-away { display: none !important; }
+.nav > a:last-child { margin-top: 10px; }
+/* The spreadsheet: a filled button among plain lines */
+.nav a.nav-strong { height: 42px; margin: 3px 0 5px; background: var(--mode-students); color: #fff; font-weight: 680; box-shadow: var(--shadow-sm); }
+.nav a.nav-strong:hover { background: color-mix(in srgb, var(--mode-students) 86%, #000); color: #fff; }
+.nav a.nav-strong.active { background: color-mix(in srgb, var(--mode-students) 80%, #000); color: #fff; box-shadow: inset 4px 0 0 var(--brand-lime); }
+.nav a.nav-strong:focus-visible { outline-offset: -4px; outline-color: #fff; }
+@media (min-width: 641px) and (max-width: 980px) {
+  /* The icon menu has no headings: the colour strip alone tells the two groups apart, and nothing stays folded */
+  .nav-head { display: none; }
+  .nav-group { margin-top: 8px; padding: 2px 0 2px 8px; }
+  .nav-away { display: grid !important; }
+  .nav a.nav-away { display: flex !important; }
+  .nav a.nav-strong { height: 44px; }
+  .nav a { position: relative; }
+  .nav a > .nav-count { position: absolute; top: 0; right: 0; min-width: 17px; height: 17px; padding: 0 4px; font-size: 10.5px; }
+}
+@media (min-width: 981px) and (max-height: 860px) {
+  .nav { margin-top: 4px; }
+  .nav a, .nav-group a, .nav-more > summary { height: 33px; }
+  .nav a.nav-phase-link { min-height: 38px; padding: 3px 10px; }
+  .nav a.nav-strong { height: 38px; }
+  .nav-head { height: 27px; margin-top: 5px; }
+}
+@media (max-width: 640px) { .nav-group a { height: 42px; } .nav-head { height: 40px; } .nav a.nav-strong { height: 46px; } }
+/* The home page in the same two parts and colours */
+.home-mode { display: grid; gap: 10px; padding-left: 14px; border-left: 4px solid var(--mode); border-radius: 3px; }
+.home-students { --mode: var(--mode-students); --mode-50: var(--mode-students-50); }
+.home-eduline { --mode: var(--mode-eduline); --mode-50: var(--mode-eduline-50); }
+.home-mode > h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; line-height: 22px; color: var(--mode); }
+.home-mode > h2 .chip-n { background: var(--mode-50); color: var(--mode); }
+.home-mode > p { margin: 0; }
+.home-mode > h2 .btn { margin-left: auto; }
+.home-rows { padding: 4px; }
+.today-first .today-row { border-color: color-mix(in srgb, var(--mode) 45%, var(--border)); background: var(--mode-50); }
+.today-first .today-row:hover { background: color-mix(in srgb, var(--mode) 14%, var(--surface)); }
+.today-first .today-n { background: var(--mode); color: #fff; }
+.today-first-tag { display: block; font-size: 12px; font-weight: 700; color: var(--mode); }
+/* A phone: what to do reads in full, not cut after two words */
+@media (max-width: 640px) {
+  .home-mode { padding-left: 9px; border-left-width: 3px; }
+  .home-mode .today-do { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .home-mode .today-row { gap: 10px; padding: 12px; }
+}

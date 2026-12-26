@@ -11,6 +11,7 @@ import { Card, PageHeader, Skeleton, Badge, ErrorBox, ListNote, type ListState }
 import { countStudents, studentKey } from '../components/WorkList';
 import { useCal } from '../calendarText';
 import { useTeamDates } from './Calendar';
+import { MyTasks } from './Homes';
 import { STEPS, countBySteps } from '../../shared/journey';
 import { TEAMS, type Team } from '../../shared/teams';
 import { pipelineOf, type Portal } from '../../shared/portal';
@@ -77,6 +78,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
       <PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} />
       {err && <ErrorBox error={err} />}
       <WaitingRefunds me={me} />
+      <MyTasks me={me} />
       <ListNote lists={[...soon.lists, ...won.map((q) => q.data)]} />
       <Card flush>
         <table className="table table-click overview-table">

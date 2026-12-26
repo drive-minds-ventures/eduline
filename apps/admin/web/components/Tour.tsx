@@ -11,7 +11,7 @@ import { hasJourney } from '../../shared/flows';
 import type { Team } from '../../shared/teams';
 import { trainingPerms } from '../screens/trainingHelpers';
 
-const START = 'et-tour-start';
+export const TOUR_START = 'et-tour-start';
 const CHANGED = 'et-tours-changed';
 /** Set once the first tour has opened by itself, so it never opens by itself again. */
 const OFFERED_KEY = 'et_tour_offered';
@@ -24,7 +24,7 @@ const PAD = 6;
 const FIND_MS = 2500;
 const QUICK_MS = 250;
 
-export const startTour = (id: TourId) => window.dispatchEvent(new CustomEvent<TourId>(START, { detail: id }));
+export const startTour = (id: TourId) => window.dispatchEvent(new CustomEvent<TourId>(TOUR_START, { detail: id }));
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* private mode: just not remembered */ } window.dispatchEvent(new Event(CHANGED)); };
@@ -92,6 +92,8 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
   const [status, setStatus] = useState<Status>('finding');
   const [box, setBox] = useState<Box | null>(null);
   const el = useRef<HTMLElement | null>(null);
+  /** The step before this one wasn't on the screen: the wait was done then, so a hidden menu's steps pass at once */
+  const passing = useRef(false);
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 340, h: 200 });
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
@@ -116,8 +118,8 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
   // Started from Help (or the end of another tour)
   useEffect(() => {
     const on = (e: Event) => begin((e as CustomEvent<TourId>).detail);
-    window.addEventListener(START, on);
-    return () => window.removeEventListener(START, on);
+    window.addEventListener(TOUR_START, on);
+    return () => window.removeEventListener(TOUR_START, on);
   }, [begin]);
 
   // The first visit: the «get to know» tour opens by itself, once
@@ -155,15 +157,16 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
     el.current = null;
     const route = routeOf(step, ctx);
     if (route && loc.pathname !== route) navigate(route);
-    if (!step.target) { setStatus(step.until ? 'waiting' : 'shown'); return; }
+    if (!step.target) { passing.current = false; setStatus(step.until ? 'waiting' : 'shown'); return; }
     const started = Date.now();
     const before = tour?.steps[i - dir.current];
-    const patience = step.route || step.until || before?.click || before?.until || before?.route ? FIND_MS : QUICK_MS;
+    const patience = step.route || step.until || before?.click || before?.until || before?.route ? FIND_MS : passing.current ? 0 : QUICK_MS;
     let timer = 0;
     const look = () => {
       const found = findVisible(step.target!);
       if (found) {
         el.current = found;
+        passing.current = false;
         found.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         setBox(boxOf(found));
         setStatus('shown');
@@ -172,7 +175,7 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
       if (Date.now() - started > patience) {
         if (step.until) setStatus('waiting');
         else if (step.orCenter) { setBox(null); setStatus('shown'); }
-        else go(dir.current);
+        else { passing.current = true; go(dir.current); }
         return;
       }
       timer = window.setTimeout(look, 100);

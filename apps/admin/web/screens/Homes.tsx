@@ -8,7 +8,7 @@ import { useTaskT } from '../tasksText';
 import { useAutomationText } from '../automationText';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine, Building2 } from 'lucide-react';
+  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine, Building2, Landmark, Settings } from 'lucide-react';
 import { api, qs } from '../api';
 import { useUniMissing } from '../uni';
 import { useUni } from '../uniText';
@@ -43,6 +43,13 @@ import { isLate, lateClass } from '../stageDays';
 import { ParentWaiting } from '../components/ParentConsent';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
+import { useNavT } from '../navText';
+import type { WorkMode } from '../navGroups';
+import { useFinMe, useInbox } from '../finance';
+import { useClockMe } from '../clock';
+import { useClockT } from '../clockText';
+import { useFin } from '../financeText';
+import { useChangeRequests } from '../rules';
 
 const inTeam = (team: Team, r: { entityTypeId: number; categoryId: number }) =>
   team.scopes.some((s) => s.entityTypeId === r.entityTypeId && s.categoryId === r.categoryId);
@@ -76,6 +83,7 @@ type Rec = { entityTypeId: number; id: number };
 
 /** One thing to do: a student (with the row to open) or a Bitrix24 task (with its link). */
 export interface Item { key: string; name: string; text: string; when?: string; late?: boolean; row?: Row; href?: string; rank: number; urgency: number;
+  icon?: ReactNode;
   /** A robot's to-do: opens its record, and can be ticked off. */
   open?: () => void; rec?: Rec; done?: { label: string; run: () => void } }
 
@@ -101,11 +109,12 @@ function useStudents(rows: Row[]): Student[] {
 }
 
 /** A row of the today list: number, who, the one sentence, and when. No buttons: the card is where things are done. */
-export function TodayRow({ n, item, onOpen }: { n?: number; item: Item; onOpen: () => void }) {
+export function TodayRow({ n, item, onOpen, first }: { n?: number; item: Item; onOpen: () => void; first?: string }) {
   const body = (
     <>
-      {n !== undefined ? <span className="today-n" aria-hidden>{n}</span> : <Avatar name={item.name} size={32} />}
+      {n !== undefined ? <span className="today-n" aria-hidden>{n}</span> : item.icon ? <span className="today-n" aria-hidden>{item.icon}</span> : <Avatar name={item.name} size={32} />}
       <span className="today-who">
+        {first && <span className="today-first-tag">{first}</span>}
         <b className="today-name">{item.name}</b>
         <span className="today-do">{item.text}</span>
       </span>
@@ -114,12 +123,44 @@ export function TodayRow({ n, item, onOpen }: { n?: number; item: Item; onOpen: 
     </>
   );
   return (
-    <li className={item.done ? 'today-item' : undefined}>
+    <li className={[item.done && 'today-item', first && 'today-first'].filter(Boolean).join(' ') || undefined}>
       {item.href ? <a className="today-row" href={item.href} target="_blank" rel="noreferrer noopener">{body}</a>
         : <button type="button" className="today-row" onClick={item.open || onOpen}>{body}</button>}
       {item.done && <button type="button" className="icon-btn" title={item.done.label} aria-label={item.done.label} onClick={item.done.run}><Check size={18} /></button>}
     </li>
   );
+}
+
+/** One part of the home page: work with students, or Eduline's own (the same names and colours as the menu). */
+function ModePart({ mode, count, action, children }: { mode: WorkMode; count?: number; action?: ReactNode; children: ReactNode }) {
+  const nt = useNavT();
+  return (
+    <section className={`home-mode home-${mode}`} aria-label={nt[mode]}>
+      <h2>{nt[mode]}{!!count && <span className="chip-n">{count}</span>}{action}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** What waits for this person's decision in Eduline's own work, one line each: finance, working hours, suggested changes. */
+function useDecisions(me?: Me): Item[] {
+  const { t } = useT();
+  const nt = useNavT();
+  const fn = useFin();
+  const ct = useClockT();
+  const nav = useNavigate();
+  const finMe = useFinMe().data; // the same lists the menu's numbers come from
+  const inbox = useInbox(!!finMe).data;
+  const clock = useClockMe().data;
+  const asks = !!me && me.actual.role !== 'admin'; // an admin changes the rules directly
+  const changes = (useChangeRequests(asks).data || []).filter((r) => r.canDecide).length;
+  const line = (n: number, name: string, text: string, icon: ReactNode, to: string): Item[] => (n > 0 ? [{ key: to, name, text, icon, when: String(n), rank: 0, urgency: 0, open: () => nav(to) }] : []);
+  const fin = (inbox?.toApprove || 0) + (inbox?.toPay || 0) + (inbox?.payrollToApprove || 0) + (inbox?.payrollToPay || 0);
+  return [
+    ...line(fin, fn.nav, nt.finance, <Landmark size={17} />, '/finance'),
+    ...line(clock?.toCheck || 0, ct.nav, nt.hours, <Clock size={17} />, '/hours/team'),
+    ...line(changes, t.settings, nt.changes, <Settings size={17} />, '/settings'),
+  ];
 }
 
 /** A folded group under the list: one line until opened. */
@@ -158,7 +199,9 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / 864e5));
   const uni = useUni();
   const uniToFill = useUniMissing(me).data;
+  const nt = useNavT();
   const taskItems = useTaskItems();
+  const decisions = useDecisions(me);
   const allTodos = todos.data || [];
   const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= today);
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
@@ -195,13 +238,14 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     items.push({ key: `todo:${x.id}`, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: d > 0 ? ux.whenLate(d) : ux.whenToday, late: d > 0, rank: 1, urgency: d, rec: { entityTypeId: x.entityTypeId, id: x.itemId },
       open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } });
   }
-  items.push(...taskItems);
+  // Eduline's own work, apart from the students: tasks that are due, and what waits for this person's decision
+  const work: Item[] = [...taskItems];
   const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
   const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= today);
   for (const x of dueTasks) {
     const d = daysLate(x.deadline!.slice(0, 10));
-    items.push({ key: `task:${x.id}`, name: x.title, text: ux.doTask, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, href: taskLink(x), rank: 1, urgency: d });
+    work.push({ key: `task:${x.id}`, name: x.title, text: ux.doTask, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, href: taskLink(x), rank: 1, urgency: d });
   }
   for (const r of fu.data?.decisions || []) {
     fuKeys.add(studentKey(r));
@@ -217,6 +261,10 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     items.push({ key: s.key, name: nameOf(s.head), text: step.text, when: step.when, late: step.late, row: s.head, rank: 3 + rankOf(s.kind), urgency: urgency(s.head) });
   }
   items.sort((a, b) => a.rank - b.rank || b.urgency - a.urgency);
+  work.sort((a, b) => b.urgency - a.urgency);
+  work.push(...decisions);
+  const workTop = work.slice(0, TOP);
+  const workRest = work.slice(TOP);
   const top = items.slice(0, TOP);
   const rest = items.slice(TOP);
   const focusRows = focusQueue(top);
@@ -227,16 +275,36 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   return (
     <div className="page home-focus home-anim">
       {hero}
-      <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
+      <PageHeader title={ux.todayTitle(top.length + workTop.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
         actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
       <ListNote lists={[q.data]} />
-      {!!uniToFill?.count && (
-        <Link className="uni-home" to={`/universities?intake=${uniToFill.intake}`}><Building2 size={18} aria-hidden /><span>{uni.nav}: {uni.needAnswers(uniToFill.count)}</span><ChevronRight size={18} aria-hidden /></Link>
-      )}
-
-      {top.length ? (
-        <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>
+      {top.length + work.length > 0 || uniToFill?.count ? (
+        <>
+          <ModePart mode="students" count={items.length}>
+            {top.length ? (
+              <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} first={i ? undefined : nt.first} onOpen={() => x.row && open(x.row)} />)}</ol>
+            ) : <p className="muted">{nt.studentsClear}</p>}
+            {rest.length > 0 && (
+              <Fold title={ux.restFold(rest.length)}>
+                <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
+              </Fold>
+            )}
+            {!!uniToFill?.count && (
+              <Link className="uni-home" to={`/universities?intake=${uniToFill.intake}`}><Building2 size={18} aria-hidden /><span>{uni.nav}: {uni.needAnswers(uniToFill.count)}</span><ChevronRight size={18} aria-hidden /></Link>
+            )}
+          </ModePart>
+          {work.length > 0 && (
+            <ModePart mode="eduline" count={work.length}>
+              <ol className="today-list">{workTop.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} first={i || top.length ? undefined : nt.first} onOpen={() => {}} />)}</ol>
+              {workRest.length > 0 && (
+                <Fold title={ux.restFold(workRest.length)}>
+                  <ul className="today-list today-list-plain">{workRest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => {}} />)}</ul>
+                </Fold>
+              )}
+            </ModePart>
+          )}
+        </>
       ) : (
         <CaughtUp>{ux.todayClear}</CaughtUp>
       )}
@@ -254,11 +322,6 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
               {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
                 : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
             </div>
-          </Fold>
-        )}
-        {rest.length > 0 && (
-          <Fold title={ux.restFold(rest.length)}>
-            <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
           </Fold>
         )}
         {waiting.length > 0 && (
@@ -407,21 +470,28 @@ function useTaskItems(): Item[] {
   return forToday(list).map((x: StaffTask) => {
     const left = daysLeft(x);
     const from = x.creatorName && x.createdBy !== x.assigneeId ? `${tt.giver}: ${x.creatorName}` : '';
-    return { key: `mytask:${x.id}`, name: x.title, text: [tt.nav, x.student, from].filter(Boolean).join(' · '), rank: 1, urgency: left === null ? 0 : -left, late: left !== null && left < 0,
+    return { key: `mytask:${x.id}`, name: x.title, icon: <ListTodo size={17} />, text: [tt.nav, x.student, from].filter(Boolean).join(' · '), rank: 1, urgency: left === null ? 0 : -left, late: left !== null && left < 0,
       when: left === null ? undefined : left < 0 ? ux.whenLate(-left) : left === 0 ? ux.whenToday : x.dueOn!, open: () => nav(`/tasks?t=${x.id}`),
       done: { label: tt.tick, run: () => change.mutate({ id: x.id, status: 'done' }) } };
   });
 }
 
-/** Those tasks as a card, on the home pages that have no "today" list of their own. Nothing shows while there is none. */
-export function MyTasks() {
+/** Eduline's own work on the home pages that have no "today" list of their own: the tasks that are due and what waits
+ *  for this person's decision. Nothing shows while there is none; more than three stay under a line. */
+export function MyTasks({ me }: { me?: Me }) {
   const tt = useTaskT();
-  const items = useTaskItems();
+  const ux = useUX();
+  const tasks = useTaskItems();
+  const decisions = useDecisions(me);
+  const items = [...tasks, ...decisions];
   if (!items.length) return null;
+  const rows = (list: Item[]) => <ul className="today-list today-list-plain">{list.map((x) => <TodayRow key={x.key} item={x} onOpen={() => {}} />)}</ul>;
+  const cut = items.length > 4 ? 3 : items.length;
   return (
-    <Card title={tt.home} count={items.length} flush actions={<Link className="btn btn-ghost btn-sm" to="/tasks">{tt.board} <ArrowRight size={14} /></Link>}>
-      <ul className="today-list today-list-plain">{items.map((x) => <TodayRow key={x.key} item={x} onOpen={() => {}} />)}</ul>
-    </Card>
+    <ModePart mode="eduline" count={items.length} action={tasks.length > 0 && <Link className="btn btn-ghost btn-sm" to="/tasks">{tt.board} <ArrowRight size={14} /></Link>}>
+      <div className="card home-rows">{rows(items.slice(0, cut))}</div>
+      {items.length > cut && <Fold title={ux.restFold(items.length - cut)}>{rows(items.slice(cut))}</Fold>}
+    </ModePart>
   );
 }
 
@@ -499,7 +569,6 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
-      <MyTasks />
       <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <ListNote lists={[q.data]} />
@@ -507,6 +576,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <UnpaidList me={me} />
       <TeamAlerts me={me} team={team} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
+      <MyTasks me={me} />
       <Card title={t.consultants} count={people.length} flush>
         {q.isLoading ? <Skeleton lines={4} /> : (
           <table className="table table-click">
@@ -729,7 +799,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
-      <MyTasks />
+      <MyTasks me={me} />
       <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
       {ws === 'payments' && <UnpaidList me={me} />}
