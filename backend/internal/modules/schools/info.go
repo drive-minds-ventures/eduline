@@ -548,6 +548,10 @@ func (m *Module) saveInfo(ctx context.Context, tx pgx.Tx, i *schoolinfo.Info, pa
 	if part != schoolinfo.D2 || section != "rounds" {
 		return schoolinfo.Save(ctx, tx, i.ID, part, section, value, seen, by)
 	}
+	// One save at a time: a second one compares with what the first left.
+	if _, err := tx.Exec(ctx, `select 1 from app.school_pages where school_id = $1 order by id for update`, i.SchoolID); err != nil {
+		return err
+	}
 	now, err := m.pageRoundsOf(ctx, tx, i)
 	if err != nil {
 		return err

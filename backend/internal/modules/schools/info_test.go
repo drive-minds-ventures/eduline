@@ -217,6 +217,56 @@ func TestSchoolInfoPageRounds(t *testing.T) {
 	}
 }
 
+// Two people save the same thing at the same moment: the second is told, and doesn't write over the first.
+func TestSchoolSavesAtOnce(t *testing.T) {
+	e := newEditor(t)
+	var info string
+	if err := e.env.Pool.QueryRow(context.Background(), `insert into app.school_info (name, school_id, teams) values ('Info ' || $1::text, $1::text::uuid, '{d2kr}') returning id::text`, e.id).Scan(&info); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.env.Exec(t, `delete from app.school_info where id = $1`, info) })
+	boss, _ := e.env.SeedStaff(t, auth.RoleEditor)
+	e.env.SetDashboard(t, boss, "admin")
+	e.tok = e.env.Token(t, boss)
+	round := func(end string) []obj {
+		return []obj{{"n": 1, "start": "2027-03-02", "end": end, "closed": false, "otherIntake": false}}
+	}
+	// meanwhile runs the save while another person's of the same rounds is about to be finished.
+	meanwhile := func(end, method, path string, body any) {
+		t.Helper()
+		tx, err := e.env.Pool.Begin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(context.Background()) //nolint:errcheck
+		if _, err := tx.Exec(context.Background(), `update app.school_pages set summary = jsonb_set(summary, '{rounds}', $2) where id = $1`, e.page, round(end)); err != nil {
+			t.Fatal(err)
+		}
+		code := make(chan int)
+		go func() { code <- e.env.Do(t, method, path, e.tok, body).Code }()
+		time.Sleep(300 * time.Millisecond)
+		if err := tx.Commit(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-code; got != http.StatusConflict {
+			t.Errorf("%s: %d, want 409", path, got)
+		}
+	}
+
+	s := section(t, e.do("GET", "/admin/v1/school-info/"+info, nil, 200), "d2", "rounds")
+	meanwhile("2027-03-10", "PUT", "/admin/v1/school-info/"+info+"/d2/rounds",
+		obj{"value": obj{"pages": []obj{{"id": e.page, "rounds": round("2027-03-20")}}}, "seen": s["seen"]})
+
+	var slug string
+	if err := e.env.Pool.QueryRow(context.Background(), `select slug from app.schools where id = $1`, e.id).Scan(&slug); err != nil {
+		t.Fatal(err)
+	}
+	file := obj{"schools": []obj{{"slug": slug, "pages": []obj{{"id": e.page, "summary": obj{"rounds": round("2027-03-20")}}}}}}
+	c := e.do("POST", "/admin/v1/schools/import/preview", file, 200)["changes"].([]any)[0].(obj)
+	file["apply"] = []obj{{"key": c["key"], "seen": c["seen"]}}
+	meanwhile("2027-03-11", "POST", "/admin/v1/schools/import", file)
+}
+
 // The export goes back in without a change; a changed part is listed, with who edited it here, and saved when picked.
 func TestImportSchools(t *testing.T) {
 	e := newEditor(t)

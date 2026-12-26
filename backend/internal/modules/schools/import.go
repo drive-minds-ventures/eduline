@@ -310,6 +310,17 @@ func (m *Module) importApply(w http.ResponseWriter, r *http.Request) error {
 	ctx := context.WithValue(r.Context(), importing{}, true)
 	saved := 0
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		slugs := []string{}
+		for _, s := range in.Schools {
+			slugs = append(slugs, s.Slug)
+		}
+		// Nobody saves these schools until we have: what is compared below is what is written over.
+		for _, sql := range []string{`select 1 from app.schools where slug = any($1) order by id for update`,
+			`select 1 from app.school_pages where school_id in (select id from app.schools where slug = any($1)) order by id for update`} {
+			if _, err := tx.Exec(ctx, sql, slugs); err != nil {
+				return err
+			}
+		}
 		changes, _, err := importChanges(ctx, tx, in)
 		if err != nil {
 			return err
